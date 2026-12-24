@@ -181,13 +181,25 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Text with the card prefix `nfc` is never searched,** in any case and however long ago it was typed. A card reader types its code into the search field, and a slow one leaves it there. The code would otherwise be in the address of a request. Such text finds nobody. The search also waits until nobody typed for 150 ms, which saves requests but does not protect the code (`pos-sales.ts`).
 - **`useBuyerSearch` returns the text its results belong to.** While a search runs, the list still shows the results of the text before it. Enter picks the first row only when both texts are equal, the field is not empty and that row may buy. Another row is never picked instead (`pos-sales.ts`, `BuyerPicker.tsx`).
 - **A held Enter presses a button once.** Closing the picker gives the focus back to the buyer button, and the repeats of the same key would open it again (`useTillKeys.ts`).
-- **A second tap at the place of a tap in the picker does nothing.** The picker closes at the first tap, so the second one would add the product that appears there. A tap elsewhere counts at once. The till compares the times and places of the two taps, because it may not use a timer (`CheckoutView.tsx`, `second-tap.pure.ts`).
+- **A second tap at the place of a tap does nothing when the first one changed the left screen.** The second one would otherwise add a product, pick a cashier or stop a check that appears there. A tap elsewhere counts at once, and so does the first tap after one on the order panel. The till compares the times and places of the two taps, because it may not use a timer (`CheckoutView.tsx`, `second-tap.pure.ts`).
 - **How long ago a sale was comes from `useNow`,** which follows the clock every 10 seconds. A sale from a clock that runs ahead counts as "now" (`use-today.ts`, `buyers.pure.ts`).
 - **A sale of last night is counted in hours for 12 hours.** An evening goes on after midnight, and "yesterday" would hide that a round is recent (`buyers.pure.ts`).
 - **Products and search are covered while the picker is open, not removed.** The search text, the category and the place in the grid are the same afterwards (`CheckoutView.tsx`).
 - **The "-18" mark of the picked buyer comes from their row in the picker.** It is there at once, also when loading the buyer fails. A self-service till never sets it (`useCheckout.ts`).
 - **Picking the same buyer again keeps the lock.** Only another buyer or "Select no one" releases it (`useCheckout.ts`).
 - **The missing amount replaces "After purchase" in the total.** That row has a fixed height, so the order lines do not move (`OrderTotal.tsx`).
+- **Everything about one order is one `Draft`.** The lines, the state of the sale and its key then change together, and a late answer or a fast tap reads the newest one (`draft.pure.ts`, `useDraft.ts`).
+- **The cashier picker and a refusal about the sign-in close when the workspace was covered.** The second tap on the last digit of a PIN would otherwise land on a name and record a sale. The draft counts how often it was covered, because `apps/` has no effects (`draft.pure.ts`).
+- **A check goes on for whoever signs in.** The request names the cashier, so the sale stays theirs. Without a signed-in person nothing is sent (`useSale.ts`).
+- **The 3 seconds between two checks start at the answer or the time-out.** Two requests of one sale never run at the same time (`useSale.ts`).
+- **An order cannot change while the cashier picker is open or a sale runs.** The names would otherwise charge something else than what was checked (`draft.pure.ts`).
+- **A recorded answer that comes after "Stop checking" still goes into the sales list.** That is where the cashier was told to look. It does not touch the new order and plays no sound (`useSale.ts`).
+- **Products that are gone are named also after the cashier closed the notice.** They leave the order then, and that must not go unseen. While a next sale runs nothing is taken out (`useSale.ts`).
+- **`useReloadPointOfSale` cancels an older request first.** That request can still answer with the products from before the refusal (`points-of-sale.ts`).
+- **The buyer is loaded again after every outcome.** Another till can have changed their balance (`useSale.ts`).
+- **Loaded cashier names stay when loading them again fails.** A cashier can still sell; the server checks the name (`CashierPickerView.tsx`).
+- **`useSound` loads the file early and does not stop a sound on unmount.** A till that locks right after the sale would otherwise cut it off (`use-sound.ts`).
+- **The text about the terms is also in `operator-unlock`.** Features cannot import each other. Change both together (`locales/`).
 
 ## Sign-in (`packages/auth`)
 

@@ -26,6 +26,8 @@ vi.mock('@sudosos/api', async (original) => ({
   usePosSales: api.posSales,
   useBuyerSales: api.buyerSales,
   useTillBuyer: api.buyer,
+  useReloadPointOfSale: () => vi.fn(),
+  useRecordSale: () => vi.fn(),
 }));
 
 const i18n = createSudososI18n({ en: { checkout: en }, nl: { checkout: nl } });

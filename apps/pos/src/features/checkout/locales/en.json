@@ -43,6 +43,16 @@
     "under18": "Under 18",
     "notAccepted": "Cannot buy: terms not accepted"
   },
+  "cashiers": {
+    "label": "Who is selling?",
+    "close": "Close",
+    "others": "Other cashiers",
+    "loading": "Loading names",
+    "recording": "Recording the sale",
+    "failed": "Could not load the names.",
+    "none": "Nobody can sell on this till.",
+    "retry": "Try again"
+  },
   "sales": {
     "till": "Recent sales",
     "buyer": "Recent purchases",
@@ -55,6 +65,27 @@
     "cardPayment": "Card payment",
     "by": "by {{cashier}}",
     "product": "{{amount}}x {{name}}"
+  },
+  "sale": {
+    "recorded": "Sale recorded: {{buyer}}, {{amount}}",
+    "insufficientBalance": "{{buyer}} does not have enough balance.",
+    "notCashier": "This sale was not allowed for {{cashier}} or for who opened the till.",
+    "terms": "Accept the terms of service on the website first. Then sign in here again.",
+    "signInFirst": "Sign in again to record this sale.",
+    "maintenance": "SudoSOS is in maintenance. Try again later.",
+    "deleted": "This sale was recorded and deleted since. The order is cleared.",
+    "invalid": "This sale was refused. The buyer, the cashier or a seller may be inactive or may not have accepted the terms.",
+    "invalidLoading": "This sale was refused. Checking what changed.",
+    "removed": "No longer for sale, so taken out of the order: {{products}}",
+    "back": "Back to the order",
+    "close": "Close",
+    "signIn": "Sign in",
+    "checking": "Checking whether the sale was saved",
+    "checkingFor": "{{buyer}}, {{amount}}. Do not enter it again.",
+    "checkingSignIn": "Sign in again to go on.",
+    "stopHint": "Stopping clears the order. Look in the recent sales before you enter it again.",
+    "stop": "Stop checking",
+    "stopped": "Look in the recent sales first. Was {{buyer}}, {{amount}} saved?"
   },
   "checkout": "Checkout",
   "chargeSomeone": "Charge someone",

@@ -417,6 +417,7 @@ export {
   usePointOfSaleTransaction,
   usePointOfSaleTransactions,
   usePointsOfSaleList,
+  useReloadPointOfSale,
   useUnpairPointOfSale,
   useUpdatePointOfSale,
   type PointsOfSaleListParams,

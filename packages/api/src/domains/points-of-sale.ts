@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import {
   createPointOfSaleMutation,
   deletePointOfSaleMutation,
@@ -79,6 +80,21 @@ export function pointOfSaleDetailOptions(id: number) {
 
 export function usePointOfSale(id: number, enabled = true) {
   return useQuery({ ...pointOfSaleDetailOptions(id), enabled });
+}
+
+export function useReloadPointOfSale(
+  id: number,
+): () => Promise<PointOfSaleWithContainersResponse | null> {
+  const client = useQueryClient();
+  return useCallback(async () => {
+    const options = { ...pointOfSaleDetailOptions(id), networkMode: 'always' } as const;
+    await client.cancelQueries({ queryKey: options.queryKey });
+    try {
+      return await client.fetchQuery(options);
+    } catch {
+      return null;
+    }
+  }, [client, id]);
 }
 
 export function pointOfSaleAssociatesOptions(id: number) {

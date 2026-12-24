@@ -257,6 +257,11 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
         await checkout.pickBuyer(person);
         await expectHeader(person.name);
         await expectLock(`lock for ${person.name}`);
+        expectBox(
+          await boxOf(checkout.checkoutButton(), 'checkout'),
+          { x: 883, y: 844, width: 262, height: 64 },
+          'checkout',
+        );
       }
       await page.getByRole('button', { name: lock }).click();
       await expect(page.getByRole('button', { name: lock })).toHaveAttribute('aria-pressed', 'true');
@@ -318,7 +323,13 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
             { x: 44, y: 977 },
             'settings',
           );
-          if (mode === 'self-service') {
+          if (mode === 'staffed') {
+            expectBox(
+              await boxOf(checkout.checkoutButton(), 'checkout'),
+              { x: 883, y: 844, width: 262, height: 64 },
+              'checkout',
+            );
+          } else {
             expectBox(
               await boxOf(page.getByRole('button', { name: labels.signOut }), 'sign-out'),
               { x: 1169, y: 844, width: 64, height: 64 },
@@ -355,5 +366,72 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
         }
       });
     }
+  }
+});
+
+test.describe('pos/layout of the cashier picker', () => {
+  test.describe.configure({ timeout: 90_000 });
+
+  let till: ArrangedCheckoutResult;
+
+  test.beforeAll(async () => {
+    await scenario.reset();
+    till = await scenario.arrangeCheckout();
+  });
+
+  const upTo = (count: number) => Array.from({ length: count }, (_, index) => index);
+  const cases = [
+    { title: '15 members on indexes 0 to 16 without 4 and 9', count: 17, left: [4, 9], language: 'en' },
+    { title: 'slot 0 empty', count: 5, left: [0], language: 'nl' },
+    { title: 'two members', count: 2, left: [], language: 'nl' },
+    { title: '30 members', count: 30, left: [], language: 'en' },
+  ] as const;
+
+  for (const { title, count, left, language } of cases) {
+    test(`every name keeps its place with ${title}`, async ({ page }) => {
+      const { bob } = till.cashiers;
+      await scenario.arrangeCheckoutMembers({ posId: till.pos.id, keep: bob.id, count, left: [...left] });
+      const checkout = new CheckoutDriver(page);
+      await checkout.setLanguage(language);
+      await checkout.openAs(till.pos.id, bob);
+      await checkout.order(till.products.cola, till.products.blond);
+      await checkout.pickBuyer(till.buyers.elias);
+      const line = await boxOf(checkout.lines().first(), 'line');
+      await checkout.openCashierPicker();
+
+      const isLeft = new Set<number>(left);
+      const slots = upTo(count).filter((index) => !isLeft.has(index));
+      const names = checkout.cashierPicker().getByTestId('cashier');
+      await expect(names).toHaveCount(slots.length);
+      for (const slot of slots) {
+        const name = slot === count - 1 ? bob.name : `Member Number ${slot}`;
+        expectBox(
+          await boxOf(checkout.cashier(name), name),
+          {
+            x: 67 + 273.5 * (slot % 3),
+            y: 147 + 96 * Math.floor(slot / 3),
+            width: 257,
+            height: 80,
+          },
+          name,
+        );
+      }
+      const close = checkout
+        .cashierPicker()
+        .getByRole('button', { name: language === 'en' ? 'Close' : 'Sluiten' });
+      expectBox(await boxOf(close, 'close'), { x: 67, y: 75, width: 56, height: 48 }, 'close');
+      expectBox(
+        await boxOf(checkout.checkoutButton(), 'checkout'),
+        { x: 883, y: 844, width: 262, height: 64 },
+        'checkout',
+      );
+      expect(await boxOf(checkout.lines().first(), 'line')).toEqual(line);
+      await checkout.saveProof(`layout-cashier-picker-${slots.length}`);
+
+      const last = checkout.cashier(bob.name);
+      await last.scrollIntoViewIfNeeded();
+      await last.click();
+      await expect(checkout.lines()).toHaveCount(0);
+    });
   }
 });

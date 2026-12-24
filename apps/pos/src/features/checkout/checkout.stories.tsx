@@ -111,12 +111,18 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     missingCents: 0,
     tooExpensive: null,
     isSaleRunning: false,
+    mayChangeOrder: true,
+    cashierId: null,
+    cashierName: null,
+    removed: null,
+    stopped: null,
     add: noop,
     remove: noop,
     pickBuyer: noop,
     lockBuyer: noop,
     checkout: noop,
     stop: noop,
+    close: noop,
     chargeAs: noop,
     stopChecking: noop,
     ...overrides,
@@ -280,6 +286,23 @@ export const TooExpensive: Story = {
       tooExpensive: { tap: 1, product: 'Cola', priceCents: 110, leftCents: 40 },
     }),
 };
+
+function message(overrides: Partial<Checkout>, language?: SupportedLocale): Story {
+  return {
+    render: () => screen(overrides, language),
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const shown = canvas.getByText(/3[.,]30/, { selector: '[role="status"] p' });
+      const { x, right } = shown.getBoundingClientRect();
+      const grid = canvas.getByTestId('product-grid').getBoundingClientRect();
+      await expect(x).toBeGreaterThanOrEqual(grid.x);
+      expect(right).toBeLessThanOrEqual(grid.right);
+    },
+  };
+}
+export const SaleRecorded = message({ sale: { at: 'recorded', sale: sales[0]! } });
+export const CheckStopped = message({ stopped: { buyer: longName, totalCents: 330 } });
+export const CheckStoppedInDutch = message({ stopped: { buyer: longName, totalCents: 330 } }, 'nl');
 
 function missingBalance(language: SupportedLocale): Story {
   return {

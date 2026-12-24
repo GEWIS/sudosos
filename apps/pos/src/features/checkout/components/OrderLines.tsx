@@ -8,6 +8,7 @@ import { ProductImage } from './ProductImage';
 export interface OrderLinesProps {
   order: Order;
   left: number | null;
+  disabled: boolean;
   onAdd: (line: CartLine) => void;
   onRemove: (line: CartLine) => void;
 }
@@ -20,7 +21,7 @@ function imageOf({ pointOfSale }: Order, line: CartLine): string | null {
   return container?.products.find(({ id }) => id === line.productId)?.image ?? null;
 }
 
-export function OrderLines({ order, left, onAdd, onRemove }: OrderLinesProps) {
+export function OrderLines({ order, left, disabled, onAdd, onRemove }: OrderLinesProps) {
   const { t, i18n } = useTranslation();
   return (
     <ul
@@ -46,6 +47,7 @@ export function OrderLines({ order, left, onAdd, onRemove }: OrderLinesProps) {
             <Button
               aria-label={t('checkout.order.remove', { product: line.name })}
               className={cn(step, 'ml-1')}
+              disabled={disabled}
               onClick={() => onRemove(line)}
             >
               <Minus aria-hidden="true" className="size-5" />
@@ -60,6 +62,7 @@ export function OrderLines({ order, left, onAdd, onRemove }: OrderLinesProps) {
               aria-disabled={isTooExpensive}
               aria-label={t('checkout.order.add', { product: line.name })}
               className={cn(step, isTooExpensive && 'bg-muted text-muted-foreground hover:bg-muted')}
+              disabled={disabled}
               onClick={() => onAdd(line)}
             >
               <Plus aria-hidden="true" className="size-5" />

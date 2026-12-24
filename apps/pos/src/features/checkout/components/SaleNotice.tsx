@@ -1,0 +1,139 @@
+import type { SaleRefusal } from '@sudosos/api';
+import { Button, formatMoney } from '@sudosos/ui';
+import { CircleX, LoaderCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+
+const focus = (button: HTMLButtonElement | null) => button?.focus();
+
+function Notice({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div
+      className="absolute top-[67px] right-[419px] bottom-[116px] left-[59px] flex flex-col items-center justify-center gap-6 overflow-y-auto px-8 text-center"
+      data-testid="sale-notice"
+    >
+      {icon}
+      {children}
+    </div>
+  );
+}
+
+export interface RefusedNoticeProps {
+  reason: Exclude<SaleRefusal, 'not-cashier'>;
+  buyer: string;
+  removed: string[] | null;
+  hasOrder?: boolean;
+  onSignIn: () => void;
+  onClose: () => void;
+}
+
+function useRefusalText({
+  reason,
+  buyer,
+  removed,
+}: Pick<RefusedNoticeProps, 'reason' | 'buyer' | 'removed'>): string {
+  const { t } = useTranslation();
+  switch (reason) {
+    case 'insufficient-balance':
+      return t('checkout.sale.insufficientBalance', { buyer });
+    case 'terms':
+      return t('checkout.sale.terms');
+    case 'sign-in':
+      return t('checkout.sale.signInFirst');
+    case 'maintenance':
+      return t('checkout.sale.maintenance');
+    case 'deleted':
+      return t('checkout.sale.deleted');
+    case 'invalid':
+      if (removed === null) return t('checkout.sale.invalidLoading');
+      return removed.length > 0
+        ? t('checkout.sale.removed', { products: removed.join(', ') })
+        : t('checkout.sale.invalid');
+  }
+}
+
+export function RefusedNotice({
+  hasOrder = true,
+  onSignIn,
+  onClose,
+  ...refusal
+}: RefusedNoticeProps) {
+  const { t } = useTranslation();
+  const { reason } = refusal;
+  const text = useRefusalText(refusal);
+  const needsSignIn = reason === 'sign-in' || reason === 'terms';
+  return (
+    <Notice icon={<CircleX aria-hidden="true" className="size-16 shrink-0 text-destructive" />}>
+      <p className="max-w-xl text-2xl leading-9 font-semibold text-balance" role="alert">
+        {text}
+      </p>
+      <div className="flex flex-wrap justify-center gap-4">
+        <Button
+          className="h-16 min-w-48 touch-manipulation px-6 text-xl"
+          onClick={onClose}
+          ref={focus}
+          variant={needsSignIn ? 'outline' : 'primary'}
+        >
+          {t(reason === 'deleted' || !hasOrder ? 'checkout.sale.close' : 'checkout.sale.back')}
+        </Button>
+        {needsSignIn ? (
+          <Button className="h-16 min-w-48 touch-manipulation px-6 text-xl" onClick={onSignIn}>
+            {t('checkout.sale.signIn')}
+          </Button>
+        ) : null}
+      </div>
+    </Notice>
+  );
+}
+
+export interface CheckingNoticeProps {
+  buyer: string;
+  totalCents: number;
+  needsSignIn: boolean;
+  onSignIn: () => void;
+  onStop: () => void;
+}
+
+export function CheckingNotice({
+  buyer,
+  totalCents,
+  needsSignIn,
+  onSignIn,
+  onStop,
+}: CheckingNoticeProps) {
+  const { t, i18n } = useTranslation();
+  const amount = formatMoney(totalCents, i18n.language);
+  return (
+    <Notice
+      icon={
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-16 shrink-0 text-muted-foreground motion-safe:animate-spin"
+        />
+      }
+    >
+      <div className="flex max-w-xl flex-col gap-3 text-balance" role="alert">
+        <p className="text-2xl leading-9 font-semibold">{t('checkout.sale.checking')}</p>
+        <p className="text-xl">{t('checkout.sale.checkingFor', { buyer, amount })}</p>
+        {needsSignIn ? (
+          <p className="text-xl font-semibold">{t('checkout.sale.checkingSignIn')}</p>
+        ) : null}
+      </div>
+      {needsSignIn ? (
+        <Button className="h-16 min-w-48 touch-manipulation px-6 text-xl" onClick={onSignIn}>
+          {t('checkout.sale.signIn')}
+        </Button>
+      ) : null}
+      <div className="mt-8 flex max-w-xl flex-col items-center gap-4">
+        <p className="text-lg text-balance text-muted-foreground">{t('checkout.sale.stopHint')}</p>
+        <Button
+          className="h-16 min-w-48 touch-manipulation px-6 text-xl"
+          onClick={onStop}
+          variant="outline"
+        >
+          {t('checkout.sale.stop')}
+        </Button>
+      </div>
+    </Notice>
+  );
+}

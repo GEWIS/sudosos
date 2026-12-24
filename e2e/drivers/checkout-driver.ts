@@ -16,6 +16,18 @@ export interface ApiSale {
   products: ReadonlyArray<[product: CheckoutProduct, amount: number]>;
 }
 
+export interface RecordedSale {
+  id: number;
+  value: { amount: number };
+  from: { id: number };
+  createdBy: { id: number };
+}
+
+export interface SentSale {
+  key: string | undefined;
+  authorization: string | undefined;
+}
+
 const euros = (amount: number) => ({ amount, currency: 'EUR', precision: 2 });
 
 export class SalesApi {
@@ -38,11 +50,15 @@ export class SalesApi {
     await this.send(this.till.adminId, `/transactions/${id}`, 'DELETE');
   }
 
-  public async all(): Promise<Array<{ id: number; value: { amount: number } }>> {
+  public async balanceCents(person: CheckoutPerson): Promise<number> {
+    const response = await this.send(this.till.adminId, `/balances/${person.id}`, 'GET');
+    return ((await response.json()) as { amount: { amount: number } }).amount.amount;
+  }
+
+  public async all(): Promise<RecordedSale[]> {
     const { pos, adminId } = this.till;
     const response = await this.send(adminId, `/points-of-sale/${pos.id}/transactions`, 'GET');
-    return ((await response.json()) as { records: Array<{ id: number; value: { amount: number } }> })
-      .records;
+    return ((await response.json()) as { records: RecordedSale[] }).records;
   }
 
   private requestOf({ cashier, buyer, products }: ApiSale) {
@@ -83,12 +99,38 @@ export class CheckoutDriver extends UnlockDriver {
   private readonly checkoutPage: Page;
   private readonly connections = new Set<WebSocketRoute>();
   private readonly requests: string[];
+  private readonly sentSales: SentSale[] = [];
   private isCut = false;
 
   public constructor(page: Page) {
     super(page);
     this.checkoutPage = page;
     this.requests = recordTraffic(page).requests;
+    page.on('request', (request) => {
+      if (request.method() !== 'POST' || !request.url().endsWith('/api/v1/transactions')) return;
+      const { authorization, 'idempotency-key': key } = request.headers();
+      this.sentSales.push({ key, authorization });
+    });
+  }
+
+  public sent(): readonly SentSale[] {
+    return this.sentSales;
+  }
+
+  public async countSounds(): Promise<void> {
+    await this.checkoutPage.addInitScript(() => {
+      const sounds: string[] = [];
+      Object.assign(window, { sounds });
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        sounds.push(new URL(this.src).pathname);
+        return play.call(this);
+      };
+    });
+  }
+
+  public sounds(): Promise<string[]> {
+    return this.checkoutPage.evaluate(() => (window as unknown as { sounds: string[] }).sounds);
   }
 
   public async openAs(posId: number, person: CheckoutPerson): Promise<void> {
@@ -96,8 +138,12 @@ export class CheckoutDriver extends UnlockDriver {
     await this.holdToken(token);
     await this.open();
     await this.expectLocked();
-    await this.tap(`E${person.id}>${person.pin}`);
+    await this.unlockAs(person);
     await expect(this.checkoutPage.getByTestId('product-grid')).toBeVisible();
+  }
+
+  public async unlockAs(person: CheckoutPerson): Promise<void> {
+    await this.tap(`E${person.id}>${person.pin}`);
   }
 
   public async makeConnectionCuttable(): Promise<void> {
@@ -185,6 +231,40 @@ export class CheckoutDriver extends UnlockDriver {
     await this.buyerRows().filter({ hasText: person.name }).click();
     await expect(this.picker()).toHaveCount(0);
     await expect(this.buyer()).toHaveText(person.name);
+  }
+
+  public async order(...products: CheckoutProduct[]): Promise<void> {
+    for (const { name } of products) await this.checkoutPage.locator(`[data-product="${name}"]`).click();
+  }
+
+  public checkoutButton(): Locator {
+    return this.checkoutPage.getByRole('button', {
+      name: /^(Checkout|Afrekenen|Charge someone|Kies een koper)$/,
+    });
+  }
+
+  public cashierPicker(): Locator {
+    return this.checkoutPage.getByRole('dialog', { name: /^(Who is selling\?|Wie verkoopt\?)$/ });
+  }
+
+  public cashier(name: string): Locator {
+    return this.cashierPicker().getByRole('button', { name, exact: true });
+  }
+
+  public async openCashierPicker(): Promise<void> {
+    await this.checkoutButton().click();
+    await expect(this.cashierPicker().getByTestId('cashier-names')).toBeVisible();
+  }
+
+  public async chargeAs(person: CheckoutPerson): Promise<void> {
+    await this.openCashierPicker();
+    await this.cashier(person.name).click();
+  }
+
+  public async expectReadyForNextOrder(): Promise<void> {
+    await expect(this.lines()).toHaveCount(0);
+    await expect(this.buyer()).toHaveText('No one');
+    await expect(this.cashierPicker()).toHaveCount(0);
   }
 
   public async removeLine(product: CheckoutProduct): Promise<void> {

@@ -1,9 +1,13 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { CheckoutDriver, SalesApi } from '../../drivers/checkout-driver';
+import { decodeJwt } from '../../drivers/session-drivers';
 import { scenario, type ArrangedCheckoutResult } from '../../fixtures/scenario';
 
 const RECOVERY = { timeout: 25_000 };
 const PUSHED = { timeout: 1_000 };
+const SALES_ENDPOINT = '**/api/v1/transactions';
+const RECORDED = '/sounds/sale-recorded.wav';
+const FAILED = '/sounds/sale-failed.wav';
 
 async function openTwoTills(page: Page, browser: Browser) {
   await scenario.reset();
@@ -11,12 +15,24 @@ async function openTwoTills(page: Page, browser: Browser) {
   const context = await browser.newContext({ viewport: page.viewportSize() });
   const first = new CheckoutDriver(page);
   const second = new CheckoutDriver(await context.newPage());
+  await first.countSounds();
+  await second.countSounds();
   await second.makeConnectionCuttable();
   await first.openAs(till.pos.id, till.cashiers.alice);
   await second.openAs(till.pos.id, till.cashiers.bob);
   await first.expectLiveWith(0);
   await second.expectLiveWith(0);
   return { till, first, second, api: new SalesApi(till), close: () => context.close() };
+}
+
+async function openTill(page: Page, options: Parameters<typeof scenario.arrangeCheckout>[0] = {}) {
+  await scenario.reset();
+  const till = await scenario.arrangeCheckout(options);
+  const driver = new CheckoutDriver(page);
+  await driver.countSounds();
+  await driver.openAs(till.pos.id, till.cashiers.bob);
+  await driver.expectLiveWith(0);
+  return { till, driver, api: new SalesApi(till) };
 }
 
 async function openTillWithEarlierSales(page: Page) {
@@ -30,6 +46,36 @@ async function openTillWithEarlierSales(page: Page) {
 
 test.describe('pos/checkout', () => {
   test.describe.configure({ timeout: 90_000 });
+
+  test("S3: a cashier's tap records the sale at once, and only once", async ({ page }, testInfo) => {
+    const { till, driver, api } = await openTill(page);
+    const { cola, blond, weizen } = till.products;
+    const { elias } = till.buyers;
+    const { alice, bob } = till.cashiers;
+    await driver.order(cola, blond, weizen);
+    await driver.pickBuyer(elias);
+    await driver.openCashierPicker();
+    await expect(driver.cashier(alice.name)).toBeVisible();
+    await driver.saveProof(`checkout-s3-cashier-picker-${testInfo.project.name}`);
+
+    const name = await driver.cashier(alice.name).boundingBox();
+    if (!name) throw new Error('Missing the box of the name');
+    await page.mouse.dblclick(name.x + name.width / 2, name.y + name.height / 2);
+    await expect(driver.sales()).toHaveCount(1, PUSHED);
+    await expect(driver.sales()).toContainText(elias.name, PUSHED);
+    await expect(driver.sales()).toContainText(`by ${alice.name}`);
+    await driver.expectReadyForNextOrder();
+    await expect(page.getByText(`Sale recorded: ${elias.name}, €5.35`)).toBeVisible();
+
+    expect(driver.sent()).toHaveLength(1);
+    const token = driver.sent()[0]!.authorization!.replace('Bearer ', '');
+    expect(decodeJwt(token).user?.id).toBe(bob.id);
+    const sales = await api.all();
+    expect(
+      sales.map(({ value, from, createdBy }) => [value.amount, from.id, createdBy.id]),
+    ).toEqual([[535, elias.id, alice.id]]);
+    expect(await api.balanceCents(elias)).toBe(2000 - 535);
+  });
 
   test("S4: two tills on one point of sale show each other's sales", async ({
     page,
@@ -193,6 +239,192 @@ test.describe('pos/checkout', () => {
     await expectOnlyHisSalesHere();
   });
 
+  test('S10: a lost answer does not charge anyone twice', async ({ page }, testInfo) => {
+    const { till, driver, api } = await openTill(page);
+    const { elias } = till.buyers;
+    await driver.order(till.products.toastie, till.products.weizen);
+    await driver.pickBuyer(elias);
+
+    const savedAtTheFirstRequest: number[] = [];
+    await page.route(
+      SALES_ENDPOINT,
+      async (route) => {
+        savedAtTheFirstRequest.push((await route.fetch()).status());
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await driver.chargeAs(till.cashiers.alice);
+    await expect(page.getByText('Checking whether the sale was saved')).toBeVisible();
+    expect(savedAtTheFirstRequest).toEqual([201]);
+    expect(await driver.sounds()).toEqual([]);
+    await expect(driver.lines()).toHaveCount(2);
+    await expect(driver.checkoutButton()).toBeDisabled();
+    await driver.saveProof(`checkout-s10-checking-${testInfo.project.name}`);
+
+    await expect(page.getByText(`Sale recorded: ${elias.name}, €5.00`)).toBeVisible();
+    await driver.expectReadyForNextOrder();
+    await expect(driver.sales()).toHaveCount(1);
+    expect(await driver.sounds()).toEqual([RECORDED]);
+
+    expect(driver.sent()).toHaveLength(2);
+    expect(new Set(driver.sent().map(({ key }) => key)).size).toBe(1);
+    const sales = await api.all();
+    expect(sales.map(({ value, from }) => [value.amount, from.id])).toEqual([[500, elias.id]]);
+    expect(await api.balanceCents(elias)).toBe(2000 - 500);
+  });
+
+  test('a check goes on with the same sale after someone else signs in', async ({ page }) => {
+    const { till, driver, api } = await openTill(page);
+    const { elias } = till.buyers;
+    const { alice, bob } = till.cashiers;
+    await driver.order(till.products.cola);
+    await driver.pickBuyer(elias);
+    let requests = 0;
+    await page.route(SALES_ENDPOINT, async (route) => {
+      requests += 1;
+      if (requests === 1) {
+        await route.fetch();
+        await route.abort();
+      } else if (requests === 2) {
+        const headers = { ...route.request().headers(), authorization: 'Bearer expired' };
+        await route.continue({ headers });
+      } else {
+        await route.continue();
+      }
+    });
+    await driver.chargeAs(bob);
+    await driver.expectLocked();
+    await driver.unlockAs(alice);
+    await expect(page.getByText('Checking whether the sale was saved')).toBeVisible();
+    await expect(page.getByText(`Sale recorded: ${elias.name}, €1.10`)).toBeVisible();
+
+    const signedInAs = driver
+      .sent()
+      .map(({ authorization }) => decodeJwt(authorization!.replace('Bearer ', '')).user?.id);
+    expect(signedInAs).toEqual([bob.id, bob.id, alice.id]);
+    expect(new Set(driver.sent().map(({ key }) => key)).size).toBe(1);
+    expect((await api.all()).map(({ createdBy }) => createdBy.id)).toEqual([bob.id]);
+    expect(await api.balanceCents(elias)).toBe(2000 - 110);
+  });
+
+  test('S11: a cashier sees that a buyer is under 18 and can still sell alcohol', async ({ page }) => {
+    const { till, driver, api } = await openTill(page);
+    const { robin, elias } = till.buyers;
+    await driver.order(till.products.blond);
+    const lineBefore = await driver.lines().first().boundingBox();
+    const mark = page.getByLabel('Under 18');
+
+    await driver.openPicker();
+    await driver.searchBuyer(String(elias.memberNumber));
+    await expect(driver.buyerRows().filter({ hasText: elias.name })).toBeVisible();
+    await expect(driver.buyerRows().filter({ hasText: elias.name }).getByLabel('Under 18')).toHaveCount(0);
+    await driver.picker().getByRole('textbox').fill('');
+    await driver.searchBuyer(String(robin.memberNumber));
+    const row = driver.buyerRows().filter({ hasText: robin.name });
+    await expect(row.getByLabel('Under 18')).toHaveText('-18');
+    await row.click();
+    await expect(driver.buyer()).toHaveText(robin.name);
+    await expect(mark).toHaveCount(1);
+    expect(await driver.lines().first().boundingBox()).toEqual(lineBefore);
+
+    await driver.chargeAs(till.cashiers.alice);
+    await driver.expectReadyForNextOrder();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(driver.sales().first()).toContainText('1x Blond');
+    const sales = await api.all();
+    expect(sales.map(({ value, from }) => [value.amount, from.id])).toEqual([[225, robin.id]]);
+  });
+
+  test('S12: someone who may not go into debt cannot spend more than they have', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { till, first, second, api, close } = await openTwoTills(page, browser);
+    const { cola, blond, toastie } = till.products;
+    const { nora } = till.buyers;
+    await first.order(cola, blond, blond);
+    await first.pickBuyer(nora);
+    await expect(page.getByTestId('order-total')).toContainText('€0.40');
+
+    await second.order(toastie);
+    await second.pickBuyer(nora);
+    await second.chargeAs(till.cashiers.bob);
+    await second.expectReadyForNextOrder();
+
+    const answer = page.waitForResponse(SALES_ENDPOINT);
+    await first.chargeAs(till.cashiers.alice);
+    const refused = await answer;
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'INSUFFICIENT_BALANCE' });
+    await expect(page.getByRole('alert')).toHaveText(`${nora.name} does not have enough balance.`);
+    await expect(first.lines()).toHaveCount(2);
+    await expect(first.buyer()).toHaveText(nora.name);
+    await expect(page.getByTestId('order-total')).toContainText('€2.60 is missing');
+    await expect(first.checkoutButton()).toBeDisabled();
+    await first.saveProof(`checkout-s12-refused-${testInfo.project.name}`);
+
+    expect((await api.all()).map(({ value }) => value.amount)).toEqual([300]);
+    expect(await api.balanceCents(nora)).toBe(300);
+    await close();
+  });
+
+  test('S15: a sale can be heard', async ({ page, browser }) => {
+    const { till, first, second, api, close } = await openTwoTills(page, browser);
+    const { bitterballen, cola } = till.products;
+    const { elias, nora } = till.buyers;
+    let release!: () => void;
+    await page.route(
+      SALES_ENDPOINT,
+      async (route) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await first.order(cola);
+    await first.pickBuyer(elias);
+    await first.chargeAs(till.cashiers.alice);
+    await expect(page.getByText('Recording the sale')).toBeVisible();
+    expect(await first.sounds()).toEqual([]);
+    release();
+    await first.expectReadyForNextOrder();
+    expect(await first.sounds()).toEqual([RECORDED]);
+    await expect(second.sales()).toHaveCount(1);
+
+    await page.route(`**/api/v1/balances/${nora.id}`, (route) => route.abort());
+    await first.order(bitterballen, bitterballen);
+    await first.pickBuyer(nora);
+    await expect(page.getByText('Balance unknown')).toBeVisible();
+    await first.chargeAs(till.cashiers.alice);
+    await expect(page.getByRole('alert')).toBeVisible();
+    expect(await first.sounds()).toEqual([RECORDED, FAILED]);
+    expect(await second.sounds()).toEqual([]);
+    expect(await api.all()).toHaveLength(1);
+    await close();
+  });
+
+  test.describe('S16: someone who may not go into debt cannot add what they cannot pay', () => {
+    test('a cashier enters the order before picking them', async ({ page }) => {
+      const { till, driver, api } = await openTill(page, { lowBalance: true });
+      const { cola } = till.products;
+      await driver.order(cola, cola, cola, cola);
+      await driver.pickBuyer(till.buyers.nora);
+      await expect(page.getByTestId('order-total')).toContainText('€1.80 is missing');
+      await expect(driver.lines().getByTestId('line-count')).toHaveText('4');
+      await expect(driver.tile('Cola')).toHaveAttribute('aria-disabled', 'true');
+      await expect(driver.checkoutButton()).toBeDisabled();
+
+      await driver.removeLine(cola);
+      await expect(driver.checkoutButton()).toBeDisabled();
+      await driver.removeLine(cola);
+      await expect(driver.checkoutButton()).toBeEnabled();
+      await expect(page.getByTestId('order-total')).toContainText('€0.40');
+      expect(driver.sent()).toHaveLength(0);
+      expect(await api.all()).toHaveLength(0);
+    });
+  });
+
   test.describe('the buyer picker under real keys and taps', () => {
     test('one Enter picks the first result and leaves the picker closed', async ({ page }) => {
       const { till, driver } = await openTillWithEarlierSales(page);
@@ -275,5 +507,16 @@ test.describe('pos/checkout', () => {
         await expect(driver.lines().getByTestId('line-count')).toHaveText('3');
       });
     }
+
+    test('ten fast taps under the picked row lose at most the first one', async ({ page }) => {
+      const { driver } = await openTillWithEarlierSales(page);
+      const tile = await driver.tile('Blond').boundingBox();
+      await driver.openPicker();
+      const row = await driver.buyerRows().nth(1).boundingBox();
+      if (!tile || !row) throw new Error('Missing the box of the tile or the row');
+      const [x, y] = [tile.x + tile.width / 2, row.y + row.height / 2];
+      for (let tap = 0; tap < 11; tap += 1) await page.mouse.click(x, y);
+      await expect(driver.lines().getByTestId('line-count')).toHaveText(/^(9|10)$/);
+    });
   });
 });
