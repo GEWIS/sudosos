@@ -696,6 +696,21 @@ export const scenario = {
     return runScenario<ArrangedCatalogOrganResult>(args);
   },
 
+  arrangeOctober(params: { bramLeaves?: boolean; bacPayoutTwice?: boolean } = {}) {
+    const args = ['arrange-october'];
+    if (params.bramLeaves) args.push('--bram-leaves');
+    if (params.bacPayoutTwice) args.push('--bac-payout-twice');
+    return runScenario<ArrangedOctoberResult>(args);
+  },
+
+  setHighVatGroup(vatGroupId: number) {
+    return runScenario<{ ok: true; vatGroupId: number }>([
+      'set-high-vat-group',
+      '--vat-group-id',
+      String(vatGroupId),
+    ]);
+  },
+
   arrangeVatGroup(params: {
     name: string;
     percentage: number;
@@ -1402,6 +1417,12 @@ export interface ArrangedCatalogOrganResult {
     deleted: boolean;
     productSelfService: boolean;
   };
+}
+
+export interface ArrangedOctoberResult {
+  ok: true;
+  users: Record<string, number>;
+  balances: Record<string, number>;
 }
 
 export interface ArrangedVatGroupResult {
