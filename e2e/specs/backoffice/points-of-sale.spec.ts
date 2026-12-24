@@ -76,13 +76,9 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.row('S1 Borrel Bar')).toContainText('Cashier mode');
     await expect(driver.row('S1 Terrace')).toContainText('S1 Cie');
 
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s1-light.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s1-light.png');
     await driver.setColorMode('dark');
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s1-dark.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s1-dark.png');
     await driver.setColorMode('light');
     for (const [name, width, height] of [
       ['tablet', 768, 900],
@@ -91,9 +87,7 @@ test.describe('backoffice/points-of-sale', () => {
       await page.setViewportSize({ width, height });
       await expect(driver.title('Points of sale')).toBeVisible();
       expect(await driver.hasHorizontalOverflow()).toBe(false);
-      await driver.saveProofScreenshot(`backoffice-points-of-sale-s1-${name}.png`, {
-        maskTimestamps: true,
-      });
+      await driver.saveProofScreenshot(`backoffice-points-of-sale-s1-${name}.png`);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
 
@@ -166,9 +160,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.checkbox('S2 Shared').click();
     await driver.checkbox('S2 Bartender').click();
     await expect(driver.dialog().getByText('2 selected')).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s2-create.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s2-create.png');
     await driver.button('Create').click();
 
     await expect(driver.title('S2 Main Bar')).toBeVisible();
@@ -221,26 +213,18 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.containers().getByText('1 product')).toBeVisible();
     await expect(driver.checkbox('S3 Volunteer')).toBeChecked();
     await expect(driver.button('Save changes')).toBeDisabled();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-light.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-light.png');
     await driver.setColorMode('dark');
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-dark.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-dark.png');
     await driver.setColorMode('light');
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await driver.hasHorizontalOverflow()).toBe(false);
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-phone.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-phone.png');
     await page.setViewportSize({ width: 1280, height: 800 });
 
     await driver.button('Add container').click();
     await driver.checkbox('S3 Snacks').click();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-picker.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s3-picker.png');
     await driver.button('Done').last().click();
     await expect(driver.containers().getByRole('link', { name: 'S3 Snacks' })).toBeVisible();
 
@@ -301,9 +285,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.button('Delete point of sale').click();
     const dialog = driver.dialog('Delete S4 Temp Till?');
     await expect(dialog).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s4-delete.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s4-delete.png');
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 
     await expect(driver.title('Points of sale')).toBeVisible();
@@ -355,9 +337,7 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.owner().getByRole('link')).toHaveText(['S5 BAC', 'Mila Member']);
     await expect(driver.owner()).toContainText('pos-s5-member@sudosos.test');
     await expect(driver.cashiers().getByRole('link')).toHaveText(['Casper Cashier']);
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s5-associates.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s5-associates.png');
 
     await driver.link('Casper Cashier').click();
     await expect(driver.title('Casper Cashier')).toBeVisible();
@@ -404,16 +384,12 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.row('Bo Buyer')).toContainText('2.50');
     await expect(driver.row('Card terminal')).toContainText('2.50');
     await expect(driver.row('Card terminal').getByRole('link')).toHaveCount(0);
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s6-transactions.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s6-transactions.png');
     await driver.row('Bo Buyer').getByRole('button', { name: /^Open transaction/ }).click();
     const receipt = driver.receipt();
     await expect(receipt).toContainText('S6 Pilsner');
     await expect(receipt.getByRole('link', { name: 'S6 BAC' })).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s6-receipt.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s6-receipt.png');
     await receipt.getByRole('link', { name: 'Bo Buyer' }).click();
     await expect(driver.title('Bo Buyer')).toBeVisible();
     await driver.goBack();
@@ -464,9 +440,7 @@ test.describe('backoffice/points-of-sale', () => {
       await expect(driver.button(name)).toHaveCount(0);
     }
     await expect(driver.field('Name')).toBeDisabled();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s7-seller.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s7-seller.png');
     await driver.tab('Associates').click();
     await expect(driver.owner()).toContainText('Sem Seller');
     await driver.tab('Transactions').click();
@@ -520,9 +494,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.button('Save changes').click();
     await expect(driver.settings().getByText('Point of sale saved.')).toBeVisible();
     await expect(driver.title('S8 Bar Renamed')).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s8-narrow.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s8-narrow.png');
 
     expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
       revision: 1,
@@ -552,9 +524,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.button('Nieuwe kassa').click();
     await driver.button('Aanmaken').click();
     await expect(driver.dialog().getByText('Vul een naam in.')).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s9-create-nl.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s9-create-nl.png');
     await driver.button('Annuleren').last().click();
     await expect(driver.dialog()).toHaveCount(0);
 
@@ -562,9 +532,7 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.title('S9 Bar')).toBeVisible();
     await expect(driver.heading('Instellingen')).toBeVisible();
     await expect(driver.settings().getByText('Kassiersrollen', { exact: true })).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s9-detail-nl.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s9-detail-nl.png');
     for (const tab of ['Overzicht', 'Betrokkenen', 'Transacties']) {
       await page.getByRole('tab', { name: tab, exact: true }).click();
       await expect(driver.main()).not.toContainText('points-of-sale.');
@@ -600,9 +568,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.containerToggle('S10 Specials').click();
     const product = driver.containers().getByRole('link', { name: 'S10 Pilsner' });
     await expect(product).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s10-expanded.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s10-expanded.png');
 
     const leftAt = await driver.scrollToLink(product);
     expect(leftAt).toBeGreaterThan(0);
@@ -631,9 +597,7 @@ test.describe('backoffice/points-of-sale', () => {
       'S10 Specials',
       'S10 Pilsner',
     ]);
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s10-trail.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s10-trail.png');
     await driver.breadcrumb().getByRole('link', { name: 'S10 Bar' }).click();
     await expect(driver.title('S10 Bar')).toBeVisible();
     await expect(product).toBeVisible();
@@ -668,9 +632,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.button('Unpair all devices').click();
     const dialog = driver.dialog('Unpair all devices from S11 Bar?');
     await expect(dialog).toContainText('The point of sale itself stays.');
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s11-confirm.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s11-confirm.png');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).last().click();
     await expect(driver.dialog()).toHaveCount(0);
     for (const token of [tillToken, memberToken]) {
@@ -683,9 +645,7 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.dialog()).toHaveCount(0);
     await expect(driver.title('S11 Bar')).toBeVisible();
     await expect(driver.field('Name')).toHaveValue('S11 Unsaved');
-    await driver.saveProofScreenshot('backoffice-points-of-sale-s11-unpaired.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s11-unpaired.png');
 
     for (const token of [tillToken, memberToken]) {
       const refused = await renew(token);

@@ -264,9 +264,7 @@ test.describe('backoffice/catalog', () => {
     expect((await createProductRes).status()).toBe(201);
 
     await expect(driver.heading('S2 Tripel', { level: 1 })).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-catalog-s2-product-detail.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-catalog-s2-product-detail.png');
 
     await driver.openProduct(seed.products.pilsner.id);
     const beforeCascade = await scenario.inspectCatalog({

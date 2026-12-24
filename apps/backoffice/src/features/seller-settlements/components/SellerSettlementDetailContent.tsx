@@ -317,7 +317,9 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
                     {t('detail.createdAt')}
                   </div>
                   <div className="mt-0.5 text-sm text-foreground">
-                    {formatDateTime(payout.createdAt ?? '', locale)}
+                    <time dateTime={payout.createdAt}>
+                      {formatDateTime(payout.createdAt ?? '', locale)}
+                    </time>
                   </div>
                 </div>
                 <div>
@@ -325,10 +327,12 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
                     {reversed ? t('detail.reversedAt') : t('detail.updatedAt')}
                   </div>
                   <div className="mt-0.5 text-sm text-foreground">
-                    {formatDateTime(
-                      (reversed && payout.reversedAt ? payout.reversedAt : payout.updatedAt) ?? '',
-                      locale,
-                    )}
+                    <time dateTime={reversed && payout.reversedAt ? payout.reversedAt : payout.updatedAt}>
+                      {formatDateTime(
+                        (reversed && payout.reversedAt ? payout.reversedAt : payout.updatedAt) ?? '',
+                        locale,
+                      )}
+                    </time>
                   </div>
                 </div>
               </div>
@@ -466,7 +470,9 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
                           {t('detail.pdfVersion', { id: version.id })}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {formatDateTime(version.createdAt, locale)}
+                          <time dateTime={version.createdAt}>
+                            {formatDateTime(version.createdAt, locale)}
+                          </time>
                         </div>
                       </div>
                       {pdf ? (
