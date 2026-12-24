@@ -64,6 +64,7 @@ export interface TransferTerminalPaymentResponse {
  * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion) - json:{"nullable":true}
  * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits - json:{"nullable":true}
  * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles - json:{"nullable":true}
+ * @property {boolean} fulfilledExternally.required - Whether this transfer credits a payment request that was marked as paid by hand instead of through Stripe
  * @property {integer} reversesId - ID of the transfer that this transfer reverses - json:{"nullable":true}
  * @property {integer} reversedById - ID of the transfer that reverses this transfer - json:{"nullable":true}
  */
@@ -84,6 +85,7 @@ export interface TransferResponse extends BaseResponse {
   creditInvoice?: BaseInvoiceResponse | null;
   terminalPayment?: TransferTerminalPaymentResponse | null;
   paymentRequest?: BasePaymentRequestResponse | null;
+  fulfilledExternally: boolean;
   reversesId?: number | null;
   reversedById?: number | null;
 }
@@ -121,7 +123,8 @@ export interface TransferAggregateResponse {
  * @property {TransferAggregateResponse} writeOffs.required - Aggregate over write-off transfers
  * @property {TransferAggregateResponse} inactiveAdministrativeCosts.required - Aggregate over inactive-administrative-cost transfers
  * @property {TransferAggregateResponse} terminalPayments.required - Aggregate over card-terminal credits
- * @property {TransferAggregateResponse} paymentRequests.required - Aggregate over credits for payment requests
+ * @property {TransferAggregateResponse} paymentRequests.required - Aggregate over credits for payment requests paid through Stripe
+ * @property {TransferAggregateResponse} externalPaymentRequests.required - Aggregate over credits for payment requests marked as paid by hand
  * @property {TransferAggregateResponse} manualCreations.required - Aggregate over orphaned transfers where fromId is null (money entering the system without a linked entity)
  * @property {TransferAggregateResponse} manualDeletions.required - Aggregate over orphaned transfers where toId is null (money leaving the system without a linked entity)
  * @property {TransferAggregateResponse} reversalCreations.required - Aggregate over reversals where fromId is null (money returned to a user)
@@ -140,6 +143,7 @@ export interface TransferSummaryResponse {
   inactiveAdministrativeCosts: TransferAggregateResponse;
   terminalPayments: TransferAggregateResponse;
   paymentRequests: TransferAggregateResponse;
+  externalPaymentRequests: TransferAggregateResponse;
   manualCreations: TransferAggregateResponse;
   manualDeletions: TransferAggregateResponse;
   reversalCreations: TransferAggregateResponse;

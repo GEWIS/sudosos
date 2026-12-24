@@ -22,6 +22,9 @@ import { expect } from 'chai';
 import { DataSource, QueryRunner } from 'typeorm';
 import Database from '../../src/database/database';
 import { PaymentRequestTransfer1797000000000 } from '../../src/migrations/1797000000000-payment-request-transfer';
+import {
+  TransferFulfilledExternally1798900000010,
+} from '../../src/migrations/1798900000010-transfer-fulfilled-externally';
 import User, { UserType } from '../../src/entity/user/user';
 import PaymentRequestService from '../../src/service/payment-request-service';
 import TransferService from '../../src/service/transfer-service';
@@ -31,6 +34,7 @@ import { finishTestDB } from '../helpers/test-helpers';
 
 describe('Payment request transfer migration', () => {
   const migration = new PaymentRequestTransfer1797000000000();
+  const externalMigration = new TransferFulfilledExternally1798900000010();
   let db: DataSource;
   let runner: QueryRunner;
 
@@ -45,10 +49,12 @@ describe('Payment request transfer migration', () => {
     await runner.dropForeignKey('transfer', fk);
     await runner.dropIndex('transfer', 'IDX_transfer_paymentRequestId');
     await runner.dropColumn('transfer', 'paymentRequestId');
+    await runner.dropColumn('transfer', 'fulfilledExternally');
   });
 
   afterAll(async () => {
     if (!await runner.hasColumn('transfer', 'paymentRequestId')) await migration.up(runner);
+    if (!await runner.hasColumn('transfer', 'fulfilledExternally')) await externalMigration.up(runner);
     await runner.release();
     await finishTestDB(db);
   });
@@ -84,12 +90,21 @@ describe('Payment request transfer migration', () => {
     expect(rows.map((row: { paymentRequestId: string | null }) => row.paymentRequestId))
       .to.deep.equal([request.id, request.id, request.id, null, null, null]);
     expect(await readLedger()).to.deep.equal(before);
+
+    await externalMigration.up(runner);
+    const external = await runner.query('SELECT id FROM transfer WHERE fulfilledExternally = 1');
+    expect(external).to.deep.equal([{ id: 3 }]);
+    expect(await readLedger()).to.deep.equal(before);
     const summary = await new TransferService().getTransferSummary({ toId: member.id });
     expect(summary.total.count).to.equal(6);
-    expect(summary.paymentRequests.count).to.equal(3);
+    expect(summary.paymentRequests.count).to.equal(2);
+    expect(summary.externalPaymentRequests.count).to.equal(1);
     expect(summary.deposits.count).to.equal(0);
     expect(summary.manualCreations.count).to.equal(3);
 
+    await externalMigration.down(runner);
+    expect(await runner.hasColumn('transfer', 'fulfilledExternally')).to.be.false;
+    expect(await readLedger()).to.deep.equal(before);
     await migration.down(runner);
     expect(await runner.hasColumn('transfer', 'paymentRequestId')).to.be.false;
     expect(await readLedger()).to.deep.equal(before);

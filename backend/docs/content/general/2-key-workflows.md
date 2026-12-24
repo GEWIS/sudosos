@@ -172,6 +172,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `PaymentRequest` (UUID pk, immutable amount, derived status)
 - `PaymentRequestAttempt` (join table) links a `PaymentRequest` to each `StripePaymentIntent` it spawned — one request can have many intents (retries)
 - Each credit records its source in `Transfer.paymentRequest`. A request is credited once. Requests closed before this rule may have two credits: one from an external fulfilment and one from a later Stripe payment. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
+- `Transfer.fulfilledExternally` marks a credit from `mark-fulfilled`. It counts in the transfer category `externalPaymentRequest`. Credits paid through Stripe count in `paymentRequest`, so their total can be compared with a Stripe payout.
 
 **Lifecycle (derived status)**
 - `PENDING` → `PAID` when a linked Stripe intent succeeds.

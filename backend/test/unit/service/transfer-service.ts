@@ -1032,7 +1032,8 @@ describe('TransferService', async (): Promise<void> => {
       expect(summary).to.have.all.keys([
         'total', 'deposits', 'payoutRequests', 'sellerPayouts',
         'invoices', 'creditInvoices', 'fines', 'waivedFines',
-        'writeOffs', 'inactiveAdministrativeCosts', 'terminalPayments', 'paymentRequests', 'manualCreations', 'manualDeletions',
+        'writeOffs', 'inactiveAdministrativeCosts', 'terminalPayments', 'paymentRequests', 'externalPaymentRequests',
+        'manualCreations', 'manualDeletions',
         'reversalCreations', 'reversalDeletions',
       ]);
     });
@@ -1241,19 +1242,38 @@ describe('TransferService', async (): Promise<void> => {
       const records = entities.map((t) => TransferService.asTransferResponse(t));
       expect(records).to.have.length(1);
       expect(records[0].paymentRequest!.uuid).to.equal(request.id);
+      expect(records[0].fulfilledExternally).to.be.true;
 
       const filters = { toId: member.id, fromDate: new Date(credit.createdAt.getTime() - 1000) };
       const manual = await new TransferService().getTransferAggregate({
         ...filters, category: TransferCategory.MANUAL_CREATION,
       });
       const linked = await new TransferService().getTransferAggregate({
-        ...filters, category: TransferCategory.PAYMENT_REQUEST,
+        ...filters, category: TransferCategory.EXTERNAL_PAYMENT_REQUEST,
       });
       expect(manual.count).to.equal(0);
       expect(linked.count).to.equal(1);
+
+      // An older request can also have a credit from a later Stripe payment.
+      const stripeCredit = await new TransferService().createTransfer({
+        amount: { amount: 500, precision: 2, currency: 'EUR' },
+        toId: member.id,
+        fromId: undefined,
+        description: 'pi_test_late',
+      }, { paymentRequest: request });
+      const idsOf = async (category: TransferCategory | TransferCategory[]) => (
+        await new TransferService().getTransfers({ ...filters, category })
+      )[0].map((t) => t.id);
+      expect(await idsOf(TransferCategory.EXTERNAL_PAYMENT_REQUEST)).to.deep.equal([credit.id]);
+      expect(await idsOf(TransferCategory.PAYMENT_REQUEST)).to.deep.equal([stripeCredit.id]);
+      expect(await idsOf([TransferCategory.PAYMENT_REQUEST, TransferCategory.EXTERNAL_PAYMENT_REQUEST]))
+        .to.have.members([credit.id, stripeCredit.id]);
+
       const summary = await new TransferService().getTransferSummary(filters);
+      expect(summary.externalPaymentRequests.count).to.equal(1);
+      expect(summary.externalPaymentRequests.total.getAmount()).to.equal(1234);
       expect(summary.paymentRequests.count).to.equal(1);
-      expect(summary.paymentRequests.total.getAmount()).to.equal(1234);
+      expect(summary.paymentRequests.total.getAmount()).to.equal(500);
       const { total, ...categories } = summary;
       expect(Object.values(categories).reduce((sum, item) => sum + item.count, 0)).to.equal(total.count);
       expect(Object.values(categories).reduce((sum, item) => sum + item.total.getAmount(), 0)).to.equal(total.total.getAmount());

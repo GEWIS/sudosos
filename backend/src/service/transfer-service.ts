@@ -107,6 +107,7 @@ const SUMMARY_CATEGORIES = {
   inactiveAdministrativeCosts: TransferCategory.INACTIVE_ADMINISTRATIVE_COST,
   terminalPayments: TransferCategory.TERMINAL_PAYMENT,
   paymentRequests: TransferCategory.PAYMENT_REQUEST,
+  externalPaymentRequests: TransferCategory.EXTERNAL_PAYMENT_REQUEST,
   manualCreations: TransferCategory.MANUAL_CREATION,
   manualDeletions: TransferCategory.MANUAL_DELETION,
   reversalCreations: TransferCategory.REVERSAL_CREATION,
@@ -190,12 +191,22 @@ export default class TransferService extends WithManager {
         transactionId: transfer.terminalPayment.finalTransaction?.id ?? null,
       } : null,
       paymentRequest: transfer.paymentRequest ? PaymentRequestService.asBasePaymentRequestResponse(transfer.paymentRequest) : null,
+      fulfilledExternally: transfer.fulfilledExternally,
       reversesId: transfer.reversesId ?? null,
       reversedById: transfer.reversedBy?.id ?? null,
     };
   }
 
-  public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
+  /**
+   * Creates a transfer without checking the request, see {@link verifyTransferRequest}.
+   * @param request - The transfer to create.
+   * @param credit - The payment request this transfer credits, and whether it was marked as paid
+   * by hand instead of through Stripe.
+   */
+  public async createTransfer(
+    request: TransferRequest,
+    credit: { paymentRequest?: PaymentRequest, fulfilledExternally?: boolean } = {},
+  ): Promise<Transfer> {
     const fromUser = request.fromId
       ? await this.manager.findOne(User, UserService.getOptions({ id: request.fromId, allowDeleted: true, allowPos: true }))
       : undefined;
@@ -213,7 +224,8 @@ export default class TransferService extends WithManager {
     return this.manager.getRepository(Transfer).save({
       createdAt: request.createdAt ? new Date(request.createdAt) : undefined,
       description: request.description,
-      paymentRequest,
+      paymentRequest: credit.paymentRequest,
+      fulfilledExternally: credit.fulfilledExternally ?? false,
       amountInclVat: dinero(request.amount),
       from: fromUser,
       to: toUser,
@@ -359,6 +371,10 @@ export default class TransferService extends WithManager {
     })));
   }
 
+  /**
+   * The relation to the record a transfer belongs to. A transfer without any of these is a
+   * manual one. External payment requests share the relation of `PAYMENT_REQUEST`.
+   */
   private static readonly CATEGORY_RELATION_MAP: Partial<Record<TransferCategory, string>> = {
     [TransferCategory.DEPOSIT]: 'deposit',
     [TransferCategory.PAYOUT_REQUEST]: 'payoutRequest',
@@ -398,6 +414,10 @@ export default class TransferService extends WithManager {
       case TransferCategory.DEPOSIT:
         // Older payment requests also have a StripeDeposit. Count their credit once.
         return query.innerJoin(`${alias}.deposit`, 'deposit').andWhere(`${alias}.paymentRequestId IS NULL`);
+      case TransferCategory.PAYMENT_REQUEST:
+      case TransferCategory.EXTERNAL_PAYMENT_REQUEST:
+        return query.andWhere(`${alias}.paymentRequestId IS NOT NULL`)
+          .andWhere(`${alias}.fulfilledExternally = ${category === TransferCategory.EXTERNAL_PAYMENT_REQUEST ? 1 : 0}`);
       default: {
         const rel = map[category];
         if (!rel) throw new InvalidInputError(`Unsupported transfer category: ${category}`);

@@ -667,7 +667,7 @@ export default class PaymentRequestService extends WithManager {
       toId: request.for.id,
       description: PaymentRequestService.describeExternalFulfilment(request, reason, actor),
       fromId: undefined,
-    }, request);
+    }, { paymentRequest: request, fulfilledExternally: true });
 
     request.paidAt = new Date();
     request.fulfilledBy = actor;
@@ -768,7 +768,7 @@ export default class PaymentRequestService extends WithManager {
         toId: request.for.id,
         description: paymentIntent.stripeId,
         fromId: undefined,
-      }, request);
+      }, { paymentRequest: request });
 
       const settled = await service.markPaid(request);
       await new AuditService(manager).log(SystemActor.STRIPE, {

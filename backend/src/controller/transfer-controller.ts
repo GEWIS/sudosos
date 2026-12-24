@@ -159,7 +159,7 @@ export default class TransferController extends BaseController {
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
    * @return {TransferAggregateResponse} 200 - Aggregate sum and count of matching transfers
    * @return {TransferErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -230,7 +230,7 @@ export default class TransferController extends BaseController {
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
    * @param {integer} take.query - How many transfers the endpoint should return
    * @param {integer} skip.query - How many transfers should be skipped (for pagination)
    * @return {PaginatedTransferResponse} 200 - All existing transfers

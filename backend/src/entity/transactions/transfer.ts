@@ -109,7 +109,10 @@ export enum TransferCategory {
   WRITE_OFF = 'writeOff',
   INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
   TERMINAL_PAYMENT = 'terminalPayment',
+  /** Credit for a payment request that was paid through Stripe. */
   PAYMENT_REQUEST = 'paymentRequest',
+  /** Credit for a payment request that was marked as paid by hand, so Stripe never pays it out. */
+  EXTERNAL_PAYMENT_REQUEST = 'externalPaymentRequest',
   /**
    * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
    * without a linked deposit, invoice, etc.
@@ -145,6 +148,8 @@ export enum TransferCategory {
  * @property {integer} type.required - The type of transfer.
  * @property {string} description - If the transfer is of type 'custom', this contains a
  * description of the transfer.
+ * @property {boolean} fulfilledExternally.required - Whether this transfer credits a payment
+ * request that was marked as paid by hand.
  * @property {integer} reversesId - The transfer that this transfer reverses, if any.
  */
 @Entity()
@@ -218,6 +223,13 @@ export default class Transfer extends BaseEntity {
   @ManyToOne(() => PaymentRequest, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'paymentRequestId' })
   public paymentRequest: PaymentRequest | null;
+
+  /**
+   * Whether this credits a payment request that was marked as paid by hand instead of through
+   * Stripe. Stored on the transfer, because an older request can have a credit of each kind.
+   */
+  @Column({ default: false })
+  public fulfilledExternally: boolean;
 
   @Column({ nullable: true })
   public reversesId?: number | null;
