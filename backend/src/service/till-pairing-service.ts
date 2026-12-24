@@ -299,7 +299,7 @@ export default class TillPairingService extends WithManager {
         }
         const pointOfSale = await m.findOne(PointOfSale, {
           where: { id: session.pointOfSaleId },
-          relations: { user: true },
+          relations: { user: { pointOfSale: true } },
         });
         if (!pointOfSale) return { status: 'SESSION_CLOSED' };
         const posTokenVersion = await new PointOfSaleService(m)
