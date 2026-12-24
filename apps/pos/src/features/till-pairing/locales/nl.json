@@ -9,10 +9,6 @@
     "codeLoading": "Nieuwe code ophalen",
     "address": "Geen camera? Open {{address}}"
   },
-  "paired": {
-    "selfService": "Leden loggen zelf in",
-    "cashier": "Een kassier slaat aan"
-  },
   "notice": {
     "checking": { "title": "Verbinden", "body": "Een moment." },
     "offline": {

@@ -5,7 +5,6 @@ import { expect, within } from 'storybook/test';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { NoticeScreen } from './NoticeScreen';
-import { PairedScreen } from './PairedScreen';
 import { UnpairedScreen, type UnpairedScreenProps } from './UnpairedScreen';
 
 const i18n = createSudososI18n({ en: { 'till-pairing': en }, nl: { 'till-pairing': nl } });
@@ -101,17 +100,3 @@ export const Checking: Story = { render: () => <NoticeScreen state="checking" />
 export const Offline: Story = { render: () => <NoticeScreen state="offline" /> };
 export const Maintenance: Story = { render: () => <NoticeScreen state="maintenance" /> };
 export const Failed: Story = { render: () => <NoticeScreen state="failed" /> };
-
-export const PairedStaffed: Story = {
-  render: () => <PairedScreen name="Borrel" ownerName="Borrelcommissie" selfService={false} />,
-};
-
-export const PairedSelfServiceLongName: Story = {
-  render: () => (
-    <PairedScreen
-      name="Bestuurskamer en gemeenschappelijke ruimte zelfbediening"
-      ownerName="Bijzondere Activiteiten en Borrelcommissie"
-      selfService
-    />
-  ),
-};

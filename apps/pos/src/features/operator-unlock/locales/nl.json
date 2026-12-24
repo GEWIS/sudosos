@@ -22,5 +22,11 @@
     "terms": "Accepteer eerst de algemene voorwaarden op de website. Log daarna hier opnieuw in.",
     "not-a-cashier": "Je kunt op deze kassa geen verkopen aanslaan.",
     "close": "Sluiten"
+  },
+  "signedIn": {
+    "signOut": "Uitloggen",
+    "settings": "Instellingen",
+    "linkCard": "Kaart koppelen",
+    "open": "Deze kassa is open"
   }
 }
