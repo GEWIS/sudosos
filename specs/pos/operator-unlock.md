@@ -3,7 +3,7 @@
 - **App:** `pos`, plus one sentence on `/pair` in `apps/wallet`
 - **Domain:** POS
 - **Wave:** 2
-- **Status:** `Approved` (Stage A, 2026-12-24)
+- **Status:** `Implemented` (Stage B, 2026-12-24)
 - **Backend controllers:** `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/member-authentication-secure-controller.ts`, `backend/src/controller/user-controller.ts` (`/:id/points-of-sale`, `/:id/authenticators/nfc`), `backend/src/controller/root-controller.ts` (`GET /public/banners`)
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md`, `backend/docs/content/general/3-system-architecture.md`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`, plus a fresh-context Nuance Auditor run on 2026-12-24. Its confirmed findings are folded in.
@@ -25,16 +25,16 @@ A paired till is a shared screen. On a self-service till, a member signs in, buy
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] A member unlocks a self-service till with their member number and PIN, in nine taps (`S1`).
-- [ ] Someone without a member number unlocks it with `E`, their number and PIN (`S2`).
-- [ ] A wrong number or PIN says so and lets them try again at once (`S3`).
-- [ ] A member unlocks the till by tapping their card (`S4`), and links a card there (`S5`).
-- [ ] A till that nobody touches for 30 seconds locks itself (`S6`).
-- [ ] Someone whose account is inactive, or who has not accepted the terms, is told why they cannot buy and what to do (`S7`).
-- [ ] An organ member switches the till to another till of their organs (`S8`), or unpairs it (`S9`).
-- [ ] A cashier opens a staffed till once with a PIN, and it stays open for the whole shift (`S10`).
-- [ ] Losing the connection, maintenance and losing the pairing never leave someone signed in unattended (`S11`).
-- [ ] A full-size till rotates active banners on its locked screen, and the tablet shows none (`S12`).
+- [x] A member unlocks a self-service till with their member number and PIN, in nine taps (`S1`).
+- [x] Someone without a member number unlocks it with `E`, their number and PIN (`S2`).
+- [x] A wrong number or PIN says so and lets them try again at once (`S3`).
+- [x] A member unlocks the till by tapping their card (`S4`), and links a card there (`S5`).
+- [x] A till that nobody touches for 30 seconds locks itself (`S6`).
+- [x] Someone whose account is inactive, or who has not accepted the terms, is told why they cannot buy and what to do (`S7`).
+- [x] An organ member switches the till to another till of their organs (`S8`), or unpairs it (`S9`).
+- [x] A cashier opens a staffed till once with a PIN, and it stays open for the whole shift (`S10`).
+- [x] Losing the connection, maintenance and losing the pairing never leave someone signed in unattended (`S11`).
+- [x] A full-size till rotates active banners on its locked screen, and the tablet shows none (`S12`).
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -130,7 +130,7 @@ This section is about self-service tills.
 
 ### Staffed till
 
-- **It asks for one sign-in** after pairing, a reload or a switch, by PIN or card. The title above the keypad says "Sign in to open this till".
+- **It asks for one sign-in** after pairing, a reload or a switch, by PIN or card.
 - **Only people who may ring up sales there can open it:** everyone the cashier picker offers (`GET /points-of-sale/:id/associates`), and admins. Anyone else reads "You cannot ring up sales on this till."
 - **It then stays open**, without an idle lock, also between sales and during a connection failure or maintenance.
 - **The till keeps the token of whoever opened it** in memory, for recording sales, and renews it every 30 minutes with `GET /authentication/refresh-token`. If the server rejects that token, the till asks for a sign-in again. A failed renewal for another reason is tried again every minute.
@@ -196,7 +196,7 @@ Tests live in `e2e/specs/pos/operator-unlock.spec.ts` and run in both POS profil
 - **Actor:** signed-in member with an old card, then a second member
 - **Action:** Anna opens "Link card" and taps a new card. The second member tries to link the same card.
 - **Visible outcome:** Anna reads that her old card stops working, then "Card linked". The new card unlocks the till and the old one does not. The second member reads "This card is already in use."
-- **Backend side effect:** `PUT /users/:id/authenticators/nfc` with her own lesser token answers `204`, then `400` with `valid: false` for the second member.
+- **Backend side effect:** `PUT /users/:id/authenticators/nfc` with her own lesser token answers `204`, then `409` with `code: 'NFC_ALREADY_IN_USE'` for the second member.
 
 ### Story S6: a till that nobody touches locks itself
 - **Actor:** signed-in member who walks away
@@ -267,11 +267,11 @@ This slice needs no backend change.
 - **Cache:** every query for a person has a key under `['till-user', userId]`. Locking cancels and removes that whole branch.
 - **Sign-in calls** use `gcTime: 0` and are reset when they end, because the mutation cache would otherwise keep the PIN and the token for five minutes. They use `networkMode: 'always'`, so a sign-in made offline fails instead of running after the person left. An answer that arrives after a lock or cancel is dropped.
 - **`pos-session.ts`** learns the difference between unpairing on purpose and losing the pairing. Today every missing token shows the "no longer paired" text.
-- **`apps/pos/src/features/operator-unlock/`:** screens and pure logic. `keypad.pure.ts` turns keys into number, PIN and submit. `card-reader.pure.ts` tells a card from typing. `idle.pure.ts` decides when to lock. `may-open-till.pure.ts` decides who may open a staffed till.
-- **Timers and listeners** live in hooks in `packages/api` or `packages/ui`, because `apps/` may not use `setTimeout` or `useEffect`. The lock compares clock times, so a browser that slows down its timers still locks on the next tick or touch.
-- **`apps/pos/src/layouts/`** composes pairing and unlock, because features may not import each other. `PairedScreen` goes away.
+- **`apps/pos/src/features/operator-unlock/`:** screens and pure logic. `keypad.pure.ts` turns keys into number, PIN and submit. `card-reader.pure.ts` tells a card from typing. `may-open-till.pure.ts` decides who may open a staffed till. `banners.pure.ts` filters and picks active banners. `idle.pure.ts` lives in `packages/api/src/till/` alongside `TillProvider` and `useTillPerson`.
+- **Timers and listeners** live in hooks in `packages/api` or `packages/ui` (`useIdleTimer`, `useWindowKeys`, `useMediaQuery`, `useRotationTimer`), because `apps/` may not use `setTimeout` or `useEffect`. The lock compares clock times, so a browser that slows down its timers still locks on the next tick or touch.
+- **`apps/pos/src/layouts/`** composes pairing and unlock via `TillLayout` and `features/till-pairing/gate.tsx`, because features may not import each other. `PairedScreen` goes away.
 - **Switching** stores the new till token through the session, like a finished pairing, and then clears every cached query.
-- **Scenario CLI:** `backend/cli/scenario/pos-operator-unlock.ts`, for members with a PIN, card, inactive state and unaccepted terms, and organs with several tills.
+- **Scenario CLI:** `backend/cli/scenario/pos-operator-unlock.ts` adds `unpair-pos`, `inspect-till-pair-audit`, and `arrange-pos-banners`; existing `arrange-user`, `profile-member`, `profile-nfc`, `arrange-pos`, and `arrange-till-token` handle members, cards, and tills.
 
 ## 7. Maintainer Nuance Questions (Stage A Sign-Off)
 
@@ -293,12 +293,12 @@ This slice needs no backend change.
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] All `N*` questions are resolved (2026-12-24).
-- [ ] This spec is merged on `next`.
-- [ ] `e2e/specs/pos/operator-unlock.spec.ts` covers `S1` to `S12` under `pos-screen` and `pos-tablet`.
-- [ ] `e2e/specs/pos/layout.spec.ts` checks the twelve keys, banner strip, sign out and Settings in every state, and the card icon on a self-service till, in `pos-screen`.
-- [ ] Unit tests cover the keypad, the card reader, the idle rule and who may open a staffed till.
-- [ ] Stories cover every state: empty, typing, checking, wrong, refused, settings loading, empty and failed.
-- [ ] `pnpm check` and `pnpm verify pos/operator-unlock` pass, with proof screenshots.
+- [x] This spec is merged on `next`.
+- [x] `e2e/specs/pos/operator-unlock.spec.ts` covers `S1` to `S12` under `pos-screen` and `pos-tablet`.
+- [x] `e2e/specs/pos/layout.spec.ts` checks the twelve keys, banner strip, sign out and Settings in every state, and the card icon on a self-service till, in `pos-screen`.
+- [x] Unit tests cover the keypad, the card reader, the idle rule, banner eligibility and who may open a staffed till.
+- [x] Stories cover every state: empty, typing, checking, wrong, refused, banner, signed in, settings loading, empty and failed.
+- [x] `pnpm check` and `pnpm verify pos/operator-unlock` pass, with proof screenshots.
 - [ ] GitHub Project Draft card moved to `In Review`.
 
 **Before the new POS goes live:** `N3` is checked on a real till with a real card.

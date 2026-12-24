@@ -115,8 +115,13 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Every answer shows for its own 30 seconds,** however long the request took. A request without an answer after 30 idle seconds counts as no connection and clears the number too, because the person may have left (`useUnlock.ts`).
 - **Repeated keys and keys with Ctrl, Alt or Meta never reach the keypad.** The card reader still gets them (`useTillKeys.ts`).
 - **"Wallet" is an internal name that members do not know,** so visible text says "website" (`locales/`).
-- **The message stands beside the keypad.** The grid has fixed rows, so no text can move a key (`UnlockPad.tsx`).
+- **The number and PIN fields slide over a fixed keypad, and errors render inside the active field.** When entry moves from number to PIN, the two-field track translates left so the PIN field sits directly above the keypad while the keypad never moves. Checking and error states replace the empty field in place and clear on the next tap (`UnlockPad.tsx`).
 - **A tap outside a refusal does not close it, and its button lies below the keypad.** Someone who is still tapping would miss why they were refused. The next card does close it, because that is the next person (`RefusalNotice.tsx`, `useUnlock.ts`).
+- **A signed-in screen still swallows card taps.** The card reader types `nfc`, the code and Enter; swallowing it while signed in keeps Enter from clicking a focused button such as "Sign out". Note for `pos/checkout`: a text search input must bypass the card reader so typing the letter `n` is never lost (`SignedInScreen.tsx`, `OpenTillScreen.tsx`, `useTillKeys.ts`).
+- **`TillLayout` loads the pairing gate through a glob above the route outlet.** Features cannot import each other, and mounting `TillProvider` above the gate keeps a signed-in person alive through a brief outage while hiding the screen behind the notice (`TillLayout.tsx`, `features/till-pairing/gate.tsx`).
+- **Public banners skip `Authorization` and are skipped on tablets.** `GET /public/banners` is pre-auth and session-independent, and `LockedBannerStrip` gates the query behind `(min-width: 1280px) and (min-height: 950px)` so a 1333 x 800 tablet renders no strip and sends no request (`client-setup.ts`, `session-queries.ts`, `domains/banners.ts`, `BannerStrip.tsx`).
+- **Settings sign-in moves initial focus onto `DialogContent`, and `LinkCardDialog` resets its mutation on settle.** Focusing the dialog container keeps Radix from focusing a button that Enter would press instead of advancing to the PIN; resetting the card mutation keeps the card code out of the mutation cache (`SettingsDialog.tsx`, `LinkCardDialog.tsx`).
+- **`useTillPerson` takes an optional `onIdle` callback.** On a staffed till, Settings shares that single idle timer so leaving and closing the dialog happen together without two timers racing (`use-till-person.ts`, `TillSettings.tsx`).
 
 ## Sign-in (`packages/auth`)
 
