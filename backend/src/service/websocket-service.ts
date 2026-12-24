@@ -32,11 +32,17 @@ import JsonWebToken from '../authentication/json-web-token';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import PointOfSaleService from './point-of-sale-service';
-import { TransactionResponse } from '../controller/response/transaction-response';
+import {
+  TransactionDeletedResponse,
+  TransactionReassignedResponse,
+  TransactionResponse,
+} from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
 import { parseRoom } from './websocket/room-parser';
 import { RoomPolicyRegistry, RoomRegistration } from './websocket/room-policy';
-import { InPosGuard, ForUserGuard, ForTerminalPaymentGuard } from './websocket/event-guards';
+import {
+  EventGuard, InPosGuard, ForUserGuard, ForTerminalPaymentGuard,
+} from './websocket/event-guards';
 import { EventRegistry, ResolvedRoom } from './websocket/event-registry';
 import { getPointOfSaleRelation } from './websocket/pos-relation-helper';
 import { getTerminalPaymentRelation } from './websocket/terminal-payment-relation-helper';
@@ -54,6 +60,12 @@ interface SocketData {
 
 /** The claims of a token that can change after the socket connected. */
 type FreshUserAuth = Pick<JsonWebToken, 'user' | 'roles' | 'organs'>;
+
+/** The transaction fields that pick the rooms a transaction event goes to. */
+interface TransactionRoomEvent {
+  from?: { id?: number };
+  pointOfSale?: { id?: number };
+}
 
 export interface WebSocketServiceOptions {
   tokenHandler: TokenHandler;
@@ -186,43 +198,61 @@ export default class WebSocketService {
       policy: async (context) => this.roleManager.can(context.token.roles, 'get', 'all', 'Transaction', ['*']),
     });
 
-    this.eventRegistry.register<TransactionResponse>('transaction:created', {
-      resolver: (transaction) => {
-        const rooms: ResolvedRoom[] = [];
-        
-        if (transaction.pointOfSale?.id) {
-          rooms.push({
-            roomName: `pos:${transaction.pointOfSale.id}:transactions`,
-            entityId: transaction.pointOfSale.id,
-          });
-        }
-        
-        if (transaction.from?.id) {
-          rooms.push({
-            roomName: `user:${transaction.from.id}:transactions`,
-            entityId: transaction.from.id,
-          });
-        }
-        
+    const transactionRooms = (transaction: TransactionRoomEvent): ResolvedRoom[] => {
+      const rooms: ResolvedRoom[] = [];
+
+      if (transaction.pointOfSale?.id) {
         rooms.push({
-          roomName: 'transactions:all',
-          entityId: null,
+          roomName: `pos:${transaction.pointOfSale.id}:transactions`,
+          entityId: transaction.pointOfSale.id,
         });
+      }
 
-        return rooms;
-      },
-      guard: async (transaction, roomContext) => {
-        if (roomContext.isGlobal) return true;
+      if (transaction.from?.id) {
+        rooms.push({
+          roomName: `user:${transaction.from.id}:transactions`,
+          entityId: transaction.from.id,
+        });
+      }
 
-        switch (roomContext.entityType) {
-          case 'pos':
-            return InPosGuard(transaction, roomContext);
-          case 'user':
-            return ForUserGuard(transaction, roomContext);
-          default:
-            return false;
-        }
-      },
+      rooms.push({
+        roomName: 'transactions:all',
+        entityId: null,
+      });
+
+      return rooms;
+    };
+
+    const transactionGuard: EventGuard<TransactionRoomEvent> = async (transaction, roomContext) => {
+      if (roomContext.isGlobal) return true;
+
+      switch (roomContext.entityType) {
+        case 'pos':
+          return InPosGuard(transaction, roomContext);
+        case 'user':
+          return ForUserGuard(transaction, roomContext);
+        default:
+          return false;
+      }
+    };
+
+    const registerTransactionEvent = <T extends TransactionRoomEvent>(eventType: string): void => {
+      this.eventRegistry.register<T>(eventType, {
+        resolver: transactionRooms,
+        guard: transactionGuard,
+      });
+    };
+
+    registerTransactionEvent<TransactionResponse>('transaction:created');
+    registerTransactionEvent<TransactionResponse>('transaction:updated');
+    registerTransactionEvent<TransactionDeletedResponse>('transaction:deleted');
+
+    this.eventRegistry.register<TransactionReassignedResponse>('transaction:reassigned', {
+      resolver: (transaction) => [{
+        roomName: `user:${transaction.from.id}:transactions`,
+        entityId: transaction.from.id,
+      }],
+      guard: async (transaction, roomContext) => ForUserGuard(transaction, roomContext),
     });
   }
 
@@ -657,6 +687,18 @@ export default class WebSocketService {
     await this.emit('transaction:created', transaction);
   }
 
+  public async emitTransactionUpdated(transaction: TransactionResponse): Promise<void> {
+    await this.emit('transaction:updated', transaction);
+  }
+
+  public async emitTransactionDeleted(transaction: TransactionDeletedResponse): Promise<void> {
+    await this.emit('transaction:deleted', transaction);
+  }
+
+  public async emitTransactionReassigned(transaction: TransactionReassignedResponse): Promise<void> {
+    await this.emit('transaction:reassigned', transaction);
+  }
+
   /**
    * Emits a terminal payment's new state to the room scoped to that payment.
    *
@@ -693,6 +735,30 @@ export default class WebSocketService {
    */
   public static async emitTransactionCreated(transaction: TransactionResponse): Promise<void> {
     await this.getInstance().emitTransactionCreated(transaction);
+  }
+
+  /**
+   * Delegates to the singleton instance.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
+   */
+  public static async emitTransactionUpdated(transaction: TransactionResponse): Promise<void> {
+    await this.getInstance().emitTransactionUpdated(transaction);
+  }
+
+  /**
+   * Delegates to the singleton instance.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
+   */
+  public static async emitTransactionDeleted(transaction: TransactionDeletedResponse): Promise<void> {
+    await this.getInstance().emitTransactionDeleted(transaction);
+  }
+
+  /**
+   * Delegates to the singleton instance.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
+   */
+  public static async emitTransactionReassigned(transaction: TransactionReassignedResponse): Promise<void> {
+    await this.getInstance().emitTransactionReassigned(transaction);
   }
 
   /**
