@@ -1,0 +1,26 @@
+{
+  "tapCard": "Or tap your card",
+  "pad": {
+    "number": "Number",
+    "pin": "PIN",
+    "pinTyped": "{{typed}} of {{length}} digits",
+    "keys": "Keypad",
+    "backspace": "Backspace"
+  },
+  "message": {
+    "checking": "One moment.",
+    "wrong": "Number or PIN is wrong",
+    "noPin": "No PIN yet? Set one on the website, under Profile.",
+    "unknownCard": "This card is not linked. Sign in with your PIN, then link it with the card button.",
+    "unknownCardStaffed": "This card is not linked. Sign in with your PIN, then link it at a till where you sign in yourself.",
+    "network": "No connection. Try again.",
+    "maintenance": "SudoSOS is in maintenance. Try again later.",
+    "unknown": "Something went wrong. Try again."
+  },
+  "refusal": {
+    "inactive": "Your account is not active, so you cannot buy here. Contact the board if this is wrong.",
+    "terms": "Accept the terms of service on the website first. Then sign in here again.",
+    "not-a-cashier": "You cannot ring up sales on this till.",
+    "close": "Close"
+  }
+}

@@ -44,4 +44,15 @@ describe('the card reader', () => {
     expect(readCard(stray.state, '5', 1001).handled).toBe(false);
     expect(type(['n', 'f', 'c', '7', 'Enter'], stray.state, 1001).code).toBe('7');
   });
+
+  it('reads a card that follows a stray n, however late in its second', () => {
+    const stray = type(['n']);
+    const start = readCard(stray.state, 'n', 990);
+    expect(start.handled).toBe(true);
+    expect(type(['f', 'c', '7', 'Enter'], start.state, 1100).code).toBe('7');
+  });
+
+  it('keeps an n inside a code', () => {
+    expect(type(['n', 'f', 'c', 'n', '7', 'Enter']).code).toBe('n7');
+  });
 });

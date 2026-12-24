@@ -1,7 +1,7 @@
 import type { PosSession } from '@sudosos/api';
 import { CloudOff, Construction, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { TillFrame } from './TillFrame';
+import { TillFrame } from '../../../layouts/TillFrame';
 
 export type NoticeState = Exclude<PosSession['state'], 'paired' | 'unpaired'>;
 

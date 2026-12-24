@@ -84,6 +84,8 @@ tile   = 257 x 80
 | Flow | Taps |
 | --- | --- |
 | Member unlocks with a five-digit number | 5 digits, then 4 PIN digits. The number field moves on after the fifth digit and the PIN submits on its fourth. |
+| Member unlocks with a four-digit number from 4001 to 9999 | 4 digits, then 4 PIN digits. The number field moves on after the fourth digit. |
+| Someone unlocks with `E` | `E`, the digits, a tap on the PIN field if there are fewer than five, then 4 PIN digits. |
 | Member buys one product | Product, Checkout. A 3-second countdown runs in the Checkout button before the sale is recorded. |
 | Cashier charges a member | Product, buyer button, type a name, result, Checkout, own name. Picking the name records the sale at once, without a countdown, and resets the till to "no one". |
 

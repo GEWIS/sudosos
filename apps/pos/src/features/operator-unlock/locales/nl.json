@@ -1,0 +1,26 @@
+{
+  "tapCard": "Of scan je kaart",
+  "pad": {
+    "number": "Nummer",
+    "pin": "Pincode",
+    "pinTyped": "{{typed}} van {{length}} cijfers",
+    "keys": "Cijfertoetsen",
+    "backspace": "Wissen"
+  },
+  "message": {
+    "checking": "Een moment.",
+    "wrong": "Nummer of pincode klopt niet",
+    "noPin": "Nog geen pincode? Stel er een in op de website, onder Profiel.",
+    "unknownCard": "Deze kaart is niet gekoppeld. Log in met je pincode en koppel de kaart daarna met de kaartknop.",
+    "unknownCardStaffed": "Deze kaart is niet gekoppeld. Log in met je pincode en koppel de kaart aan een kassa waar je zelf inlogt.",
+    "network": "Geen verbinding. Probeer het opnieuw.",
+    "maintenance": "SudoSOS is in onderhoud. Probeer het later opnieuw.",
+    "unknown": "Er ging iets mis. Probeer het opnieuw."
+  },
+  "refusal": {
+    "inactive": "Je account is niet actief, dus je kunt hier niets kopen. Neem contact op met het bestuur als dit niet klopt.",
+    "terms": "Accepteer eerst de algemene voorwaarden op de website. Log daarna hier opnieuw in.",
+    "not-a-cashier": "Je kunt op deze kassa geen verkopen aanslaan.",
+    "close": "Sluiten"
+  }
+}

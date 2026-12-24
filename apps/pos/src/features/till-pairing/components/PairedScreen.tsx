@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { TillFrame } from './TillFrame';
+import { TillFrame } from '../../../layouts/TillFrame';
 
 export interface PairedScreenProps {
   name: string;
