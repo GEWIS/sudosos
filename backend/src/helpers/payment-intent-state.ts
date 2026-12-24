@@ -44,6 +44,15 @@ export function isPaymentIntentCancelled(intent: StripePaymentIntent): boolean {
 }
 
 /**
+ * Whether the payer may still complete the intent: not succeeded and not cancelled.
+ * A failed intent stays payable at Stripe.
+ */
+export function isPaymentIntentPayable(intent: StripePaymentIntent): boolean {
+  return !isPaymentIntentCancelled(intent)
+    && !hasPaymentIntentState(intent, StripePaymentIntentState.SUCCEEDED);
+}
+
+/**
  * Whether a payment is on its way: the intent is processing, without any outcome yet.
  */
 export function isPaymentIntentProcessing(intent: StripePaymentIntent): boolean {

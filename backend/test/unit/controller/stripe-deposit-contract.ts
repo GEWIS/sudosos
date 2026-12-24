@@ -44,6 +44,11 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import StripeService, { DEPOSIT_RESERVATION_WINDOW_MS, StripeFactory } from '../../../src/service/stripe-service';
 import { ensureProductionRoles, signTokenFor, tokenFor } from '../../helpers/user-factory';
+import { toMySQLString } from '../../../src/helpers/timestamps';
+import { PayoutRequestSeeder } from '../../seed';
+import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 
 const money = (amount: number) => DineroTransformer.Instance.from(amount);
 
@@ -201,6 +206,21 @@ describe('Stripe deposit contract', () => {
       expect(createIntent).to.have.been.calledOnce;
     });
 
+    it.each([
+      ['an active', true], ['an inactive', false],
+    ] as const)('refuses a debt of %s account that is too small for Stripe', async (_, active) => {
+      await Transfer.save({ fromId: localUser.id, amountInclVat: money(49) });
+      await User.update(localUser.id, { active });
+      const res = await post({ amount: money(49).toObject() });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('AMOUNT_TOO_LOW');
+      expect(createIntent).not.to.have.been.called;
+
+      createIntent.resolves({ id: `pi_smallest_${localUser.id}`, client_secret: 'secret_test' });
+      await Transfer.save({ fromId: localUser.id, amountInclVat: money(1) });
+      expect((await post({ amount: money(50).toObject() })).status).to.equal(201);
+    });
+
     it.each([null, '', '   '])('fails without persisting an unusable intent for secret %j', async (secret) => {
       createIntent.resolves({ id: 'pi_missing', client_secret: secret });
       const res = await post({ amount });
@@ -322,6 +342,210 @@ describe('Stripe deposit contract', () => {
 
     it('accepts a 255 character key', async () => {
       expect((await post(1000, 'k'.repeat(255))).status).to.equal(201);
+    });
+  });
+
+  describe('POST /deposits for inactive accounts and waiting payout requests', () => {
+    let sequence = 0;
+    const post = (value: number, key?: string) => {
+      const headers: Record<string, string> = { Authorization: `Bearer ${userToken}` };
+      if (key !== undefined) headers['Idempotency-Key'] = key;
+      return request(app).post('/stripe/deposits').set(headers).send({ amount: money(value).toObject() });
+    };
+    const charge = (value: number) => Transfer.save({ fromId: localUser.id, amountInclVat: money(value) });
+    const fund = (value: number) => Transfer.save({ toId: localUser.id, amountInclVat: money(value) });
+    const deactivate = () => User.update(localUser.id, { active: false });
+    const expectInactive = (res: { status: number, body: { code: string } }) => {
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_INACTIVE');
+      expect(specification.validateModel('UserInactiveErrorResponse', res.body, false, true).valid).to.be.true;
+    };
+    /** Makes an open intent older than the time that an unpaid checkout blocks other payments. */
+    const age = (stripeId: string) => connection.query(
+      'UPDATE stripe_payment_intent SET createdAt = ? WHERE stripeId = ?',
+      [toMySQLString(new Date(Date.now() - DEPOSIT_RESERVATION_WINDOW_MS - 60000)), stripeId],
+    );
+
+    beforeEach(() => {
+      createIntent.reset();
+      retrieveIntent.reset();
+      cancelIntent.reset();
+      createIntent.callsFake(async () => {
+        sequence += 1;
+        return { id: `pi_inactive_${sequence}`, client_secret: `secret_inactive_${sequence}` };
+      });
+      retrieveIntent.callsFake(async (id: string) => ({
+        id, status: 'requires_payment_method', client_secret: id.replace('pi_', 'secret_'),
+      }));
+      cancelIntent.resolves({ status: 'canceled' });
+    });
+
+    it('lets an inactive account pay exactly its debt', async () => {
+      await charge(1200);
+      await deactivate();
+
+      expectInactive(await post(1199));
+      expectInactive(await post(1201));
+      expect(createIntent).not.to.have.been.called;
+      expect((await post(1200)).status).to.equal(201);
+    });
+
+    it.each([0, 1000])('refuses an inactive account with a balance of %i cents', async (balance) => {
+      if (balance > 0) await fund(balance);
+      await deactivate();
+
+      for (const value of [-balance, 0, balance, 1000]) expectInactive(await post(value));
+      expect(createIntent).not.to.have.been.called;
+    });
+
+    it('refuses a second payment while a deposit is open, and replays the first', async () => {
+      await charge(1200);
+      await deactivate();
+      const first = await post(1200, 'debt');
+      expect(first.status).to.equal(201);
+
+      expectInactive(await post(1200));
+      expectInactive(await post(1200, 'debt-2'));
+      const again = await post(1200, 'debt');
+      expect(again.status).to.equal(201);
+      expect(again.body).to.deep.equal(first.body);
+      expect(createIntent).to.have.been.calledOnce;
+    });
+
+    it('refuses a deposit while a payment link of the account is open', async () => {
+      await charge(1200);
+      await deactivate();
+      const link = await Object.assign(new PaymentRequest(), {
+        for: localUser, createdBy: adminUser, amount: money(1200), expiresAt: new Date(Date.now() + 86400000),
+      }).save();
+      const intent = await StripePaymentIntent.save({ stripeId: 'pi_open_link', amount: money(1200) } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: link.id, paymentIntentId: intent.id });
+
+      expectInactive(await post(1200));
+      expect(createIntent).not.to.have.been.called;
+    });
+
+    it('lets only one of two concurrent starts pay the debt', async () => {
+      await charge(1200);
+      await deactivate();
+      const statuses = (await Promise.all([post(1200), post(1200)])).map((res) => res.status);
+      expect(statuses.sort()).to.deep.equal([201, 409]);
+      expect(await StripeDeposit.countBy({ to: { id: localUser.id } })).to.equal(1);
+    });
+
+    it('refuses to replay an unpaid deposit that would add money, but still replays a paid one', async () => {
+      const first = await post(1000, 'before');
+      expect(first.status).to.equal(201);
+      await deactivate();
+      expectInactive(await post(1000, 'before'));
+
+      const { stripePaymentIntent } = await StripeDeposit.findOneByOrFail({ id: first.body.id });
+      await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.SUCCEEDED });
+      const paid = await post(1000, 'before');
+      expect(paid.status).to.equal(201);
+      expect(paid.body.id).to.equal(first.body.id);
+    });
+
+    it('checks the debt again after calling Stripe and cancels the intent when it changed', async () => {
+      await charge(1200);
+      await deactivate();
+      createIntent.callsFake(async () => {
+        await charge(100);
+        return { id: 'pi_debt_changed', client_secret: 'secret_debt_changed' };
+      });
+
+      expectInactive(await post(1200));
+      expect(cancelIntent).to.have.been.calledOnceWith('pi_debt_changed');
+      expect(await StripePaymentIntent.countBy({ stripeId: 'pi_debt_changed' })).to.equal(0);
+    });
+
+    it('cancels an abandoned checkout at Stripe before it starts a new payment', async () => {
+      await charge(1200);
+      await deactivate();
+      const abandoned = await post(1200);
+      await age(abandoned.body.stripeId);
+
+      const res = await post(1200);
+
+      expect(res.status).to.equal(201);
+      expect(res.body.id).to.not.equal(abandoned.body.id);
+      expect(cancelIntent).to.have.been.calledOnceWith(abandoned.body.stripeId);
+    });
+
+    it('refuses the save when the account becomes inactive with an old checkout still payable', async () => {
+      await charge(1200);
+      const old = await post(1200);
+      await age(old.body.stripeId);
+      createIntent.onSecondCall().callsFake(async () => {
+        await deactivate();
+        return { id: 'pi_deactivated', client_secret: 'secret_deactivated' };
+      });
+
+      expectInactive(await post(1200));
+      expect(cancelIntent).to.have.been.calledOnceWith('pi_deactivated');
+      expect(await StripePaymentIntent.countBy({ stripeId: 'pi_deactivated' })).to.equal(0);
+      expect(await StripeDeposit.countBy({ to: { id: localUser.id } })).to.equal(1);
+
+      expect((await post(1200)).status).to.equal(201);
+      expect(cancelIntent).to.have.been.calledTwice;
+      expect(cancelIntent.secondCall.args[0]).to.equal(old.body.stripeId);
+    });
+
+    it('starts a payment when Stripe cancelled the old checkout but the webhook has not arrived', async () => {
+      await charge(1200);
+      await deactivate();
+      const old = await post(1200);
+      await age(old.body.stripeId);
+      retrieveIntent.resolves({ status: 'canceled' });
+
+      expect((await post(1200)).status).to.equal(201);
+      expect(cancelIntent).not.to.have.been.called;
+    });
+
+    it('refuses a new payment when an old checkout turns out to be paid at Stripe', async () => {
+      await charge(1200);
+      await deactivate();
+      const old = await post(1200);
+      await age(old.body.stripeId);
+      retrieveIntent.resolves({ status: 'succeeded' });
+
+      expectInactive(await post(1200));
+      expect(cancelIntent).not.to.have.been.called;
+      expect(createIntent).to.have.been.calledOnce;
+    });
+
+    it('keeps blocking on an old deposit that is processing', async () => {
+      await charge(1200);
+      await deactivate();
+      const old = await post(1200);
+      await age(old.body.stripeId);
+      const { stripePaymentIntent } = await StripeDeposit.findOneByOrFail({ id: old.body.id });
+      await StripePaymentIntentStatus.save({ stripePaymentIntent, state: State.PROCESSING });
+
+      expectInactive(await post(1200));
+      expect(retrieveIntent).not.to.have.been.called;
+    });
+
+    it.each([true, false])('refuses everything while a payout request waits, with active %s', async (active) => {
+      await charge(1200);
+      if (!active) await deactivate();
+      expect((await post(1200, 'open')).status).to.equal(201);
+      const payoutRequest = await new PayoutRequestSeeder().init(localUser);
+
+      expectInactive(await post(1200));
+      expectInactive(await post(1200, 'open'));
+      expectInactive(await post(2000));
+
+      await PayoutRequestStatus.save({ payoutRequest, state: PayoutRequestState.DENIED } as PayoutRequestStatus);
+      expect((await post(1200, 'open')).status).to.equal(201);
+    });
+
+    it('does not limit an active account to its debt or to one open payment', async () => {
+      await charge(1200);
+      expect((await post(1000)).status).to.equal(201);
+      expect((await post(1200)).status).to.equal(201);
+      expect((await post(2000)).status).to.equal(201);
+      expect(cancelIntent).not.to.have.been.called;
     });
   });
 

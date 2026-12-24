@@ -112,6 +112,7 @@ A **payment request** is a fixed-amount, time-bounded invitation to top up a spe
 - A successful payment **always credits the recipient's balance** via the standard Stripe deposit transfer (void → user). It is a pure top-up primitive.
 - Cancellation is explicit and audit-tracked (`cancelledBy`, `cancelledAt`). To "change the amount", cancel and create a new one.
 - An admin escape hatch marks a request fulfilled out-of-band (e.g. bank transfer) — this creates the credit transfer manually.
+- A request for an inactive user can only be for their exact debt. If the debt changes, the request can no longer be paid.
 
 Payment requests and **invoices** overlap conceptually (both top up a balance) but differ in who owns settlement: invoices pre-create their own credit transfer, payment requests delegate to the Stripe deposit. A future "invoice via payment link" flow will compose them by having the invoice skip pre-creating a transfer when a payment request is attached.
 

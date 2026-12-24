@@ -1225,7 +1225,8 @@ describe('TransferService', async (): Promise<void> => {
     });
 
     it('getTransfers returns the payment request of its credit', async () => {
-      const member = ctx.users[0];
+      // The seeded users have waiting payout requests, which block a payment request.
+      const member = await User.save({ firstName: 'Beneficiary', type: UserType.MEMBER, active: true } as User);
       const request = await new PaymentRequestService().createPaymentRequest({
         for: member,
         createdBy: member,

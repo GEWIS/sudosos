@@ -467,7 +467,7 @@ export default class UserService extends WithManager {
    * @param userId - The user whose open intents to collect.
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
    */
-  private static async collectOpenIntents(
+  public static async collectOpenIntents(
     userId: number, manager: EntityManager,
   ): Promise<StripePaymentIntent[]> {
     const intents = new Map<number, StripePaymentIntent>();

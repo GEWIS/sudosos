@@ -2631,6 +2631,12 @@ export type DeleteUser409Response = OpenDepositsErrorResponse | UserErrorRespons
 export type Deposit400Response = StripeDepositLimitResponse | ValidationResponse;
 
 /**
+ * @type Deposit409Response
+ * @export
+ */
+export type Deposit409Response = IdempotencyKeyErrorResponse | UserInactiveErrorResponse;
+
+/**
  * 
  * @export
  * @interface DineroObject
@@ -5017,6 +5023,7 @@ export const PaymentRequestErrorResponseCodeEnum = {
     DescriptionTooLong: 'DESCRIPTION_TOO_LONG',
     InvalidBeneficiary: 'INVALID_BENEFICIARY',
     UserDeleted: 'USER_DELETED',
+    UserInactive: 'USER_INACTIVE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PaymentInProgress: 'PAYMENT_IN_PROGRESS',
     ReasonRequired: 'REASON_REQUIRED',
@@ -9130,6 +9137,32 @@ export interface UserFineGroupResponse {
      */
     'fines': Array<FineResponse>;
 }
+/**
+ * 
+ * @export
+ * @interface UserInactiveErrorResponse
+ */
+export interface UserInactiveErrorResponse {
+    /**
+     * A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+     * @type {string}
+     * @memberof UserInactiveErrorResponse
+     */
+    'code': UserInactiveErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof UserInactiveErrorResponse
+     */
+    'message': string;
+}
+
+export const UserInactiveErrorResponseCodeEnum = {
+    UserInactive: 'USER_INACTIVE'
+} as const;
+
+export type UserInactiveErrorResponseCodeEnum = typeof UserInactiveErrorResponseCodeEnum[keyof typeof UserInactiveErrorResponseCodeEnum];
+
 /**
  * 
  * @export

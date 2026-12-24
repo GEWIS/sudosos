@@ -120,7 +120,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposits` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
+- `POST /stripe/deposits` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment, except for a debt under €0.50, which Stripe cannot charge. The balance cap still applies. A 409 `USER_INACTIVE` means that the account may not start this payment now (see the checks below).
 - `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
 - Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
@@ -133,6 +133,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - webhook event authenticity (signature verification)
+- inactive accounts: an inactive account can only pay off its exact debt, by top-up or payment link, and never adds money. `PaymentStartService.assertMayStart` checks this with the user locked, before the payment intent is created and again when it is saved. It answers 409 `USER_INACTIVE` for any other amount, at a balance of €0.00 or more, and while another deposit or payment-link intent of the account is open. Repeating a start with the same `Idempotency-Key`, or resuming the same payment link, does not count as another payment. An unpaid checkout of more than an hour old does not count either: it is cancelled at Stripe before the next payment starts
+- waiting payout requests: no deposit or payment link can start for an account with a payout request in state `CREATED`, active or not (409 `USER_INACTIVE`). Repeating or resuming a start that can still be paid is refused too
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
 - a success that cannot be booked: the credit and the `SUCCEEDED` status roll back together, the webhook answers 500 and Stripe delivers the event again. `StripePaymentIntent.settlementFailedAt` holds the first failure until a delivery books the payment, and the audit log gets one `stripe_deposit.settle_failed`, `terminal_payment.settle_failed` or `payment_request.settle_failed` with the Stripe id. A success after a stored cancellation is recorded the same way, but it answers 204 and is never booked, so it needs a manual refund in Stripe
@@ -197,6 +199,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 **Critical checks**
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
 - the amount must be at least 0.50 euro, the smallest charge Stripe accepts, and in the system currency and precision (`400 INVALID_AMOUNT`)
+- a request for an inactive user must be for their exact debt, when it is created and each time its payment starts. A link that no longer matches the debt answers `409 USER_INACTIVE`, and so does every link while a payout request of the beneficiary waits. The deposit checks above have the full rule. Marking a request fulfilled does not start a payment, so it is not limited
 - a request of a deleted user cannot be marked fulfilled (`409 USER_DELETED`), because that would credit a closed account
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests. Starting again returns the checkout that is still open, on any device, so a request has one payable intent; while a payment is processing it answers `409 PAYMENT_IN_PROGRESS`.

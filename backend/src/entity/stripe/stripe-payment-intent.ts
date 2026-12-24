@@ -31,6 +31,9 @@ import StripeDeposit from './stripe-deposit';
 import type TerminalPayment from '../transactions/terminal/terminal-payment';
 import PaymentRequestAttempt from '../payment-request/payment-request-attempt';
 
+/** Smallest charge in euro cents that Stripe accepts. It refuses to create an intent for less. */
+export const STRIPE_MIN_AMOUNT = 50;
+
 /**
  * @typedef {BaseEntity} StripePaymentIntent
  * @property {Array.<StripePaymentIntentStatus>} paymentIntentStatuses.required - The
