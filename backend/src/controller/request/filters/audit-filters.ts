@@ -28,26 +28,45 @@ import { InvalidInputError } from '../../../errors';
 import { AuditAction, AuditEntityType, SystemActor } from '../../../entity/audit/audit-log-entry';
 import { AuditLogFilterParameters } from '../../../service/audit-service';
 
+/**
+ * Parses a query parameter that can be repeated, and leaves out duplicates.
+ * @param name - The name of the parameter, for the error message.
+ * @param input - The parsed value or values.
+ * @param options - The values that are allowed.
+ * @returns `undefined` if the parameter is not given.
+ * @throws InvalidInputError if any of the values is not allowed.
+ */
+function asValues<T extends string>(name: string, input: unknown, options: T[]): T[] | undefined {
+  if (input === undefined) return undefined;
+  // The query parser returns more than 20 repeated values as an object with their indexes as keys.
+  const values = typeof input === 'object' ? Object.values(input) : [input];
+  const invalid = values.filter((value) => !options.includes(value));
+  if (invalid.length > 0) {
+    throw new InvalidInputError(`Invalid ${name} '${invalid.join(', ')}'. Must be one of: ${options.join(', ')}`);
+  }
+  return [...new Set(values)];
+}
+
 export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFilterParameters {
-  const { systemActor, action, entityType, entityId } = req.query;
+  const { systemActor, entityId } = req.query;
+  const actions = asValues('action', req.query.action, Object.values(AuditAction));
+  const entityTypes = asValues('entityType', req.query.entityType, Object.values(AuditEntityType));
   if (systemActor !== undefined && !Object.values(SystemActor).includes(systemActor as SystemActor)) {
     throw new InvalidInputError(`Invalid systemActor '${systemActor}'. Must be one of: ${Object.values(SystemActor).join(', ')}`);
   }
-  if (action !== undefined && !Object.values(AuditAction).includes(action as AuditAction)) {
-    throw new InvalidInputError(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
-  }
-  if (entityType !== undefined && !Object.values(AuditEntityType).includes(entityType as AuditEntityType)) {
-    throw new InvalidInputError(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
-  }
   if (entityId !== undefined && (typeof entityId !== 'string' || entityId.length === 0 || entityId.length > 64)) {
     throw new InvalidInputError('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
+  }
+  // Ids repeat across entity types, so an id alone does not point to one object.
+  if (entityId !== undefined && entityTypes?.length !== 1) {
+    throw new InvalidInputError('An entityId needs exactly one entityType.');
   }
   return {
     actorId: asNumber(req.query.actorId),
     systemActor: systemActor as SystemActor | undefined,
     automated: asStrictBoolean(req.query.automated, 'automated'),
-    action: action as AuditAction,
-    entityType: entityType as AuditEntityType,
+    actions,
+    entityTypes,
     entityId: entityId as string | undefined,
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),

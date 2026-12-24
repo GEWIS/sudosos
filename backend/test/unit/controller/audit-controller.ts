@@ -30,6 +30,10 @@ import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
+import { PointOfSaleSeeder } from '../../seed';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
+import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
+import { UserType } from '../../../src/entity/user/user';
 
 describe('AuditController', () => {
   let ctx: DefaultContext & {
@@ -51,6 +55,8 @@ describe('AuditController', () => {
     const adminToken = await signTokenFor(admin, c.tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, c.tokenHandler);
 
+    // As in src/index.ts, because this parser changes shape above 20 repeated values.
+    c.app.set('query parser', 'extended');
     c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     c.app.use('/audit-logs', new AuditController({
@@ -120,13 +126,15 @@ describe('AuditController', () => {
 
     it('should offer the same values as query parameters', () => {
       const parameters = (ctx.specification as unknown as {
-        paths: Record<string, { get: { parameters: { name: string, schema?: { enum?: string[] } }[] } }>,
+        paths: Record<string, { get: {
+          parameters: { name: string, schema?: { enum?: string[], items?: { enum?: string[] } } }[],
+        } }>,
       }).paths['/audit-logs'].get.parameters;
-      const enumOf = (name: string) => parameters.find((p) => p.name === name)?.schema?.enum;
+      const schemaOfParameter = (name: string) => parameters.find((p) => p.name === name)?.schema;
 
-      expect(enumOf('action')).to.have.members(Object.values(AuditAction));
-      expect(enumOf('entityType')).to.have.members(Object.values(AuditEntityType));
-      expect(enumOf('systemActor')).to.have.members(Object.values(SystemActor));
+      expect(schemaOfParameter('action')?.items?.enum).to.have.members(Object.values(AuditAction));
+      expect(schemaOfParameter('entityType')?.items?.enum).to.have.members(Object.values(AuditEntityType));
+      expect(schemaOfParameter('systemActor')?.enum).to.have.members(Object.values(SystemActor));
     });
   });
 
@@ -271,6 +279,67 @@ describe('AuditController', () => {
       expect(res.body._pagination.count).to.equal(1);
     });
 
+    describe('repeated filters', () => {
+      it.each([
+        { query: 'action=invoice.create&action=product.delete', expected: ['product.delete', 'invoice.create'] },
+        { query: 'entityType=Invoice&entityType=Product', expected: ['product.delete', 'invoice.delete', 'invoice.create'] },
+        { query: 'entityType=Product&entityType=Banner', expected: ['product.delete'] },
+        { query: 'entityType=Invoice&action=invoice.create&action=product.delete', expected: ['invoice.create'] },
+        { query: 'entityType=Invoice&entityType=Invoice&entityId=1', expected: ['invoice.delete', 'invoice.create'] },
+      ])('should match any of the values of $query', async ({ query, expected }) => {
+        const res = await request(ctx.app)
+          .get(`/audit-logs?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect((res.body.records as AuditLogEntryResponse[]).map((e) => e.action)).to.deep.equal(expected);
+        expect(res.body._pagination.count).to.equal(expected.length);
+      });
+
+      it('should accept every action but one', async () => {
+        const query = Object.values(AuditAction)
+          .filter((action) => action !== AuditAction.PRODUCT_DELETE)
+          .map((action) => `action=${action}`).join('&');
+        const res = await request(ctx.app)
+          .get(`/audit-logs?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination.count).to.equal(2);
+      });
+    });
+
+    it('should return the type of the actor, and the till when one acted', async () => {
+      await new PointOfSaleSeeder().seed([ctx.admin]);
+      const tills = await PointOfSale.find({ relations: { user: true }, withDeleted: true });
+      const till = tills.find(({ deletedAt }) => deletedAt === null)!;
+      const deletedTill = tills.find(({ id }) => id !== till.id)!;
+      for (const { user } of [till, deletedTill]) {
+        await new AuditService().log(user, {
+          action: AuditAction.TERMINAL_PAYMENT_START, entityType: AuditEntityType.TERMINAL_PAYMENT, entityId: 1,
+        });
+      }
+      await PointOfSale.softRemove(deletedTill);
+
+      const res = await request(ctx.app)
+        .get('/audit-logs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel('PaginatedAuditLogEntryResponse', res.body, false, true).valid).to.be.true;
+      const [byDeletedTill, byTill, byAdmin] = res.body.records as AuditLogEntryResponse[];
+      for (const [entry, pos] of [[byTill, till], [byDeletedTill, deletedTill]] as const) {
+        const { name } = await PointOfSaleRevision.findOneOrFail({
+          where: { pointOfSaleId: pos.id, revision: pos.currentRevision }, withDeleted: true,
+        });
+        expect(entry.actor.type).to.equal(UserType.POINT_OF_SALE);
+        expect(entry.actor.pos.id).to.equal(pos.id);
+        expect(entry.actor.pos.name).to.equal(name);
+      }
+      expect(byAdmin.actor.type).to.equal(UserType.LOCAL_ADMIN);
+      expect(byAdmin.actor.pos).to.be.undefined;
+    });
+
     it('should adhere to pagination', async () => {
       const res = await request(ctx.app)
         .get('/audit-logs?take=2&skip=1')
@@ -363,10 +432,15 @@ describe('AuditController', () => {
       ['automated is not a boolean', 'automated=nope'],
       ['automated is empty', 'automated='],
       ['action is unknown', 'action=invoice.explode'],
+      ['one of several actions is unknown', 'action=invoice.create&action=invoice.explode'],
+      ['action is empty', 'action='],
       ['entityType is unknown', 'entityType=Unicorn'],
-      ['entityId is given twice', 'entityId=1&entityId=2'],
-      ['entityId is empty', 'entityId='],
-      ['entityId is too long', `entityId=${'x'.repeat(65)}`],
+      ['one of several entityTypes is unknown', 'entityType=Invoice&entityType=Unicorn'],
+      ['entityId has no entityType', 'entityId=1'],
+      ['entityId has several entityTypes', 'entityType=Invoice&entityType=Product&entityId=1'],
+      ['entityId is given twice', 'entityType=Invoice&entityId=1&entityId=2'],
+      ['entityId is empty', 'entityType=Invoice&entityId='],
+      ['entityId is too long', `entityType=Invoice&entityId=${'x'.repeat(65)}`],
       ['fromDate is not a date', 'fromDate=yesterday-ish'],
       ['tillDate is not a date', 'tillDate=tomorrow-ish'],
     ].forEach(([reason, query]) => {

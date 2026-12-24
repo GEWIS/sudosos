@@ -228,7 +228,7 @@ describe('AuditService', () => {
 
     it('should filter on the mutated object', async () => {
       const [entries, count] = await new AuditService().getAuditLogEntries({
-        entityType: AuditEntityType.INVOICE,
+        entityTypes: [AuditEntityType.INVOICE],
         entityId: '1',
       });
 
@@ -247,7 +247,7 @@ describe('AuditService', () => {
 
     it('should filter on the action', async () => {
       const [, count] = await new AuditService().getAuditLogEntries({
-        action: AuditAction.INVOICE_DELETE,
+        actions: [AuditAction.INVOICE_DELETE],
       });
 
       expect(count).to.equal(1);

@@ -24,12 +24,16 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
-import { And, Equal, FindManyOptions, FindOperator, FindOptionsWhereProperty, IsNull, Not } from 'typeorm';
+import {
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhereProperty, In, IsNull, Not,
+} from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
+import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import UserService from './user-service';
-import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
+import PointOfSaleService from './point-of-sale-service';
+import { AuditActorResponse, AuditLogEntryResponse } from '../controller/response/audit-log-response';
 import { PaginationParameters } from '../helpers/pagination';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
@@ -82,8 +86,10 @@ export interface AuditLogFilterParameters {
   systemActor?: SystemActor;
   /** Only mutations by the system (true), or only the others (false), which include those of removed users. */
   automated?: boolean;
-  action?: AuditAction;
-  entityType?: AuditEntityType;
+  /** Only mutations with one of these actions. */
+  actions?: AuditAction[];
+  /** Only mutations of one of these kinds of object. */
+  entityTypes?: AuditEntityType[];
   entityId?: string;
   fromDate?: Date;
   tillDate?: Date;
@@ -104,13 +110,27 @@ export default class AuditService extends WithManager {
     applyConfiguredLogLevel(this.logger);
   }
 
-  public static asAuditLogEntryResponse(entry: AuditLogEntry): AuditLogEntryResponse {
+  private static asAuditActorResponse(actor: User, till?: PointOfSaleRevision): AuditActorResponse {
+    return {
+      ...UserService.asBaseUserResponse(actor, false),
+      type: actor.type,
+      pos: till ? PointOfSaleService.asBasePointOfSaleResponse(till) : undefined,
+    };
+  }
+
+  /**
+   * Maps an entry to its response.
+   * @param entry - The entry, with its actor loaded.
+   * @param till - The till that acted, if any. See {@link getTills} to load them for a list of
+   * entries.
+   */
+  public static asAuditLogEntryResponse(entry: AuditLogEntry, till?: PointOfSaleRevision): AuditLogEntryResponse {
     return {
       id: entry.id,
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
       version: entry.version,
-      actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
+      actor: entry.actor ? AuditService.asAuditActorResponse(entry.actor, till) : undefined,
       actorName: entry.actorName,
       systemActor: entry.systemActor ?? undefined,
       action: entry.action,
@@ -208,8 +228,8 @@ export default class AuditService extends WithManager {
       where: {
         actor: { id: filters.actorId },
         systemActor: systemActor.length > 0 ? And(...systemActor) : undefined,
-        action: filters.action,
-        entityType: filters.entityType,
+        action: filters.actions && In(filters.actions),
+        entityType: filters.entityTypes && In(filters.entityTypes),
         entityId: filters.entityId,
         createdAt: QueryFilter.createFilterWhereDate(filters.fromDate, filters.tillDate) as FindOptionsWhereProperty<Date>,
       },
@@ -232,5 +252,26 @@ export default class AuditService extends WithManager {
       take,
       skip,
     });
+  }
+
+  /**
+   * Gets the tills that acted in the entries. All till accounts have the same name, so only the
+   * point of sale tells them apart. Includes deleted ones, because the entries outlive them.
+   * @param entries - The entries, with their actors loaded.
+   * @returns The current revision of each till, keyed by the id of the user it acts as.
+   */
+  public async getTills(entries: AuditLogEntry[]): Promise<Map<number, PointOfSaleRevision>> {
+    const userIds = [...new Set(entries
+      .filter(({ actor }) => actor?.type === UserType.POINT_OF_SALE)
+      .map(({ actor }) => actor!.id))];
+    if (userIds.length === 0) return new Map();
+
+    const revisions = await this.manager.createQueryBuilder(PointOfSaleRevision, 'revision')
+      .withDeleted()
+      .innerJoinAndSelect('revision.pointOfSale', 'pos', 'pos.currentRevision = revision.revision')
+      .innerJoinAndSelect('pos.user', 'user')
+      .where('user.id IN (:...userIds)', { userIds })
+      .getMany();
+    return new Map(revisions.map((revision) => [revision.pointOfSale.user.id, revision]));
   }
 }

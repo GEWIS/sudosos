@@ -25,11 +25,23 @@
 import BaseResponse from './base-response';
 import { AuditAction, AuditEntityType, SystemActor } from '../../entity/audit/audit-log-entry';
 import { BaseUserResponse } from './user-response';
+import { BasePointOfSaleResponse } from './point-of-sale-response';
 import { PaginationResult } from '../../helpers/pagination';
 
 /**
+ * @typedef {allOf|BaseUserResponse} AuditActorResponse
+ * @property {string} type.required - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of the user
+ * @property {BasePointOfSaleResponse} pos - The point of sale as it is now, also when it is deleted. Only present
+ * when a till performed the mutation, because all tills have the same user name
+ */
+export interface AuditActorResponse extends BaseUserResponse {
+  type: string,
+  pos?: BasePointOfSaleResponse,
+}
+
+/**
  * @typedef {allOf|BaseResponse} AuditLogEntryResponse
- * @property {BaseUserResponse} actor - The user that performed the mutation, absent
+ * @property {AuditActorResponse} actor - The user that performed the mutation, absent
  * when the system did, or once that user has been removed
  * @property {string} actorName.required - The name the actor had at the time
  * @property {string} systemActor - enum:LDAP_SYNC,GEWISDB_SYNC,USER_EXPIRY,STRIPE,PAYMENT_LINK,PASSWORD_RESET_REQUEST - The part of the system that performed the mutation, absent when a user did
@@ -39,7 +51,7 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {object} changes - The fields that changed, keyed by field name
  */
 export interface AuditLogEntryResponse extends BaseResponse {
-  actor?: BaseUserResponse,
+  actor?: AuditActorResponse,
   actorName: string,
   systemActor?: SystemActor,
   action: AuditAction,

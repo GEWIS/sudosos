@@ -118,8 +118,11 @@ What `changes` holds depends on the kind of action:
   user, who has the current values.
 
 Read them through `GET /audit-logs`, which filters on actor, system actor, action, object
-and a `createdAt` date range. `automated=false` leaves out the entries with a `systemActor`,
-but keeps those of removed users. The `AuditLog` permission gates it; only Super admin holds
+and a `createdAt` date range. `action` and `entityType` can be repeated to match any of the
+values. `entityId` needs exactly one `entityType`, because ids repeat across object types.
+`automated=false` leaves out the entries with a `systemActor`,
+but keeps those of removed users. All till accounts are named "Point of Sale", so for a till
+`actor.pos` holds the point of sale. The `AuditLog` permission gates it; only Super admin holds
 it by default.
 
 Two rules keep the trail trustworthy:
