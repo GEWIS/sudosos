@@ -1,0 +1,47 @@
+{
+  "search": {
+    "open": "Producten zoeken",
+    "close": "Zoeken sluiten",
+    "label": "Productnaam",
+    "empty": "Geen producten gevonden."
+  },
+  "products": {
+    "label": "Producten",
+    "categories": "Categorieën",
+    "promo": "Promo",
+    "loading": "Producten laden",
+    "failed": "De producten konden niet worden geladen. De kassa blijft het proberen.",
+    "none": "Deze kassa heeft geen producten.",
+    "tooExpensive": "Nog {{left}} over, {{product}} kost {{price}}"
+  },
+  "order": {
+    "for": "Bestelling voor",
+    "noOne": "Niemand",
+    "lock": "Houd deze koper na de verkoop",
+    "label": "Huidige bestelling",
+    "remove": "Eén {{product}} minder",
+    "add": "Eén {{product}} erbij",
+    "total": "Totaal",
+    "afterPurchase": "Na aankoop",
+    "balanceLoading": "Saldo laden",
+    "balanceFailed": "Saldo onbekend"
+  },
+  "sales": {
+    "till": "Recente verkopen",
+    "buyer": "Recente aankopen",
+    "loading": "Verkopen laden",
+    "failed": "De verkopen konden niet worden geladen. De kassa blijft het proberen.",
+    "none": "Nog niets verkocht.",
+    "notLive": "Niet live sinds {{time}}",
+    "new_one": "{{count}} nieuwe verkoop",
+    "new_other": "{{count}} nieuwe verkopen",
+    "cardPayment": "Kaartbetaling",
+    "by": "door {{cashier}}",
+    "product": "{{amount}}x {{name}}"
+  },
+  "checkout": "Afrekenen",
+  "chargeSomeone": "Kies een koper",
+  "signOut": "Uitloggen",
+  "settings": "Instellingen",
+  "linkCard": "Kaart koppelen"
+}

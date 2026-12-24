@@ -23,12 +23,6 @@
     "not-a-cashier": "Je kunt op deze kassa geen verkopen aanslaan.",
     "close": "Sluiten"
   },
-  "signedIn": {
-    "signOut": "Uitloggen",
-    "settings": "Instellingen",
-    "linkCard": "Kaart koppelen",
-    "open": "Deze kassa is open"
-  },
   "settings": {
     "title": "Instellingen",
     "signInTitle": "Log in voor instellingen",

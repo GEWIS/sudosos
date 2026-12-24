@@ -11,7 +11,7 @@ import {
 import { CircleCheck, LoaderCircle, Nfc } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTillKeys } from '../hooks/useTillKeys';
+import { useTillKeys } from '../../../layouts/useTillKeys';
 
 export type LinkCardStatus = 'waiting' | 'linking' | 'linked' | LinkCardFailure;
 

@@ -1,8 +1,8 @@
 import { useTill, type PointOfSaleResponse, type TillPerson } from '@sudosos/api';
 import { LockedBannerStrip } from '../components/BannerStrip';
 import { LockedScreen } from '../components/LockedScreen';
-import { useTillKeys } from '../hooks/useTillKeys';
 import { useUnlock } from '../hooks/useUnlock';
+import { useUnlockKeys } from '../hooks/useUnlockKeys';
 
 function LockedTill({
   pointOfSale: { id, name, useAuthentication: selfService },
@@ -16,7 +16,7 @@ function LockedTill({
     purpose: selfService ? 'buy' : 'open',
     onEnter: enter,
   });
-  useTillKeys({ onCard: unlock.submitCard, onKey: unlock.press });
+  useUnlockKeys(unlock);
   return (
     <LockedScreen
       banner={<LockedBannerStrip />}

@@ -9,6 +9,16 @@ export interface Tile {
   featured: boolean;
 }
 
+export interface ProductFilter {
+  categoryId: number | null;
+  search: string;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+}
+
 const byName = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
 
 function searchable(text: string): string {
@@ -17,7 +27,7 @@ function searchable(text: string): string {
 
 export function visibleProducts(
   pos: PointOfSaleWithContainersResponse,
-  filter: { categoryId: number | null; search: string },
+  filter: ProductFilter,
 ): Tile[] {
   const search = searchable(filter.search);
   return pos.containers
@@ -42,4 +52,13 @@ export function visibleProducts(
       image: product.image,
       featured: product.featured,
     }));
+}
+
+export function categoriesOf(pos: PointOfSaleWithContainersResponse): Category[] {
+  const categories = new Map(
+    pos.containers.flatMap(({ products }) =>
+      products.map(({ category: { id, name } }) => [id, { id, name }] as const),
+    ),
+  );
+  return [...categories.values()].sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id);
 }

@@ -768,8 +768,8 @@ export type { FineRoundCandidate } from './domains/fine-round.pure';
 export { idleDeadline, TILL_IDLE_MS } from './till/idle.pure';
 export {
   TillProvider,
-  useEndWorkOnUnmount,
   useTill,
+  useTillWork,
   type TillContextValue,
   type TillWork,
 } from './till/till-provider';

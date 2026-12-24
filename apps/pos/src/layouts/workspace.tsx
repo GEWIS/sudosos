@@ -1,5 +1,5 @@
 import type { PointOfSaleWithContainersResponse, TillPerson } from '@sudosos/api';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 
 export interface TillWorkspaceProps {
   pointOfSale: PointOfSaleWithContainersResponse;
@@ -18,14 +18,9 @@ const workspaceModules = import.meta.glob<FeatureWorkspaceModule>('../features/*
   eager: true,
 });
 
-export const FeatureWorkspace = Object.values(workspaceModules)
-  .map((mod) => mod.TillWorkspace)
-  .find((workspace) => workspace !== undefined);
+const [featureWorkspace] = Object.values(workspaceModules).flatMap(
+  ({ TillWorkspace }) => TillWorkspace ?? [],
+);
+if (!featureWorkspace) throw new Error('No feature exports a TillWorkspace from its workspace.tsx');
 
-export function Coverable({ covered, children }: { covered: boolean; children: ReactNode }) {
-  return (
-    <div className={covered ? undefined : 'contents'} hidden={covered} inert={covered}>
-      {children}
-    </div>
-  );
-}
+export const FeatureWorkspace = featureWorkspace;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { container, pointOfSale, product } from '../checkout.fixtures';
-import { visibleProducts } from './products.pure';
+import { categoriesOf, visibleProducts } from './products.pure';
 
 const everything = { categoryId: null, search: '' };
 const snacks = { id: 2, name: 'Snacks' };
@@ -59,5 +59,11 @@ describe('visibleProducts', () => {
   it('searches without minding case, accents or spaces around the text', () => {
     expect(names({ categoryId: null, search: ' APP ' })).toEqual(['Äppelwoi', 'Apple Juice']);
     expect(names({ categoryId: null, search: 'äpp' })).toEqual(['Äppelwoi', 'Apple Juice']);
+  });
+});
+
+describe('categoriesOf', () => {
+  it('names every category of the till once, by name', () => {
+    expect(categoriesOf(till)).toEqual([{ id: 1, name: 'Drinks' }, snacks]);
   });
 });

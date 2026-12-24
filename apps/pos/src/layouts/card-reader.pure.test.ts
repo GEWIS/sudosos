@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { idleCardReader, readCard } from './card-reader.pure';
+import { idleCardReader, readCard, readCardInText } from './card-reader.pure';
 
 function type(keys: string[], state = idleCardReader, from = 0) {
   let result = readCard(state, keys[0]!, from);
@@ -54,5 +54,29 @@ describe('the card reader', () => {
 
   it('keeps an n inside a code', () => {
     expect(type(['n', 'f', 'c', 'n', '7', 'Enter']).code).toBe('n7');
+  });
+});
+
+describe('the card reader in a text field', () => {
+  function typeInText(keys: string[]) {
+    return keys.reduce(
+      (result, key, index) => readCardInText(result.state, key, index * 5),
+      readCardInText(idleCardReader, '', 0),
+    );
+  }
+
+  it('finds a card right behind text that has an n in it', () => {
+    expect(typeInText([...'nonfc04e1', 'Enter']).code).toBe('04e1');
+    expect(typeInText([...'mannfc04e1', 'Enter']).code).toBe('04e1');
+    expect(typeInText([...'nfnfc04e1', 'Enter']).code).toBe('04e1');
+  });
+
+  it('keeps nfc inside a code', () => {
+    expect(typeInText([...'nfc1nfc2', 'Enter']).code).toBe('1nfc2');
+  });
+
+  it('finds no card in ordinary text', () => {
+    expect(typeInText([...'banana', 'Enter']).code).toBeUndefined();
+    expect(typeInText([...'nfc', 'Enter']).code).toBeUndefined();
   });
 });

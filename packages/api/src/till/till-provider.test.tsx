@@ -16,6 +16,7 @@ import {
   useSession,
   useTill,
   useTillPerson,
+  useTillWork,
   type SessionContextValue,
   type TillContextValue,
   type TillPerson,
@@ -85,6 +86,7 @@ describe('the person at a till', () => {
   let till: TillContextValue;
   let settings: ReturnType<typeof useTillPerson>;
   let session: SessionContextValue;
+  let setWork: ReturnType<typeof useTillWork>;
 
   function Tills({ person }: { person: TillPerson }) {
     useOwnTills(person);
@@ -95,6 +97,7 @@ describe('the person at a till', () => {
     client = useQueryClient();
     session = useSession();
     till = useTill();
+    setWork = useTillWork();
     settings = useTillPerson({ lifetime: 'idle' });
     return till.person && <Tills person={till.person} />;
   }
@@ -488,13 +491,49 @@ describe('the person at a till', () => {
   }
 
   describe('with open work', () => {
+    it('ignores a workspace that is gone, also when the next one is already there', async () => {
+      const setters: ReturnType<typeof useTillWork>[] = [];
+      const seen: TillContextValue['work'][] = [];
+      function Workspace() {
+        setters.push(useTillWork());
+        seen.push(useTill().work);
+        return null;
+      }
+      const show = (key: string) =>
+        act(() => {
+          root.render(
+            <StrictMode>
+              <SudososApiProvider
+                baseUrl="http://api.test"
+                queryClient={createSudososQueryClient()}
+                tokenKey="pos_jwt_token"
+              >
+                <TillProvider>
+                  <Workspace key={key} />
+                </TillProvider>
+              </SudososApiProvider>
+            </StrictMode>,
+          );
+        });
+      show('first');
+      const fromFirst = setters.at(-1)!;
+      act(() => fromFirst('order'));
+      expect(seen.at(-1)).toBe('order');
+      show('second');
+      expect(seen.at(-1)).toBe('none');
+      act(() => fromFirst('sale'));
+      expect(seen.at(-1)).toBe('none');
+      act(() => setters.at(-1)!('order'));
+      expect(seen.at(-1)).toBe('order');
+    });
+
     it('stays until the answer to a sale, and is then locked at once after 40 idle seconds', async () => {
       await start('self-service');
       await enter();
-      act(() => till.setWork('sale'));
+      act(() => setWork('sale'));
       await advance(40_000);
       expect(till.person).not.toBeNull();
-      act(() => till.setWork('none'));
+      act(() => setWork('none'));
       await advance(0);
       expect(till.person).toBeNull();
     });
@@ -502,13 +541,13 @@ describe('the person at a till', () => {
     it('gets 30 seconds from the last touch during a sale', async () => {
       await start('self-service');
       await enter();
-      act(() => till.setWork('sale'));
+      act(() => setWork('sale'));
       await advance(35_000);
       act(() => {
         window.dispatchEvent(new Event('pointerdown'));
       });
       await advance(5_000);
-      act(() => till.setWork('order'));
+      act(() => setWork('order'));
       await advance(24_900);
       expect(till.person).not.toBeNull();
       await advance(100);
@@ -518,7 +557,7 @@ describe('the person at a till', () => {
     it('is still locked after 30 idle seconds with only an order', async () => {
       await start('self-service');
       await enter();
-      act(() => till.setWork('order'));
+      act(() => setWork('order'));
       await advance(30_000);
       expect(till.person).toBeNull();
     });
@@ -526,7 +565,7 @@ describe('the person at a till', () => {
     it('is forgotten when their token ends during a sale', async () => {
       await start('self-service');
       await enter(newPerson({ lifetime: 40 }));
-      act(() => till.setWork('sale'));
+      act(() => setWork('sale'));
       await advance(39_900);
       expect(till.person).not.toBeNull();
       await advance(100);
@@ -536,7 +575,7 @@ describe('the person at a till', () => {
     it('is signed out when their token is rejected during a sale', async () => {
       await start('staffed');
       await enter();
-      act(() => till.setWork('sale'));
+      act(() => setWork('sale'));
       replies[RENEWAL] = invalidToken;
       await advance(30 * MINUTE + 100);
       expect(till.person).toBeNull();
@@ -550,12 +589,12 @@ describe('the person at a till', () => {
     ] as const)('a %s till becomes the other kind only after the %s', async (kind, work) => {
       await start(kind);
       await enter();
-      act(() => till.setWork(work));
+      act(() => setWork(work));
       const before = till.pointOfSale;
       await reloadTill(pointOfSale(5, kind === 'staffed'));
       expect(till.person).not.toBeNull();
       expect(till.pointOfSale).toBe(before);
-      act(() => till.setWork('none'));
+      act(() => setWork('none'));
       await advance(0);
       expect(till.person).toBeNull();
       expect(till.pointOfSale?.useAuthentication).toBe(kind === 'staffed');
@@ -564,7 +603,7 @@ describe('the person at a till', () => {
     it('sees new products of the same kind of till during an order', async () => {
       await start('staffed');
       await enter();
-      act(() => till.setWork('order'));
+      act(() => setWork('order'));
       await reloadTill(() =>
         Response.json({ id: 5, name: 'Renamed', useAuthentication: false }),
       );
@@ -575,7 +614,7 @@ describe('the person at a till', () => {
     it.each(['order', 'sale'] as const)('a change of till never waits for the %s', async (work) => {
       await start('staffed');
       await enter();
-      act(() => till.setWork(work));
+      act(() => setWork(work));
       replies['/points-of-sale/7'] = () => new Promise(() => undefined);
       act(() => {
         session.setSession(login(tillToken(7), 57));
@@ -587,7 +626,7 @@ describe('the person at a till', () => {
     it.each(['order', 'sale'] as const)('losing the pairing never waits for the %s', async (work) => {
       await start('staffed');
       await enter();
-      act(() => till.setWork(work));
+      act(() => setWork(work));
       await reloadTill(invalidToken);
       expect(till.person).toBeNull();
       expect(till.pointOfSale).toBeNull();

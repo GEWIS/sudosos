@@ -1,38 +1,12 @@
-import { useEndWorkOnUnmount, useTill, type TillPerson } from '@sudosos/api';
+import { useTill } from '@sudosos/api';
 import { useState, type ComponentType } from 'react';
-import { Coverable, FeatureWorkspace, type TillWorkspaceProps } from '../../../layouts/workspace';
+import { Coverable } from '../../../layouts/covered';
+import { FeatureWorkspace, type TillWorkspaceProps } from '../../../layouts/workspace';
 import { TillLinkCard } from '../components/LinkCardDialog';
-import { OpenTillScreen } from '../components/OpenTillScreen';
-import { SignedInScreen } from '../components/SignedInScreen';
 import { LockedView } from './LockedView';
 import { TillSettings } from './TillSettings';
 
 type ActiveDialog = 'settings' | 'link-card' | null;
-
-function fullName(user: TillPerson['user']): string {
-  return [user.firstName, user.lastName].filter(Boolean).join(' ');
-}
-
-function EmptyWorkspace({
-  pointOfSale,
-  person,
-  leave,
-  openSettings,
-  openLinkCard,
-}: TillWorkspaceProps) {
-  if (person === null) return null;
-  if (!pointOfSale.useAuthentication) {
-    return <OpenTillScreen onOpenSettings={openSettings} tillName={pointOfSale.name} />;
-  }
-  return (
-    <SignedInScreen
-      name={fullName(person.user)}
-      onLinkCard={openLinkCard}
-      onOpenSettings={openSettings}
-      onSignOut={leave}
-    />
-  );
-}
 
 function ActiveTill({
   Workspace,
@@ -49,7 +23,6 @@ function ActiveTill({
   const closeDialog = (open: boolean) => {
     if (!open) setDialog(null);
   };
-  useEndWorkOnUnmount();
 
   return (
     <>
@@ -74,7 +47,7 @@ function ActiveTill({
 }
 
 export function TillHomeView({
-  Workspace = FeatureWorkspace ?? EmptyWorkspace,
+  Workspace = FeatureWorkspace,
 }: {
   Workspace?: ComponentType<TillWorkspaceProps>;
 }) {

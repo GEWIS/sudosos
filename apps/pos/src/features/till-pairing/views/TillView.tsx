@@ -2,7 +2,7 @@ import { useSession, useTill, useTillPairingSession, type PosSession } from '@su
 import type { ReactNode } from 'react';
 import { NoticeScreen } from '../components/NoticeScreen';
 import { UnpairedScreen } from '../components/UnpairedScreen';
-import { Coverable } from '../../../layouts/workspace';
+import { Coverable } from '../../../layouts/covered';
 
 function UnpairedTill({ posSession }: { posSession: PosSession }) {
   const pairing = useTillPairingSession();

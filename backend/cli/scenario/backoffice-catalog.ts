@@ -49,7 +49,7 @@ function organSlug(name: string): string {
   return (cleaned || 'organ').slice(0, 50);
 }
 
-async function findOrCreateCatalogOrgan(
+export async function findOrCreateCatalogOrgan(
   manager: EntityManager,
   name: string,
   selfService: boolean,

@@ -23,12 +23,6 @@
     "not-a-cashier": "You cannot ring up sales on this till.",
     "close": "Close"
   },
-  "signedIn": {
-    "signOut": "Sign out",
-    "settings": "Settings",
-    "linkCard": "Link card",
-    "open": "This till is open"
-  },
   "settings": {
     "title": "Settings",
     "signInTitle": "Sign in for settings",

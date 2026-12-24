@@ -1,0 +1,47 @@
+{
+  "search": {
+    "open": "Search products",
+    "close": "Close search",
+    "label": "Product name",
+    "empty": "No products match your search."
+  },
+  "products": {
+    "label": "Products",
+    "categories": "Categories",
+    "promo": "Promo",
+    "loading": "Loading products",
+    "failed": "Could not load the products. The till keeps trying.",
+    "none": "This till has no products.",
+    "tooExpensive": "{{left}} left, {{product}} costs {{price}}"
+  },
+  "order": {
+    "for": "Current order for",
+    "noOne": "No one",
+    "lock": "Keep this buyer after the sale",
+    "label": "Current order",
+    "remove": "Remove one {{product}}",
+    "add": "Add one {{product}}",
+    "total": "Total",
+    "afterPurchase": "After purchase",
+    "balanceLoading": "Loading balance",
+    "balanceFailed": "Balance unknown"
+  },
+  "sales": {
+    "till": "Recent sales",
+    "buyer": "Recent purchases",
+    "loading": "Loading sales",
+    "failed": "Could not load the sales. The till keeps trying.",
+    "none": "Nothing sold yet.",
+    "notLive": "Not live since {{time}}",
+    "new_one": "{{count}} new sale",
+    "new_other": "{{count}} new sales",
+    "cardPayment": "Card payment",
+    "by": "by {{cashier}}",
+    "product": "{{amount}}x {{name}}"
+  },
+  "checkout": "Checkout",
+  "chargeSomeone": "Charge someone",
+  "signOut": "Sign out",
+  "settings": "Settings",
+  "linkCard": "Link card"
+}

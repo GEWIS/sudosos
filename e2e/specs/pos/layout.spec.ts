@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { CheckoutDriver } from '../../drivers/checkout-driver';
 import { UnlockDriver, type Box } from '../../drivers/operator-unlock-driver';
-import { scenario } from '../../fixtures/scenario';
+import { scenario, type ArrangedCheckoutResult } from '../../fixtures/scenario';
 
 const TOLERANCE = 8;
 const COLUMNS = [485, 592, 699];
@@ -28,6 +29,12 @@ function expectBox(box: Box, expected: Box, label: string) {
   expectClose(box.height, expected.height, `${label}.height`);
 }
 
+async function boxOf(locator: Locator, label: string): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`Missing bounding box for ${label}`);
+  return box;
+}
+
 async function expectCentered(locator: Locator, expectedCenter: { x: number; y: number }, label: string) {
   const box = await locator.boundingBox();
   if (!box) throw new Error(`Missing bounding box for ${label}`);
@@ -50,6 +57,8 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
   let selfServicePosId = 0;
   let staffedPosId = 0;
   let bannerPrefix = '';
+  let bar: ArrangedCheckoutResult;
+  let borrel: ArrangedCheckoutResult;
 
   test.beforeAll(async () => {
     await scenario.reset();
@@ -78,6 +87,9 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
     await scenario.profileMember({ email, memberId: 12345 });
     await scenario.arrangeOrganMember({ email, organName: organ.firstName });
 
+    bar = await scenario.arrangeCheckout({ selfService: true });
+    borrel = await scenario.arrangeCheckout();
+
     bannerPrefix = 'Layout Banner ';
     await scenario.arrangePosBanners({ prefix: bannerPrefix });
   });
@@ -91,6 +103,11 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       language === 'en'
         ? { signOut: 'Sign out', settings: 'Settings', linkCard: 'Link card' }
         : { signOut: 'Uitloggen', settings: 'Instellingen', linkCard: 'Kaart koppelen' };
+
+    const words =
+      language === 'en'
+        ? { search: 'Search products', categories: 'Categories' }
+        : { search: 'Producten zoeken', categories: 'Categorieën' };
 
     test(`locked keypad, banner strip, and self-service signed-in controls keep their boxes (${language})`, async ({
       page,
@@ -169,5 +186,97 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
         'staffed-settings',
       );
     });
+
+    for (const mode of ['self-service', 'staffed'] as const) {
+      test(`checkout controls keep their boxes on a ${mode} till, empty and with an order (${language})`, async ({
+        page,
+      }) => {
+        const till = mode === 'staffed' ? borrel : bar;
+        const checkout = new CheckoutDriver(page);
+        await checkout.setLanguage(language);
+        await checkout.openAs(
+          till.pos.id,
+          mode === 'staffed' ? till.cashiers.alice : till.buyers.mila,
+        );
+
+        const expectFixedControls = async () => {
+          await expectCentered(
+            page.getByRole('button', { name: words.search }),
+            { x: 95, y: 99 },
+            'search',
+          );
+          const categories = page.getByRole('group', { name: words.categories }).getByRole('button');
+          await expect(categories).toHaveCount(3);
+          let nextX = 139;
+          for (const category of await categories.all()) {
+            const box = await boxOf(category, 'category');
+            expectBox(box, { x: nextX, y: 75, width: box.width, height: 48 }, 'category');
+            nextX = box.x + box.width + 16;
+          }
+          const tiles = await checkout.tiles().all();
+          expect(tiles).toHaveLength(7);
+          for (const [index, tile] of tiles.entries()) {
+            expectBox(
+              await boxOf(tile, `tile-${index}`),
+              {
+                x: [80, 234, 388, 543, 697][index % 5]!,
+                y: 151 + 216 * Math.floor(index / 5),
+                width: 145,
+                height: 200,
+              },
+              `tile-${index}`,
+            );
+          }
+          const buyer = await boxOf(page.getByTestId('buyer'), 'buyer');
+          expectClose(buyer.x + buyer.width, 1233, 'buyer.right');
+          expectClose(buyer.y, 67, 'buyer.y');
+          expectClose(buyer.height, 50, 'buyer.height');
+          expect(buyer.x).toBeGreaterThanOrEqual(955);
+          const total = await boxOf(page.getByTestId('order-total'), 'total');
+          expectClose(total.x, 883, 'rail.left');
+          expectClose(total.x + total.width, 1233, 'rail.right');
+          expectClose(total.y + total.height, 832, 'total.bottom');
+          await expectCentered(
+            page.getByRole('button', { name: labels.settings }),
+            { x: 44, y: 977 },
+            'settings',
+          );
+          if (mode === 'self-service') {
+            expectBox(
+              await boxOf(page.getByRole('button', { name: labels.signOut }), 'sign-out'),
+              { x: 1169, y: 844, width: 64, height: 64 },
+              'sign-out',
+            );
+            await expectCentered(
+              page.getByRole('button', { name: labels.linkCard }),
+              { x: 132, y: 977 },
+              'link-card',
+            );
+          }
+        };
+
+        await expectFixedControls();
+        await checkout.tile('Cola').click();
+        await checkout.tile('Blond').click();
+        await expect(checkout.lines()).toHaveCount(2);
+        await expectFixedControls();
+        for (const [index, line] of (await checkout.lines().all()).entries()) {
+          const middle = 167 + 68 * index;
+          const lineBox = await boxOf(line, 'line');
+          expectClose(lineBox.y + lineBox.height / 2, middle, `line-${index}.cy`);
+          const [minus, plus] = await line.getByRole('button').all();
+          for (const [button, x] of [
+            [minus!, 1055],
+            [plus!, 1129],
+          ] as const) {
+            expectBox(
+              await boxOf(button, 'step'),
+              { x, y: middle - 17, width: 34, height: 34 },
+              `step-${index}-${x}`,
+            );
+          }
+        }
+      });
+    }
   }
 });

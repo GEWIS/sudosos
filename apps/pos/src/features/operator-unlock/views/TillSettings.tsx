@@ -10,8 +10,8 @@ import {
 } from '@sudosos/api';
 import { useCallback, useRef, useState } from 'react';
 import { SettingsDialog, SettingsSignInDialog } from '../components/SettingsDialog';
-import { useTillKeys } from '../hooks/useTillKeys';
 import { useUnlock } from '../hooks/useUnlock';
+import { useUnlockKeys } from '../hooks/useUnlockKeys';
 
 function SettingsBody({
   pointOfSale,
@@ -95,7 +95,7 @@ function StaffedSignIn({
   onOpenChange: (open: boolean) => void;
 }) {
   const unlock = useUnlock({ posId, purpose: 'settings', onEnter });
-  useTillKeys({ onCard: unlock.submitCard, onKey: unlock.press });
+  useUnlockKeys(unlock);
   return <SettingsSignInDialog onOpenChange={onOpenChange} open unlock={unlock} />;
 }
 
