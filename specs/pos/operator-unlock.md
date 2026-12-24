@@ -4,13 +4,13 @@
 - **Domain:** POS
 - **Wave:** 2
 - **Status:** `Approved` (Stage A, 2026-12-24)
-- **Backend controllers:** `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/member-authentication-secure-controller.ts`, `backend/src/controller/user-controller.ts` (`/:id/points-of-sale`, `/:id/authenticators/nfc`)
+- **Backend controllers:** `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/member-authentication-secure-controller.ts`, `backend/src/controller/user-controller.ts` (`/:id/points-of-sale`, `/:id/authenticators/nfc`), `backend/src/controller/root-controller.ts` (`GET /public/banners`)
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md`, `backend/docs/content/general/3-system-architecture.md`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`, plus a fresh-context Nuance Auditor run on 2026-12-24. Its confirmed findings are folded in.
 - **Layout:** [POS till layout contract](../../docs/design/pos-layout.md#unlock)
 - **Builds on:** [`pos/till-pairing`](./till-pairing.md)
 
-> **Quarantine:** this spec comes from the backend sources, `docs/`, the reference captures and the maintainer's answers. At the maintainer's request, a separate agent read the legacy code for how a till reads cards and what a staffed till shows, and reported behavior only. Text that comes from that report says so.
+> **Quarantine:** this spec comes from the backend sources, `docs/`, the reference captures and the maintainer's answers. At the maintainer's request, a separate agent read the legacy code for how a till reads cards, what a staffed till shows, and how banners work, and reported behavior only. Text that comes from that report says so.
 
 ## 0. Intent and domain realities
 
@@ -34,6 +34,7 @@ A paired till is a shared screen. On a self-service till, a member signs in, buy
 - [ ] An organ member switches the till to another till of their organs (`S8`), or unpairs it (`S9`).
 - [ ] A cashier opens a staffed till once with a PIN, and it stays open for the whole shift (`S10`).
 - [ ] Losing the connection, maintenance and losing the pairing never leave someone signed in unattended (`S11`).
+- [ ] A full-size till rotates active banners on its locked screen, and the tablet shows none (`S12`).
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -52,6 +53,7 @@ A paired till is a shared screen. On a self-service till, a member signs in, buy
 
 - **In scope**
   - Signing in by PIN or card, and the reasons for refusing one.
+  - Rotating active banners on the locked screen of a full-size till (hidden on the tablet).
   - The idle lock and signing out.
   - Settings: switching the till, unpairing it.
   - Linking a card on a self-service till, behind the card icon next to Settings.
@@ -90,14 +92,22 @@ A self-service till is locked whenever nobody is signed in. A staffed till shows
 - **`E`** works at any moment, also during the PIN, and a second press takes it away. It shows in front of the digits and changes nothing else.
 - **Backspace** removes the last digit, or `E` when no digits are left. In an empty PIN it goes back to the number without removing anything. A four-digit number can then get a fifth digit.
 - **The PIN shows as dots** and is never stored, logged or put in an address.
-- **Taps during a sign-in request are ignored**, so a fast fifth tap does not land in the next attempt.
+- **Taps during a sign-in request are ignored**, so a fast fifth tap does not land in the next attempt. If a sign-in still has no answer after 30 idle seconds, the till shows "No connection. Try again.", clears the number and PIN, and drops the late answer.
 - **A wrong number or PIN** says "Number or PIN is wrong", clears the PIN and keeps the number. The till says the same for every `401`, so it does not reveal who has an account. Below it: "No PIN yet? Set one on the website, under Profile."
 - **A half-typed number** disappears after 30 seconds without activity.
 - **A keyboard works too:** digits, `E`, Backspace, and Enter to move on.
 
+### Banners
+
+- **Shown only on the locked screen of a full-size till** (maintainer, 2026-12-24): viewport at least 1280 px wide and 950 px tall (legacy report). On the 1333 x 800 tablet the strip is not rendered and the till sends no banner request.
+- **Box:** 20, 849, 1240 x 155 (exact 8:1 flush footer at the bottom of the till card, rounded to match the card's bottom corners; out of flow so zero banners never move the keypad). Images fill the strip with `object-cover`. Clicking a banner does nothing.
+- **Source and filtering:** `GET /public/banners` (no auth token, all pages loaded on mount of the locked screen). Keep only banners where `active` is true, `image` is non-empty, `startDate <= now <= endDate` (inclusive), and `duration > 0`. Image URL is `/static/banners/<image>`.
+- **Rotation:** round-robin in API order, each shown for `duration` seconds, instant swap. A single banner stays static. Zero eligible banners render nothing. If an image fails to load, the strip skips it (or renders nothing if none load).
+- **Hidden when signed in, pairing, or covered by notices:** banners appear only on the locked screen (not signed-in, not pairing, not in dialogs), and offline/maintenance notices cover them.
+
 ### Card
 
-- The till listens for a card while it is locked. No tap on the screen is needed first.
+- The till listens for a card while it is locked. No tap on the screen is needed first. The "Or tap your card" hint is shown only on full-size tills (`>= 1280 x 950`), because tablets have no card reader.
 - The reader acts as a keyboard: it types `nfc`, then the card's code, then Enter (legacy report, `N3`). The till drops the three letters and sends the rest unchanged, for signing in and for linking. It does not change the case or the order, so codes that are already stored keep working.
 - **The letter `n` starts a card**, because no key on the till uses it. From then until Enter, nothing reaches the keypad. A card that does not finish within one second is dropped, so a stray key cannot block the next card.
 - Only printable characters count, so a reader that sends Shift does not change the code. Enter on the number pad counts too.
@@ -226,6 +236,13 @@ Tests live in `e2e/specs/pos/operator-unlock.spec.ts` and run in both POS profil
 - **Visible outcome:** The offline notice, then the locked keypad. After the unpairing, a pairing code within a minute.
 - **Backend side effect:** The first case keeps `pos_jwt_token`. The second answers `401 INVALID_TOKEN` and removes it.
 
+### Story S12: a full-size till rotates active banners and the tablet shows none
+- **Actor:** bystander at a locked till
+- **Precondition (Scenario CLI):** Two active current banners with images (durations 5 s and 8 s), plus an inactive banner, an expired banner, a future banner, and an active banner without an image.
+- **Action:** Opens the locked till at 1280 x 1024, advances the clock by 5 seconds, then by 8 seconds. Also opens the locked till at 1333 x 800.
+- **Visible outcome:** On 1280 x 1024, only the two eligible banners show in turn inside the banner strip (first for 5 s, second for 8 s, then back to the first), and the keypad does not move. On 1333 x 800, no banner strip is shown.
+- **Backend side effect:** On 1280 x 1024, `GET /public/banners` runs without an `Authorization` header and image requests hit `/static/banners/<image>`. On 1333 x 800, no `GET /public/banners` request is sent.
+
 ## 6. API & Data Contract
 
 This slice needs no backend change.
@@ -242,6 +259,7 @@ This slice needs no backend change.
 | `GET /points-of-sale/:id/associates` | Till | Who may open a staffed till |
 | `GET /authentication/refresh-token` | Person | Keep the token of whoever opened a staffed till |
 | `PUT /users/:id/authenticators/nfc` | Person | Link a card |
+| `GET /public/banners` | None | Public banner list for the locked full-size till; load every page and filter client-side |
 
 ### Frontend
 
@@ -269,14 +287,15 @@ This slice needs no backend change.
 | `N9` | An admin may pair every till, but the list of a person's tills holds only those of their own organs. | At the till, an admin can unpair any till and switch only between tills of their own organs. For another till they unpair it and pair it again by phone. | Approved (2026-12-24). |
 | `N10` | A staffed till that opens without a PIN lets anyone who reaches it charge any member. | Ask for a PIN once, after pairing, a start or a switch, from someone who may ring up sales there. Then stay open without an idle lock. The phone says so after pairing. Only the till app enforces it; the backend can follow later. | Approved (2026-12-24). |
 | `N11` | When the number moves on to the PIN. | As on the old till, with its two limits: member numbers from 40010 up and `E` numbers over five digits do not fit normally. | Approved (2026-12-24): follow the old till. |
+| `N12` | Where and when banners appear on the till. | Only on the locked screen when the viewport is at least 1280 x 950 (hidden on the 1333 x 800 tablet, with no banner request). Filtered client-side to active, within start/end dates, with image and positive duration; rotated round-robin by `duration` seconds. | Approved (2026-12-24): full-size till only, match legacy rules. |
 
 ## 8. Verification Checklist (Stage B Definition of Done)
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] All `N*` questions are resolved (2026-12-24).
 - [ ] This spec is merged on `next`.
-- [ ] `e2e/specs/pos/operator-unlock.spec.ts` covers `S1` to `S11` under `pos-screen` and `pos-tablet`.
-- [ ] `e2e/specs/pos/layout.spec.ts` checks the twelve keys, sign out and Settings in every state, and the card icon on a self-service till, in `pos-screen`.
+- [ ] `e2e/specs/pos/operator-unlock.spec.ts` covers `S1` to `S12` under `pos-screen` and `pos-tablet`.
+- [ ] `e2e/specs/pos/layout.spec.ts` checks the twelve keys, banner strip, sign out and Settings in every state, and the card icon on a self-service till, in `pos-screen`.
 - [ ] Unit tests cover the keypad, the card reader, the idle rule and who may open a staffed till.
 - [ ] Stories cover every state: empty, typing, checking, wrong, refused, settings loading, empty and failed.
 - [ ] `pnpm check` and `pnpm verify pos/operator-unlock` pass, with proof screenshots.

@@ -24,8 +24,9 @@ All boxes are `x, y, width x height` in CSS pixels from the top left.
 | Keys `4` `5` `6` | y 359, same columns |
 | Keys `7` `8` `9` | y 466, same columns |
 | Keys `E` `0` backspace | y 573, same columns |
+| Banner strip (when active banners exist) | 20, 849, 1240 x 155 |
 
-The number and PIN fields above the keypad may slide when the PIN step starts. The keypad does not move.
+The number and PIN fields above the keypad may slide when the PIN step starts. The keypad does not move. The banner strip is rendered only when the viewport is at least 1280 x 950 (hidden on the 1333 x 800 tablet) and sits out of flow so zero banners never move the keypad.
 
 ## Checkout
 
