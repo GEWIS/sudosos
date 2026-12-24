@@ -1,0 +1,33 @@
+{
+  "title": "Kassa koppelen",
+  "loading": "Je kassa's worden geladen",
+  "loadFailed": "Je kassa's konden niet worden geladen.",
+  "retry": "Opnieuw proberen",
+  "empty": {
+    "title": "Je hebt geen kassa's om te koppelen",
+    "description": "Vraag het aan een lid van de commissie van wie de kassa is, of aan het SudoSOS-team."
+  },
+  "till": "Kassa",
+  "tillRequired": "Kies een kassa.",
+  "mode": {
+    "members": "Leden loggen zelf in",
+    "cashier": "Een kassier slaat aan"
+  },
+  "warning": "Vul alleen een code in van een kassa waar je voor staat.",
+  "code": "Code op de kassa",
+  "codeHint": "Zes tekens, zoals K7M-4PX",
+  "codeFormat": "Vul de zes tekens in die op de kassa staan.",
+  "submit": "Kassa koppelen",
+  "submitting": "Koppelen…",
+  "approved": "{{till}} is goedgekeurd. Controleer of de kassa dit laat zien.",
+  "failure": {
+    "wrongCode": "Die code klopt niet. Controleer de code op de kassa.",
+    "sessionEnded": "Deze code werkt niet meer. Gebruik de nieuwe code op de kassa.",
+    "alreadyApproved": "Deze kassa was al goedgekeurd. Controleer of de kassa dit laat zien.",
+    "tillNotFound": "Deze kassa bestaat niet meer. Kies een andere.",
+    "forbidden": "Je mag deze kassa niet koppelen.",
+    "maintenance": "SudoSOS is in onderhoud. Probeer het later opnieuw.",
+    "network": "Geen verbinding. Probeer het opnieuw.",
+    "unknown": "Er ging iets mis. Probeer het opnieuw."
+  }
+}
