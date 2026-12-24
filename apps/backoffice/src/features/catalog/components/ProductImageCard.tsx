@@ -76,6 +76,27 @@ export function ProductImageCard({
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
   const src = productImageUrl(imageFilename);
+  const preview = (
+    <div className="mx-auto flex aspect-square w-full max-w-[13.5rem] items-center justify-center overflow-hidden rounded-xl bg-muted/35">
+      {src ? (
+        <img
+          alt={t('catalog.products.image.alt', { name: productName })}
+          className="size-full object-cover"
+          src={src}
+        />
+      ) : (
+        <div className="flex flex-col items-center gap-1.5 px-2 text-center">
+          <span
+            aria-hidden="true"
+            className="select-none text-3xl font-semibold tracking-tight text-muted-foreground/80"
+          >
+            {productMonogram(productName)}
+          </span>
+          <span className="text-xs text-muted-foreground">{t('catalog.products.image.empty')}</span>
+        </div>
+      )}
+    </div>
+  );
 
   async function handleFileSelected(file: File) {
     setErrorText(null);
@@ -126,27 +147,27 @@ export function ProductImageCard({
           <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3.5 pb-5">
-          <div className="mx-auto flex aspect-square w-full max-w-[13.5rem] items-center justify-center overflow-hidden rounded-xl bg-muted/35">
-            {src ? (
-              <img
-                alt={t('catalog.products.image.alt', { name: productName })}
-                className="size-full object-cover"
-                src={src}
+          {canManageImage ? (
+            <div className="grid grid-cols-2 gap-3">
+              {preview}
+              <FileDropzone
+                accept={ALLOWED_PRODUCT_IMAGE_MIMES.join(',')}
+                action={
+                  isUploading
+                    ? t('catalog.products.image.uploading')
+                    : src
+                      ? t('catalog.products.image.replace')
+                      : t('catalog.products.image.upload')
+                }
+                aria-describedby={requirementsId}
+                className="justify-center px-2 text-center"
+                disabled={isUploading || isRemoving}
+                onFile={(file) => void handleFileSelected(file)}
               />
-            ) : (
-              <div className="flex flex-col items-center gap-1.5 px-4 text-center">
-                <span
-                  aria-hidden="true"
-                  className="select-none text-3xl font-semibold tracking-tight text-muted-foreground/80"
-                >
-                  {productMonogram(productName)}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t('catalog.products.image.empty')}
-                </span>
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            preview
+          )}
 
           {errorText ? (
             <Alert className="p-3 text-xs" variant="destructive">
@@ -166,19 +187,6 @@ export function ProductImageCard({
 
           {canManageImage ? (
             <div className="space-y-2">
-              <FileDropzone
-                accept={ALLOWED_PRODUCT_IMAGE_MIMES.join(',')}
-                action={
-                  isUploading
-                    ? t('catalog.products.image.uploading')
-                    : src
-                      ? t('catalog.products.image.replace')
-                      : t('catalog.products.image.upload')
-                }
-                aria-describedby={requirementsId}
-                disabled={isUploading || isRemoving}
-                onFile={(file) => void handleFileSelected(file)}
-              />
               <p className="text-xs leading-relaxed text-muted-foreground" id={requirementsId}>
                 {t('catalog.products.image.requirements')}
               </p>

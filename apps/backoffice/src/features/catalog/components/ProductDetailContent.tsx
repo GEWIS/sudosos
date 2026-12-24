@@ -206,11 +206,11 @@ export function ProductDetailSkeleton() {
               <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3.5 pb-5">
-              <Skeleton className="mx-auto aspect-square w-full max-w-[13.5rem] rounded-xl" />
-              <div className="space-y-2">
-                <Skeleton className="h-22 w-full rounded-lg" />
-                <Skeleton className="h-10 w-full rounded" />
+              <div className="grid grid-cols-2 gap-3">
+                <Skeleton className="aspect-square w-full rounded-xl" />
+                <Skeleton className="h-full w-full rounded-lg" />
               </div>
+              <Skeleton className="h-10 w-full rounded" />
               <div className="space-y-1.5 border-t border-border/70 pt-3.5">
                 <div className="flex items-center justify-between">
                   <Skeleton className="h-3.5 w-16 rounded" />
