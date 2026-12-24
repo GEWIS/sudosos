@@ -53,6 +53,8 @@ import AuthenticationEanRequest from '../../../src/controller/request/authentica
 import PinAuthenticator from '../../../src/entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../../../src/entity/authenticator/ean-authenticator';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 
 describe('AuthenticationSecureController', () => {
   let ctx: {
@@ -191,6 +193,21 @@ describe('AuthenticationSecureController', () => {
   });
 
   describe( 'GET /authentication/points-of-sale/{id}', () => {
+    const pairingsAt = (pointOfSaleId: number) => AuditLogEntry.count({
+      where: {
+        action: AuditAction.POINT_OF_SALE_PAIR,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: String(pointOfSaleId),
+      },
+    });
+    const latestPairing = (pointOfSaleId: number) => AuditLogEntry.findOne({
+      where: {
+        action: AuditAction.POINT_OF_SALE_PAIR,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: String(pointOfSaleId),
+      },
+      order: { id: 'DESC' },
+    });
     it('issues a device token for the destination when a signed-in operator switches tills', async () => {
       const [current, destination] = ctx.pointsOfSale.filter((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
       const token = await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [], current.id);
@@ -304,6 +321,82 @@ describe('AuthenticationSecureController', () => {
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
+    });
+
+    it('records the token exchange with the actor and method', async () => {
+      const pos = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const before = await pairingsAt(pos.id);
+      const res = await request(ctx.app)
+        .get(`/authentication/points-of-sale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(await pairingsAt(pos.id)).to.equal(before + 1);
+      const entry = await latestPairing(pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.memberUser.id);
+      expect(entry.changes).to.deep.equal({ method: 'token_exchange' });
+    });
+
+    it('records the till a lesser token was signed in at', async () => {
+      const [current, destination] = ctx.pointsOfSale.filter((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const token = await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [], current.id);
+      const before = await pairingsAt(destination.id);
+      const res = await request(ctx.app)
+        .get(`/authentication/points-of-sale/${destination.id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).to.equal(200);
+      expect(await pairingsAt(destination.id)).to.equal(before + 1);
+      const entry = await latestPairing(destination.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.memberUser.id);
+      expect(entry.changes).to.deep.equal({
+        method: 'token_exchange',
+        authenticatedAtPointOfSaleId: current.id,
+      });
+    });
+
+    it('writes no pairing when the point of sale does not exist', async () => {
+      const before = await AuditLogEntry.count({ where: { action: AuditAction.POINT_OF_SALE_PAIR } });
+      const res = await request(ctx.app)
+        .get(`/authentication/points-of-sale/${ctx.pointsOfSale.length + 1}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(await AuditLogEntry.count({ where: { action: AuditAction.POINT_OF_SALE_PAIR } })).to.equal(before);
+    });
+
+    it('writes no pairing when the caller is not permitted', async () => {
+      const unrelated = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.adminUser.id);
+      const before = await AuditLogEntry.count({ where: { action: AuditAction.POINT_OF_SALE_PAIR } });
+      const res = await request(ctx.app)
+        .get(`/authentication/points-of-sale/${unrelated.id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(403);
+      expect(await AuditLogEntry.count({ where: { action: AuditAction.POINT_OF_SALE_PAIR } })).to.equal(before);
+    });
+
+    it('answers 500 without a token when the pairing cannot be recorded', async () => {
+      const pos = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const before = await pairingsAt(pos.id);
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .get(`/authentication/points-of-sale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+        expect(res.body.token).to.be.undefined;
+      } finally {
+        stub.restore();
+      }
+      expect(await pairingsAt(pos.id)).to.equal(before);
     });
   });
 

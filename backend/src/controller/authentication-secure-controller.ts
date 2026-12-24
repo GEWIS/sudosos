@@ -23,7 +23,6 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -42,6 +41,7 @@ import { UserType } from '../entity/user/user';
 import AuthenticationController from './authentication-controller';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   AuthErrorResponse,
   InternalServerErrorResponse,
@@ -64,13 +64,12 @@ import {
  * @promote
  */
 export default class AuthenticationSecureController extends BaseController {
-  private logger: Logger = log4js.getLogger('AuthenticationSecureController');
+  private logger = getConfiguredLogger('AuthenticationSecureController');
 
   protected tokenHandler: TokenHandler;
 
   public constructor(options: BaseControllerOptions, tokenHandler: TokenHandler) {
     super(options);
-    this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
   }
 
@@ -197,6 +196,9 @@ export default class AuthenticationSecureController extends BaseController {
         },
         expiry,
       });
+
+      // Record before responding, so a failed audit write withholds the token.
+      await new PointOfSaleService().recordTokenExchange(pointOfSaleId, req.token.user, req.token.posId);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.point_of_sale.failed', error);

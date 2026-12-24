@@ -488,6 +488,24 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * Records that a user exchanged their session for a token of the point of sale. The token itself
+   * is not stored, so this entry is the only trace of who set up a till.
+   * @param pointOfSaleId - The point of sale the token was issued for.
+   * @param actor - The user whose session was exchanged.
+   * @param authenticatedAtPointOfSaleId - The till the user signed in at, for a lesser token.
+   */
+  public async recordTokenExchange(
+    pointOfSaleId: number, actor: User, authenticatedAtPointOfSaleId?: number,
+  ): Promise<void> {
+    await new AuditService(this.manager).log(actor, {
+      action: AuditAction.POINT_OF_SALE_PAIR,
+      entityType: AuditEntityType.POINT_OF_SALE,
+      entityId: pointOfSaleId,
+      changes: { method: 'token_exchange', authenticatedAtPointOfSaleId },
+    });
+  }
+
+  /**
    * A user can view a point of sale when they own it or are its POS user.
    */
   public static async canViewPointOfSale(userId: number, pointOfSale: PointOfSale)

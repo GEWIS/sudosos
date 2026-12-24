@@ -96,6 +96,7 @@ export enum AuditAction {
   POINT_OF_SALE_CREATE = 'point_of_sale.create',
   POINT_OF_SALE_UPDATE = 'point_of_sale.update',
   POINT_OF_SALE_DELETE = 'point_of_sale.delete',
+  POINT_OF_SALE_PAIR = 'point_of_sale.pair',
   FINE_HANDOUT = 'fine.handout',
   FINE_DELETE = 'fine.delete',
   FINE_HANDOUT_DELETE = 'fine.delete_handout',
