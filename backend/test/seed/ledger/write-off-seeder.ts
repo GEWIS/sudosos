@@ -25,8 +25,15 @@ import { UserSeeder } from '../index';
 import generateBalance from '../../helpers/test-helpers';
 import dinero from 'dinero.js';
 import Transfer from '../../../src/entity/transactions/transfer';
+import VatGroup from '../../../src/entity/vat-group';
 
 export default class WriteOffSeeder extends WithManager {
+  /** The high VAT group that write-offs are booked with. Creates one when nothing is seeded yet. */
+  private async highVatGroup(): Promise<VatGroup> {
+    return await this.manager.findOne(VatGroup, { where: { percentage: 21, deleted: false } })
+      ?? this.manager.save(VatGroup, { name: 'Hoog tarief', percentage: 21, deleted: false, hidden: false });
+  }
+
   /**
    * Creates a single write-off for dev seeding.
    * A new LOCAL_USER is created with a negative balance, then written off.
@@ -58,6 +65,7 @@ export default class WriteOffSeeder extends WithManager {
       toId: closedUser.id,
       description: 'Dev seed write-off',
       fromId: null,
+      vat: await this.highVatGroup(),
       writeOff,
     });
     await this.manager.save(writeOff);
@@ -78,6 +86,7 @@ export default class WriteOffSeeder extends WithManager {
     await User.save(users);
 
     const writeOffs: WriteOff[] = [];
+    const vat = await this.highVatGroup();
     for (const u of users) {
       // Construct via new WriteOff() so the instance keeps its class prototype.
       const writeOff = Object.assign(new WriteOff(), {
@@ -92,6 +101,7 @@ export default class WriteOffSeeder extends WithManager {
         toId: u.id,
         description: 'WriteOff',
         fromId: null,
+        vat,
         writeOff,
       });
 

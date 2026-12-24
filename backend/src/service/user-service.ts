@@ -47,7 +47,7 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
 import {
-  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError, Raw,
+  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, Raw,
 } from 'typeorm';
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
@@ -684,7 +684,7 @@ export default class UserService extends WithManager {
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
     if (params.version !== currentVersion) return AcceptTosResult.NOT_CURRENT_VERSION;
 
-    return runInTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
       const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
       if (!user) return AcceptTosResult.USER_NOT_FOUND;
 
@@ -693,16 +693,10 @@ export default class UserService extends WithManager {
       });
       if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
 
-      try {
-        await manager.save(TermsOfServiceAcceptance, {
-          userId,
-          versionNumber: params.version,
-        } as TermsOfServiceAcceptance);
-      } catch (error) {
-        // Another request accepted this version since the check. Nothing is written yet, so there is nothing to undo.
-        if (error instanceof QueryFailedError) return AcceptTosResult.ALREADY_ACCEPTED;
-        throw error;
-      }
+      await manager.save(TermsOfServiceAcceptance, {
+        userId,
+        versionNumber: params.version,
+      } as TermsOfServiceAcceptance);
 
       const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
       await manager.update(User, userId, {

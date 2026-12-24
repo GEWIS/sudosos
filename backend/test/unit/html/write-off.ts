@@ -28,7 +28,8 @@ describe('createWriteOffPdf', () => {
     account: 'Bar Committee',
     accountId: '7',
     date: '1-1-2026',
-    amount: '€12,50',
+    amount: '€7.50',
+    vat: { percentage: 21, exclVat: '€6.20', vat: '€1.30' },
   };
 
   it('renders the header, reference and account', () => {
@@ -42,6 +43,15 @@ describe('createWriteOffPdf', () => {
   it('renders the amount', () => {
     const html = createWriteOffPdf(params);
     expect(html).to.include(params.amount);
+  });
+
+  it('renders the VAT and does not say that none is due', () => {
+    const html = createWriteOffPdf(params);
+    expect(html).to.include('VAT 21%');
+    expect(html).to.include('€6.20');
+    expect(html).to.include('€1.30');
+    expect(html).to.not.include('No VAT is due');
+    expect(html).to.not.include('VAT only becomes applicable');
   });
 
   it('renders the BAC letterhead footer', () => {
