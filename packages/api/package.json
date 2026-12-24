@@ -17,6 +17,7 @@
   "dependencies": {
     "@tanstack/react-query": "catalog:",
     "jwt-decode": "catalog:",
+    "socket.io-client": "catalog:",
     "zod": "catalog:"
   },
   "peerDependencies": {

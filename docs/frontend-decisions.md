@@ -131,6 +131,20 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Settings sign-in moves initial focus onto `DialogContent`, and `LinkCardDialog` resets its mutation on settle.** Focusing the dialog container keeps Radix from focusing a button that Enter would press instead of advancing to the PIN; resetting the card mutation keeps the card code out of the mutation cache (`SettingsDialog.tsx`, `LinkCardDialog.tsx`).
 - **`useTillPerson` takes an optional `onIdle` callback.** On a staffed till, Settings shares that single idle timer so leaving and closing the dialog happen together without two timers racing (`use-till-person.ts`, `TillSettings.tsx`).
 
+## Live rooms (`packages/api`)
+
+- `live/live-client.ts` owns the one socket. The server checks the token only at the handshake, so a new token means a new connection.
+- A connection stays open after its token expired. The server then drops it from the room without an error at the next event.
+- A room counts as live only after the server answers the join. Events missed before that are never sent again.
+- `joins` is kept across reconnects and new tokens, so a list that loads again when it goes up misses nothing.
+- A refused or unanswered join tries again every 10 seconds. An answer may take 5 seconds.
+- `room:removed` joins again at once. The room stays `lost` until the server confirms.
+- The socket is open only while a token and a watched room exist.
+- Events name no room. They are routed by their point of sale id.
+- `LiveProvider` takes `createSocket` so tests can pass a fake socket without module mocks.
+- The socket uses `/ws/socket.io` on the app's own origin, because test and production serve it there and strip `/ws`.
+- Only the WebSocket transport is used, so no proxy needs sticky sessions for polling.
+
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.

@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
 const staticTarget = process.env.VITE_STATIC_TARGET ?? apiTarget;
+const wsTarget = process.env.VITE_WS_TARGET ?? 'http://localhost:8080';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -15,6 +16,12 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+      '/ws': {
+        target: wsTarget,
+        changeOrigin: true,
+        ws: true,
+        rewrite: (path) => path.replace(/^\/ws/, ''),
       },
       '/static': {
         target: staticTarget,

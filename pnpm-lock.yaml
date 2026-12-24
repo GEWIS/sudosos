@@ -314,6 +314,9 @@ catalogs:
     sass:
       specifier: ^1.109.0
       version: 1.109.0
+    socket.io-client:
+      specifier: 4.8.4
+      version: 4.8.4
     storybook:
       specifier: ^10.6.10
       version: 10.6.10
@@ -1308,6 +1311,9 @@ importers:
       jwt-decode:
         specifier: 'catalog:'
         version: 4.0.0
+      socket.io-client:
+        specifier: 'catalog:'
+        version: 4.8.4(supports-color@10.2.2)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
