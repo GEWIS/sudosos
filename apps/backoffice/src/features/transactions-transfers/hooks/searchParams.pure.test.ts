@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  amsterdamDayStartIso,
   availableTransactionsTransfersTabs,
-  dateRangeBounds,
   hasActiveTransferFilters,
   hasActiveTransactionFilters,
   parseTransactionsTransfersSearch,
@@ -118,18 +116,6 @@ describe('transactions-transfers search params', () => {
     ).toMatchObject({ tab: 'transfers', page: '2', category: 'fine', from: '3' });
   });
 
-  it('converts local dates to Europe/Amsterdam day boundaries with inclusive until', () => {
-    expect(amsterdamDayStartIso('2026-12-22')).toBe('2026-12-21T23:00:00.000Z');
-    expect(amsterdamDayStartIso('2026-06-22')).toBe('2026-06-21T22:00:00.000Z');
-    expect(dateRangeBounds('2026-12-22', '2026-12-22')).toEqual({
-      fromDate: '2026-12-21T23:00:00.000Z',
-      tillDate: '2026-12-22T23:00:00.000Z',
-    });
-    expect(dateRangeBounds(undefined, undefined)).toEqual({});
-    expect(dateRangeBounds('invalid', 'invalid')).toEqual({});
-    expect(amsterdamDayStartIso('2026-02-30')).toBeUndefined();
-  });
-
   it('maps URL filters to API queries and keeps organ mode on toId', () => {
     const search = parseTransactionsTransfersSearch({
       since: '2026-12-22',
@@ -162,14 +148,30 @@ describe('transactions-transfers search params', () => {
       category: 'deposit',
       fromId: 7,
       toId: 8,
-      fromDate: '2026-12-21T23:00:00.000Z',
-      tillDate: '2026-12-22T23:00:00.000Z',
+      fromDate: '2026-12-21T23:00:00.001Z',
+      tillDate: '2026-12-22T23:00:00.001Z',
     });
     expect(toTransferSummaryQuery(search)).toEqual({
       fromId: 7,
       toId: 8,
-      fromDate: '2026-12-21T23:00:00.000Z',
-      tillDate: '2026-12-22T23:00:00.000Z',
+      fromDate: '2026-12-21T23:00:00.001Z',
+      tillDate: '2026-12-22T23:00:00.001Z',
+    });
+  });
+
+  it('keeps an exact instant from another page in the transfers period', () => {
+    const search = parseTransactionsTransfersSearch({
+      tab: 'transfers',
+      since: '2026-09-30T10:00:00.000Z',
+      until: '2026-10-22T10:00:01.000Z',
+    });
+    expect(toTransfersListQuery(search)).toMatchObject({
+      fromDate: '2026-09-30T10:00:00.000Z',
+      tillDate: '2026-10-22T10:00:01.000Z',
+    });
+    expect(toTransactionsTransfersSearchParams(search)).toMatchObject({
+      since: '2026-09-30T10:00:00.000Z',
+      until: '2026-10-22T10:00:01.000Z',
     });
   });
 
@@ -197,7 +199,7 @@ describe('transactions-transfers search params', () => {
     expect(hasActiveTransferFilters(parseTransactionsTransfersSearch({ since: '2026-12-22' }))).toBe(true);
   });
 
-  it('handles numeric URL values, invalid dates, one-sided ranges, DST, and inactive filters', () => {
+  it('handles numeric URL values, invalid dates, and inactive filters', () => {
     expect(
       parseTransactionsTransfersSearch({
         tab: 'transfers',
@@ -248,21 +250,6 @@ describe('transactions-transfers search params', () => {
       page: 2,
       tab: 'transactions',
     });
-    expect(dateRangeBounds('2026-12-22', undefined)).toEqual({
-      fromDate: '2026-12-21T23:00:00.000Z',
-      tillDate: undefined,
-    });
-    expect(dateRangeBounds(undefined, '2026-12-22')).toEqual({
-      fromDate: undefined,
-      tillDate: '2026-12-22T23:00:00.000Z',
-    });
-    expect(dateRangeBounds(undefined, 'invalid')).toEqual({
-      fromDate: undefined,
-      tillDate: undefined,
-    });
-    expect(amsterdamDayStartIso('2026-03-29')).toBe('2026-03-28T23:00:00.000Z');
-    expect(amsterdamDayStartIso('2026-10-25')).toBe('2026-10-24T22:00:00.000Z');
-
     const empty = parseTransactionsTransfersSearch({});
     expect(hasActiveTransactionFilters(empty)).toBe(false);
     expect(hasActiveTransferFilters(empty)).toBe(false);

@@ -205,7 +205,7 @@ describe('groupVisibleNavItems', () => {
     expect(groups.map((group) => group.items.map((item) => item.id))).toEqual([
       ['users'],
       ['catalog', 'points-of-sale'],
-      ['transactions-transfers', 'financial-reporting'],
+      ['transactions-transfers'],
     ]);
   });
 

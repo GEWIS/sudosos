@@ -1,4 +1,9 @@
-import type { TransferSummaryResponse } from '@sudosos/api';
+import {
+  CREDITED_TRANSFER_CATEGORIES,
+  DEBITED_TRANSFER_CATEGORIES,
+  type TransferCategoryDefinition,
+  type TransferSummaryResponse,
+} from '@sudosos/api';
 import type { TransferCategoryKey } from './transferCategory.pure';
 
 export type SummaryTileDirection = 'credited' | 'debited' | 'between';
@@ -29,36 +34,10 @@ export interface TransferSummaryTotals {
   total: TransferSummaryTotal;
 }
 
-interface TileDefinition {
-  category: Exclude<TransferCategoryKey, 'betweenAccounts'>;
-  summaryKey: keyof TransferSummaryResponse;
-}
-
-const CREDITED_TILES: readonly TileDefinition[] = [
-  { category: 'deposit', summaryKey: 'deposits' },
-  { category: 'invoice', summaryKey: 'invoices' },
-  { category: 'paymentRequest', summaryKey: 'paymentRequests' },
-  { category: 'terminalPayment', summaryKey: 'terminalPayments' },
-  { category: 'waivedFines', summaryKey: 'waivedFines' },
-  { category: 'writeOff', summaryKey: 'writeOffs' },
-  { category: 'manualCreation', summaryKey: 'manualCreations' },
-  { category: 'reversalCreation', summaryKey: 'reversalCreations' },
-];
-
-const DEBITED_TILES: readonly TileDefinition[] = [
-  { category: 'payoutRequest', summaryKey: 'payoutRequests' },
-  { category: 'sellerPayout', summaryKey: 'sellerPayouts' },
-  { category: 'creditInvoice', summaryKey: 'creditInvoices' },
-  { category: 'fine', summaryKey: 'fines' },
-  { category: 'inactiveAdministrativeCost', summaryKey: 'inactiveAdministrativeCosts' },
-  { category: 'manualDeletion', summaryKey: 'manualDeletions' },
-  { category: 'reversalDeletion', summaryKey: 'reversalDeletions' },
-];
-
-const ALL_TILES = [...CREDITED_TILES, ...DEBITED_TILES] as const;
+const ALL_TILES = [...CREDITED_TRANSFER_CATEGORIES, ...DEBITED_TRANSFER_CATEGORIES] as const;
 
 function tileFrom(
-  definition: TileDefinition,
+  definition: TransferCategoryDefinition,
   summary: TransferSummaryResponse,
   direction: SummaryTileDirection,
 ): TransferSummaryTile {
@@ -80,8 +59,8 @@ function sumTiles(tiles: readonly TransferSummaryTile[]): TransferSummaryTotal {
 }
 
 export function summaryGroups(summary: TransferSummaryResponse): TransferSummaryGroups {
-  const credited = CREDITED_TILES.map((definition) => tileFrom(definition, summary, 'credited'));
-  const debited = DEBITED_TILES.map((definition) => tileFrom(definition, summary, 'debited'));
+  const credited = CREDITED_TRANSFER_CATEGORIES.map((definition) => tileFrom(definition, summary, 'credited'));
+  const debited = DEBITED_TRANSFER_CATEGORIES.map((definition) => tileFrom(definition, summary, 'debited'));
   const categoryCount = ALL_TILES.reduce((total, definition) => total + summary[definition.summaryKey].count, 0);
   const categoryAmount = ALL_TILES.reduce(
     (total, definition) => total + summary[definition.summaryKey].total.amount,

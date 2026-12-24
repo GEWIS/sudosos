@@ -16,8 +16,14 @@ import { Link } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
-import { formatDateTime, searchRecord, userFullName } from '../hooks/format.pure';
+import {
+  breadcrumbLinkState,
+  extendBreadcrumbTrail,
+  type BreadcrumbCrumb,
+} from '../../../layouts/breadcrumb.pure';
+import { DateRangeFields } from '../../../lib/DateRangeFields';
+import { parseInstant } from '../../../lib/period.pure';
+import { formatDateTime, formatExactTime, searchRecord, userFullName } from '../hooks/format.pure';
 import { TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 import {
   hasActiveTransferFilters,
@@ -29,7 +35,6 @@ import {
 import { summaryGroups, summaryTotals } from '../hooks/summary.pure';
 import { transferCategory } from '../hooks/transferCategory.pure';
 import { AccountPicker } from './AccountPicker';
-import { DateRangeFields } from './DateRangeFields';
 
 export type TransfersListState = 'loading' | 'error' | 'loaded';
 export type SummaryListState = 'loading' | 'error' | 'loaded';
@@ -42,6 +47,7 @@ export interface TransfersTabContentProps {
   summaryState: SummaryListState;
   summary?: TransferSummaryResponse;
   canListUsers: boolean;
+  trail?: readonly BreadcrumbCrumb[];
   onSearchChange: (patch: Partial<TransactionsTransfersSearch>) => void;
   onClearFilters: () => void;
   onRetry: () => void;
@@ -159,6 +165,7 @@ export function TransfersTabContent({
   summaryState,
   summary,
   canListUsers,
+  trail = [],
   onSearchChange,
   onClearFilters,
   onRetry,
@@ -167,13 +174,15 @@ export function TransfersTabContent({
 }: TransfersTabContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const rowLinkState = breadcrumbLinkState([
-    {
+  const rowLinkState = breadcrumbLinkState(
+    extendBreadcrumbTrail(trail, {
       label: t('title'),
       to: '/transactions-transfers',
       search: searchRecord(toTransactionsTransfersSearchParams({ ...search, tab: 'transfers' })),
-    },
-  ]);
+    }),
+  );
+  const exactSince = parseInstant(search.since);
+  const exactUntil = parseInstant(search.until);
   const groups = summary ? summaryGroups(summary) : undefined;
   const totals = groups ? summaryTotals(groups) : undefined;
   const categoryTotals = new Map<TransferCategoryFilter, { count: number; amountCents: number }>();
@@ -334,6 +343,7 @@ export function TransfersTabContent({
           <div className="flex flex-wrap items-end gap-x-2 gap-y-3" data-testid="transfers-filters-row">
             <DateRangeFields
               className="min-w-36 flex-1"
+              keyPrefix="transactions-transfers.filters"
               onChange={(patch) => onSearchChange({ ...patch, page: 1 })}
               since={search.since}
               until={search.until}
@@ -424,6 +434,14 @@ export function TransfersTabContent({
                     </Button>
                   </span>
                 )}
+                {exactSince && exactUntil ? (
+                  <span data-testid="transfers-exact-period">
+                    {t('transfers.exactPeriod', {
+                      since: formatExactTime(exactSince, i18n.language),
+                      until: formatExactTime(exactUntil, i18n.language),
+                    })}
+                  </span>
+                ) : null}
               </div>
               {selectedTransfers.length > 0 ? (
                 <Button

@@ -99,13 +99,20 @@ export function canOpenTransactionsTransfers(can: CanCheck): boolean {
   );
 }
 
+export function canReadFinancialOverview(can: CanCheck): boolean {
+  return can('get', 'all', 'Balance', '*') && can('get', 'all', 'Transfer', '*');
+}
+
 export function canOpenFinancialReporting(can: CanCheck): boolean {
   return (
-    can('get', ['organ', 'all'], 'Balance', '*') ||
+    canReadFinancialOverview(can) ||
     can('create', 'all', 'VatGroup', '*') ||
-    can('update', 'all', 'VatGroup', '*') ||
-    can('get', 'all', 'AuditLog', '*')
+    can('update', 'all', 'VatGroup', '*')
   );
+}
+
+export function canOpenAuditLog(can: CanCheck): boolean {
+  return can('get', 'all', 'AuditLog', '*');
 }
 
 export function canManageMaintenance(can: CanCheck): boolean {
@@ -146,6 +153,7 @@ const BACKOFFICE_CAPABILITY_CHECKS = [
   canOpenSellerSettlements,
   canOpenTransactionsTransfers,
   canOpenFinancialReporting,
+  canOpenAuditLog,
   canOpenOperations,
 ] as const;
 

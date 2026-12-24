@@ -1,17 +1,27 @@
 import { cn, Label } from '@sudosos/ui';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DateField } from '../../../lib/DateField';
+import { DateField } from './DateField';
+import { periodEdgeDay } from './period.pure';
 
 export interface DateRangeFieldsProps {
+  keyPrefix: string;
   since?: string;
   until?: string;
   className?: string;
   onChange: (patch: { since?: string } | { until?: string }) => void;
 }
 
-export function DateRangeFields({ since, until, className, onChange }: DateRangeFieldsProps) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers.filters' });
+export function DateRangeFields({
+  keyPrefix,
+  since: sinceEdge,
+  until: untilEdge,
+  className,
+  onChange,
+}: DateRangeFieldsProps) {
+  const { t } = useTranslation(undefined, { keyPrefix });
+  const since = periodEdgeDay(sinceEdge);
+  const until = periodEdgeDay(untilEdge);
   const id = useId();
   const errorId = `${id}-error`;
   const reversed = since !== undefined && until !== undefined && since > until;
