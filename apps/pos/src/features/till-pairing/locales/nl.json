@@ -1,0 +1,31 @@
+{
+  "unpaired": {
+    "title": "Koppel deze kassa",
+    "lost": "Deze kassa is niet meer gekoppeld.",
+    "qrLabel": "QR-code om deze kassa te koppelen",
+    "stepScan": "Scan de QR-code met je telefoon.",
+    "stepChoose": "Kies deze kassa.",
+    "stepCode": "Typ deze code over:",
+    "codeLoading": "Nieuwe code ophalen",
+    "address": "Geen camera? Open {{address}}"
+  },
+  "paired": {
+    "selfService": "Leden loggen zelf in",
+    "cashier": "Een kassier slaat aan"
+  },
+  "notice": {
+    "checking": { "title": "Verbinden", "body": "Een moment." },
+    "offline": {
+      "title": "Geen verbinding",
+      "body": "Deze kassa kan SudoSOS niet bereiken. Hij blijft het proberen en gaat vanzelf verder."
+    },
+    "maintenance": {
+      "title": "SudoSOS is in onderhoud",
+      "body": "Deze kassa gaat vanzelf verder als het onderhoud klaar is."
+    },
+    "failed": {
+      "title": "Er ging iets mis",
+      "body": "Deze kassa probeert het om de paar seconden opnieuw."
+    }
+  }
+}

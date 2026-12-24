@@ -1,12 +1,12 @@
 import { createRoute, type AnyRootRoute } from '@tanstack/react-router';
-import { CheckoutView } from './views/CheckoutView';
+import { TillView } from './views/TillView';
 
 export function registerRoutes(rootRoute: AnyRootRoute) {
   return [
     createRoute({
       getParentRoute: () => rootRoute,
       path: '/',
-      component: CheckoutView,
+      component: TillView,
     }),
   ];
 }
