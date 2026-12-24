@@ -2,6 +2,7 @@ import { useSession, useTill, useTillPairingSession, type PosSession } from '@su
 import type { ReactNode } from 'react';
 import { NoticeScreen } from '../components/NoticeScreen';
 import { UnpairedScreen } from '../components/UnpairedScreen';
+import { Coverable } from '../../../layouts/workspace';
 
 function UnpairedTill({ posSession }: { posSession: PosSession }) {
   const pairing = useTillPairingSession();
@@ -19,10 +20,19 @@ function UnpairedTill({ posSession }: { posSession: PosSession }) {
 
 export function TillView({ children }: { children?: ReactNode }) {
   const { token } = useSession();
-  const { posSession } = useTill();
+  const { posSession, pointOfSale, person, work } = useTill();
   if (token === null || posSession.state === 'unpaired') {
     return <UnpairedTill posSession={posSession} />;
   }
-  if (posSession.state !== 'paired') return <NoticeScreen state={posSession.state} />;
-  return <>{children}</>;
+  const hasOpenWork = pointOfSale !== null && work !== 'none';
+  const isFinishingSale = hasOpenWork && work === 'sale' && person !== null;
+  const notice = posSession.state === 'paired' || isFinishingSale ? null : posSession.state;
+  return (
+    <>
+      {notice === null ? null : <NoticeScreen state={notice} />}
+      {notice === null || hasOpenWork ? (
+        <Coverable covered={notice !== null}>{children}</Coverable>
+      ) : null}
+    </>
+  );
 }

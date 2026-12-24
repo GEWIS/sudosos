@@ -24,7 +24,15 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
-  useTill: () => ({ posSession: hooks.posSession(), enter: hooks.enter, person: null }),
+  useTill: () => {
+    const posSession = hooks.posSession() as PosSession;
+    return {
+      posSession,
+      pointOfSale: posSession.state === 'paired' ? posSession.pointOfSale : null,
+      enter: hooks.enter,
+      person: null,
+    };
+  },
   useTillSignIn: (posId: number) => ({
     signIn: (credentials: TillCredentials) => hooks.signIn(posId, credentials),
   }),

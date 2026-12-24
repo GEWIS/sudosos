@@ -4,6 +4,7 @@ import { onInvalidToken } from '../auth-events';
 import { tillPersonFrom, tillRefusal, tillUserKey, type TillPerson } from '../domains/till-user';
 import { unwrap, type ApiError } from '../http';
 import { refreshSessionToken } from '../restore-session';
+import { TILL_IDLE_MS } from './idle.pure';
 import { useIdleTimer } from './use-idle-timer';
 
 const RENEW_INTERVAL_MS = 30 * 60 * 1000;
@@ -23,12 +24,15 @@ function forgetVisit(client: QueryClient, userId: number, visitId: string): void
 
 export function useTillPerson({
   lifetime,
+  idleLockWaits = false,
   onIdle,
 }: {
   lifetime: 'idle' | 'renewed';
+  idleLockWaits?: boolean;
   onIdle?: () => void;
 }): {
   person: TillPerson | null;
+  visitId: string | null;
   enter: (person: TillPerson) => void;
   leave: () => void;
 } {
@@ -76,6 +80,7 @@ export function useTillPerson({
 
   useIdleTimer({
     enabled: visit !== null && lifetime === 'idle',
+    idleMs: idleLockWaits ? Number.POSITIVE_INFINITY : TILL_IDLE_MS,
     visit: visitId,
     endsAt: visit?.person.endsAt,
     onIdle: () => {
@@ -121,5 +126,5 @@ export function useTillPerson({
     return () => window.removeEventListener('focus', renewWhenOld);
   }, [renewing, renewedAt, refetch]);
 
-  return { person: visit?.person ?? null, enter, leave };
+  return { person: visit?.person ?? null, visitId: visit?.id ?? null, enter, leave };
 }

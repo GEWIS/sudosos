@@ -20,13 +20,20 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
-  useTill: () => ({
-    posSession: hooks.posSession(),
-    unpair: () => undefined,
-    person: hooks.person(),
-    enter: hooks.enter,
-    leave: hooks.leave,
-  }),
+  useTill: () => {
+    const posSession = hooks.posSession();
+    return {
+      posSession,
+      pointOfSale: posSession.state === 'paired' ? posSession.pointOfSale : null,
+      unpair: () => undefined,
+      person: hooks.person(),
+      visitId: 'visit-1',
+      enter: hooks.enter,
+      leave: hooks.leave,
+      work: 'none',
+    };
+  },
+  useEndWorkOnUnmount: () => undefined,
   useTillSignIn: () => ({ signIn: hooks.signIn }),
   useTillAssociates: () => ({ load: hooks.loadAssociates }),
   usePublicBanners: () => ({ data: undefined }),

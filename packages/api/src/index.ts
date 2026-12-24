@@ -766,7 +766,13 @@ export {
 } from './domains/debt';
 export type { FineRoundCandidate } from './domains/fine-round.pure';
 export { idleDeadline, TILL_IDLE_MS } from './till/idle.pure';
-export { TillProvider, useTill, type TillContextValue } from './till/till-provider';
+export {
+  TillProvider,
+  useEndWorkOnUnmount,
+  useTill,
+  type TillContextValue,
+  type TillWork,
+} from './till/till-provider';
 export { useAttempts } from './till/use-attempts';
 export { useIdleTimer } from './till/use-idle-timer';
 export { useTillPerson } from './till/use-till-person';
