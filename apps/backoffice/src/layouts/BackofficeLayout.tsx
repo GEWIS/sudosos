@@ -171,7 +171,7 @@ export function BackofficeShellFrame({
         <div className="flex min-h-0 flex-1">
           <BackofficeSidebar
             access={access}
-            className="hidden min-h-0 lg:flex"
+            className="hidden min-h-0 contain-size lg:flex"
             currentPathname={currentPathname}
             navItems={navItems}
           />

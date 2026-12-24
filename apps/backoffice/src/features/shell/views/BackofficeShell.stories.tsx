@@ -475,6 +475,33 @@ export const LoadedSuperAdmin: Story = {
   },
 };
 
+export const ShortPageWithFullMenu: Story = {
+  render: () => (
+    <BackofficeShellFrame
+      access={accessFor(adminUser, SUPER_ADMIN_PERMISSIONS)}
+      currentPathname="/"
+      maintenanceActive={false}
+      navItems={ALL_DEMO_NAV_ITEMS}
+      onRetryHydration={onRetryHydration}
+      onSignOut={onSignOut}
+      user={adminUser}
+      view="ready"
+    >
+      <h1>Short page</h1>
+    </BackofficeShellFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const sidebar = await canvas.findByRole('navigation', { name: 'Backoffice navigation' });
+    const page = document.documentElement;
+    await expect(page.scrollHeight).toBe(page.clientHeight);
+    await expect(sidebar.scrollHeight).toBeGreaterThan(sidebar.clientHeight);
+    await expect(canvas.getByRole('complementary').getBoundingClientRect().bottom).toBe(
+      canvas.getByRole('main').getBoundingClientRect().bottom,
+    );
+  },
+};
+
 export const LoadedSeller: Story = {
   name: 'Loaded with slices: Seller (organ scope)',
   args: {
