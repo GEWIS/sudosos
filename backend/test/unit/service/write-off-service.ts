@@ -28,6 +28,9 @@ import RoleManager from '../../../src/rbac/role-manager';
 import WriteOff from '../../../src/entity/transactions/write-off';
 import { expect } from 'chai';
 import WriteOffService from '../../../src/service/write-off-service';
+import UserService from '../../../src/service/user-service';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import { ADMIN_USER, inUserContext, UserFactory } from '../../helpers/user-factory';
 import User, { UserType } from '../../../src/entity/user/user';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
@@ -130,6 +133,25 @@ describe('WriteOffService', () => {
         const u = await User.findOne({ where: { id: user.id } });
         expect(u.deleted).to.be.true;
         expect(u.active).to.be.false;
+      });
+    });
+    it('should leave the write-off and a zero balance when the account is reopened', async () => {
+      const builder = await (await UserFactory()).addBalance(-1000);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const debtLink = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+          for: user,
+          createdBy: ctx.actor,
+          amount: DineroTransformer.Instance.from(1000),
+          expiresAt: new Date(Date.now() + 86400000),
+        }));
+        const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor);
+
+        await new UserService().reopenUser(user.id, ctx.actor);
+
+        expect((await User.findOneByOrFail({ id: user.id })).deleted).to.be.false;
+        expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(0);
+        expect(await WriteOff.existsBy({ id: writeOff.id })).to.be.true;
+        expect((await PaymentRequest.findOneByOrFail({ id: debtLink.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
       });
     });
     it('should error when user has positive balance', async () => {

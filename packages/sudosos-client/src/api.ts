@@ -269,6 +269,7 @@ export const AuditLogEntryResponseActionEnum = {
     UserUpdate: 'user.update',
     UserUpdateType: 'user.update_type',
     UserDelete: 'user.delete',
+    UserReopen: 'user.reopen',
     UserSetAuthenticator: 'user.set_authenticator',
     UserDeleteAuthenticator: 'user.delete_authenticator',
     UserRequestPasswordReset: 'user.request_password_reset',
@@ -2763,6 +2764,7 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     UserUpdate: 'user.update',
     UserUpdateType: 'user.update_type',
     UserDelete: 'user.delete',
+    UserReopen: 'user.reopen',
     UserSetAuthenticator: 'user.set_authenticator',
     UserDeleteAuthenticator: 'user.delete_authenticator',
     UserRequestPasswordReset: 'user.request_password_reset',
@@ -9096,6 +9098,7 @@ export const UserErrorResponseCodeEnum = {
     InvalidExpiryDate: 'INVALID_EXPIRY_DATE',
     CannotDeleteSelf: 'CANNOT_DELETE_SELF',
     NonZeroBalance: 'NON_ZERO_BALANCE',
+    UserNotDeleted: 'USER_NOT_DELETED',
     NoFines: 'NO_FINES',
     InvalidWaiveAmount: 'INVALID_WAIVE_AMOUNT',
     WrappedNotFound: 'WRAPPED_NOT_FOUND',
@@ -10604,7 +10607,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation (OR relation; repeat the parameter for several)
-     * @type {Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
+     * @type {Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: Array<GetAllAuditLogEntriesActionEnum>
@@ -10747,6 +10750,7 @@ export const GetAllAuditLogEntriesActionEnum = {
     UserUpdate: 'user.update',
     UserUpdateType: 'user.update_type',
     UserDelete: 'user.delete',
+    UserReopen: 'user.reopen',
     UserSetAuthenticator: 'user.set_authenticator',
     UserDeleteAuthenticator: 'user.delete_authenticator',
     UserRequestPasswordReset: 'user.request_password_reset',
@@ -31882,6 +31886,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reopenUser: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('reopenUser', 'id', id)
+            const localVarPath = `/users/{id}/reopen`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
          * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
          * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
@@ -32774,6 +32816,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async reopenUser(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.reopenUser(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.reopenUser']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
          * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
          * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
@@ -33243,6 +33298,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserResponse> {
             return localVarFp.patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+         * @param {UsersApiReopenUserRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reopenUser(requestParameters: UsersApiReopenUserRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserResponse> {
+            return localVarFp.reopenUser(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -34371,6 +34436,20 @@ export interface UsersApiPatchUserTypeRequest {
 }
 
 /**
+ * Request parameters for reopenUser operation in UsersApi.
+ * @export
+ * @interface UsersApiReopenUserRequest
+ */
+export interface UsersApiReopenUserRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiReopenUser
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for searchUsers operation in UsersApi.
  * @export
  * @interface UsersApiSearchUsersRequest
@@ -34963,6 +35042,18 @@ export class UsersApi extends BaseAPI {
      */
     public patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+     * @param {UsersApiReopenUserRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public reopenUser(requestParameters: UsersApiReopenUserRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).reopenUser(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

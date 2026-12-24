@@ -28,7 +28,7 @@ import { CreateUserRequest } from '../../../src/controller/request/user-request'
 import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import {
-  ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError,
+  ConflictError, InvalidStateTransitionError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError,
 } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
@@ -73,6 +73,7 @@ import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import type BalanceResponse from '../../../src/controller/response/balance-response';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
@@ -1501,6 +1502,86 @@ describe('UserService', async (): Promise<void> => {
         expect(count).to.equal(0);
       } finally {
         resolveStub.restore();
+        await User.delete(target.id);
+      }
+    });
+  });
+
+  describe('reopenUser', () => {
+    const createDeletedMember = () => User.save(Object.assign(new User(), {
+      firstName: 'Reopen',
+      lastName: 'Me',
+      type: UserType.MEMBER,
+      deleted: true,
+      active: false,
+      tosRequired: false,
+    } as User));
+
+    it('should reopen and record the account once when two requests arrive together', async () => {
+      const target = await createDeletedMember();
+      try {
+        const results = await Promise.allSettled([
+          new UserService().reopenUser(target.id, ctx.users[0]),
+          new UserService().reopenUser(target.id, ctx.users[0]),
+        ]);
+
+        const refused = results.filter((r) => r.status === 'rejected');
+        expect(refused).to.have.length(1);
+        expect(refused[0].reason).to.be.instanceOf(InvalidStateTransitionError);
+        expect((await User.findOneByOrFail({ id: target.id })).deleted).to.be.false;
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.USER_REOPEN, entityType: AuditEntityType.USER, entityId: String(target.id) },
+        })).to.equal(1);
+      } finally {
+        await User.delete(target.id);
+      }
+    });
+
+    it('should cancel only the payment links of the user that could still be paid', async () => {
+      const target = await createDeletedMember();
+      const day = 86400000;
+      const createLink = (to: User, fields: Partial<PaymentRequest> = {}) => PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: to,
+        createdBy: ctx.users[0],
+        amount: DineroTransformer.Instance.from(1000),
+        expiresAt: new Date(Date.now() + day),
+        ...fields,
+      }));
+      const pending = await createLink(target);
+      // Cancelled at Stripe when the account closed, but its webhook has not arrived.
+      const withIntent = await createLink(target);
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_reopen_${withIntent.id}`, amount: DineroTransformer.Instance.from(1000),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: withIntent.id, paymentIntentId: intent.id });
+      const paid = await createLink(target, { paidAt: new Date() });
+      const expired = await createLink(target, { expiresAt: new Date(Date.now() - day) });
+      const ofSomeoneElse = await createLink(ctx.users[1]);
+
+      await new UserService().reopenUser(target.id, ctx.users[0]);
+
+      const statusOf = async ({ id }: PaymentRequest) => (await PaymentRequest.findOneByOrFail({ id })).status;
+      expect(await statusOf(pending)).to.equal(PaymentRequestStatus.CANCELLED);
+      expect(await statusOf(withIntent)).to.equal(PaymentRequestStatus.CANCELLED);
+      expect(await statusOf(paid)).to.equal(PaymentRequestStatus.PAID);
+      expect(await statusOf(expired)).to.equal(PaymentRequestStatus.EXPIRED);
+      expect(await statusOf(ofSomeoneElse)).to.equal(PaymentRequestStatus.PENDING);
+      const entries = await AuditLogEntry.find({
+        where: { action: AuditAction.PAYMENT_REQUEST_CANCEL, entityType: AuditEntityType.PAYMENT_REQUEST },
+        relations: { actor: true },
+      });
+      const cancelled = entries.filter(({ entityId }) => [pending, withIntent, paid, expired].some(({ id }) => id === entityId));
+      expect(cancelled.map(({ entityId }) => entityId)).to.have.members([pending.id, withIntent.id]);
+      expect(cancelled.every(({ actor }) => actor.id === ctx.users[0].id)).to.be.true;
+    });
+
+    it('should keep the account closed when the audit entry cannot be saved', async () => {
+      const target = await createDeletedMember();
+      sinon.stub(AuditService.prototype, 'log').rejects(new Error('Audit failed'));
+      try {
+        await expect(new UserService().reopenUser(target.id, ctx.users[0])).to.be.rejectedWith('Audit failed');
+        expect((await User.findOneByOrFail({ id: target.id })).deleted).to.be.true;
+      } finally {
         await User.delete(target.id);
       }
     });

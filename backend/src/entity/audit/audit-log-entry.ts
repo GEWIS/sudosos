@@ -124,6 +124,7 @@ export enum AuditAction {
   USER_UPDATE = 'user.update',
   USER_UPDATE_TYPE = 'user.update_type',
   USER_DELETE = 'user.delete',
+  USER_REOPEN = 'user.reopen',
   USER_SET_AUTHENTICATOR = 'user.set_authenticator',
   USER_DELETE_AUTHENTICATOR = 'user.delete_authenticator',
   USER_REQUEST_PASSWORD_RESET = 'user.request_password_reset',

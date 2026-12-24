@@ -63,7 +63,10 @@ import PayoutRequestService from './payout-request-service';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import {
+  ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, OpenDepositsError,
+  UnknownFinancialMutationCursorError,
+} from '../errors';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService, { AuditActor, AuditFieldChange } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -591,6 +594,46 @@ export default class UserService extends WithManager {
 
     await manager.save(user);
     return user;
+  }
+
+  /**
+   * Reopen a closed account as inactive and cancel its old payment links. What comes back and what
+   * does not is described under "Reopening an account" in {@link users}.
+   * @param userId - The user to reopen.
+   * @param actor - The user reopening the account, recorded in the audit log.
+   * @returns The reopened user.
+   * @throws NotFoundError when the user does not exist.
+   * @throws InvalidInputError when the user belongs to a point of sale, which closes together with it.
+   * @throws InvalidStateTransitionError when the account is not closed.
+   * @throws ConflictError when another local account took the email address in the meantime.
+   */
+  public async reopenUser(userId: number, actor: User): Promise<User> {
+    return runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+      const user = await manager.findOne(User, UserService.getOptions({
+        id: userId, allowDeleted: true, allowPos: true,
+      }));
+      if (!user) throw new NotFoundError(`User ${userId} does not exist.`);
+      if (user.type === UserType.POINT_OF_SALE) {
+        throw new InvalidInputError('Cannot reopen the account of a point of sale.');
+      }
+      if (!user.deleted) throw new InvalidStateTransitionError(`User ${userId} is not deleted.`);
+      // Local accounts sign in with their email address, so two open ones cannot share it.
+      if (LocalUserTypes.includes(user.type) && await new UserService(manager).isLocalEmailTaken(user.email, userId)) {
+        throw new ConflictError('Email address is already in use by another local account.');
+      }
+
+      await new PaymentRequestService(manager).cancelRequestsOfClosedUser(userId, actor);
+      user.deleted = false;
+      user.active = false;
+      await manager.save(user);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_REOPEN,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: { type: UserType[user.type] },
+      });
+      return user;
+    });
   }
 
   /**

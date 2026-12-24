@@ -32,7 +32,8 @@
  * - `PAID` — a linked {@link stripe!StripePaymentIntent | StripePaymentIntent}
  *   succeeded and the corresponding void->user `Transfer` was created.
  * - `CANCELLED` — explicitly cancelled by an authorized user (e.g. a wrong
- *   amount was issued and a fresh request will be created instead).
+ *   amount was issued and a fresh request will be created instead), or
+ *   cancelled because an administrator reopened the closed account it is for.
  * - `EXPIRED` — `expiresAt` has passed without payment.
  *
  * Status is **derived**, not stored — see {@link PaymentRequest.status}. The
