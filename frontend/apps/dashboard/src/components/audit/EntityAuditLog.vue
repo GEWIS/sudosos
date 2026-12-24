@@ -1,6 +1,6 @@
 <template>
   <CardComponent class="w-full" :header="t('components.audit.entityHeader')">
-    <AuditLogTable :filters="{ entityType, entityId: String(entityId) }" :rows="5" :show-entity="false" />
+    <AuditLogTable :filters="{ entityType: [entityType], entityId: String(entityId) }" :rows="5" :show-entity="false" />
   </CardComponent>
 </template>
 

@@ -1646,6 +1646,21 @@ describe('UserService', async (): Promise<void> => {
       expect(result).to.equal(AcceptTosResult.ALREADY_ACCEPTED);
     });
 
+    it('should accept once for simultaneous requests', async () => {
+      const user = ctx.users[0];
+      const version = await TermsOfServiceService.getCurrentVersion();
+      await TermsOfServiceAcceptance.delete({ userId: user.id });
+
+      const results = await Promise.all([1, 2, 3].map(() => (
+        new UserService().acceptToS(user.id, { extensiveDataProcessing: true, version })
+      )));
+
+      expect(results).to.have.members([
+        AcceptTosResult.SUCCESS, AcceptTosResult.ALREADY_ACCEPTED, AcceptTosResult.ALREADY_ACCEPTED,
+      ]);
+      expect(await TermsOfServiceAcceptance.countBy({ userId: user.id, versionNumber: version })).to.equal(1);
+    });
+
     it('should return NOT_CURRENT_VERSION if version is not the current version', async () => {
       const user = ctx.users[0];
 

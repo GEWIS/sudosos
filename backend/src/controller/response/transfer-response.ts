@@ -56,7 +56,7 @@ export interface TransferTerminalPaymentResponse {
  * @property {StripeDepositResponse} deposit - deposit belonging to this transfer - json:{"nullable":true}
  * @property {BasePayoutRequestResponse} payoutRequest - payout request belonging to this transfer - json:{"nullable":true}
  * @property {FineResponse} fine - fine belonging to this transfer - json:{"nullable":true}
- * @property {VatGroupResponse} vat - vat group belonging to this transfer - json:{"nullable":true}
+ * @property {BaseVatGroupResponse} vat - vat group belonging to this transfer - json:{"nullable":true}
  * @property {BaseWriteOffResponse} writeOff - write-off belonging to this transfer - json:{"nullable":true}
  * @property {UserFineGroupResponse} waivedFines - fines that have been waived by this transfer - json:{"nullable":true}
  * @property {BaseInactiveAdministrativeCostResponse} inactiveAdministrativeCost - inactive administrative cost that belongs to this transfer - json:{"nullable":true}
