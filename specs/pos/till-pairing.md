@@ -218,8 +218,8 @@ The backend PR on `develop` settles names and fields. These properties are requi
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] All `N*` questions are resolved (2026-12-24).
-- [ ] This spec is merged on `next`.
-- [ ] `BE-till-pairing-session` shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
+- [x] This spec is merged on `next`.
+- [x] `BE-till-pairing-session` shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
 - [ ] `backend/docs/content/general/3-system-architecture.md` describes till pairing next to QR sign-in.
 - [ ] `e2e/specs/pos/till-pairing.spec.ts` covers `S1` to `S10` under `pos-screen` and `pos-tablet`.
 - [ ] Unit tests cover `nextPairingState` and the code format.

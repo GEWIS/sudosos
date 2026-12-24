@@ -723,6 +723,28 @@ export type StartTerminalPaymentRequest = {
     stripeTerminalId: string;
 };
 
+export type TillPairingClaimRequest = {
+    /**
+     * The secret returned when the pairing session was created
+     */
+    deviceSecret: string;
+};
+
+export type TillPairingConfirmRequest = {
+    /**
+     * The pairing code shown on the till
+     */
+    code: string;
+    /**
+     * The point of sale to pair
+     */
+    pointOfSaleId: number;
+    /**
+     * The session from the pairing link, when the wallet opened it
+     */
+    sessionId?: string;
+};
+
 export type TransactionRequest = {
     /**
      * from user id
@@ -983,7 +1005,7 @@ export type AuditLogEntryResponse = BaseResponse & {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
     /**
      * The kind of object that was mutated
      */
@@ -1532,6 +1554,17 @@ export type QrErrorResponse = {
     message: string;
 };
 
+export type TillPairingErrorResponse = {
+    /**
+     * Reason the till pairing request was rejected
+     */
+    code: 'INVALID_CODE' | 'POS_NOT_FOUND' | 'SESSION_NOT_FOUND' | 'SESSION_ALREADY_APPROVED' | 'SESSION_EXPIRED' | 'SESSION_CLOSED' | 'INVALID_DEVICE_SECRET';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
 export type TokenErrorResponse = {
     /**
      * Reason the JWT authorization header was rejected
@@ -1556,7 +1589,7 @@ export type UpdateLocalErrorResponse = {
 
 export type OpenDepositsErrorResponse = {
     /**
-     * A Stripe deposit to the account is processing or paid but not yet credited
+     * A Stripe deposit or payment link to the account is processing or paid but not yet credited
      */
     code: 'DEPOSIT_PENDING';
     /**
@@ -2959,6 +2992,47 @@ export type UserTosResponse = {
     acceptances: Array<UserTosAcceptanceResponse>;
 };
 
+/**
+ * The response when a till starts a pairing session. The device secret and code are only sent
+ * here, to the till itself.
+ */
+export type TillPairingSessionResponse = {
+    /**
+     * The pairing session ID
+     */
+    sessionId: string;
+    /**
+     * The secret the till uses to claim its token
+     */
+    deviceSecret: string;
+    /**
+     * The six-character code shown on the till
+     */
+    code: string;
+    /**
+     * The wallet link to approve this session
+     */
+    pairUrl: string;
+    /**
+     * When the pairing session expires
+     */
+    expiresAt: string;
+};
+
+/**
+ * The response while the till waits for approval.
+ */
+export type TillPairingPendingResponse = {
+    /**
+     * The pairing session is still waiting for approval
+     */
+    status: 'PENDING';
+    /**
+     * When the pairing session expires
+     */
+    expiresAt: string;
+};
+
 export type BaseTransactionResponse = BaseResponse & {
     from: BaseUserResponse;
     createdBy?: BaseUserResponse;
@@ -3119,7 +3193,7 @@ export type ExportedAuditLogEntryResponse = {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
     /**
      * The kind of object that was mutated
      */
@@ -3806,7 +3880,7 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the recorded mutation
          */
-        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
+        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
         /**
          * Filter on the kind of object that was mutated
          */
@@ -7121,7 +7195,7 @@ export type CreatePaymentRequestData = {
 
 export type CreatePaymentRequestErrors = {
     /**
-     * Validation error (`INVALID_EXPIRES_AT`, `INVALID_AMOUNT`, `DESCRIPTION_TOO_LONG`), invalid beneficiary (`INVALID_BENEFICIARY`)
+     * Validation error (`INVALID_EXPIRES_AT`, `INVALID_AMOUNT`, `DESCRIPTION_TOO_LONG`), invalid beneficiary (`INVALID_BENEFICIARY`); the amount must be an integer of at least 50 in the system currency and precision
      */
     400: PaymentRequestErrorResponse;
     /**
@@ -7239,7 +7313,7 @@ export type StartPaymentRequestAuthenticatedErrors = {
      */
     404: PaymentRequestErrorResponse;
     /**
-     * Request is not in PENDING state
+     * Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
      */
     409: PaymentRequestErrorResponse;
     /**
@@ -7360,7 +7434,7 @@ export type StartPaymentRequestPublicErrors = {
      */
     404: PaymentRequestErrorResponse;
     /**
-     * Request is not in PENDING state
+     * Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
      */
     409: PaymentRequestErrorResponse;
     /**
@@ -8075,6 +8149,40 @@ export type GetPointOfSaleAssociatesResponses = {
 };
 
 export type GetPointOfSaleAssociatesResponse = GetPointOfSaleAssociatesResponses[keyof GetPointOfSaleAssociatesResponses];
+
+export type UnpairPointOfSaleData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the point of sale which should be unpaired
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/points-of-sale/{id}/unpair';
+};
+
+export type UnpairPointOfSaleErrors = {
+    /**
+     * Not found error
+     */
+    404: PointOfSaleErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type UnpairPointOfSaleError = UnpairPointOfSaleErrors[keyof UnpairPointOfSaleErrors];
+
+export type UnpairPointOfSaleResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type UnpairPointOfSaleResponse = UnpairPointOfSaleResponses[keyof UnpairPointOfSaleResponses];
 
 export type GetAllProductCategoriesData = {
     body?: never;
@@ -10075,6 +10183,128 @@ export type HelloworldResponses = {
 
 export type HelloworldResponse = HelloworldResponses[keyof HelloworldResponses];
 
+export type CreateTillPairingSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/authentication/till-pairing/sessions';
+};
+
+export type CreateTillPairingSessionErrors = {
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type CreateTillPairingSessionError = CreateTillPairingSessionErrors[keyof CreateTillPairingSessionErrors];
+
+export type CreateTillPairingSessionResponses = {
+    /**
+     * The pairing session, with the secret and code shown only here
+     */
+    201: TillPairingSessionResponse;
+};
+
+export type CreateTillPairingSessionResponse = CreateTillPairingSessionResponses[keyof CreateTillPairingSessionResponses];
+
+export type ClaimTillPairingSessionData = {
+    /**
+     * The secret returned when the session was created
+     */
+    body: TillPairingClaimRequest;
+    path: {
+        /**
+         * The pairing session ID
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/authentication/till-pairing/sessions/{sessionId}/claim';
+};
+
+export type ClaimTillPairingSessionErrors = {
+    /**
+     * Validation error
+     */
+    400: ValidationResponse;
+    /**
+     * Wrong device secret (`INVALID_DEVICE_SECRET`)
+     */
+    403: TillPairingErrorResponse;
+    /**
+     * Session not found (`SESSION_NOT_FOUND`)
+     */
+    404: TillPairingErrorResponse;
+    /**
+     * Session expired (`SESSION_EXPIRED`) or closed (`SESSION_CLOSED`), also when the point of sale was deleted
+     */
+    410: TillPairingErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type ClaimTillPairingSessionError = ClaimTillPairingSessionErrors[keyof ClaimTillPairingSessionErrors];
+
+export type ClaimTillPairingSessionResponses = {
+    /**
+     * A token for the point-of-sale account
+     */
+    200: AuthenticationResponse;
+    /**
+     * The session is still waiting for approval
+     */
+    202: TillPairingPendingResponse;
+};
+
+export type ClaimTillPairingSessionResponse = ClaimTillPairingSessionResponses[keyof ClaimTillPairingSessionResponses];
+
+export type ConfirmTillPairingData = {
+    /**
+     * The code and point of sale to pair
+     */
+    body: TillPairingConfirmRequest;
+    path?: never;
+    query?: never;
+    url: '/authentication/till-pairing/confirm';
+};
+
+export type ConfirmTillPairingErrors = {
+    /**
+     * Validation error or wrong code (`INVALID_CODE`)
+     */
+    400: ValidationResponse | TillPairingErrorResponse;
+    /**
+     * Point of sale not found (`POS_NOT_FOUND`) or session not found (`SESSION_NOT_FOUND`)
+     */
+    404: TillPairingErrorResponse;
+    /**
+     * Session was already approved (`SESSION_ALREADY_APPROVED`)
+     */
+    409: TillPairingErrorResponse;
+    /**
+     * Session expired (`SESSION_EXPIRED`) or closed (`SESSION_CLOSED`)
+     */
+    410: TillPairingErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type ConfirmTillPairingError = ConfirmTillPairingErrors[keyof ConfirmTillPairingErrors];
+
+export type ConfirmTillPairingResponses = {
+    /**
+     * Successfully approved
+     */
+    204: void;
+};
+
+export type ConfirmTillPairingResponse = ConfirmTillPairingResponses[keyof ConfirmTillPairingResponses];
+
 export type GetAllTransactionsData = {
     body?: never;
     path?: never;
@@ -11221,7 +11451,7 @@ export type DeleteUserErrors = {
      */
     404: UserErrorResponse;
     /**
-     * Open Stripe deposit (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
+     * Open Stripe deposit or payment link (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
      */
     409: OpenDepositsErrorResponse | UserErrorResponse;
     /**
@@ -13030,7 +13260,7 @@ export type CreateWriteOffErrors = {
      */
     404: WriteOffErrorResponse;
     /**
-     * Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit (`DEPOSIT_PENDING`)
+     * Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit or payment link (`DEPOSIT_PENDING`)
      */
     409: WriteOffErrorResponse | OpenDepositsErrorResponse;
     /**
