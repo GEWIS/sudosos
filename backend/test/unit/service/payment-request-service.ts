@@ -33,10 +33,13 @@ import PaymentRequest from '../../../src/entity/payment-request/payment-request'
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import Transfer from '../../../src/entity/transactions/transfer';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import { PaymentRequestSeeder, PayoutRequestSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
-import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import { DEPOSIT_RESERVATION_WINDOW_MS } from '../../../src/service/stripe-service';
+import PaymentStartService from '../../../src/service/payment-start-service';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import {
   ConflictError,
   IllegalPaymentRequestTransitionError,
@@ -313,6 +316,42 @@ describe('PaymentRequestService', async (): Promise<void> => {
       await User.update(user.id, { active: false });
       expect(user.active).to.be.true;
       await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it('re-validates the beneficiary under the lock when the account was deleted concurrently', async () => {
+      const user = await saveUser(false, -833);
+      await User.update(user.id, { deleted: true });
+      expect(user.deleted).to.be.false;
+      await expect(create(user, 833)).to.be.rejectedWith(InvalidPaymentRequestBeneficiaryError);
+    });
+
+    it('does not treat an old unsettled succeeded deposit as abandoned', async () => {
+      const user = await saveUser(false, -833);
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_settled_old_${user.id}`,
+        amount: DineroTransformer.Instance.from(833),
+        createdAt: new Date(Date.now() - DEPOSIT_RESERVATION_WINDOW_MS - 60_000),
+      } as StripePaymentIntent);
+      await StripePaymentIntentStatus.save({
+        stripePaymentIntent: intent,
+        state: StripePaymentIntentState.SUCCEEDED,
+      } as StripePaymentIntentStatus);
+      await StripeDeposit.save({
+        to: user,
+        stripePaymentIntent: intent,
+        transfer: null,
+      } as StripeDeposit);
+
+      await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it('does not treat a deleted user with active true as active in assertMayStart', async () => {
+      const user = await saveUser(true, 0);
+      await User.update(user.id, { deleted: true });
+
+      await expect(new PaymentStartService().assertMayStart(
+        user.id, DineroTransformer.Instance.from(833),
+      )).to.be.rejectedWith(UserInactiveError);
     });
 
     it('refuses an inactive account while the payment of another link is open', async () => {

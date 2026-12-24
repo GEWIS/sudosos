@@ -27,7 +27,7 @@ import WithManager from '../database/with-manager';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import User from '../entity/user/user';
 import { UserInactiveError } from '../errors';
-import { isPaymentIntentProcessing } from '../helpers/payment-intent-state';
+import { isPaymentIntentPayable, isPaymentIntentProcessing } from '../helpers/payment-intent-state';
 import BalanceService from './balance-service';
 import PayoutRequestService from './payout-request-service';
 import { DEPOSIT_RESERVATION_WINDOW_MS } from './stripe-service';
@@ -67,7 +67,7 @@ export default class PaymentStartService extends WithManager {
     const user = await this.manager.findOne(User, UserService.getOptions({
       id: userId, allowDeleted: true, allowPos: true,
     }));
-    if (user?.active) return [];
+    if (user?.active && !user.deleted) return [];
 
     const balance = await new BalanceService(this.manager).getBalance(userId);
     const debt = -balance.amount.amount;
@@ -85,10 +85,13 @@ export default class PaymentStartService extends WithManager {
 
   /**
    * Whether the payer left the checkout of an open intent, going by its age. Money may be on its
-   * way for an intent that is processing or that could not be booked, so those never count.
+   * way for an intent that is processing, already paid without its transfer yet, or that could not
+   * be booked, so those never count.
    */
   private static isAbandoned(intent: StripePaymentIntent): boolean {
-    return !isPaymentIntentProcessing(intent) && !intent.settlementFailedAt
+    return isPaymentIntentPayable(intent)
+      && !isPaymentIntentProcessing(intent)
+      && !intent.settlementFailedAt
       && intent.createdAt.getTime() < Date.now() - DEPOSIT_RESERVATION_WINDOW_MS;
   }
 }

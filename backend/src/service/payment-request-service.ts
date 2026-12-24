@@ -285,7 +285,12 @@ export default class PaymentRequestService extends WithManager {
     request.description = params.description ?? null;
 
     return runInTransactionWithLockedUsers(this.manager, [params.for.id], async (manager) => {
-      await new PaymentStartService(manager).assertMayStart(params.for.id, params.amount);
+      const beneficiary = await manager.findOne(User, UserService.getOptions({
+        id: params.for.id, allowDeleted: true, allowPos: true,
+      }));
+      PaymentRequestService.validatePayable(beneficiary);
+      request.for = beneficiary;
+      await new PaymentStartService(manager).assertMayStart(beneficiary.id, params.amount);
       const created = await manager.save(PaymentRequest, request);
       await new AuditService(manager).log(params.createdBy, {
         action: AuditAction.PAYMENT_REQUEST_CREATE,
