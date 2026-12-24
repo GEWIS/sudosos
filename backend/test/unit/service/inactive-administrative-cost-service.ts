@@ -749,6 +749,39 @@ describe('InactiveAdministrativeCostService', () => {
         expect(await getWarnedAt(other)).to.not.be.null;
       });
     });
+    it('should not count a warning when the mailer fails', async () => {
+      const failing = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
+      const other = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
+
+      await inUserContext([failing, other], async () => {
+        // The notifier logs this error and returns false, so it does not throw.
+        const send = sandbox.stub(Mailer.prototype, 'send');
+        send.callThrough();
+        send.onFirstCall().rejects(new Error('Mail server is down'));
+
+        await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds: [failing.id, other.id] });
+
+        expect(await getWarnedAt(failing)).to.be.null;
+        expect(await getWarnedAt(other)).to.not.be.null;
+      });
+    });
+    it('should not mark the remaining users as warned when the database fails halfway', async () => {
+      const failing = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
+      const other = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
+
+      await inUserContext([failing, other], async () => {
+        const notify = sandbox.stub(Notifier.getInstance(), 'notify').rejects(new Error('Notification failed'));
+        // Only the update outside a transaction fails, the one that clears the date again.
+        sandbox.stub(AppDataSource.manager, 'update').rejects(new Error('Database is down'));
+
+        const sending = new InactiveAdministrativeCostService()
+          .sendInactiveNotification({ userIds: [failing.id, other.id] });
+        await expect(sending).to.eventually.be.rejectedWith('Database is down');
+
+        expect(notify.callCount).to.equal(1);
+        expect(await getWarnedAt(other)).to.be.null;
+      });
+    });
     it('should notify of the upcoming administrative cost with the cost and the current balance', async () => {
       const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
       // Nothing is deducted yet, so the balance in the email is the balance as deposited.

@@ -1,6 +1,6 @@
 # SudoSOS — Claude Code Guidelines
 
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-24
 
 **Monorepo layout:**
 - `backend/` — Express API, TypeORM, RBAC, TypeScript.
@@ -17,6 +17,14 @@
 > - **Agent tooling (any agent):** Skills live in [`.agents/skills/`](./.agents/skills/) in the open `SKILL.md` format: `pr-feedback` and `nuance-audit`. Before you finish a turn that changed code, run `pnpm check:changed`, which runs `pnpm check` only when your changes need it. Tool-specific adapters such as `.claude/` only point at these files.
 > - **Coordination board:** [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14) (Draft cards, zero issue spam).
 > - **No AI Contribution Policy on `next`:** For PRs targeting `next`, agents write the PR description, PR comments and review replies themselves. Remove the AI Contribution Policy item from the PR checklist. This overrides the [AI Contribution Policy](#ai-contribution-policy) section and the reviewer-reply rules under [Handling PR Feedback](#handling-pr-feedback) below. PRs targeting `develop` still follow them, and Copilot threads are still resolved without a reply.
+
+---
+
+## Before you edit
+
+- **Backend:** read [backend/AGENTS.md](./backend/AGENTS.md) first. Its rules are mandatory.
+- **Frontend:** read [frontend/CLAUDE.md](./frontend/CLAUDE.md) first.
+- **Backend comments** follow [comment-writing.md](./backend/docs/content/comment-writing.md): explain why, never restate the name or narrate the next line, and describe the code as it is now. Lint does not catch all of this.
 
 ---
 
@@ -40,7 +48,7 @@ SudoSOS is GEWIS' point-of-sale and internal financial system. It records purcha
 
 ## AI Contribution Policy
 
-SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code and explore ideas, but comments, issues, and PR descriptions must be in the contributor's own voice, and every contribution must be understood by the contributor. For agents this means:
+SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code and explore ideas, but GitHub comments, issues, and PR descriptions must be in the contributor's own voice, and every contribution must be understood by the contributor. For agents this means:
 
 - **Never post prose under the user's name.** Do not write or post PR descriptions (`# Description`), issue bodies, review replies, or other GitHub comments on the user's behalf. When opening a PR, fill in the title, checklist structure, and optionally the collapsed `<details><summary>AI summary (optional)</summary>` block in `.github/PULL_REQUEST_TEMPLATE.md` with concise factual notes (what changed, key files, verification run). Always leave `# Description` for the user to write in their own voice. If the user asks for help, give notes in chat that they rewrite themselves.
 - **Never tick the AI Contribution Policy checkbox** in the PR template or issue forms. Only the contributor can confirm they followed the policy.

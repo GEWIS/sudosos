@@ -24,10 +24,10 @@
 
 import UserService from '../service/user-service';
 import { Response } from 'express';
-import BaseController, { BaseControllerOptions } from './base-controller';
-import log4js, { Logger } from 'log4js';
+import BaseController from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
+import { getConfiguredLogger } from '../helpers/logging';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import WriteOffService, { WriteOffFilterParameters } from '../service/write-off-service';
 import { parseWriteOffFilterParameters } from './request/filters/write-off-filters';
@@ -52,12 +52,7 @@ import {
  * the PDF receipt.
  */
 export default class WriteOffController extends BaseController {
-  private logger: Logger = log4js.getLogger('WriteOffController');
-
-  public constructor(options: BaseControllerOptions) {
-    super(options);
-    this.configureLogger(this.logger);
-  }
+  private logger = getConfiguredLogger('WriteOffController');
 
   public getPolicy(): Policy {
     return {
@@ -171,7 +166,7 @@ export default class WriteOffController extends BaseController {
    * @return {WriteOffResponse} 201 - The created write off.
    * @return {ValidationResponse|WriteOffErrorResponse} 400 - Validation error, your own account (`CANNOT_WRITE_OFF_SELF`) or a user that is not a member or local user (`INVALID_USER_TYPE`)
    * @return {WriteOffErrorResponse} 404 - User not found
-   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit (`DEPOSIT_PENDING`)
+   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit or payment link (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {

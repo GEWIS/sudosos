@@ -21,6 +21,7 @@
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import { expect } from 'chai';
 import sinon from 'sinon';
+import Stripe from 'stripe';
 
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
@@ -28,9 +29,12 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
-import { StripeFactory } from '../../../src/service/stripe-service';
+import StripeWebhookService from '../../../src/service/stripe-webhook-service';
+import UserService from '../../../src/service/user-service';
+import { STRIPE_API_VERSION, StripeFactory } from '../../../src/service/stripe-service';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import Transfer from '../../../src/entity/transactions/transfer';
@@ -38,9 +42,12 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import {
   ConflictError,
+  ExternalServiceError,
   IllegalPaymentRequestTransitionError,
   InvalidPaymentRequestBeneficiaryError,
   InvalidPaymentRequestError,
+  InvalidStateTransitionError,
+  OpenDepositsError,
   PaymentInProgressError,
 } from '../../../src/errors';
 
@@ -69,7 +76,9 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       active: true,
     });
     const member = await User.save({
-      firstName: 'Member',
+      firstName: 'John',
+      lastName: 'Doe',
+      nickname: 'Johnny',
       type: UserType.MEMBER,
       active: true,
     });
@@ -102,7 +111,10 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       client_secret: 'secret_test',
     }));
     paymentIntentsCancelStub = sinon.stub().resolves({ status: 'canceled' });
-    paymentIntentsRetrieveStub = sinon.stub().resolves({ status: 'requires_payment_method' });
+    paymentIntentsRetrieveStub = sinon.stub().resolves({
+      status: 'requires_payment_method',
+      client_secret: 'secret_test',
+    });
     createStripeFactoryStub = sinon.stub(StripeFactory, 'create').returns({
       paymentIntents: {
         create: paymentIntentsCreateStub,
@@ -115,6 +127,15 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
   afterEach(() => {
     createStripeFactoryStub.restore();
   });
+
+  async function saveOpenIntent(requestId: string, stripeId: string): Promise<StripePaymentIntent> {
+    const intent = await StripePaymentIntent.save({
+      stripeId,
+      amount: DineroTransformer.Instance.from(1500),
+    } as StripePaymentIntent);
+    await PaymentRequestAttempt.save({ paymentRequestUuid: requestId, paymentIntentId: intent.id });
+    return intent;
+  }
 
   describe('startPayment', () => {
     it('creates a Stripe payment intent and records the attempt for a PENDING request', async () => {
@@ -130,6 +151,11 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       const { intentId, clientSecret } = await ctx.checkoutService.startPayment(request, ctx.member);
 
       expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      const description = paymentIntentsCreateStub.firstCall.args[0].description as string;
+      expect(description).to.match(/for John D\.$/);
+      expect(description).to.not.include('..');
+      expect(description).to.not.include('Doe');
+      expect(description).to.not.include('Johnny');
       expect(intentId).to.be.a('string').and.not.empty;
       expect(clientSecret).to.equal('secret_test');
 
@@ -216,6 +242,30 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(0);
     });
 
+    it('leaves nothing to pay when the beneficiary is deleted while Stripe creates the intent', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Deleted During Start',
+        type: UserType.MEMBER,
+        active: true,
+      } as User);
+      const request = await ctx.service.createPaymentRequest({
+        for: beneficiary,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      paymentIntentsCreateStub.callsFake(async () => {
+        await new UserService().deleteUser(beneficiary.id, ctx.admin);
+        return { id: 'pi_deleted_beneficiary', client_secret: 'secret_test' };
+      });
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(InvalidPaymentRequestBeneficiaryError);
+
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith('pi_deleted_beneficiary');
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(0);
+    });
+
     it('rejects a request whose beneficiary is no longer payable', async () => {
       // `createPaymentRequest` itself validates payability, so a request
       // for an ineligible (POS) beneficiary is built directly here to
@@ -230,6 +280,269 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       await expect(ctx.checkoutService.startPayment(request, ctx.member))
         .to.be.rejectedWith(InvalidPaymentRequestBeneficiaryError);
       expect(paymentIntentsCreateStub.called).to.equal(false);
+    });
+
+    it('returns the same open checkout on a second start', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+
+      const first = await ctx.checkoutService.startPayment(request, ctx.member);
+      const second = await ctx.checkoutService.startPayment(request, ctx.member);
+
+      expect(second).to.deep.equal(first);
+      expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(1);
+      expect(await AuditLogEntry.countBy({
+        action: AuditAction.PAYMENT_REQUEST_START,
+        entityId: request.id,
+      })).to.equal(1);
+    });
+
+    ['processing', 'succeeded', 'requires_capture'].forEach((status) => {
+      it(`refuses to start while a payment is ${status} at Stripe`, async () => {
+        const request = await ctx.service.createPaymentRequest({
+          for: ctx.member,
+          createdBy: ctx.admin,
+          amount: DineroTransformer.Instance.from(1500),
+          expiresAt: new Date(Date.now() + 86400000),
+        });
+        await ctx.checkoutService.startPayment(request, ctx.member);
+        paymentIntentsRetrieveStub.resolves({ status, client_secret: 'secret_test' });
+
+        await expect(ctx.checkoutService.startPayment(request, ctx.member))
+          .to.be.rejectedWith(PaymentInProgressError);
+        expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      });
+    });
+
+    it('creates a new intent when the open one was cancelled at Stripe', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const first = await ctx.checkoutService.startPayment(request, ctx.member);
+      paymentIntentsRetrieveStub.withArgs(first.intentId).resolves({ status: 'canceled' });
+
+      const second = await ctx.checkoutService.startPayment(request, ctx.member);
+
+      expect(paymentIntentsCreateStub.calledTwice).to.equal(true);
+      expect(second.intentId).to.not.equal(first.intentId);
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(2);
+    });
+
+    it('resumes the newest open intent and cancels older ones', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const older = await saveOpenIntent(request.id, `pi_older_${request.id}`);
+      const olderSecond = await saveOpenIntent(request.id, `pi_older2_${request.id}`);
+      const newest = await saveOpenIntent(request.id, `pi_newest_${request.id}`);
+
+      const resumed = await ctx.checkoutService.startPayment(request, ctx.member);
+
+      expect(resumed).to.deep.equal({ intentId: newest.stripeId, clientSecret: 'secret_test' });
+      expect(paymentIntentsCreateStub.called).to.equal(false);
+      expect(paymentIntentsCancelStub.args.flat())
+        .to.have.members([older.stripeId, olderSecond.stripeId]);
+      const openIds = (await ctx.service.getOpenPaymentIntents(request.id)).map((intent) => intent.id);
+      expect(openIds).to.deep.equal([newest.id]);
+    });
+
+    it('returns one intent when two starts race', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const createdIds: string[] = [];
+      paymentIntentsCreateStub.callsFake(async () => {
+        const id = `pi_race_${createdIds.length}_${request.id}`;
+        createdIds.push(id);
+        return { id, client_secret: 'secret_test' };
+      });
+
+      const [first, second] = await Promise.all([
+        ctx.checkoutService.startPayment(request, ctx.member),
+        ctx.checkoutService.startPayment(request, ctx.member),
+      ]);
+
+      expect(first.intentId).to.equal(second.intentId);
+      expect(createdIds).to.have.length(2);
+      const losingId = createdIds.find((id) => id !== first.intentId);
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(losingId);
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(1);
+    });
+
+    ['requires_action', 'requires_confirmation'].forEach((status) => {
+      it(`cancels a ${status} intent and creates a fresh one instead of resuming it`, async () => {
+        const request = await ctx.service.createPaymentRequest({
+          for: ctx.member,
+          createdBy: ctx.admin,
+          amount: DineroTransformer.Instance.from(1500),
+          expiresAt: new Date(Date.now() + 86400000),
+        });
+        const older = await saveOpenIntent(request.id, `pi_older_${status}_${request.id}`);
+        const stuck = await saveOpenIntent(request.id, `pi_stuck_${status}_${request.id}`);
+        paymentIntentsRetrieveStub.withArgs(stuck.stripeId).resolves({
+          status,
+          client_secret: 'secret_stuck',
+        });
+        paymentIntentsRetrieveStub.withArgs(older.stripeId).resolves({
+          status: 'requires_payment_method',
+          client_secret: 'secret_older',
+        });
+
+        const fresh = await ctx.checkoutService.startPayment(request, ctx.member);
+
+        expect(paymentIntentsCancelStub.args.flat()).to.have.members([stuck.stripeId, older.stripeId]);
+        expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+        expect(fresh.intentId).to.not.equal(stuck.stripeId);
+        expect(fresh.intentId).to.not.equal(older.stripeId);
+        const openIds = (await ctx.service.getOpenPaymentIntents(request.id)).map((intent) => intent.stripeId);
+        expect(openIds).to.deep.equal([fresh.intentId]);
+      });
+    });
+
+    it('refuses to start when a requires_action intent starts processing before cancellation', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const stuck = await saveOpenIntent(request.id, `pi_stuck_race_${request.id}`);
+      paymentIntentsRetrieveStub.withArgs(stuck.stripeId).resolves({
+        status: 'requires_action',
+        client_secret: 'secret_stuck',
+      });
+      paymentIntentsCancelStub.withArgs(stuck.stripeId).rejects(Object.assign(new Error('unexpected state'), {
+        code: 'payment_intent_unexpected_state',
+        payment_intent: { status: 'processing' },
+      }));
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(PaymentInProgressError);
+      expect(paymentIntentsCreateStub.called).to.equal(false);
+    });
+
+    it('refuses to resume when an older open intent is processing at Stripe', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const older = await saveOpenIntent(request.id, `pi_older_proc_${request.id}`);
+      const newest = await saveOpenIntent(request.id, `pi_newest_rpm_${request.id}`);
+      paymentIntentsRetrieveStub.withArgs(older.stripeId).resolves({
+        status: 'processing',
+        client_secret: 'secret_older',
+      });
+      paymentIntentsRetrieveStub.withArgs(newest.stripeId).resolves({
+        status: 'requires_payment_method',
+        client_secret: 'secret_newest',
+      });
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(PaymentInProgressError);
+      expect(paymentIntentsCancelStub.called).to.equal(false);
+      expect(paymentIntentsCreateStub.called).to.equal(false);
+    });
+
+    it('refuses to resume when cancelling an older open intent hits payment_intent_unexpected_state', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const older = await saveOpenIntent(request.id, `pi_older_race_${request.id}`);
+      await saveOpenIntent(request.id, `pi_newest_race_${request.id}`);
+      paymentIntentsCancelStub.withArgs(older.stripeId).rejects(Object.assign(new Error('unexpected state'), {
+        code: 'payment_intent_unexpected_state',
+        payment_intent: { status: 'processing' },
+      }));
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(PaymentInProgressError);
+      expect(paymentIntentsCreateStub.called).to.equal(false);
+    });
+
+    it('throws ExternalServiceError when a resumed intent has a blank client_secret', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const open = await saveOpenIntent(request.id, `pi_blank_secret_${request.id}`);
+      paymentIntentsRetrieveStub.withArgs(open.stripeId).resolves({
+        status: 'requires_payment_method',
+        client_secret: '   ',
+      });
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(ExternalServiceError);
+      expect(paymentIntentsCreateStub.called).to.equal(false);
+    });
+
+    it('throws InvalidStateTransitionError when a racing startPayment settles the request to PAID before recovery', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const losingId = `pi_losing_paid_${request.id}`;
+      let winner!: StripePaymentIntent;
+      paymentIntentsCreateStub.callsFake(async () => {
+        winner = await saveOpenIntent(request.id, `pi_winner_paid_${request.id}`);
+        return { id: losingId, client_secret: 'secret_losing' };
+      });
+      paymentIntentsCancelStub.withArgs(losingId).callsFake(async () => {
+        await StripePaymentIntentStatus.save({
+          stripePaymentIntent: winner,
+          state: StripePaymentIntentState.SUCCEEDED,
+        });
+        await ctx.service.markPaid(request);
+        return { status: 'canceled' };
+      });
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(InvalidStateTransitionError);
+    });
+
+    it('throws InvalidStateTransitionError when a racing request is CANCELLED before recovery', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const losingId = `pi_losing_cancel_${request.id}`;
+      let winner!: StripePaymentIntent;
+      paymentIntentsCreateStub.callsFake(async () => {
+        winner = await saveOpenIntent(request.id, `pi_winner_cancel_${request.id}`);
+        return { id: losingId, client_secret: 'secret_losing' };
+      });
+      paymentIntentsCancelStub.withArgs(losingId).callsFake(async () => {
+        paymentIntentsRetrieveStub.withArgs(winner.stripeId).resolves({ status: 'canceled' });
+        await ctx.service.cancelPaymentRequest(request, ctx.admin, [winner.id]);
+        return { status: 'canceled' };
+      });
+
+      await expect(ctx.checkoutService.startPayment(request, ctx.member))
+        .to.be.rejectedWith(InvalidStateTransitionError);
     });
   });
 
@@ -262,11 +575,11 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
     it('cancels every open checkout at Stripe, then closes the request', async () => {
       const request = await createRequest();
       const first = await ctx.checkoutService.startPayment(request, ctx.member);
-      const second = await ctx.checkoutService.startPayment(request, ctx.member);
+      const second = await saveOpenIntent(request.id, `pi_second_${request.id}`);
 
       expect((await close(request)).status).to.equal(closed);
 
-      expect(paymentIntentsCancelStub.args.flat()).to.have.members([first.intentId, second.intentId]);
+      expect(paymentIntentsCancelStub.args.flat()).to.have.members([first.intentId, second.stripeId]);
       expect(await ctx.service.getOpenPaymentIntents(request.id)).to.be.empty;
       expect(await Transfer.countBy({ paymentRequest: { id: request.id } })).to.equal(credits);
     });
@@ -275,8 +588,8 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       it(`changes nothing while a payment is ${status} at Stripe`, async () => {
         const request = await createRequest();
         await ctx.checkoutService.startPayment(request, ctx.member);
-        const { intentId } = await ctx.checkoutService.startPayment(request, ctx.member);
-        paymentIntentsRetrieveStub.withArgs(intentId).resolves({ status });
+        const { stripeId } = await saveOpenIntent(request.id, `pi_open_${status}_${request.id}`);
+        paymentIntentsRetrieveStub.withArgs(stripeId).resolves({ status });
 
         await expect(close(request)).to.be.rejectedWith(PaymentInProgressError);
 
@@ -300,6 +613,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       const request = await createRequest();
       await ctx.checkoutService.startPayment(request, ctx.member);
       paymentIntentsCancelStub.callsFake(async () => {
+        paymentIntentsRetrieveStub.resolves({ status: 'canceled' });
         await ctx.checkoutService.startPayment(request, ctx.member);
       });
 
@@ -369,5 +683,158 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       if (intentId !== undefined) await StripePaymentIntent.delete({ id: intentId });
       await User.delete(beneficiary.id);
     }
+  });
+
+  describe('simultaneous lock races', () => {
+    it('serializes startPayment racing with deleteUser without leaving an open intent on a deleted user', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Race Start Delete',
+        type: UserType.MEMBER,
+        active: true,
+      } as User);
+      let requestId: string | undefined;
+      try {
+        const request = await ctx.service.createPaymentRequest({
+          for: beneficiary,
+          createdBy: ctx.admin,
+          amount: DineroTransformer.Instance.from(1500),
+          expiresAt: new Date(Date.now() + 86400000),
+        });
+        requestId = request.id;
+
+        const [startResult, deleteResult] = await Promise.allSettled([
+          ctx.checkoutService.startPayment(request, beneficiary),
+          new UserService().deleteUser(beneficiary.id, ctx.admin),
+        ]);
+
+        const storedUser = await User.findOneByOrFail({ id: beneficiary.id });
+        const openIntents = await ctx.service.getOpenPaymentIntentsOfUser(beneficiary.id);
+
+        if (deleteResult.status === 'fulfilled') {
+          expect(storedUser.deleted).to.equal(true);
+          expect(openIntents).to.be.empty;
+          if (startResult.status === 'rejected') {
+            expect(startResult.reason).to.be.instanceOf(InvalidPaymentRequestBeneficiaryError);
+            expect(paymentIntentsCancelStub.calledOnce).to.equal(true);
+          } else {
+            expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(startResult.value.intentId);
+          }
+        } else {
+          expect(deleteResult.reason).to.be.instanceOf(OpenDepositsError);
+          expect(storedUser.deleted).to.equal(false);
+          expect(startResult.status).to.equal('fulfilled');
+          expect(openIntents).to.have.length(1);
+        }
+      } finally {
+        if (requestId) {
+          const attempts = await PaymentRequestAttempt.find({ where: { paymentRequestUuid: requestId } });
+          await PaymentRequestAttempt.delete({ paymentRequestUuid: requestId });
+          await PaymentRequest.delete({ id: requestId });
+          for (const attempt of attempts) {
+            await StripePaymentIntent.delete({ id: attempt.paymentIntentId });
+          }
+        }
+        await User.delete(beneficiary.id);
+      }
+    });
+
+    it('serializes startPayment racing with cancelPaymentRequest without leaving an open intent on a cancelled request', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+
+      const [startResult, cancelResult] = await Promise.allSettled([
+        ctx.checkoutService.startPayment(request, ctx.member),
+        ctx.checkoutService.cancelPaymentRequest(request, ctx.admin),
+      ]);
+
+      const stored = await ctx.service.getPaymentRequest(request.id);
+      const openIntents = await ctx.service.getOpenPaymentIntents(request.id);
+
+      if (cancelResult.status === 'fulfilled') {
+        expect(stored!.status).to.equal(PaymentRequestStatus.CANCELLED);
+        expect(openIntents).to.be.empty;
+        if (startResult.status === 'rejected') {
+          expect(startResult.reason).to.be.instanceOf(IllegalPaymentRequestTransitionError);
+          expect(paymentIntentsCancelStub.calledOnce).to.equal(true);
+        } else {
+          expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(startResult.value.intentId);
+        }
+      } else {
+        expect(cancelResult.reason).to.be.instanceOf(PaymentInProgressError);
+        expect(stored!.status).to.equal(PaymentRequestStatus.PENDING);
+        expect(startResult.status).to.equal('fulfilled');
+        expect(openIntents).to.have.length(1);
+      }
+    });
+
+    it('serializes deleteUser racing with payment_intent.succeeded webhook without crediting a deleted user', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Race Delete Webhook',
+        type: UserType.MEMBER,
+        active: true,
+      } as User);
+      let requestId: string | undefined;
+      let intentId: number | undefined;
+      try {
+        const request = await ctx.service.createPaymentRequest({
+          for: beneficiary,
+          createdBy: ctx.admin,
+          amount: DineroTransformer.Instance.from(1500),
+          expiresAt: new Date(Date.now() + 86400000),
+        });
+        requestId = request.id;
+        const intent = await saveOpenIntent(request.id, `pi_race_delete_webhook_${request.id}`);
+        intentId = intent.id;
+
+        const succeededEvent = {
+          type: 'payment_intent.succeeded',
+          api_version: STRIPE_API_VERSION,
+          data: { object: { id: intent.stripeId } as any },
+        } as Stripe.Event;
+
+        const [deleteResult, webhookResult] = await Promise.allSettled([
+          new UserService().deleteUser(beneficiary.id, ctx.admin),
+          new StripeWebhookService().handleWebhookEventByStripeId(succeededEvent, intent.stripeId),
+        ]);
+
+        expect(webhookResult.status).to.equal('fulfilled');
+        const storedUser = await User.findOneByOrFail({ id: beneficiary.id });
+        const storedRequest = await ctx.service.getPaymentRequest(request.id);
+        const creditCount = await Transfer.countBy({ paymentRequest: { id: request.id } });
+        const refusals = await AuditLogEntry.findBy({
+          action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED,
+          entityId: request.id,
+        });
+
+        if (deleteResult.status === 'fulfilled') {
+          expect(storedUser.deleted).to.equal(true);
+          expect(storedRequest!.status).to.equal(PaymentRequestStatus.PENDING);
+          expect(creditCount).to.equal(0);
+          expect(refusals).to.have.length(1);
+          expect(refusals[0].changes).to.include({ reason: 'deleted_beneficiary' });
+        } else {
+          expect(deleteResult.reason).to.be.instanceOf(ConflictError);
+          expect(storedUser.deleted).to.equal(false);
+          expect(storedRequest!.status).to.equal(PaymentRequestStatus.PAID);
+          expect(creditCount).to.equal(1);
+          expect(refusals).to.have.length(0);
+        }
+      } finally {
+        if (requestId) {
+          await Transfer.delete({ paymentRequest: { id: requestId } });
+          await PaymentRequestAttempt.delete({ paymentRequestUuid: requestId });
+          await PaymentRequest.delete({ id: requestId });
+        }
+        if (intentId !== undefined) {
+          await StripePaymentIntentStatus.delete({ stripePaymentIntentId: intentId });
+          await StripePaymentIntent.delete({ id: intentId });
+        }
+        await User.delete(beneficiary.id);
+      }
+    });
   });
 });

@@ -25,7 +25,6 @@
 import { createHash } from 'crypto';
 import Stripe from 'stripe';
 import { Dinero } from 'dinero.js';
-import log4js, { Logger } from 'log4js';
 import User from '../entity/user/user';
 import StripeDeposit from '../entity/stripe/stripe-deposit';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
@@ -53,6 +52,7 @@ import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViola
 import {
   hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
 } from '../helpers/payment-intent-state';
+import { getConfiguredLogger } from '../helpers/logging';
 
 export { STRIPE_API_VERSION };
 
@@ -127,7 +127,7 @@ export default class StripeService extends WithManager {
 
   private stripe: Stripe;
 
-  private logger: Logger;
+  private logger = getConfiguredLogger('StripeService');
 
   /**
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
@@ -136,8 +136,6 @@ export default class StripeService extends WithManager {
   constructor(manager?: EntityManager, stripe?: Stripe) {
     super(manager);
     this.stripe = stripe ?? StripeFactory.create();
-    this.logger = log4js.getLogger('StripeService');
-    this.configureLogger(this.logger);
   }
 
   /**
@@ -268,17 +266,6 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Cancel the given open deposits at Stripe where the payer has not paid yet, so they can
-   * no longer credit the recipient. See {@link cancelOpenPaymentIntents}.
-   * @param deposits - Open deposits, as returned by {@link getOpenStripeDeposits}.
-   * @returns The deposits that are processing or paid, and so may still credit the recipient.
-   */
-  public async cancelOpenStripeDeposits(deposits: StripeDeposit[]): Promise<StripeDeposit[]> {
-    const payable = await this.cancelOpenPaymentIntents(deposits.map((d) => d.stripePaymentIntent));
-    return deposits.filter((d) => payable.includes(d.stripePaymentIntent));
-  }
-
-  /**
    * Cancel the given open payment intents at Stripe where the payer has not paid yet. Checks
    * every intent first, so a payable one aborts without cancelling the others. Stripe records
    * each cancellation through the `payment_intent.canceled` webhook.
@@ -316,6 +303,59 @@ export default class StripeService extends WithManager {
       }
     }
     return payable;
+  }
+
+  /**
+   * Resume the open checkout of one payment request, or refuse when a payment is already in
+   * progress. Older open intents are cancelled so only one intent stays payable. Only an intent
+   * in `requires_payment_method` can be resumed in Payment Element; intents in `requires_action`
+   * or `requires_confirmation` are cancelled along with any older intents so the caller creates
+   * a fresh one.
+   *
+   * This talks to Stripe, so call it outside a transaction.
+   * @param paymentIntents - Open payment intents of one payment request.
+   * @returns `'IN_PROGRESS'` if a payment may still succeed, `undefined` if no resumable intent
+   *   remains at Stripe, or the newest intent to resume.
+   * @throws ExternalServiceError if Stripe returns no usable client secret.
+   */
+  public async resumePaymentIntent(
+    paymentIntents: StripePaymentIntent[],
+  ): Promise<'IN_PROGRESS' | { stripeId: string, clientSecret: string } | undefined> {
+    const newestFirst = [...paymentIntents].sort((a, b) => b.id - a.id);
+    const intents: {
+      intent: StripePaymentIntent,
+      status: Stripe.PaymentIntent.Status,
+      clientSecret: string | null,
+    }[] = [];
+    for (const intent of newestFirst) {
+      const { status, client_secret: clientSecret } = await this.stripe.paymentIntents.retrieve(intent.stripeId);
+      if (status === 'canceled') continue;
+      intents.push({ intent, status, clientSecret });
+    }
+
+    const resumed = intents[0];
+    if (!resumed) return undefined;
+    if (intents.some(({ status }) => !CANCELLABLE_PAYMENT_INTENT_STATUSES.includes(status))) {
+      return 'IN_PROGRESS';
+    }
+
+    // Payment Element rejects intents in `requires_action` or `requires_confirmation` with
+    // `payment_intent_unexpected_state` (e.g. after backing out of an iDEAL redirect or 3DS
+    // challenge). Cancel every open intent so the caller mints a clean `requires_payment_method` one.
+    if (resumed.status !== 'requires_payment_method') {
+      const payable = await this.cancelOpenPaymentIntents(intents.map(({ intent }) => intent));
+      return payable.length > 0 ? 'IN_PROGRESS' : undefined;
+    }
+
+    const others = intents.slice(1).map(({ intent }) => intent);
+    if (others.length > 0 && (await this.cancelOpenPaymentIntents(others)).length > 0) {
+      return 'IN_PROGRESS';
+    }
+
+    if (!resumed.clientSecret?.trim()) {
+      throw new ExternalServiceError('Stripe did not return a usable client secret.');
+    }
+    return { stripeId: resumed.intent.stripeId, clientSecret: resumed.clientSecret };
   }
 
   public static async getOwnStripeDeposit(
@@ -428,6 +468,8 @@ export default class StripeService extends WithManager {
    * @param beforeSave - Optional work run at the start of the save transaction, before any read or
    * insert (e.g. taking a row lock on MariaDB without hitting `ER_CHECKREAD`). Uses
    * {@link runInSerialTransaction} when provided.
+   * @param recipientName - Name in the description, which anyone with the client secret can read
+   * (defaults to the user's full name)
    * @returns The saved {@link StripePaymentIntent}, the Stripe client secret
    * (nullable for terminal payments), and what `link` returned.
    */
@@ -435,12 +477,13 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
     link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
     beforeSave?: (manager: EntityManager) => Promise<void>,
+    recipientName = User.fullName(user),
   ): Promise<{
     stripePaymentIntent: StripePaymentIntent,
     clientSecret: string | null,
     linked: T | undefined,
   }> {
-    const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
+    const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata, recipientName);
     const run = beforeSave ? runInSerialTransaction : runInTransaction;
     try {
       const saved = await run(this.manager, async (manager) => {
@@ -472,8 +515,10 @@ export default class StripeService extends WithManager {
     }
   }
 
-  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
+  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal',
+    metadata?: Record<string, any>, recipientName = User.fullName(user)) {
     const config = Config.get();
+    const recipient = recipientName.replace(/\.$/, '');
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
     if (paymentMethod === 'digital') {
@@ -481,7 +526,7 @@ export default class StripeService extends WithManager {
         amount: DineroTransformer.Instance.to(amount),
         currency: amount.getCurrency(),
         automatic_payment_methods: { enabled: true },
-        description: `SudoSOS deposit of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${User.fullName(user)}.`,
+        description: `SudoSOS deposit of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${recipient}.`,
         metadata: {
           ...metadata,
           'service': config.app.name,
@@ -497,7 +542,7 @@ export default class StripeService extends WithManager {
         currency: amount.getCurrency(),
         allowed_payment_method_types: ['card_present'],
         capture_method: 'automatic',
-        description: `SudoSOS terminal payment of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${User.fullName(user)}.`,
+        description: `SudoSOS terminal payment of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${recipient}.`,
         metadata: {
           ...metadata,
           'service': config.app.name,

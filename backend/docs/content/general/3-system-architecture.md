@@ -26,7 +26,7 @@ flowchart LR
 Most endpoints follow the same shape:
 
 1. `RequestContextMiddleware` assigns a request id, which every log line of the request carries.
-2. `TokenMiddleware` authenticates the request and attaches a token. It rejects tokens of deleted users.
+2. `TokenMiddleware` authenticates the request and attaches a token. It rejects tokens of deleted users and tokens of an unpaired point of sale.
 3. `RequestValidatorMiddleware` validates the request body structure against the Swagger spec.
 4. `PolicyMiddleware` checks RBAC. `RestrictionMiddleware` then enforces maintenance mode, lesser (point-of-sale) tokens and Terms of Service acceptance.
 5. `AsyncValidatorMiddleware` runs registered business-rule specs (which may include async/DB checks). Runs after authorization so unauthorized requests never trigger DB-hitting validation.
@@ -45,7 +45,7 @@ Both `RequestValidatorMiddleware` and `AsyncValidatorMiddleware` return `{ valid
 | 403 | The caller is known but may not do this. |
 | 404 | The resource does not exist. |
 | 409 | The request is fine but the current state blocks it. |
-| 410 | A QR session expired. |
+| 410 | A QR session or till pairing session expired or was closed. |
 | 502 | An external service failed. |
 | 503 | Maintenance mode or a disabled service. |
 
@@ -173,8 +173,11 @@ failed insert answers 500 and leaves nothing changed. That covers:
   sale revisions it propagates to)
 - VAT groups: create, update (`VatGroupService`)
 - banners: create, update, delete, image upload (`BannerService`)
-- points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
-  from a container or product change write no entry of their own)
+- points of sale: create, update, delete, unpair (`PointOfSaleService`; revisions
+  propagated from a container or product change write no entry of their own), and pairing a till
+  (`point_of_sale.pair`): with `changes.method: 'pairing_code'` through `TillPairingService`, or
+  `'token_exchange'` when a session is exchanged for a till token. When that session came from a
+  sign-in at a till, `changes.authenticatedAtPointOfSaleId` names it
 - settings of a user (`UserSettingsStore`), an organ (`OrganSettingsStore`) and the server
   (`ServerSettingsStore.updateSetting`)
 - notification preferences (`UserNotificationPreferenceService`)
@@ -236,9 +239,9 @@ The important part for contributors: **relation is computed per request** (often
 
 ## Sessions, terms of service and maintenance
 
-A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role ids and names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) runs when at most half of `jwtExpiryDefault` is left before the token expires. This also holds for the longer-lived tokens of `POINT_OF_SALE` users. It reads the user, roles, organs, `acceptedToS` and `overrideMaintenance` from the database again (`resolveRefreshPayload` in `src/index.ts`) and keeps `posId`. A login and `GET /authentication/refresh-token` read them again too. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`, which the sliding refresh does not send.
+A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role ids and names, organs, `acceptedToS`, `overrideMaintenance`, `posId` and, for a `POINT_OF_SALE` user or a lesser `posId` token, `posTokenVersion` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) runs when at most half of `jwtExpiryDefault` is left before the token expires. This also holds for the longer-lived tokens of `POINT_OF_SALE` users. It reads the user, roles, organs, `acceptedToS` and `overrideMaintenance` from the database again (`resolveRefreshPayload` in `src/index.ts`) and keeps `posId` and `posTokenVersion` from the presented token, so a refresh that races an unpair cannot sign the new version and survive it. A login and `GET /authentication/refresh-token` read the user data again too. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`, which the sliding refresh does not send.
 
-`TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. Nothing else revokes a token. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
+`TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. `POST /points-of-sale/:id/unpair` keeps the point of sale and its revisions, but increments its `tokenVersion`, removes the API key of its `POINT_OF_SALE` user, cancels its pending QR sessions and closes its approved till pairing sessions. Tokens of the till and lesser tokens scoped to it carry the version they were signed with, so they are refused with `401 INVALID_TOKEN`; tokens of other points of sale and ordinary user tokens are unaffected. Tokens signed before token versions were added lack the claim and count as version 0, so they keep working until the first unpair. WebSocket connections perform the same check, so a connected till stops receiving room events and QR confirmations. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
 
 **Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403` on every route except `POST /users/accept-tos`, `GET /users/:id/tos` and `GET /authentication/refresh-token`. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
 
@@ -246,7 +249,9 @@ A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role
 
 **Inactive is not deleted.** `active: false` users (for example alumni) can sign in and use their own account. Deleted users cannot.
 
-**QR sign-in at a till.** Only a point of sale starts a session (`POST /authentication/qr/generate` with a `POINT_OF_SALE` token); the session records that point of sale. A user confirms it in the wallet with `POST /authentication/qr/:sessionId/confirm`. The confirm claims the session with one conditional update and signs a lesser token scoped to that point of sale, like PIN, NFC and EAN login. Only a WebSocket client authenticated as that point of sale can subscribe to the session and receive the token.
+**QR sign-in at a till.** Only a point of sale starts a session (`POST /authentication/qr/generate` with a `POINT_OF_SALE` token); the session records that point of sale. A user confirms it in the wallet with `POST /authentication/qr/:sessionId/confirm`. The confirm claims the session with one conditional update and signs a lesser token scoped to that point of sale, like PIN, NFC and EAN login. Only a WebSocket client authenticated as that point of sale can subscribe to the session and receive the token. Unpairing or deleting the point of sale cancels its pending sessions.
+
+**Till pairing.** A till without a token starts a session with `POST /authentication/till-pairing/sessions`. It receives the session ID, a device secret and a six-character code. The signed-in user approves it with `POST /authentication/till-pairing/confirm`. That checks `authenticate` on `User` for the `pointOfSale` attribute, with the relation of the point of sale's owner read from the database. Approval extends the session by ten minutes and writes a `point_of_sale.pair` audit entry. The till claims its `POINT_OF_SALE` token with `POST /authentication/till-pairing/sessions/:sessionId/claim` and its device secret. The operator's token never reaches the till. Five wrong codes close the session. Unpairing or deleting a point of sale closes its approved sessions.
 
 ## What lives where (backend structure)
 

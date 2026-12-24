@@ -329,6 +329,22 @@ export default class User extends BaseEntity {
     return name;
   }
 
+  /**
+   * Get the name shown to people who only hold a payment link: the first name and
+   * the initial of the last name, without the nickname.
+   * Separate static method, as user objects taken from tokens
+   * do not have any class methods.
+   */
+  public static publicName(user: User): string {
+    const firstName = user.firstName?.normalize('NFC').trim() ?? '';
+    const lastName = user.lastName?.normalize('NFC').trim();
+    if (!lastName) return firstName;
+    const initial = lastName.match(/\p{Lu}/u)?.[0]
+      ?? lastName.match(/\p{L}/u)?.[0]?.toLocaleUpperCase();
+    if (!initial) return firstName;
+    return firstName ? `${firstName} ${initial}.` : `${initial}.`;
+  }
+
   public toString(): string {
     return `${this.fullName()} (SudoSOS ID: ${this.id})`;
   }

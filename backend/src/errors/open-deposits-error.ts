@@ -23,14 +23,15 @@
  */
 
 /**
- * Thrown when an account cannot be deleted because a Stripe deposit to it may still be paid.
+ * Thrown when an account cannot be deleted because a Stripe deposit or payment link to it
+ * may still be paid.
  */
 export class OpenDepositsError extends Error {
-  public readonly depositIds: number[];
+  public readonly paymentIntentIds: number[];
 
-  constructor(depositIds: number[]) {
-    super(`Cannot delete user while deposits ${depositIds.join(', ')} may still be paid.`);
+  constructor(paymentIntentIds: number[]) {
+    super(`Cannot delete user while Stripe payments ${paymentIntentIds.join(', ')} may still be paid.`);
     this.name = 'OpenDepositsError';
-    this.depositIds = depositIds;
+    this.paymentIntentIds = paymentIntentIds;
   }
 }

@@ -86,6 +86,21 @@ export type QRErrorResponse = ErrorResponse<
 >;
 
 /**
+ * @typedef {object} TillPairingErrorResponse
+ * @property {string} code.required - enum:INVALID_CODE,POS_NOT_FOUND,SESSION_NOT_FOUND,SESSION_ALREADY_APPROVED,SESSION_EXPIRED,SESSION_CLOSED,INVALID_DEVICE_SECRET - Reason the till pairing request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TillPairingErrorResponse = ErrorResponse<
+| 'INVALID_CODE'
+| 'POS_NOT_FOUND'
+| 'SESSION_NOT_FOUND'
+| 'SESSION_ALREADY_APPROVED'
+| 'SESSION_EXPIRED'
+| 'SESSION_CLOSED'
+| 'INVALID_DEVICE_SECRET'
+>;
+
+/**
  * @typedef {object} TokenErrorResponse
  * @property {string} code.required - enum:MISSING_TOKEN,INVALID_TOKEN - Reason the JWT authorization header was rejected
  * @property {string} message.required - Human-readable error message
@@ -101,7 +116,7 @@ export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED'
 
 /**
  * @typedef {object} OpenDepositsErrorResponse
- * @property {string} code.required - enum:DEPOSIT_PENDING - A Stripe deposit to the account is processing or paid but not yet credited
+ * @property {string} code.required - enum:DEPOSIT_PENDING - A Stripe deposit or payment link to the account is processing or paid but not yet credited
  * @property {string} message.required - Human-readable error message
  */
 export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;

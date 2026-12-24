@@ -142,15 +142,16 @@ export default class WriteOffService extends WithManager {
    * Creates a write-off for the given user, closes the account and removes its NFC
    * authenticator, in one database transaction that locks the user, together with the audit
    * entry for it.
-   * Open Stripe deposits are resolved before starting the write transaction so Stripe network
-   * I/O does not hold a database lock and payable deposits abort before creating a write-off.
+   * Open Stripe deposits and payment-link intents are resolved before starting the write
+   * transaction so Stripe network I/O does not hold a database lock and payable intents abort
+   * before creating a write-off.
    * If any step fails, nothing is saved.
    * @param user - The user to create the write-off for
    * @param actor - The user creating the write-off, recorded in the audit log
    * @throws WriteOffNotAllowedError if the user is the actor, or not of a type in {@link WriteOffUserTypes}.
    * @throws ConflictError if the user's balance is not negative.
    * @throws HighVatGroupNotConfiguredError if the high VAT group is not set or deleted.
-   * @throws OpenDepositsError if a deposit to the user is processing or paid.
+   * @throws OpenDepositsError if a deposit or payment-link intent to the user is processing or paid.
    */
   public async createWriteOffAndCloseUser(user: User, actor: User): Promise<WriteOff> {
     if (user.id === actor.id) {
@@ -164,11 +165,11 @@ export default class WriteOffService extends WithManager {
     await this.getDebt(user.id);
     await this.getHighVATGroup();
 
-    const resolvedDepositIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
+    const resolvedIntentIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
 
     return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await new UserService(manager).closeUser(user.id, actor, true, resolvedDepositIds);
+      await new UserService(manager).closeUser(user.id, actor, true, resolvedIntentIds);
       await manager.delete(NfcAuthenticator, user.id);
       await new AuditService(manager).log(actor, {
         action: AuditAction.WRITE_OFF_CREATE,
