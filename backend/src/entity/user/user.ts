@@ -108,6 +108,14 @@ export const TOSRequired = [
 ];
 
 /**
+ * User types that can be the buyer of a purchase. Organs and integration accounts never buy, and a
+ * point of sale account only does in a terminal payment.
+ */
+export const BuyerUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE,
+];
+
+/**
  * User types that are notified when a transaction puts them into debt.
  */
 export const NotifyDebtUserTypes: UserType[] = [
