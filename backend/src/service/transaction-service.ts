@@ -44,7 +44,7 @@ import {
   SubTransactionRowRequest,
   TransactionRequest,
 } from '../controller/request/transaction-request';
-import User, { UserType } from '../entity/user/user';
+import User, { BuyerUserTypes, UserType } from '../entity/user/user';
 import TermsOfServiceService from './terms-of-service-service';
 import ContainerRevision from '../entity/container/container-revision';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
@@ -493,10 +493,7 @@ export default class TransactionService extends WithManager {
 
     const fromUser = usersById.get(req.from);
     const allowedBuyerTypes = [
-      UserType.MEMBER,
-      UserType.LOCAL_USER,
-      UserType.LOCAL_ADMIN,
-      UserType.INVOICE,
+      ...BuyerUserTypes,
       ...(allowPointOfSaleBuyer ? [UserType.POINT_OF_SALE] : []),
     ];
     // Organs, integration accounts and (outside terminal payments) till accounts cannot buy.

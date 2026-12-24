@@ -23,6 +23,7 @@
  */
 
 import BaseResponse from './base-response';
+import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 import { BasePointOfSaleInfoResponse } from './point-of-sale-response';
 import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
@@ -105,6 +106,58 @@ export interface InvoiceUserResponse {
 export interface PaginatedUserResponse {
   _pagination: PaginationResult,
   records: UserResponse[],
+}
+
+/**
+ * @typedef {object} UserSearchProductResponse
+ * @property {string} name.required - The name of the product when it was sold
+ * @property {integer} amount.required - How many were sold
+ */
+export interface UserSearchProductResponse {
+  name: string;
+  amount: number;
+}
+
+/**
+ * @typedef {object} UserSearchTransactionResponse
+ * @property {integer} id.required - The ID of the transaction
+ * @property {string} createdAt.required - When the purchase was entered
+ * @property {BaseUserResponse} createdBy.required - The user that entered the purchase
+ * @property {Array<UserSearchProductResponse>} products.required - What was bought
+ * @property {DineroObject} totalPriceInclVat.required - The total price of the purchase
+ */
+export interface UserSearchTransactionResponse {
+  id: number;
+  createdAt: string;
+  createdBy: BaseUserResponse;
+  products: UserSearchProductResponse[];
+  totalPriceInclVat: DineroObject;
+}
+
+/**
+ * A user that a cashier can pick as buyer. Balance, debt and fines are left out on purpose: other
+ * people can see the screen of a till.
+ * @typedef {allOf|BaseUserResponse} UserSearchResponse
+ * @property {integer} memberId - The external id of the user (e.g., GEWIS member ID)
+ * @property {boolean} ofAge.required - Whether the user is 18+
+ * @property {TermsOfServiceStatus} acceptedToS.required - The user's TOS status. With NOT_ACCEPTED, the user cannot buy anything yet
+ * @property {UserSearchTransactionResponse} latestTransaction - The user's latest purchase at the given point of sale, left out when there is none
+ */
+export interface UserSearchResponse extends BaseUserResponse {
+  memberId?: number;
+  ofAge: boolean;
+  acceptedToS: TermsOfServiceStatus;
+  latestTransaction?: UserSearchTransactionResponse;
+}
+
+/**
+ * @typedef {object} PaginatedUserSearchResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<UserSearchResponse>} records.required - The users found, most likely buyer first
+ */
+export interface PaginatedUserSearchResponse {
+  _pagination: PaginationResult,
+  records: UserSearchResponse[],
 }
 
 /**

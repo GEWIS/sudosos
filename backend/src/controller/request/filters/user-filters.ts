@@ -23,7 +23,7 @@
  */
 
 import { RequestWithToken } from '../../../middleware/token-middleware';
-import { asBoolean, asDate, asNumber, asUserType } from '../../../helpers/validators';
+import { asBoolean, asDate, asNumber, asString, asUserType } from '../../../helpers/validators';
 import { InvalidInputError } from '../../../errors';
 import { UserType } from '../../../entity/user/user';
 import {
@@ -32,6 +32,8 @@ import {
   FinancialMutationsFilterParams,
   UserFilterParameters,
 } from '../../../service/user-service';
+import { UserSearchParameters } from '../../../service/user-search-service';
+import { PaginationParameters, parseRequestPagination } from '../../../helpers/pagination';
 
 /**
  * Extracts the user filters from the request. A given `type` takes precedence over the `type`
@@ -55,6 +57,36 @@ export function parseGetUsersFilters(req: RequestWithToken, type?: UserType): Us
     deleted: req.query.deleted !== undefined && req.query.deleted !== '' ? asBoolean(req.query.deleted) : false,
     type: type ?? asUserType(req.query.type),
   };
+}
+
+const USER_SEARCH_MAX_LENGTH = 100;
+const USER_SEARCH_MAX_TAKE = 100;
+
+/**
+ * Extracts what to search for in the user search.
+ * @throws InvalidInputError when a parameter is invalid, or when neither a search text nor a point
+ * of sale is given.
+ */
+export function parseUserSearchFilters(req: RequestWithToken): UserSearchParameters {
+  const search = asString(req.query.search)?.trim();
+  if (search?.length > USER_SEARCH_MAX_LENGTH) {
+    throw new InvalidInputError(`The search cannot be longer than ${USER_SEARCH_MAX_LENGTH} characters.`);
+  }
+
+  const pointOfSaleId = asNumber(req.query.pointOfSaleId);
+  if (pointOfSaleId !== undefined && (!Number.isSafeInteger(pointOfSaleId) || pointOfSaleId < 1)) {
+    throw new InvalidInputError('The pointOfSaleId is not a valid ID.');
+  }
+  if (!search && pointOfSaleId === undefined) {
+    throw new InvalidInputError('Give a search text, a pointOfSaleId, or both.');
+  }
+  return { search, pointOfSaleId };
+}
+
+/** Extracts the page of the user search, which has a lower maximum than other lists. */
+export function parseUserSearchPagination(req: RequestWithToken): PaginationParameters {
+  const { take, skip } = parseRequestPagination(req);
+  return { take: Math.min(take, USER_SEARCH_MAX_TAKE), skip };
 }
 
 function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | undefined {
