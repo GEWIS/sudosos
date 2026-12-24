@@ -26,6 +26,8 @@ import {
   InactiveAdministrativeCostNotificationOptions,
   MembershipExpiryNotificationOptions,
   PaymentRequestCreatedOptions,
+  PayoutRequestApprovedOptions,
+  PayoutRequestDeniedOptions,
   TransactionNotificationOptions,
   UserDebtNotificationOptions,
   UserDebtReminderOptions,
@@ -73,6 +75,18 @@ NotificationTypeRegistry.register<WelcomeWithResetOptions>({
 NotificationTypeRegistry.register<PaymentRequestCreatedOptions>({
   type: NotificationTypes.PaymentRequestCreated,
   paramClass: PaymentRequestCreatedOptions,
+  isMandatory: true,
+});
+
+NotificationTypeRegistry.register<PayoutRequestApprovedOptions>({
+  type: NotificationTypes.PayoutRequestApproved,
+  paramClass: PayoutRequestApprovedOptions,
+  isMandatory: true,
+});
+
+NotificationTypeRegistry.register<PayoutRequestDeniedOptions>({
+  type: NotificationTypes.PayoutRequestDenied,
+  paramClass: PayoutRequestDeniedOptions,
   isMandatory: true,
 });
 

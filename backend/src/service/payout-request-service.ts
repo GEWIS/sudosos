@@ -54,6 +54,10 @@ import AuditService, { AuditActor } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import { getLatestStatus, latestStatusSubQuery } from '../helpers/latest-status';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
+import Notifier from '../notifications';
+import { NotificationTypes } from '../notifications/notification-types';
+import { PayoutRequestApprovedOptions, PayoutRequestDeniedOptions } from '../notifications/notification-options';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -318,7 +322,8 @@ export default class PayoutRequestService extends WithManager {
    * requester active again if the request made them inactive. The requester is locked, so
    * concurrent approvals cannot both spend the same balance, and the transition is checked
    * inside that transaction, with the request row locked where the database supports it, so
-   * concurrent updates cannot both pass the check.
+   * concurrent updates cannot both pass the check. The requester is emailed about an approval or
+   * denial after the commit.
    * @param id - Database id of the payout request
    * @param state - State to change payout request to
    * @param actor - Who performs the update: a user is recorded on the new status and in the audit log,
@@ -401,8 +406,35 @@ export default class PayoutRequestService extends WithManager {
         && requesterWasActive && !requestedBy.active && !requestedBy.deleted && !closesAccount) {
         await service.setActive(requestedBy.id, true, actor);
       }
-      return service.getSinglePayoutRequest(payoutRequest.id);
+      const updated = await service.getSinglePayoutRequest(payoutRequest.id);
+      await service.notifyRequester(updated, state);
+      return updated;
     });
+  }
+
+  /**
+   * Email the requester that their request was approved or denied, once that is committed. The
+   * other states send nothing. A failed email is logged and does not undo the status change.
+   * Inactive and deleted requesters are emailed too, but one without an email address is skipped.
+   */
+  private async notifyRequester(
+    { requestedBy, amount }: PayoutRequest, state: PayoutRequestState,
+  ): Promise<void> {
+    if (!requestedBy.email?.trim()) return;
+
+    if (state === PayoutRequestState.APPROVED) {
+      await afterCommit(this.manager, () => Notifier.getInstance().notify({
+        type: NotificationTypes.PayoutRequestApproved,
+        userId: requestedBy.id,
+        params: new PayoutRequestApprovedOptions(amount),
+      }));
+    } else if (state === PayoutRequestState.DENIED) {
+      await afterCommit(this.manager, () => Notifier.getInstance().notify({
+        type: NotificationTypes.PayoutRequestDenied,
+        userId: requestedBy.id,
+        params: new PayoutRequestDeniedOptions(),
+      }));
+    }
   }
 
   /**
