@@ -172,6 +172,24 @@ An **inactive administrative cost report** is a stored snapshot of administrativ
 
 VAT on an inactive administrative cost report splits the total of the period, unlike the per-unit rule used for purchases.
 
+## Wrapped (yearly look back)
+
+A **Wrapped** is a stored overview of one user's purchases in one calendar year: how much they bought and spent, when, their most bought products, and what they rang up for organs at the bar. Clients show it as SudoSOS Wrapped. The statistics are described in `src/entity/wrapped.ts`.
+
+Who gets one:
+- Only active users who allow extensive data processing (`User.extensiveDataProcessing`). The user type does not matter.
+- Withdrawing that consent deletes the Wrapped of **every** year at once. Giving consent again does not bring them back.
+- Someone who becomes inactive keeps an existing Wrapped until the next nightly run removes the one of the current year.
+
+When it is made:
+- Every night at 01:45 in December, and once more on 1 January at 06:15, the backend makes or refreshes the Wrapped of everyone who may have one (`src/cron.ts`).
+- `POST /users/{id}/wrapped` returns the Wrapped of the current year. If there is none yet, it makes one on the spot and writes `user.compute_wrapped` to the audit log. It never replaces an existing one.
+- `GET /users/{id}/wrapped` only reads. Without `year` it returns the most recent one, which can be of an earlier year.
+
+The current year is the calendar year, and in January the year before. `WRAPPED_YEAR` overrides it. A day runs from 06:00 to 06:00 in the time zone of the server, so the server must run with `TZ=Europe/Amsterdam`.
+
+When to show it: the server setting `wrappedEnabled` only tells clients whether to show Wrapped. It does not stop the endpoints and deletes nothing. Switch it on after the first nightly run in December and off again after January. A Wrapped made earlier in the year holds only part of the year and is not refreshed until December.
+
 ## RBAC (who may do what)
 
 Authorisation checks are expressed as permission strings of the form:
