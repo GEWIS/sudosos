@@ -19,7 +19,6 @@ import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import {
   accountLookupOptions,
-  auditLogEntriesOptions,
   deleteTransactionOptions,
   fetchTransactionPdf,
   invalidateTransactionQueries,
@@ -34,7 +33,6 @@ import {
   transactionsListOptions,
   updateTransactionOptions,
   useAccountLookup,
-  useAuditLogEntries,
   useDeleteTransaction,
   usePointOfSaleLookup,
   usePointOfSaleRevision,
@@ -88,7 +86,6 @@ describe('transactions domain query options', () => {
       productLookupOptions('Cola'),
       productRevisionOptions(50, 2),
       sellerPayoutsForSellerOptions(10, '2026-01-01', '2026-02-01'),
-      auditLogEntriesOptions('Transaction', 4),
     ];
     for (const option of options) {
       expect(option.staleTime).toBe(0);
@@ -144,20 +141,17 @@ describe('transactions domain query options', () => {
     expect(userUrl.searchParams.get('deleted')).toBe('false');
     expect(userUrl.searchParams.get('take')).toBe('500');
 
+    const closed = accountLookupOptions('anna', true);
+    await new QueryObserver(client, closed as never).fetchOptimistic(closed as never);
+    expect(new URL(calls[1]!.url).searchParams.get('deleted')).toBe('true');
+
     const payouts = sellerPayoutsForSellerOptions(12, '2026-01-01', '2026-02-01');
     await new QueryObserver(client, payouts as never).fetchOptimistic(payouts as never);
-    const payoutUrl = new URL(calls[1]!.url);
+    const payoutUrl = new URL(calls[2]!.url);
     expect(payoutUrl.pathname).toBe('/seller-payouts');
     expect(payoutUrl.searchParams.get('requestedById')).toBe('12');
     expect(payoutUrl.searchParams.get('fromDate')).toBe('2026-01-01');
     expect(payoutUrl.searchParams.get('tillDate')).toBe('2026-02-01');
-
-    const audit = auditLogEntriesOptions('Transaction', 9);
-    await new QueryObserver(client, audit as never).fetchOptimistic(audit as never);
-    const auditUrl = new URL(calls[2]!.url);
-    expect(auditUrl.pathname).toBe('/audit-logs');
-    expect(auditUrl.searchParams.get('entityType')).toBe('Transaction');
-    expect(auditUrl.searchParams.get('entityId')).toBe('9');
   });
 });
 
@@ -327,7 +321,6 @@ describe('transactions domain hooks', () => {
       usePointOfSaleLookup(false);
       useProductLookup('', false);
       useSellerPayoutsForSeller(10, undefined, undefined, false);
-      useAuditLogEntries('Transaction', 4, false);
       useProductRevisions([{ id: 50, revision: 2 }], false);
       useUsersById([1], false);
       return null;
@@ -399,7 +392,6 @@ describe('transactions domain hooks', () => {
       useSellerPayoutsForSeller(12, '2026-01-01', '2026-02-01');
       warnings = useSellerPayoutWarnings([10, 11], '2026-01-01T00:00:00.000Z');
       useSellerPayoutWarnings([10], undefined);
-      useAuditLogEntries('Transaction', 4);
       return null;
     }
     act(() => {

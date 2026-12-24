@@ -539,8 +539,18 @@ export {
   type PaymentRequestStatus,
 } from './domains/payment-requests';
 export {
-  accountLookupOptions,
+  AUDIT_LOG_PAGE_SIZE,
   auditLogEntriesOptions,
+  auditLogOptions,
+  useAuditLog,
+  useAuditLogEntries,
+  type AuditLogAction,
+  type AuditLogEntityType,
+  type AuditLogFilters,
+  type AuditLogSystemActor,
+} from './domains/audit-log';
+export {
+  accountLookupOptions,
   deleteTransactionOptions,
   fetchTransactionPdf,
   invalidateTransactionQueries,
@@ -555,7 +565,6 @@ export {
   transactionsListOptions,
   updateTransactionOptions,
   useAccountLookup,
-  useAuditLogEntries,
   useDeleteTransaction,
   usePointOfSaleLookup,
   usePointOfSaleRevision,
