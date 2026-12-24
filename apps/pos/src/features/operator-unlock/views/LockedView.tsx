@@ -28,14 +28,14 @@ function LockedTill({
 }
 
 export function LockedView() {
-  const { posSession, enter } = useTill();
-  if (posSession.state !== 'paired') return null;
-  const { id, useAuthentication } = posSession.pointOfSale;
+  const { posSession, pointOfSale, enter } = useTill();
+  if (posSession.state !== 'paired' || pointOfSale === null) return null;
+  const { id, useAuthentication } = pointOfSale;
   return (
     <LockedTill
       enter={enter}
       key={`${id}:${useAuthentication}`}
-      pointOfSale={posSession.pointOfSale}
+      pointOfSale={pointOfSale}
     />
   );
 }

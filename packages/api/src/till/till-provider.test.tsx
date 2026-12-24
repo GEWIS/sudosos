@@ -479,6 +479,141 @@ describe('the person at a till', () => {
     expect(till.person !== null).toBe(stays);
   });
 
+  async function reloadTill(reply: Reply): Promise<void> {
+    replies['/points-of-sale/5'] = reply;
+    act(() => {
+      void client.invalidateQueries({ queryKey: getSinglePointOfSaleQueryKey({ path: { id: 5 } }) });
+    });
+    await advance(100);
+  }
+
+  describe('with open work', () => {
+    it('stays until the answer to a sale, and is then locked at once after 40 idle seconds', async () => {
+      await start('self-service');
+      await enter();
+      act(() => till.setWork('sale'));
+      await advance(40_000);
+      expect(till.person).not.toBeNull();
+      act(() => till.setWork('none'));
+      await advance(0);
+      expect(till.person).toBeNull();
+    });
+
+    it('gets 30 seconds from the last touch during a sale', async () => {
+      await start('self-service');
+      await enter();
+      act(() => till.setWork('sale'));
+      await advance(35_000);
+      act(() => {
+        window.dispatchEvent(new Event('pointerdown'));
+      });
+      await advance(5_000);
+      act(() => till.setWork('order'));
+      await advance(24_900);
+      expect(till.person).not.toBeNull();
+      await advance(100);
+      expect(till.person).toBeNull();
+    });
+
+    it('is still locked after 30 idle seconds with only an order', async () => {
+      await start('self-service');
+      await enter();
+      act(() => till.setWork('order'));
+      await advance(30_000);
+      expect(till.person).toBeNull();
+    });
+
+    it('is forgotten when their token ends during a sale', async () => {
+      await start('self-service');
+      await enter(newPerson({ lifetime: 40 }));
+      act(() => till.setWork('sale'));
+      await advance(39_900);
+      expect(till.person).not.toBeNull();
+      await advance(100);
+      expect(till.person).toBeNull();
+    });
+
+    it('is signed out when their token is rejected during a sale', async () => {
+      await start('staffed');
+      await enter();
+      act(() => till.setWork('sale'));
+      replies[RENEWAL] = invalidToken;
+      await advance(30 * MINUTE + 100);
+      expect(till.person).toBeNull();
+    });
+
+    it.each([
+      ['self-service', 'order'],
+      ['self-service', 'sale'],
+      ['staffed', 'order'],
+      ['staffed', 'sale'],
+    ] as const)('a %s till becomes the other kind only after the %s', async (kind, work) => {
+      await start(kind);
+      await enter();
+      act(() => till.setWork(work));
+      const before = till.pointOfSale;
+      await reloadTill(pointOfSale(5, kind === 'staffed'));
+      expect(till.person).not.toBeNull();
+      expect(till.pointOfSale).toBe(before);
+      act(() => till.setWork('none'));
+      await advance(0);
+      expect(till.person).toBeNull();
+      expect(till.pointOfSale?.useAuthentication).toBe(kind === 'staffed');
+    });
+
+    it('sees new products of the same kind of till during an order', async () => {
+      await start('staffed');
+      await enter();
+      act(() => till.setWork('order'));
+      await reloadTill(() =>
+        Response.json({ id: 5, name: 'Renamed', useAuthentication: false }),
+      );
+      expect(till.pointOfSale?.name).toBe('Renamed');
+      expect(till.person).not.toBeNull();
+    });
+
+    it.each(['order', 'sale'] as const)('a change of till never waits for the %s', async (work) => {
+      await start('staffed');
+      await enter();
+      act(() => till.setWork(work));
+      replies['/points-of-sale/7'] = () => new Promise(() => undefined);
+      act(() => {
+        session.setSession(login(tillToken(7), 57));
+      });
+      expect(till.person).toBeNull();
+      expect(till.pointOfSale).toBeNull();
+    });
+
+    it.each(['order', 'sale'] as const)('losing the pairing never waits for the %s', async (work) => {
+      await start('staffed');
+      await enter();
+      act(() => till.setWork(work));
+      await reloadTill(invalidToken);
+      expect(till.person).toBeNull();
+      expect(till.pointOfSale).toBeNull();
+    });
+  });
+
+  it('keeps the last point of sale during an outage', async () => {
+    await start('staffed');
+    const { pointOfSale: loaded } = till;
+    expect(loaded?.name).toBe('Till 5');
+    replies['/ping'] = noNetwork;
+    await advance(20_000);
+    expect(till.posSession.state).toBe('offline');
+    expect(till.pointOfSale).toBe(loaded);
+  });
+
+  it('gives every sign-in its own visit', async () => {
+    await start('self-service');
+    expect(till.visitId).toBeNull();
+    await enter();
+    const first = till.visitId;
+    await enter();
+    expect(first).not.toBeNull();
+    expect(till.visitId).not.toBe(first);
+  });
+
   it('is signed out when the till is unpaired on purpose, which is not a lost pairing', async () => {
     await start('self-service');
     await enter();

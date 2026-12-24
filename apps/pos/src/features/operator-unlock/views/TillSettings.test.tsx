@@ -42,13 +42,20 @@ vi.mock('@sudosos/api', async (original) => {
   const actual = await original<typeof import('@sudosos/api')>();
   return {
     ...actual,
-    useTill: () => ({
-      posSession: hooks.posSession(),
-      unpair: hooks.unpair,
-      person: hooks.person(),
-      enter: hooks.enter,
-      leave: hooks.leave,
-    }),
+    useTill: () => {
+      const posSession = hooks.posSession();
+      return {
+        posSession,
+        pointOfSale: posSession.state === 'paired' ? posSession.pointOfSale : null,
+        unpair: hooks.unpair,
+        person: hooks.person(),
+        visitId: 'visit-1',
+        enter: hooks.enter,
+        leave: hooks.leave,
+        work: 'none',
+      };
+    },
+    useEndWorkOnUnmount: () => undefined,
     useTillSignIn: (posId: number) => ({
       signIn: (credentials: TillCredentials) => hooks.signIn(posId, credentials),
     }),

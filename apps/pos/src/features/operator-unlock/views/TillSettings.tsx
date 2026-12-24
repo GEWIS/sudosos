@@ -149,10 +149,11 @@ export function TillSettings({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { posSession, person, leave, unpair } = useTill();
-  if (!open || posSession.state !== 'paired' || person === null) return null;
+  const { posSession, pointOfSale, person, leave, unpair } = useTill();
+  if (!open || posSession.state !== 'paired' || pointOfSale === null || person === null) {
+    return null;
+  }
 
-  const { pointOfSale } = posSession;
   if (!pointOfSale.useAuthentication) {
     return (
       <StaffedSettings

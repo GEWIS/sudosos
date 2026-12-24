@@ -1,4 +1,4 @@
-import { TillProvider } from '@sudosos/api';
+import { LiveProvider, TillProvider, useSession } from '@sudosos/api';
 import { Outlet } from '@tanstack/react-router';
 import type { ComponentType, ReactNode } from 'react';
 
@@ -15,13 +15,16 @@ const gates = Object.values(gateModules)
   .filter((gate): gate is ComponentType<{ children: ReactNode }> => gate !== undefined);
 
 export function TillShell({ children }: { children: ReactNode }) {
+  const { token } = useSession();
   const gated = gates.reduceRight<ReactNode>(
     (inner, Gate) => <Gate>{inner}</Gate>,
     children,
   );
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <TillProvider>{gated}</TillProvider>
+      <LiveProvider token={token}>
+        <TillProvider>{gated}</TillProvider>
+      </LiveProvider>
     </div>
   );
 }

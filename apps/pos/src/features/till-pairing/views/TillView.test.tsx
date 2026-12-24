@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { PosSession, TillPairingState } from '@sudosos/api';
+import type { PosSession, TillContextValue, TillPairingState } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -12,6 +12,7 @@ import { TillView } from './TillView';
 const hooks = vi.hoisted(() => ({
   token: vi.fn<() => string | null>(),
   posSession: vi.fn(),
+  openWork: vi.fn<() => Partial<TillContextValue>>(),
   pairing: vi.fn(),
   pairingStarted: vi.fn(),
 }));
@@ -22,9 +23,12 @@ vi.mock('@sudosos/api', async (original) => ({
   useTill: () => ({
     posSession: hooks.posSession() as PosSession,
     unpair: () => undefined,
+    pointOfSale: null,
     person: null,
     enter: () => undefined,
     leave: () => undefined,
+    work: 'none',
+    ...hooks.openWork(),
   }),
   useTillPairingSession: () => {
     useState(() => hooks.pairingStarted());
@@ -118,6 +122,26 @@ describe('a till with a token', () => {
     expect(host.textContent).not.toContain('Till workspace');
     expect(hooks.pairingStarted).not.toHaveBeenCalled();
   });
+
+  it.each(['offline', 'maintenance', 'failed', 'checking'] as const)(
+    'covers an order and leaves a sale on screen while it is %s',
+    (state) => {
+      const pointOfSale = { id: 5 } as TillContextValue['pointOfSale'];
+      const person = { token: 'anna' } as TillContextValue['person'];
+      const covered = () => host.querySelector('[inert][hidden]')?.textContent;
+
+      hooks.openWork.mockReturnValue({ pointOfSale, person, work: 'order' });
+      show('token', { state });
+      expect(host.querySelector('h1')).not.toBeNull();
+      expect(covered()).toBe('Till workspace');
+
+      hooks.openWork.mockReturnValue({ pointOfSale, person, work: 'sale' });
+      show('token', { state });
+      expect(host.querySelector('h1')).toBeNull();
+      expect(covered()).toBeUndefined();
+      expect(host.textContent).toBe('Till workspace');
+    },
+  );
 
   it('renders its children once paired', () => {
     const committee = { firstName: 'Borrelcommissie', lastName: '' };
