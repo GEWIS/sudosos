@@ -20,10 +20,12 @@
 
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import dinero from 'dinero.js';
 import { SwaggerSpecification } from 'swagger-model-validator';
+import Config from '../../../src/config';
 import Database from '../../../src/database/database';
+import { runInSerialTransaction } from '../../../src/database/with-manager';
 import WrappedService, { UpdateWrappedParameters } from '../../../src/service/wrapped-service';
 import UserService from '../../../src/service/user-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
@@ -134,6 +136,31 @@ describe('WrappedService', (): void => {
 
   const wrappedOf = (user: User) => ctx.service.getWrappedForUser(user.id, YEAR);
 
+  /**
+   * Run `change` once, after the statistics are computed and before they are saved. MariaDB uses another
+   * connection for it. SQLite has only one, so there it joins the transaction that is open.
+   */
+  const changeBeforeSave = (change: (manager?: EntityManager) => Promise<unknown>) => {
+    const prototype = WrappedService.prototype as unknown as { computeOrganMembers: (...args: unknown[]) => unknown };
+    const compute = prototype.computeOrganMembers;
+    const stub = sinon.stub(prototype, 'computeOrganMembers').callThrough();
+    stub.onFirstCall().callsFake(async function (this: { manager: EntityManager }, ...args: unknown[]) {
+      const members = await compute.apply(this, args);
+      await change(Config.get().database.isSqlite ? this.manager : undefined);
+      return members;
+    });
+  };
+
+  const LOSING_ELIGIBILITY: [string, (user: User, manager?: EntityManager) => Promise<unknown>][] = [
+    ['withdraws their consent', (user, manager) => (
+      new UserService(manager).updateUser(user.id, { extensiveDataProcessing: false }, ctx.alice)
+    )],
+    ['is deactivated', (user, manager) => (
+      new UserService(manager).updateUser(user.id, { active: false }, ctx.alice)
+    )],
+    ['is deleted', (user, manager) => new UserService(manager).deleteUser(user.id, ctx.alice)],
+  ];
+
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
@@ -200,6 +227,10 @@ describe('WrappedService', (): void => {
     }
   });
 
+  afterEach(() => {
+    sinon.restore();
+  });
+
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
@@ -222,6 +253,60 @@ describe('WrappedService', (): void => {
       } finally {
         await User.update(ctx.carol.id, { extensiveDataProcessing: true });
       }
+    });
+
+    LOSING_ELIGIBILITY.forEach(([description, change]) => {
+      it(`should not save the Wrapped of a user that ${description} while it is computed`, async () => {
+        const seller = await createUser('Seller');
+        await buy(ctx.carol, new Date(YEAR, 4, 1, 21), [[ctx.beer, 1]], { createdBy: seller });
+        await update();
+        expect((await wrappedOf(seller)).organs).to.have.length(1);
+        changeBeforeSave((manager) => change(seller, manager));
+
+        await update();
+
+        expect(await Wrapped.countBy({ userId: seller.id })).to.equal(0);
+        expect(await WrappedOrganMember.countBy({ userId: seller.id })).to.equal(0);
+        expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
+      });
+    });
+
+    it('should save the Wrapped of a user that signs in while it is computed', async () => {
+      await buy(ctx.bob, new Date(YEAR, 4, 1, 21), [[ctx.beer, 1]]);
+      changeBeforeSave((manager = ctx.connection.manager) => manager.update(User, ctx.bob.id, { lastSeen: new Date() }));
+
+      await update();
+
+      expect((await wrappedOf(ctx.bob)).transactionCount).to.equal(1);
+      expect(await Wrapped.count()).to.equal(3);
+    });
+
+    it('should keep the Wrapped of a user that gave consent and requested it while the others were computed', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      const user = await createUser('Newcomer', { extensiveDataProcessing: false });
+      changeBeforeSave(async (manager) => {
+        await new UserService(manager).updateUser(user.id, { extensiveDataProcessing: true }, ctx.alice);
+        await new WrappedService(manager).ensureWrappedForUser(user.id, user);
+      });
+
+      try {
+        await update();
+
+        expect(await wrappedOf(user)).to.not.be.undefined;
+        expect(await wrappedOf(ctx.alice)).to.not.be.undefined;
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+        await new UserService().updateUser(user.id, { extensiveDataProcessing: false }, ctx.alice);
+      }
+    });
+
+    it('should join the transaction of the caller', async () => {
+      await runInSerialTransaction(undefined, async (manager) => {
+        await new WrappedService(manager).updateWrapped({ year: YEAR });
+        expect(await manager.count(Wrapped)).to.equal(3);
+      });
+
+      expect(await Wrapped.count()).to.equal(3);
     });
 
     it('should not fail when no requested user is eligible', async () => {
@@ -718,6 +803,55 @@ describe('WrappedService', (): void => {
   });
 
   describe('ensureWrappedForUser', () => {
+    LOSING_ELIGIBILITY.forEach(([description, change]) => {
+      it(`should return nothing when the user ${description} while the Wrapped is computed`, async () => {
+        process.env.WRAPPED_YEAR = String(YEAR);
+        const user = await createUser('Requester');
+        changeBeforeSave((manager) => change(user, manager));
+
+        try {
+          expect(await ctx.service.ensureWrappedForUser(user.id, user)).to.be.undefined;
+
+          expect(await Wrapped.countBy({ userId: user.id })).to.equal(0);
+          expect(await AuditLogEntry.countBy({
+            action: AuditAction.USER_COMPUTE_WRAPPED, entityId: String(user.id),
+          })).to.equal(0);
+        } finally {
+          delete process.env.WRAPPED_YEAR;
+        }
+      });
+    });
+
+    it('should create one Wrapped and one entry for simultaneous requests', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      const entity = { action: AuditAction.USER_COMPUTE_WRAPPED, entityId: String(ctx.carol.id) };
+      const entriesBefore = await AuditLogEntry.countBy(entity);
+
+      try {
+        const results = await Promise.all([1, 2, 3].map(() => (
+          new WrappedService().ensureWrappedForUser(ctx.carol.id, ctx.carol)
+        )));
+
+        expect(results.map((wrapped) => wrapped?.userId)).to.deep.equal([ctx.carol.id, ctx.carol.id, ctx.carol.id]);
+        expect(await AuditLogEntry.countBy(entity)).to.equal(entriesBefore + 1);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
+    });
+
+    it('should join the transaction of the caller', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      try {
+        const wrapped = await runInSerialTransaction(undefined, (manager) => (
+          new WrappedService(manager).ensureWrappedForUser(ctx.bob.id, ctx.bob)
+        ));
+
+        expect(wrapped.userId).to.equal(ctx.bob.id);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
+    });
+
     it('should record computing a new Wrapped and not reuse of an existing one', async () => {
       process.env.WRAPPED_YEAR = String(YEAR);
       try {
@@ -744,11 +878,9 @@ describe('WrappedService', (): void => {
     (['optedOut', 'inactive', 'deleted'] as const).forEach((name) => {
       it(`should compute and record nothing for an ineligible user (${name})`, async () => {
         process.env.WRAPPED_YEAR = String(YEAR);
-        const updateWrapped = sinon.spy(WrappedService.prototype, 'updateWrapped');
         const transaction = sinon.spy(ctx.connection.manager, 'transaction');
         try {
           expect(await ctx.service.ensureWrappedForUser(ctx[name].id, ctx.bob)).to.be.undefined;
-          expect(updateWrapped.called).to.be.false;
           expect(transaction.called).to.be.false;
           expect(await AuditLogEntry.count({
             where: {
@@ -759,7 +891,6 @@ describe('WrappedService', (): void => {
           })).to.equal(0);
         } finally {
           transaction.restore();
-          updateWrapped.restore();
           delete process.env.WRAPPED_YEAR;
         }
       });
