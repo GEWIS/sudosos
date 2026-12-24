@@ -84,7 +84,7 @@ A till is a shared screen that must keep working for months without anyone signi
 ### Pairing on the phone
 
 1. The wallet asks for sign-in and ToS first if needed, then returns to `/pair`.
-2. It lists the tills this person may pair, grouped by owner, with name and mode ("Members sign in themselves" or "A cashier rings up"). With exactly one till, that till is preselected but still needs confirmation.
+2. It shows the tills this person may pair in a grid, grouped by owner, with the till name and a mode icon (with a short legend for self-service vs cashier mode, and the full mode description for assistive technology). When more than six tills are available, a search box filters by till or owner name. With exactly one till, that till is preselected but still needs confirmation.
 3. The person types the code and presses "Pair till". Without `session` in the address, the code alone finds the session. After a session ends, the next attempt also uses the code alone. If the till was reloaded in the meantime, the link still points at the old session, so its new code counts as wrong; scanning the new QR code solves that.
 4. The phone shows "Bar is approved. Check that the till shows it." It does not claim success for the till, because the till still has to collect its token. The till changes by itself within three seconds.
 

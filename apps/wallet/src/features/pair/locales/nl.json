@@ -9,9 +9,17 @@
   },
   "till": "Kassa",
   "tillRequired": "Kies een kassa.",
+  "searchLabel": "Zoek kassa's",
+  "searchPlaceholder": "Zoek kassa of commissie...",
+  "clearSearch": "Zoekopdracht wissen",
+  "noMatches": "Geen kassa's voor \"{{query}}\".",
   "mode": {
     "members": "Leden loggen zelf in",
     "cashier": "Een kassier slaat aan"
+  },
+  "modeShort": {
+    "members": "Zelfbediening",
+    "cashier": "Kassier"
   },
   "warning": "Vul alleen een code in van een kassa waar je voor staat.",
   "code": "Code op de kassa",
