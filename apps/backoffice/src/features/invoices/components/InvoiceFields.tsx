@@ -10,7 +10,7 @@ export const INVOICE_FIELDS = [
   { name: 'description', type: 'text', wide: true },
   { name: 'addressee', type: 'text', wide: false },
   { name: 'attention', type: 'text', wide: false },
-  { name: 'street', type: 'text', wide: true },
+  { name: 'street', type: 'text', wide: false },
   { name: 'postalCode', type: 'text', wide: false },
   { name: 'city', type: 'text', wide: false },
   { name: 'country', type: 'text', wide: false },

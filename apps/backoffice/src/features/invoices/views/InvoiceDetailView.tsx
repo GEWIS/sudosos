@@ -58,6 +58,9 @@ import { useInvoicePdf, type InvoicePdfControl } from '../hooks/useInvoicePdf';
 
 const FIELD_NAMES = INVOICE_FIELDS.map((field) => field.name);
 
+const FITTED = 'lg:min-h-0 lg:flex-1';
+const OVERVIEW_PANEL = 'relative rounded-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
+
 const SKELETON_ACTIONS = [
   { label: 'download', bordered: true },
   { label: 'mark.SENT', bordered: false },
@@ -141,7 +144,6 @@ function InvoiceWorkspace({
   const { isDirty, dirtyFields } = form.formState;
   const dirty = editable && isDirty;
   const dropped = !editable && isDirty;
-  const fit = tab === 'entries';
 
   async function save(values: EditInvoiceFormValues) {
     const edited = FIELD_NAMES.filter((name) => dirtyFields[name]);
@@ -151,7 +153,7 @@ function InvoiceWorkspace({
   }
 
   return (
-    <div className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}>
+    <div className={cn('flex flex-col gap-3', FITTED)}>
       <UnsavedChangesGuard dirty={dirty} />
       <InvoiceHeader
         actionError={actionError}
@@ -175,7 +177,7 @@ function InvoiceWorkspace({
         </Alert>
       ) : null}
       <Tabs
-        className={cn(fit && 'lg:min-h-0 lg:flex-1')}
+        className={FITTED}
         data-testid="invoice-detail-tabs"
         onValueChange={(value) => onTabChange(value === 'entries' ? 'entries' : 'overview')}
         value={tab}
@@ -185,7 +187,11 @@ function InvoiceWorkspace({
           <TabsTrigger value="overview">{t('invoices.detail.tabs.overview')}</TabsTrigger>
           <TabsTrigger value="entries">{t('invoices.detail.tabs.entries')}</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview">
+        <TabsContent
+          className={OVERVIEW_PANEL}
+          data-testid="invoice-overview-panel"
+          value="overview"
+        >
           <InvoiceOverviewTab
             canLookUp={canLookUp}
             editable={editable}
@@ -224,7 +230,11 @@ function InvoiceDetailSkeleton() {
   const tabClass = 'inline-flex items-center border-b-2 px-3.5 py-2.5 text-sm font-medium -mb-px';
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-3" data-testid="invoice-detail-skeleton">
+    <div
+      aria-busy="true"
+      className={cn('flex flex-col gap-3', FITTED)}
+      data-testid="invoice-detail-skeleton"
+    >
       <header className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10 lg:flex-1 lg:basis-72">
           <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
@@ -251,8 +261,8 @@ function InvoiceDetailSkeleton() {
           <p className="min-h-4 text-xs" />
         </div>
       </header>
-      <div data-testid="invoice-detail-tabs">
-        <div className="inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground">
+      <div className={cn('flex flex-col', FITTED)} data-testid="invoice-detail-tabs">
+        <div className="flex w-full shrink-0 items-center gap-1 border-b border-border text-muted-foreground">
           <span className={`${tabClass} border-accent-text text-foreground`}>
             {t('invoices.detail.tabs.overview')}
           </span>
@@ -260,7 +270,12 @@ function InvoiceDetailSkeleton() {
             {t('invoices.detail.tabs.entries')}
           </span>
         </div>
-        <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div
+          className={cn(
+            'mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start',
+            OVERVIEW_PANEL,
+          )}
+        >
           <Card data-testid="invoice-form-card">
             <CardHeader className="pb-3">
               <CardTitle>{t('invoices.detail.form.title')}</CardTitle>
@@ -311,11 +326,11 @@ export function InvoiceDetailFrame(props: InvoiceDetailFrameProps) {
     select: (location) => location.state.fromTodo === true,
   });
   const fallback = { label: t('invoices.title'), to: '/invoices' };
-  const fit = props.state === 'ready' && props.tab === 'entries';
+  const fit = props.state === 'ready' || props.state === 'loading';
 
   return (
     <div
-      className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}
+      className={cn('flex flex-col gap-3', fit && FITTED)}
       data-testid="invoice-detail-root"
       data-viewport-fit={fit ? '' : undefined}
     >
