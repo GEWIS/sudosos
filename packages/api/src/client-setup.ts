@@ -24,8 +24,8 @@ export function configureApiClient(options: ConfigureApiClientOptions = {}): voi
   if (configured) return;
   configured = true;
 
-  client.interceptors.request.use((request) => {
-    if (!request.headers.has('Authorization')) {
+  client.interceptors.request.use((request, options) => {
+    if (options.url !== '/public/banners' && !request.headers.has('Authorization')) {
       const token = resolveRequestToken(activeTokenKey);
       if (token) {
         request.headers.set('Authorization', `Bearer ${token}`);

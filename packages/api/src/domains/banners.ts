@@ -1,13 +1,16 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { fetchAllPages } from '../fetch-all-pages';
 import {
   getActiveQueryKey,
   getAllBannersQueryKey,
+  getAllOpenBannersQueryKey,
   getBannerQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import {
   create,
   delete_,
   getAllBanners,
+  getAllOpenBanners,
   getBanner,
   update,
   updateImage,
@@ -78,6 +81,20 @@ export function bannerDetailOptions(id: number | undefined) {
   });
 }
 
+export function publicBannersOptions() {
+  return queryOptions<BannerResponse[], ApiError>({
+    queryKey: getAllOpenBannersQueryKey(),
+    queryFn: ({ signal }) =>
+      fetchAllPages((take, skip) => unwrap(getAllOpenBanners({ query: { take, skip }, signal }))),
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+}
+
+export function usePublicBanners(enabled = true) {
+  return useQuery({ ...publicBannersOptions(), enabled });
+}
+
 export function useBanners(params: BannerListParams = {}) {
   return useQuery(bannersListOptions(params));
 }
@@ -87,7 +104,11 @@ export function useBanner(id: number | undefined) {
 }
 
 export function bannerInvalidationKeys(id?: number) {
-  const keys: unknown[][] = [getAllBannersQueryKey(), getActiveQueryKey()];
+  const keys: unknown[][] = [
+    getAllBannersQueryKey(),
+    getActiveQueryKey(),
+    getAllOpenBannersQueryKey(),
+  ];
   if (id !== undefined) keys.push(getBannerQueryKey({ path: { id } }));
   return keys;
 }

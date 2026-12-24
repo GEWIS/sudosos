@@ -1,3 +1,4 @@
+import type { BannerResponse } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { I18nextProvider } from 'react-i18next';
@@ -6,6 +7,7 @@ import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { emptyKeypad } from '../hooks/keypad.pure';
 import type { Unlock } from '../hooks/useUnlock';
+import { BannerStrip } from './BannerStrip';
 import { LockedScreen, type LockedScreenProps } from './LockedScreen';
 
 const resources = { en: { 'operator-unlock': en }, nl: { 'operator-unlock': nl } };
@@ -200,6 +202,7 @@ export const EmptyOnTablet: Story = {
   play: async ({ canvasElement }) => {
     const main = canvasElement.querySelector('main')!;
     await expect(main.scrollHeight).toBe(main.clientHeight);
+    await expect(within(canvasElement).getByText('Or tap your card')).not.toBeVisible();
   },
 };
 
@@ -247,5 +250,46 @@ export const AKeyTakesNoFocus: Story = {
     five.focus();
     await userEvent.keyboard('{Enter}');
     await expect(press).toHaveBeenCalledTimes(2);
+  },
+};
+
+const sampleBannerSvg =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="150"><rect width="1200" height="150" fill="crimson"/><text x="600" y="92" font-family="sans-serif" font-size="52" font-weight="bold" fill="white" text-anchor="middle">GEWIS Borrel tonight at 16:30</text></svg>',
+  );
+
+const sampleBanner = {
+  id: 1,
+  name: 'GEWIS Borrel',
+  duration: 10,
+  active: true,
+  startDate: '2026-01-01T00:00:00.000Z',
+  endDate: '2027-01-01T00:00:00.000Z',
+  image: sampleBannerSvg,
+} as BannerResponse;
+
+const bannerNow = Date.parse('2026-12-24T12:00:00.000Z');
+
+export const WithBanner: Story = {
+  render: () =>
+    screen(states.empty, {
+      banner: (
+        <BannerStrip
+          banners={[sampleBanner]}
+          nowMs={bannerNow}
+          resolveImageUrl={(image) => image ?? null}
+        />
+      ),
+    }),
+  play: async ({ canvasElement }) => {
+    const main = canvasElement.querySelector('main')!;
+    await expect(keyBoxes(main)).toEqual(contract);
+    await expect(within(canvasElement).getByText('Or tap your card')).toBeVisible();
+    const strip = within(canvasElement).getByTestId('banner-strip').getBoundingClientRect();
+    expect(Math.abs(strip.x - 20)).toBeLessThanOrEqual(8);
+    expect(Math.abs(strip.y - 849)).toBeLessThanOrEqual(8);
+    expect(strip.width).toBe(1240);
+    expect(strip.height).toBe(155);
   },
 };

@@ -1,4 +1,5 @@
 import { Nfc } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TillFrame } from '../../../layouts/TillFrame';
 import type { Unlock } from '../hooks/useUnlock';
@@ -9,22 +10,24 @@ export interface LockedScreenProps {
   tillName: string;
   selfService: boolean;
   unlock: Unlock;
+  banner?: ReactNode;
 }
 
-export function LockedScreen({ tillName, selfService, unlock }: LockedScreenProps) {
+export function LockedScreen({ tillName, selfService, unlock, banner }: LockedScreenProps) {
   const { t } = useTranslation();
   return (
     <TillFrame>
+      <p className="absolute top-6 left-8 max-w-80 line-clamp-2 text-base font-medium wrap-anywhere text-muted-foreground">
+        {tillName}
+      </p>
       <div className="absolute top-[52px] left-1/2 -ml-[155px]">
         <UnlockPad selfService={selfService} unlock={unlock} />
       </div>
-      <div className="absolute bottom-8 left-8 flex w-100 flex-col gap-4">
-        <p className="flex items-center gap-4 text-2xl font-semibold">
-          <Nfc aria-hidden="true" className="size-10 shrink-0 text-accent-text" />
-          {t('operator-unlock.tapCard')}
-        </p>
-        <p className="line-clamp-2 text-xl wrap-anywhere text-muted-foreground">{tillName}</p>
-      </div>
+      {banner}
+      <p className="absolute inset-x-0 top-[680px] hidden items-center justify-center gap-3 text-2xl font-semibold [@media(min-width:1280px)_and_(min-height:950px)]:flex">
+        <Nfc aria-hidden="true" className="size-9 shrink-0 text-accent-text" />
+        {t('operator-unlock.tapCard')}
+      </p>
       {unlock.refusal === null ? null : (
         <RefusalNotice onClose={unlock.closeRefusal} refusal={unlock.refusal} />
       )}

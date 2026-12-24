@@ -12,12 +12,14 @@ import {
   createBanner,
   deleteBanner,
   invalidateBannerQueries,
+  publicBannersOptions,
   updateBanner,
   uploadBannerImage,
   useBanner,
   useBanners,
   useCreateBanner,
   useDeleteBanner,
+  usePublicBanners,
   useUpdateBanner,
   useUploadBannerImage,
   type BannerRequest,
@@ -28,6 +30,7 @@ import type { ApiError } from './http';
 import {
   getActiveQueryKey,
   getAllBannersQueryKey,
+  getAllOpenBannersQueryKey,
   getBannerQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import { createSudososQueryClient } from './query-client';
@@ -159,26 +162,84 @@ describe('banners API domain', () => {
     expect(new URL(calls[1]!.url).pathname).toBe('/banners/9');
   });
 
-  it('invalidates banner list, active and detail queries only', async () => {
+  it('invalidates banner list, active, public and detail queries only', async () => {
     const client = createSudososQueryClient();
     const listKey = getAllBannersQueryKey({ query: { active: true } });
     const otherListKey = getAllBannersQueryKey({ query: { expired: true } });
     const activeKey = getActiveQueryKey();
+    const publicKey = getAllOpenBannersQueryKey();
     const detailKey = getBannerQueryKey({ path: { id: 4 } });
     const otherDetailKey = getBannerQueryKey({ path: { id: 5 } });
     const unrelatedKey = ['unrelated'];
-    for (const key of [listKey, otherListKey, activeKey, detailKey, otherDetailKey, unrelatedKey]) {
+    for (const key of [
+      listKey,
+      otherListKey,
+      activeKey,
+      publicKey,
+      detailKey,
+      otherDetailKey,
+      unrelatedKey,
+    ]) {
       client.setQueryData(key, {});
     }
 
-    expect(bannerInvalidationKeys(4)).toHaveLength(3);
+    expect(bannerInvalidationKeys(4)).toHaveLength(4);
     await invalidateBannerQueries(client, 4);
 
-    for (const key of [listKey, otherListKey, activeKey, detailKey]) {
+    for (const key of [listKey, otherListKey, activeKey, publicKey, detailKey]) {
       expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     }
     expect(client.getQueryState(otherDetailKey)?.isInvalidated).toBe(false);
     expect(client.getQueryState(unrelatedKey)?.isInvalidated).toBe(false);
+  });
+
+  it('fetches all pages of public banners without an Authorization header', async () => {
+    localStorage.setItem(
+      'jwt_token',
+      JSON.stringify({ token: 'stored-token', expires: String(Date.now() / 1000 + 3600) }),
+    );
+    const seenHeaders: Array<string | null> = [];
+    const seenSkips: Array<string | null> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request | string, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        seenHeaders.push(request.headers.get('Authorization'));
+        const url = new URL(request.url);
+        const skip = url.searchParams.get('skip');
+        seenSkips.push(skip);
+        const isFirst = skip === '0';
+        const records = isFirst
+          ? Array.from({ length: 500 }, (_, index) => ({
+              id: index + 1,
+              name: `Banner ${index + 1}`,
+              duration: 5,
+              active: true,
+              startDate: '2026-01-01T00:00:00.000Z',
+              endDate: '2027-01-01T00:00:00.000Z',
+              image: `b${index + 1}.png`,
+            }))
+          : [
+              {
+                id: 501,
+                name: 'Banner 501',
+                duration: 5,
+                active: true,
+                startDate: '2026-01-01T00:00:00.000Z',
+                endDate: '2027-01-01T00:00:00.000Z',
+                image: 'b501.png',
+              },
+            ];
+        return Response.json({ _pagination: { take: 500, skip: Number(skip), count: 501 }, records });
+      }),
+    );
+
+    const client = createSudososQueryClient();
+    const result = await client.fetchQuery(publicBannersOptions());
+    expect(result).toHaveLength(501);
+    expect(seenSkips).toEqual(['0', '500']);
+    expect(seenHeaders).toEqual([null, null]);
+    localStorage.clear();
   });
 
   it('builds same-origin banner image URLs', () => {
@@ -231,6 +292,38 @@ describe('banners React hooks', () => {
     });
     expect(calls.some((call) => new URL(call.url).pathname === '/banners')).toBe(true);
     expect(calls.some((call) => new URL(call.url).pathname === '/banners/7')).toBe(true);
+  });
+
+  it('skips fetching public banners when disabled and fetches when enabled', async () => {
+    respond(200, { _pagination: { take: 500, skip: 0, count: 0 }, records: [] });
+    let publicState!: UseQueryResult<BannerResponse[], ApiError>;
+
+    function Probe({ enabled }: { enabled: boolean }) {
+      publicState = usePublicBanners(enabled);
+      return null;
+    }
+
+    const client = createSudososQueryClient();
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+          <Probe enabled={false} />
+        </SudososApiProvider>,
+      );
+    });
+    expect(calls).toHaveLength(0);
+
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+          <Probe enabled />
+        </SudososApiProvider>,
+      );
+    });
+    await vi.waitFor(() => {
+      expect(publicState.data).toEqual([]);
+    });
+    expect(calls.some((call) => new URL(call.url).pathname === '/public/banners')).toBe(true);
   });
 
   it('runs every mutation hook against its endpoint and invalidates banner queries', async () => {
