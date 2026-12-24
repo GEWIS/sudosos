@@ -43,6 +43,7 @@ export { NoNotificationChannelError } from './no-notification-channel-error';
 export { NotFoundError } from './not-found-error';
 export { NotImplementedError } from './not-implemented-error';
 export { OpenDepositsError } from './open-deposits-error';
+export { OpenPayoutRequestError } from './open-payout-request-error';
 export { PaymentInProgressError } from './payment-in-progress-error';
 export { PdfError } from './pdf-error';
 export { ReportedRecordError } from './reported-record-error';

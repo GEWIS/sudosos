@@ -5085,6 +5085,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     UserNotFound: 'USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
     UserDeleted: 'USER_DELETED',
+    OpenRequestExists: 'OPEN_REQUEST_EXISTS',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
