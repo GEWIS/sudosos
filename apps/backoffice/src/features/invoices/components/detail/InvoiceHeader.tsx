@@ -51,7 +51,7 @@ export function InvoiceHeader({
   return (
     <div className="flex shrink-0 flex-col gap-2">
       <header className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-10 lg:flex-1 lg:basis-72">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10 lg:flex-1 lg:basis-72">
           <h1
             className="min-w-0 text-2xl font-bold leading-tight tracking-[-0.025em] break-words text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-3xl"
             ref={headingRef}

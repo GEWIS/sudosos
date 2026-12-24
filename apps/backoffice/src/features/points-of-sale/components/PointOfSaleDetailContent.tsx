@@ -56,7 +56,7 @@ function DetailSkeleton() {
 
   return (
     <div aria-busy="true" className="flex flex-col gap-4" data-testid="pos-detail-skeleton">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
         <h1 className={TITLE}>
           <span className="sr-only">{t('points-of-sale.title')}</span>
           <Skeleton className="block h-[1lh] w-56" />
@@ -169,7 +169,7 @@ export function PointOfSaleDetailContent({
         />
       ) : (
         <div className={cn('flex flex-col gap-4', fit && 'lg:min-h-0 lg:flex-1')}>
-          <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
             <h1 className={TITLE}>{pointOfSale.name}</h1>
             <Badge variant="neutral">
               {pointOfSale.useAuthentication
