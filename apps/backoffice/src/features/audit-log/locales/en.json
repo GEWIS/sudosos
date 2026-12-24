@@ -1,0 +1,466 @@
+{
+  "nav": "Audit log",
+  "title": "Audit log",
+  "noAccess": {
+    "title": "No access to the audit log",
+    "description": "Your account cannot read the audit log."
+  },
+  "actions": {
+    "retry": "Try again",
+    "clearFilters": "Clear filters",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "filters": {
+    "since": "From",
+    "until": "Until",
+    "periodReversed": "From must be on or before Until.",
+    "presets": "Quick periods",
+    "today": "Today",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "by": "Changed by",
+    "byOptions": {
+      "everyone": "Everyone",
+      "people": "People",
+      "automatic": "Automatic"
+    },
+    "person": "Person",
+    "personPlaceholder": "Search a name",
+    "clearPerson": "Clear person",
+    "account": "Account {{id}}",
+    "kinds": "Kinds",
+    "allKinds": "All kinds",
+    "kindsSelected": "{{count}} kinds",
+    "actions": "Actions",
+    "allActions": "All actions",
+    "actionsSelected": "{{count}} actions",
+    "selectAll": "Select all",
+    "clearSelection": "Clear selection",
+    "number": "Number",
+    "numberNeedsKind": "Pick one kind first",
+    "numberPlaceholder": "Number or key"
+  },
+  "pickers": {
+    "placeholder": "Search a name",
+    "empty": "No matching accounts.",
+    "error": "Could not load accounts.",
+    "loading": "Loading accounts...",
+    "closed": "Closed account"
+  },
+  "table": {
+    "caption": "Entries, newest first",
+    "time": "Time",
+    "who": "Who",
+    "what": "What",
+    "object": "Object",
+    "emptyTitle": "Nothing in the audit log yet",
+    "noMatchesTitle": "No entries match these filters",
+    "noMatchesDescription": "Clear a filter or choose a longer period.",
+    "loadError": "Could not load the audit log.",
+    "refreshError": "Could not refresh the audit log.",
+    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} entries)",
+    "pageSize": "Rows per page",
+    "paginationNav": "Audit log pages",
+    "goToPage": "Go to page {{page}}"
+  },
+  "entry": {
+    "automatic": "Automatic",
+    "removed": "Removed account",
+    "allOfObject": "All changes to this object",
+    "allOfPerson": "All changes by this person"
+  },
+  "systemActors": {
+    "LDAP_SYNC": "LDAP sync",
+    "GEWISDB_SYNC": "GEWISDB sync",
+    "USER_EXPIRY": "Account expiry",
+    "STRIPE": "Stripe",
+    "PAYMENT_LINK": "Public payment link",
+    "PASSWORD_RESET_REQUEST": "Password reset request"
+  },
+  "kinds": {
+    "Invoice": "Invoice",
+    "InvoiceUser": "Billing details",
+    "SellerPayout": "Seller payout",
+    "PayoutRequest": "Payout request",
+    "WriteOff": "Write-off",
+    "Transaction": "Transaction",
+    "Transfer": "Transfer",
+    "Product": "Product",
+    "ProductCategory": "Product category",
+    "Container": "Container",
+    "VatGroup": "VAT group",
+    "PointOfSale": "Point of sale",
+    "Fine": "Fine",
+    "FineHandoutEvent": "Fine round",
+    "UserFineGroup": "Fines of an account",
+    "FineReport": "Fine report",
+    "InactiveAdministrativeCost": "Inactivity costs",
+    "InactiveAdministrativeCostReport": "Inactivity cost report",
+    "PaymentRequest": "Payment request",
+    "Role": "Role",
+    "User": "Account",
+    "ServerSetting": "Server setting",
+    "Banner": "Banner",
+    "TerminalPayment": "Terminal payment",
+    "StripeDeposit": "Stripe deposit"
+  },
+  "events": {
+    "invoice": {
+      "create": "Created invoice",
+      "update": "Updated invoice",
+      "delete": "Deleted invoice"
+    },
+    "invoice_user": {
+      "update": "Updated billing details",
+      "delete": "Deleted billing details"
+    },
+    "seller_payout": {
+      "create": "Created seller payout",
+      "update": "Updated seller payout",
+      "delete": "Reversed seller payout"
+    },
+    "payout_request": {
+      "create": "Created payout request",
+      "update_status": "Changed payout request status"
+    },
+    "write_off": {
+      "create": "Wrote off account"
+    },
+    "transaction": {
+      "update": "Updated transaction",
+      "delete": "Deleted transaction"
+    },
+    "transfer": {
+      "create": "Created transfer",
+      "delete": "Deleted transfer"
+    },
+    "product": {
+      "create": "Created product",
+      "update": "Updated product",
+      "delete": "Deleted product"
+    },
+    "product_category": {
+      "create": "Created product category",
+      "update": "Updated product category",
+      "delete": "Deleted product category"
+    },
+    "container": {
+      "create": "Created container",
+      "update": "Updated container",
+      "delete": "Deleted container"
+    },
+    "vat_group": {
+      "create": "Created VAT group",
+      "update": "Updated VAT group"
+    },
+    "point_of_sale": {
+      "create": "Created point of sale",
+      "update": "Updated point of sale",
+      "unpair": "Unpaired all devices",
+      "delete": "Deleted point of sale",
+      "pair": "Paired a device"
+    },
+    "fine": {
+      "handout": "Handed out fines",
+      "delete": "Deleted fine",
+      "delete_handout": "Deleted fine round",
+      "waive": "Waived fines"
+    },
+    "fine_report": {
+      "create": "Created fine report",
+      "update": "Updated fine report",
+      "delete": "Deleted fine report"
+    },
+    "inactive_administrative_cost": {
+      "create": "Charged inactivity costs",
+      "delete": "Deleted inactivity costs"
+    },
+    "inactive_administrative_cost_report": {
+      "create": "Created inactivity cost report",
+      "update": "Updated inactivity cost report",
+      "delete": "Deleted inactivity cost report"
+    },
+    "payment_request": {
+      "create": "Created payment request",
+      "cancel": "Cancelled payment request",
+      "mark_fulfilled": "Marked payment request as paid",
+      "start": "Started online payment",
+      "settle": "Payment request paid online",
+      "settle_refused": "Payment received but not credited",
+      "settle_failed": "Payment received but not booked"
+    },
+    "role": {
+      "create": "Created role",
+      "update": "Renamed role",
+      "delete": "Deleted role",
+      "add_permissions": "Added permissions to role",
+      "delete_permission": "Removed permission from role",
+      "assign": "Gave role to account",
+      "unassign": "Took role from account"
+    },
+    "user": {
+      "create": "Created account",
+      "update": "Updated account",
+      "update_type": "Changed account type",
+      "delete": "Closed account",
+      "reopen": "Reopened account",
+      "set_authenticator": "Set sign-in method",
+      "delete_authenticator": "Removed sign-in method",
+      "request_password_reset": "Asked for password reset",
+      "reset_password": "Reset password",
+      "accept_tos": "Accepted the terms",
+      "update_settings": "Changed personal settings",
+      "update_notification_preference": "Changed notification preference",
+      "compute_wrapped": "Computed Wrapped"
+    },
+    "organ": {
+      "update_settings": "Changed organ settings",
+      "update_members": "Changed organ members"
+    },
+    "server_setting": {
+      "update": "Changed server setting"
+    },
+    "banner": {
+      "create": "Created banner",
+      "update": "Updated banner",
+      "delete": "Deleted banner"
+    },
+    "terminal_payment": {
+      "create": "Created terminal payment",
+      "start": "Sent payment to card terminal",
+      "decline": "Terminal payment declined",
+      "cancel": "Cancelled terminal payment",
+      "settle": "Terminal payment paid",
+      "settle_failed": "Payment received but not booked"
+    },
+    "stripe_deposit": {
+      "create": "Started deposit",
+      "cancel": "Deposit cancelled",
+      "settle": "Deposit credited",
+      "settle_failed": "Payment received but not booked"
+    }
+  },
+  "changes": {
+    "none": "None",
+    "changed": "Changed",
+    "yes": "Yes",
+    "no": "No",
+    "before": "Before",
+    "after": "After",
+    "empty": "No details recorded",
+    "fields": {
+      "name": "Name",
+      "priceInclVat": "Price incl. VAT",
+      "ownerId": "Owner",
+      "revision": "Revision",
+      "vatId": "VAT group",
+      "categoryId": "Category",
+      "alcoholPercentage": "Alcohol (%)",
+      "featured": "Featured",
+      "preferred": "Preferred",
+      "priceList": "On the price list",
+      "image": "Image",
+      "parentId": "Parent category",
+      "public": "Public",
+      "products": "Products",
+      "percentage": "Percentage",
+      "hidden": "Hidden",
+      "deleted": "Deleted",
+      "useAuthentication": "Cashier mode",
+      "containers": "Containers",
+      "cashierRoles": "Cashier roles",
+      "method": "Method",
+      "authenticatedAtPointOfSaleId": "Signed in at point of sale",
+      "state": "Status",
+      "status": "Status",
+      "addressee": "Addressee",
+      "description": "Description",
+      "street": "Street",
+      "postalCode": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "reference": "Reference",
+      "attention": "Attention",
+      "date": "Date",
+      "amount": "Amount",
+      "quantity": "Quantity",
+      "automatic": "Invoiced automatically",
+      "requestedById": "Seller",
+      "reversedById": "Reversed by transfer",
+      "forId": "For account",
+      "toId": "To account",
+      "fromId": "From account",
+      "createdById": "Cashier",
+      "pointOfSaleId": "Point of sale",
+      "totalPriceInclVat": "Total incl. VAT",
+      "rows": "Items",
+      "productId": "Product",
+      "createdAt": "Date",
+      "transferId": "Transfer",
+      "transactionId": "Transaction",
+      "stripeTerminalId": "Card terminal",
+      "stripeId": "Stripe payment",
+      "cancelledWithAPI": "Cancelled by SudoSOS",
+      "error": "Error",
+      "reason": "Reason",
+      "userId": "Account",
+      "userIds": "Accounts",
+      "referenceDate": "Reference date",
+      "fines": "Fines",
+      "fineId": "Fine",
+      "waivedAmount": "Waived amount",
+      "fromDate": "From",
+      "toDate": "Until",
+      "count": "Count",
+      "handedOut": "Handed out",
+      "waivedCount": "Number waived",
+      "totalInclVat": "Total incl. VAT",
+      "totalExclVat": "Total excl. VAT",
+      "vatAmount": "VAT amount",
+      "vatPercentage": "VAT (%)",
+      "permissions": "Permissions",
+      "permission": "Permission",
+      "entity": "Resource",
+      "action": "Action",
+      "relation": "Whose",
+      "attributes": "Fields",
+      "type": "Type",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "nickname": "Nickname",
+      "email": "Email address",
+      "active": "Active",
+      "canGoIntoDebt": "Can go into debt",
+      "ofAge": "18 or older",
+      "tosRequired": "Must accept terms",
+      "extensiveDataProcessing": "Extensive data processing",
+      "expiryDate": "Expiry date",
+      "expiryNotificationSent": "Expiry warning sent",
+      "productSelfService": "Manages own catalogue",
+      "version": "Version",
+      "year": "Year",
+      "authenticator": "Sign-in method",
+      "memberIds": "Members",
+      "channel": "Channel",
+      "enabled": "Enabled",
+      "betaEnabled": "New version",
+      "dashboardTheme": "Dashboard theme",
+      "language": "Language",
+      "themeChoice": "Theme",
+      "mode": "Choice",
+      "organId": "Organ",
+      "organName": "Organ name",
+      "theme": "Theme",
+      "themeTier": "Theme level",
+      "duration": "Duration (seconds)",
+      "startDate": "Start",
+      "endDate": "End",
+      "highVatGroupId": "High VAT group",
+      "administrativeCostValue": "Administrative costs (cents)",
+      "jwtExpiryDefault": "Session length (seconds)",
+      "jwtExpiryPointOfSale": "Till session length (seconds)",
+      "maintenanceMode": "Maintenance mode",
+      "allowGewisSyncDelete": "Sync may close accounts",
+      "strictPosToken": "Strict till sign-in",
+      "wrappedEnabled": "Wrapped",
+      "closeAccount": "Close the account"
+    },
+    "options": {
+      "action": {
+        "get": "Get",
+        "create": "Create",
+        "update": "Update",
+        "delete": "Delete",
+        "acceptToS": "Accept terms",
+        "authenticate": "Authenticate",
+        "override": "Override",
+        "notify": "Notify",
+        "approve": "Approve"
+      },
+      "attributes": {
+        "*": "All fields"
+      },
+      "authenticator": {
+        "pin": "PIN",
+        "local": "Password",
+        "key": "API key",
+        "nfc": "NFC card",
+        "ldap": "GEWIS LDAP"
+      },
+      "channel": {
+        "EMAIL": "Email"
+      },
+      "language": {
+        "nl-NL": "Dutch",
+        "en-US": "English"
+      },
+      "method": {
+        "token_exchange": "Signed in on the till",
+        "pairing_code": "Pairing code"
+      },
+      "mode": {
+        "auto": "Automatic",
+        "default": "SudoSOS",
+        "organ": "Organ"
+      },
+      "reason": {
+        "already_closed": "The request was already closed",
+        "deleted_beneficiary": "The account was closed"
+      },
+      "relation": {
+        "own": "Their own",
+        "organ": "Their organs'",
+        "all": "Everyone's"
+      },
+      "state": {
+        "CREATED": "Created",
+        "SENT": "Sent",
+        "PAID": "Paid",
+        "DELETED": "Deleted",
+        "APPROVED": "Approved",
+        "DENIED": "Denied",
+        "CANCELLED": "Cancelled"
+      },
+      "status": {
+        "PENDING": "Pending",
+        "PAID": "Paid",
+        "EXPIRED": "Expired",
+        "CANCELLED": "Cancelled"
+      },
+      "themeTier": {
+        "fraternity": "Fraternity",
+        "committee": "Committee"
+      },
+      "type": {
+        "MEMBER": "Member",
+        "ORGAN": "Organ",
+        "LOCAL_USER": "Local user",
+        "LOCAL_ADMIN": "Local admin",
+        "INVOICE": "Invoice account",
+        "POINT_OF_SALE": "Point of sale",
+        "INTEGRATION": "Integration",
+        "ChangedPin": "PIN changed",
+        "InactiveAdministrativeCostNotification": "Warning about inactivity costs",
+        "MembershipExpiryNotification": "Membership expires",
+        "PasswordReset": "Password reset",
+        "PaymentRequestCreated": "New payment request",
+        "PayoutRequestApproved": "Payout request approved",
+        "PayoutRequestDenied": "Payout request denied",
+        "UserDebtNotification": "Balance below zero",
+        "UserDebtReminder": "Debt reminder",
+        "UserGotFined": "Fine received",
+        "UserGotInactiveAdministrativeCost": "Inactivity costs charged",
+        "UserWillGetFined": "Fine warning",
+        "WelcomeToSudosos": "Welcome",
+        "WelcomeWithReset": "Welcome with password link",
+        "TransactionNotificationSelf": "Own purchase",
+        "TransactionNotificationChargedByOther": "Purchase entered by someone else",
+        "UserTypeUpdated": "Account type changed",
+        "UserTypeUpdatedWithReset": "Account type changed with password link",
+        "UserNearExpiration": "Account expires soon",
+        "UserAccountExpired": "Account expired"
+      }
+    }
+  }
+}

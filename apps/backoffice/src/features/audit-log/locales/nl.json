@@ -1,0 +1,466 @@
+{
+  "nav": "Auditlog",
+  "title": "Auditlog",
+  "noAccess": {
+    "title": "Geen toegang tot de auditlog",
+    "description": "Je account mag de auditlog niet bekijken."
+  },
+  "actions": {
+    "retry": "Opnieuw proberen",
+    "clearFilters": "Filters wissen",
+    "previous": "Vorige",
+    "next": "Volgende"
+  },
+  "filters": {
+    "since": "Vanaf",
+    "until": "Tot en met",
+    "periodReversed": "Vanaf mag niet na Tot en met liggen.",
+    "presets": "Snelle periodes",
+    "today": "Vandaag",
+    "last7Days": "Laatste 7 dagen",
+    "last30Days": "Laatste 30 dagen",
+    "by": "Gewijzigd door",
+    "byOptions": {
+      "everyone": "Iedereen",
+      "people": "Mensen",
+      "automatic": "Automatisch"
+    },
+    "person": "Persoon",
+    "personPlaceholder": "Zoek op naam",
+    "clearPerson": "Persoon wissen",
+    "account": "Account {{id}}",
+    "kinds": "Soorten",
+    "allKinds": "Alle soorten",
+    "kindsSelected": "{{count}} soorten",
+    "actions": "Acties",
+    "allActions": "Alle acties",
+    "actionsSelected": "{{count}} acties",
+    "selectAll": "Alles selecteren",
+    "clearSelection": "Selectie wissen",
+    "number": "Nummer",
+    "numberNeedsKind": "Kies eerst één soort",
+    "numberPlaceholder": "Nummer of code"
+  },
+  "pickers": {
+    "placeholder": "Zoek op naam",
+    "empty": "Geen overeenkomende accounts.",
+    "error": "Accounts konden niet worden geladen.",
+    "loading": "Accounts laden...",
+    "closed": "Gesloten account"
+  },
+  "table": {
+    "caption": "Vermeldingen, nieuwste eerst",
+    "time": "Tijd",
+    "who": "Wie",
+    "what": "Wat",
+    "object": "Object",
+    "emptyTitle": "Nog niets in de auditlog",
+    "noMatchesTitle": "Geen vermeldingen bij deze filters",
+    "noMatchesDescription": "Wis een filter of kies een langere periode.",
+    "loadError": "De auditlog kon niet worden geladen.",
+    "refreshError": "De auditlog kon niet worden ververst.",
+    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} vermeldingen)",
+    "pageSize": "Rijen per pagina",
+    "paginationNav": "Pagina's van de auditlog",
+    "goToPage": "Ga naar pagina {{page}}"
+  },
+  "entry": {
+    "automatic": "Automatisch",
+    "removed": "Verwijderd account",
+    "allOfObject": "Alle wijzigingen aan dit object",
+    "allOfPerson": "Alle wijzigingen door deze persoon"
+  },
+  "systemActors": {
+    "LDAP_SYNC": "LDAP-synchronisatie",
+    "GEWISDB_SYNC": "GEWISDB-synchronisatie",
+    "USER_EXPIRY": "Verlopen accounts",
+    "STRIPE": "Stripe",
+    "PAYMENT_LINK": "Openbare betaallink",
+    "PASSWORD_RESET_REQUEST": "Aanvraag wachtwoordherstel"
+  },
+  "kinds": {
+    "Invoice": "Factuur",
+    "InvoiceUser": "Factuurgegevens",
+    "SellerPayout": "Verkoperuitbetaling",
+    "PayoutRequest": "Uitbetalingsverzoek",
+    "WriteOff": "Afschrijving",
+    "Transaction": "Transactie",
+    "Transfer": "Overboeking",
+    "Product": "Product",
+    "ProductCategory": "Productcategorie",
+    "Container": "Container",
+    "VatGroup": "Btw-groep",
+    "PointOfSale": "Kassa",
+    "Fine": "Boete",
+    "FineHandoutEvent": "Boeteronde",
+    "UserFineGroup": "Boetes van een account",
+    "FineReport": "Boeterapport",
+    "InactiveAdministrativeCost": "Inactiviteitskosten",
+    "InactiveAdministrativeCostReport": "Rapport inactiviteitskosten",
+    "PaymentRequest": "Betaalverzoek",
+    "Role": "Rol",
+    "User": "Account",
+    "ServerSetting": "Serverinstelling",
+    "Banner": "Banner",
+    "TerminalPayment": "Pinbetaling",
+    "StripeDeposit": "Stripe-storting"
+  },
+  "events": {
+    "invoice": {
+      "create": "Factuur aangemaakt",
+      "update": "Factuur gewijzigd",
+      "delete": "Factuur verwijderd"
+    },
+    "invoice_user": {
+      "update": "Factuurgegevens gewijzigd",
+      "delete": "Factuurgegevens verwijderd"
+    },
+    "seller_payout": {
+      "create": "Verkoperuitbetaling aangemaakt",
+      "update": "Verkoperuitbetaling gewijzigd",
+      "delete": "Verkoperuitbetaling teruggedraaid"
+    },
+    "payout_request": {
+      "create": "Uitbetalingsverzoek aangemaakt",
+      "update_status": "Status van uitbetalingsverzoek gewijzigd"
+    },
+    "write_off": {
+      "create": "Account afgeschreven"
+    },
+    "transaction": {
+      "update": "Transactie gewijzigd",
+      "delete": "Transactie verwijderd"
+    },
+    "transfer": {
+      "create": "Overboeking aangemaakt",
+      "delete": "Overboeking verwijderd"
+    },
+    "product": {
+      "create": "Product aangemaakt",
+      "update": "Product gewijzigd",
+      "delete": "Product verwijderd"
+    },
+    "product_category": {
+      "create": "Productcategorie aangemaakt",
+      "update": "Productcategorie gewijzigd",
+      "delete": "Productcategorie verwijderd"
+    },
+    "container": {
+      "create": "Container aangemaakt",
+      "update": "Container gewijzigd",
+      "delete": "Container verwijderd"
+    },
+    "vat_group": {
+      "create": "Btw-groep aangemaakt",
+      "update": "Btw-groep gewijzigd"
+    },
+    "point_of_sale": {
+      "create": "Kassa aangemaakt",
+      "update": "Kassa gewijzigd",
+      "unpair": "Alle apparaten ontkoppeld",
+      "delete": "Kassa verwijderd",
+      "pair": "Apparaat gekoppeld"
+    },
+    "fine": {
+      "handout": "Boetes uitgedeeld",
+      "delete": "Boete verwijderd",
+      "delete_handout": "Boeteronde verwijderd",
+      "waive": "Boetes kwijtgescholden"
+    },
+    "fine_report": {
+      "create": "Boeterapport aangemaakt",
+      "update": "Boeterapport gewijzigd",
+      "delete": "Boeterapport verwijderd"
+    },
+    "inactive_administrative_cost": {
+      "create": "Inactiviteitskosten in rekening gebracht",
+      "delete": "Inactiviteitskosten verwijderd"
+    },
+    "inactive_administrative_cost_report": {
+      "create": "Rapport inactiviteitskosten aangemaakt",
+      "update": "Rapport inactiviteitskosten gewijzigd",
+      "delete": "Rapport inactiviteitskosten verwijderd"
+    },
+    "payment_request": {
+      "create": "Betaalverzoek aangemaakt",
+      "cancel": "Betaalverzoek geannuleerd",
+      "mark_fulfilled": "Betaalverzoek als betaald gemarkeerd",
+      "start": "Online betaling gestart",
+      "settle": "Betaalverzoek online betaald",
+      "settle_refused": "Betaling ontvangen maar niet bijgeschreven",
+      "settle_failed": "Betaling ontvangen maar niet geboekt"
+    },
+    "role": {
+      "create": "Rol aangemaakt",
+      "update": "Rol hernoemd",
+      "delete": "Rol verwijderd",
+      "add_permissions": "Rechten aan rol toegevoegd",
+      "delete_permission": "Recht van rol weggehaald",
+      "assign": "Rol aan account toegekend",
+      "unassign": "Rol van account weggehaald"
+    },
+    "user": {
+      "create": "Account aangemaakt",
+      "update": "Account gewijzigd",
+      "update_type": "Accounttype gewijzigd",
+      "delete": "Account gesloten",
+      "reopen": "Account heropend",
+      "set_authenticator": "Inlogmethode ingesteld",
+      "delete_authenticator": "Inlogmethode verwijderd",
+      "request_password_reset": "Wachtwoordherstel aangevraagd",
+      "reset_password": "Wachtwoord opnieuw ingesteld",
+      "accept_tos": "Voorwaarden geaccepteerd",
+      "update_settings": "Persoonlijke instellingen gewijzigd",
+      "update_notification_preference": "Meldingsvoorkeur gewijzigd",
+      "compute_wrapped": "Wrapped berekend"
+    },
+    "organ": {
+      "update_settings": "Orgaaninstellingen gewijzigd",
+      "update_members": "Orgaanleden gewijzigd"
+    },
+    "server_setting": {
+      "update": "Serverinstelling gewijzigd"
+    },
+    "banner": {
+      "create": "Banner aangemaakt",
+      "update": "Banner gewijzigd",
+      "delete": "Banner verwijderd"
+    },
+    "terminal_payment": {
+      "create": "Pinbetaling aangemaakt",
+      "start": "Betaling naar pinterminal gestuurd",
+      "decline": "Pinbetaling geweigerd",
+      "cancel": "Pinbetaling geannuleerd",
+      "settle": "Pinbetaling betaald",
+      "settle_failed": "Betaling ontvangen maar niet geboekt"
+    },
+    "stripe_deposit": {
+      "create": "Storting gestart",
+      "cancel": "Storting geannuleerd",
+      "settle": "Storting bijgeschreven",
+      "settle_failed": "Betaling ontvangen maar niet geboekt"
+    }
+  },
+  "changes": {
+    "none": "Geen",
+    "changed": "Gewijzigd",
+    "yes": "Ja",
+    "no": "Nee",
+    "before": "Voor",
+    "after": "Na",
+    "empty": "Geen details vastgelegd",
+    "fields": {
+      "name": "Naam",
+      "priceInclVat": "Prijs incl. btw",
+      "ownerId": "Eigenaar",
+      "revision": "Revisie",
+      "vatId": "Btw-groep",
+      "categoryId": "Categorie",
+      "alcoholPercentage": "Alcohol (%)",
+      "featured": "Uitgelicht",
+      "preferred": "Voorkeur",
+      "priceList": "Op de prijslijst",
+      "image": "Afbeelding",
+      "parentId": "Bovenliggende categorie",
+      "public": "Openbaar",
+      "products": "Producten",
+      "percentage": "Percentage",
+      "hidden": "Verborgen",
+      "deleted": "Verwijderd",
+      "useAuthentication": "Kassiermodus",
+      "containers": "Containers",
+      "cashierRoles": "Kassiersrollen",
+      "method": "Methode",
+      "authenticatedAtPointOfSaleId": "Ingelogd op kassa",
+      "state": "Status",
+      "status": "Status",
+      "addressee": "Geadresseerde",
+      "description": "Omschrijving",
+      "street": "Straat",
+      "postalCode": "Postcode",
+      "city": "Plaats",
+      "country": "Land",
+      "reference": "Referentie",
+      "attention": "Ter attentie van",
+      "date": "Datum",
+      "amount": "Bedrag",
+      "quantity": "Aantal",
+      "automatic": "Automatisch gefactureerd",
+      "requestedById": "Verkoper",
+      "reversedById": "Teruggedraaid door overboeking",
+      "forId": "Voor account",
+      "toId": "Naar account",
+      "fromId": "Van account",
+      "createdById": "Kassamedewerker",
+      "pointOfSaleId": "Kassa",
+      "totalPriceInclVat": "Totaal incl. btw",
+      "rows": "Regels",
+      "productId": "Product",
+      "createdAt": "Datum",
+      "transferId": "Overboeking",
+      "transactionId": "Transactie",
+      "stripeTerminalId": "Pinterminal",
+      "stripeId": "Stripe-betaling",
+      "cancelledWithAPI": "Geannuleerd door SudoSOS",
+      "error": "Fout",
+      "reason": "Reden",
+      "userId": "Account",
+      "userIds": "Accounts",
+      "referenceDate": "Peildatum",
+      "fines": "Boetes",
+      "fineId": "Boete",
+      "waivedAmount": "Kwijtgescholden bedrag",
+      "fromDate": "Vanaf",
+      "toDate": "Tot",
+      "count": "Aantal",
+      "handedOut": "Uitgedeeld",
+      "waivedCount": "Aantal kwijtgescholden",
+      "totalInclVat": "Totaal incl. btw",
+      "totalExclVat": "Totaal excl. btw",
+      "vatAmount": "Btw-bedrag",
+      "vatPercentage": "Btw (%)",
+      "permissions": "Rechten",
+      "permission": "Recht",
+      "entity": "Onderdeel",
+      "action": "Actie",
+      "relation": "Van wie",
+      "attributes": "Velden",
+      "type": "Type",
+      "firstName": "Voornaam",
+      "lastName": "Achternaam",
+      "nickname": "Bijnaam",
+      "email": "E-mailadres",
+      "active": "Actief",
+      "canGoIntoDebt": "Negatief saldo toegestaan",
+      "ofAge": "18 jaar of ouder",
+      "tosRequired": "Moet voorwaarden accepteren",
+      "extensiveDataProcessing": "Uitgebreide gegevensverwerking",
+      "expiryDate": "Verloopdatum",
+      "expiryNotificationSent": "Waarschuwing over verlopen verstuurd",
+      "productSelfService": "Beheert eigen catalogus",
+      "version": "Versie",
+      "year": "Jaar",
+      "authenticator": "Inlogmethode",
+      "memberIds": "Leden",
+      "channel": "Kanaal",
+      "enabled": "Aan",
+      "betaEnabled": "Nieuwe versie",
+      "dashboardTheme": "Dashboardthema",
+      "language": "Taal",
+      "themeChoice": "Thema",
+      "mode": "Keuze",
+      "organId": "Orgaan",
+      "organName": "Naam van orgaan",
+      "theme": "Thema",
+      "themeTier": "Themaniveau",
+      "duration": "Duur (seconden)",
+      "startDate": "Begin",
+      "endDate": "Einde",
+      "highVatGroupId": "Btw-groep hoog tarief",
+      "administrativeCostValue": "Administratiekosten (centen)",
+      "jwtExpiryDefault": "Sessieduur (seconden)",
+      "jwtExpiryPointOfSale": "Sessieduur kassa (seconden)",
+      "maintenanceMode": "Onderhoudsmodus",
+      "allowGewisSyncDelete": "Synchronisatie mag accounts sluiten",
+      "strictPosToken": "Strikte kassa-aanmelding",
+      "wrappedEnabled": "Wrapped",
+      "closeAccount": "Account sluiten"
+    },
+    "options": {
+      "action": {
+        "get": "Bekijken",
+        "create": "Aanmaken",
+        "update": "Wijzigen",
+        "delete": "Verwijderen",
+        "acceptToS": "Voorwaarden accepteren",
+        "authenticate": "Inloggen als",
+        "override": "Omzeilen",
+        "notify": "Berichten sturen",
+        "approve": "Goedkeuren"
+      },
+      "attributes": {
+        "*": "Alle velden"
+      },
+      "authenticator": {
+        "pin": "Pincode",
+        "local": "Wachtwoord",
+        "key": "API-sleutel",
+        "nfc": "NFC-kaart",
+        "ldap": "GEWIS LDAP"
+      },
+      "channel": {
+        "EMAIL": "E-mail"
+      },
+      "language": {
+        "nl-NL": "Nederlands",
+        "en-US": "Engels"
+      },
+      "method": {
+        "token_exchange": "Ingelogd op de kassa",
+        "pairing_code": "Koppelcode"
+      },
+      "mode": {
+        "auto": "Automatisch",
+        "default": "SudoSOS",
+        "organ": "Orgaan"
+      },
+      "reason": {
+        "already_closed": "Het verzoek was al gesloten",
+        "deleted_beneficiary": "Het account was gesloten"
+      },
+      "relation": {
+        "own": "Van henzelf",
+        "organ": "Van hun organen",
+        "all": "Van iedereen"
+      },
+      "state": {
+        "CREATED": "Aangemaakt",
+        "SENT": "Verstuurd",
+        "PAID": "Betaald",
+        "DELETED": "Verwijderd",
+        "APPROVED": "Goedgekeurd",
+        "DENIED": "Afgewezen",
+        "CANCELLED": "Geannuleerd"
+      },
+      "status": {
+        "PENDING": "Open",
+        "PAID": "Betaald",
+        "EXPIRED": "Verlopen",
+        "CANCELLED": "Geannuleerd"
+      },
+      "themeTier": {
+        "fraternity": "Dispuut",
+        "committee": "Commissie"
+      },
+      "type": {
+        "MEMBER": "Lid",
+        "ORGAN": "Orgaan",
+        "LOCAL_USER": "Lokale gebruiker",
+        "LOCAL_ADMIN": "Lokale beheerder",
+        "INVOICE": "Factuuraccount",
+        "POINT_OF_SALE": "Kassa",
+        "INTEGRATION": "Integratie",
+        "ChangedPin": "Pincode gewijzigd",
+        "InactiveAdministrativeCostNotification": "Waarschuwing voor inactiviteitskosten",
+        "MembershipExpiryNotification": "Lidmaatschap verloopt",
+        "PasswordReset": "Wachtwoordherstel",
+        "PaymentRequestCreated": "Nieuw betaalverzoek",
+        "PayoutRequestApproved": "Uitbetalingsverzoek goedgekeurd",
+        "PayoutRequestDenied": "Uitbetalingsverzoek afgewezen",
+        "UserDebtNotification": "Saldo onder nul",
+        "UserDebtReminder": "Herinnering aan schuld",
+        "UserGotFined": "Boete ontvangen",
+        "UserGotInactiveAdministrativeCost": "Inactiviteitskosten in rekening gebracht",
+        "UserWillGetFined": "Waarschuwing voor boete",
+        "WelcomeToSudosos": "Welkom",
+        "WelcomeWithReset": "Welkom met wachtwoordlink",
+        "TransactionNotificationSelf": "Eigen aankoop",
+        "TransactionNotificationChargedByOther": "Aankoop ingevoerd door iemand anders",
+        "UserTypeUpdated": "Accounttype gewijzigd",
+        "UserTypeUpdatedWithReset": "Accounttype gewijzigd met wachtwoordlink",
+        "UserNearExpiration": "Account verloopt binnenkort",
+        "UserAccountExpired": "Account verlopen"
+      }
+    }
+  }
+}
