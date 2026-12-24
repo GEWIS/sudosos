@@ -34,7 +34,8 @@ import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
 import {
-  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError,
+  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+  OpenPayoutRequestError, PdfError,
 } from '../errors';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { payoutRequestRequestSpec } from './request/validators/payout-request-request-spec';
@@ -205,7 +206,7 @@ export default class PayoutRequestController extends BaseController {
    * @return {PayoutRequestResponse} 201 - The created payout request.
    * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, amount not positive or not in the system currency and precision (`INVALID_AMOUNT`), or user type cannot request payouts (`INVALID_USER_TYPE`)
    * @return {PayoutRequestErrorResponse} 404 - User does not exist (`USER_NOT_FOUND`)
-   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
+   * @return {PayoutRequestErrorResponse} 409 - The user already has a request waiting for a decision (`OPEN_REQUEST_EXISTS`), or insufficient balance (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -230,6 +231,10 @@ export default class PayoutRequestController extends BaseController {
       }
       if (e instanceof InvalidInputError) {
         sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_USER_TYPE', e.message);
+        return;
+      }
+      if (e instanceof OpenPayoutRequestError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'OPEN_REQUEST_EXISTS', 'This user already has an open payout request.');
         return;
       }
       if (e instanceof InsufficientBalanceError) {

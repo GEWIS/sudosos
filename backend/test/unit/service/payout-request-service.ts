@@ -34,7 +34,10 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
-import { ConflictError, InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../../../src/errors';
+import {
+  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+  OpenPayoutRequestError,
+} from '../../../src/errors';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 import { toMySQLString } from '../../../src/helpers/timestamps';
@@ -45,8 +48,11 @@ describe('PayoutRequestService', () => {
     users: User[],
     payoutRequests: PayoutRequest[],
     dineroTransformer: DineroTransformer,
-    validPayoutRequestRequest: PayoutRequestRequest,
   };
+
+  async function memberWithBalance(amount: number): Promise<User> {
+    return (await (await UserFactory()).addBalance(amount)).get();
+  }
 
   async function getValidPayoutRequest(id: number): Promise<PayoutRequestRequest> {
     const balance = await new BalanceService().getBalance(id);
@@ -71,14 +77,11 @@ describe('PayoutRequestService', () => {
 
     const dineroTransformer = DineroTransformer.Instance;
 
-    const validPayoutRequestRequest: PayoutRequestRequest = await getValidPayoutRequest(users[0].id);
-
     ctx = {
       connection,
       users,
       payoutRequests,
       dineroTransformer,
-      validPayoutRequestRequest,
     };
   });
 
@@ -179,8 +182,9 @@ describe('PayoutRequestService', () => {
     });
 
     it('should filter on one latest status when two statuses share a timestamp', async () => {
-      const request = await new PayoutRequestService().createPayoutRequest(
-        { ...ctx.validPayoutRequestRequest, forId: ctx.users[1].id }, ctx.users[1]);
+      const requester = await memberWithBalance(500);
+      const request = await new PayoutRequestService()
+        .createPayoutRequest(await getValidPayoutRequest(requester.id), requester);
       await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
         payoutRequest: request, state: PayoutRequestState.CANCELLED,
       }));
@@ -324,20 +328,83 @@ describe('PayoutRequestService', () => {
   describe('createPayoutRequest', () => {
     it('should correctly create payout request for user', async () => {
       const lengthBefore = await PayoutRequest.count();
-      const user = ctx.users[0];
-      const payoutRequest = await new PayoutRequestService()
-        .createPayoutRequest(ctx.validPayoutRequestRequest, user);
+      const user = await memberWithBalance(500);
+      const validRequest = await getValidPayoutRequest(user.id);
+      const payoutRequest = await new PayoutRequestService().createPayoutRequest(validRequest, user);
 
       expect(payoutRequest).to.not.be.undefined;
       expect(await PayoutRequest.count()).to.equal(lengthBefore + 1);
       expect(payoutRequest.bankAccountNumber).to
-        .equal(ctx.validPayoutRequestRequest.bankAccountNumber);
+        .equal(validRequest.bankAccountNumber);
       expect(payoutRequest.bankAccountName).to
-        .equal(ctx.validPayoutRequestRequest.bankAccountName);
+        .equal(validRequest.bankAccountName);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(1);
       expect(payoutRequest.payoutRequestStatus[0].state).to.equal(PayoutRequestState.CREATED);
       expect(payoutRequest.payoutRequestStatus[0].changedBy.id).to.equal(user.id);
       expect(payoutRequest.requestedBy.id).to.equal(user.id);
+    });
+
+    it('should refuse a second open request, whoever creates either of them', async () => {
+      const treasurer = ctx.users[1];
+      for (const [first, second] of [['own', 'own'], ['own', 'other'], ['other', 'own']]) {
+        const requester = await memberWithBalance(500);
+        const actor = (who: string) => (who === 'own' ? requester : treasurer);
+        const validRequest = await getValidPayoutRequest(requester.id);
+        const { id } = await new PayoutRequestService().createPayoutRequest(validRequest, actor(first));
+
+        await expect(new PayoutRequestService().createPayoutRequest(validRequest, actor(second)), `${first}, ${second}`)
+          .to.eventually.be.rejectedWith(OpenPayoutRequestError);
+        const [requests] = await new PayoutRequestService().getPayoutRequests({ requestedById: requester.id });
+        expect(requests.map((r) => r.id)).to.deep.equal([id]);
+      }
+    });
+
+    [PayoutRequestState.APPROVED, PayoutRequestState.DENIED, PayoutRequestState.CANCELLED].forEach((state) => {
+      it(`should allow a new request after the previous one is ${state}`, async () => {
+        const requester = await memberWithBalance(1000);
+        const validRequest = await getValidPayoutRequest(requester.id);
+        validRequest.amount.amount = 500;
+        const { id } = await new PayoutRequestService().createPayoutRequest(validRequest, requester);
+        await new PayoutRequestService().updateStatus(id, state, ctx.users[1]);
+
+        const next = await new PayoutRequestService().createPayoutRequest(validRequest, requester);
+        expect(next.id).to.not.equal(id);
+      });
+    });
+
+    it('should not refuse a request because someone else has an open one', async () => {
+      const [requester, other] = [await memberWithBalance(500), await memberWithBalance(500)];
+      await new PayoutRequestService().createPayoutRequest(await getValidPayoutRequest(other.id), other);
+
+      const created = await new PayoutRequestService()
+        .createPayoutRequest(await getValidPayoutRequest(requester.id), requester);
+      expect(created.requestedBy.id).to.equal(requester.id);
+    });
+
+    it('should check the user type before the open request, and the open request before the balance', async () => {
+      const requester = await memberWithBalance(500);
+      const validRequest = await getValidPayoutRequest(requester.id);
+      await new PayoutRequestService().createPayoutRequest(validRequest, requester);
+
+      validRequest.amount.amount = 501;
+      await expect(new PayoutRequestService().createPayoutRequest(validRequest, requester))
+        .to.eventually.be.rejectedWith(OpenPayoutRequestError);
+      await User.update(requester.id, { type: UserType.ORGAN });
+      await expect(new PayoutRequestService().createPayoutRequest(validRequest, requester))
+        .to.eventually.be.rejectedWith(InvalidInputError);
+    });
+
+    it('should save one of two concurrent requests', async () => {
+      const requester = await memberWithBalance(500);
+      const validRequest = await getValidPayoutRequest(requester.id);
+
+      const results = await Promise.allSettled([requester, ctx.users[1]].map((actor) => new PayoutRequestService()
+        .createPayoutRequest(validRequest, actor)));
+
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      expect(rejected.length).to.equal(1);
+      expect(rejected[0].reason).to.be.instanceOf(OpenPayoutRequestError);
+      expect((await new PayoutRequestService().getPayoutRequests({ requestedById: requester.id }))[1]).to.equal(1);
     });
   });
 

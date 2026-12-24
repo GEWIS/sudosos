@@ -44,6 +44,7 @@ import { PayoutRequestState } from '../../../src/entity/transactions/payout/payo
 import { truncateAllTables } from '../../helpers/database-helpers';
 import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
+import PayoutRequestService from '../../../src/service/payout-request-service';
 import { ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
@@ -113,10 +114,9 @@ describe('PayoutRequestController', () => {
     app.use('/payout-requests', controller.getRouter());
 
 
-    // The seeded user is in debt, and a payout must be of a positive amount.
-    const { amount: seededBalance } = await new BalanceService().getBalance(users[0].id);
-    await generateBalance(1000 - Math.min(0, seededBalance.amount), users[0].id);
-    const validPayoutRequestRequest: PayoutRequestRequest = await getValidPayoutRequest(users[0].id);
+    // Every seeded user already has an open request, which blocks a new one.
+    const requester = await (await (await UserFactory()).addBalance(1000)).get();
+    const validPayoutRequestRequest: PayoutRequestRequest = await getValidPayoutRequest(requester.id);
 
     ctx = {
       connection,
@@ -488,6 +488,11 @@ describe('PayoutRequestController', () => {
   });
 
   describe('POST /payout-requests', () => {
+    const cancelOpenRequests = () => new PayoutRequestService()
+      .cancelOpenPayoutRequests(ctx.validPayoutRequestRequest.forId, ctx.adminUser);
+
+    afterEach(cancelOpenRequests);
+
     it('should return 404 and save nothing for a deleted user', async () => {
       const countBefore = await PayoutRequest.count();
       const { forId } = ctx.validPayoutRequestRequest;
@@ -630,6 +635,7 @@ describe('PayoutRequestController', () => {
           .send({ ...ctx.validPayoutRequestRequest, bankAccountNumber });
         expect(res.status, bankAccountNumber).to.equal(201);
         expect(res.body.bankAccountNumber).to.equal(bankAccountNumber);
+        await cancelOpenRequests();
       }
     });
 
@@ -680,6 +686,38 @@ describe('PayoutRequestController', () => {
         .send({ ...ctx.validPayoutRequestRequest, forId: UNKNOWN_USER_ID });
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
+
+    it('should return 409 OPEN_REQUEST_EXISTS for the member and for an admin acting for them', async () => {
+      const builder = await (await UserFactory()).addBalance(500);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const tokenHandler = new TokenHandler({
+          algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+        });
+        const memberToken = await signTokenFor(user, tokenHandler);
+        const body = await getValidPayoutRequest(user.id);
+        const create = (token: string) => request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${token}`)
+          .send(body);
+        const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
+        can.withArgs(sinon.match.any, 'create', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+        try {
+          expect((await create(memberToken)).status).to.equal(201);
+          for (const token of [memberToken, ctx.adminToken]) {
+            const res = await create(token);
+            expect(res.status).to.equal(409);
+            expect(res.body).to.deep.equal({
+              code: 'OPEN_REQUEST_EXISTS',
+              message: 'This user already has an open payout request.',
+            });
+          }
+        } finally {
+          can.restore();
+        }
+        expect(await PayoutRequest.countBy({ requestedBy: { id: user.id } })).to.equal(1);
+      });
     });
 
     it('should return 409 INSUFFICIENT_BALANCE if user balance is lower than requested amount', async () => {

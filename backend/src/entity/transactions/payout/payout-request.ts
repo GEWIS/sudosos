@@ -27,7 +27,8 @@
  * ### Two-phase commit
  * Creating a payout request does not move money. `POST /payout-requests` saves a
  * {@link PayoutRequest} with status {@link PayoutRequestState.CREATED | CREATED}; the
- * member is on the hook for nothing yet.
+ * member is on the hook for nothing yet. A new request is refused while one is in this state,
+ * also when a treasurer creates it for them.
  *
  * Money moves only when a treasurer approves it. `POST /payout-requests/{id}/approve` runs
  * {@link PayoutRequestService.updateStatus | updateStatus} with `APPROVED`, which creates a debit

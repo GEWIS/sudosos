@@ -234,6 +234,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
 - the bank account name is not blank and at most 255 characters
 - the requester is a member, local user or local admin; organs are paid out through seller payouts and invoice accounts are settled with invoices
+- a new request is refused while one is waiting for a decision, whoever creates it; a second one answers 409 `OPEN_REQUEST_EXISTS`. After an approval, denial or cancellation a new one is allowed.
 - user has sufficient balance at request time and at approval time
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request

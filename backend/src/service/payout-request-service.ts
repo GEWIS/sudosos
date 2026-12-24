@@ -45,6 +45,7 @@ import WithManager from '../database/with-manager';
 import Config from '../config';
 import {
   ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+  OpenPayoutRequestError,
 } from '../errors';
 import BalanceService from './balance-service';
 import UserService from './user-service';
@@ -136,12 +137,14 @@ export default class PayoutRequestService extends WithManager {
   /**
    * Create a new payout request together with its CREATED status and the audit entry,
    * in one transaction. The requester is locked first, so concurrent requests cannot
-   * both pass the balance check.
+   * both pass the checks.
    * @param payoutRequestRequest - The requester (`forId`), the amount and the bank account to pay out to
    * @param actor - The user creating the request, recorded in the audit log
    * @returns the created payout request entity
    * @throws NotFoundError when the requester does not exist.
    * @throws InvalidInputError when the requester's user type cannot request payouts.
+   * @throws OpenPayoutRequestError when the requester already has a request waiting for a decision,
+   * whoever created it.
    * @throws InsufficientBalanceError when the requester's balance is below the amount.
    */
   public async createPayoutRequest(
@@ -154,6 +157,10 @@ export default class PayoutRequestService extends WithManager {
       if (!PayoutRequestUserTypes.includes(requestedBy.type)) {
         throw new InvalidInputError(`Users of type ${requestedBy.type} cannot request a payout.`);
       }
+      const hasOpenRequest = await m.exists(PayoutRequest, PayoutRequestService.getOptions({
+        requestedById: forId, status: [PayoutRequestState.CREATED],
+      }));
+      if (hasOpenRequest) throw new OpenPayoutRequestError(forId);
       const balance = await new BalanceService(m).getBalance(forId);
       if (balance.amount.amount < payoutRequestRequest.amount.amount) throw new InsufficientBalanceError(forId);
 
