@@ -27,7 +27,7 @@ export function useFinancialNav() {
           isAllowed('get', ['all'], 'User', ['any']) ||
           isAllowed('get', ['all'], 'Invoice', ['any']) ||
           isAllowed('get', ['all'], 'Fine', ['any']) ||
-          isAllowed('get', ['all'], 'SellerPayout', ['any']) ||
+          isAllowed('get', ['all'], 'PayoutRequest', ['any']) ||
           canViewFinancialOverview(),
         items: [
           {
@@ -54,7 +54,7 @@ export function useFinancialNav() {
           {
             label: t('common.navigation.payouts'),
             route: '/financial/payout',
-            visible: isAllowed('get', ['all'], 'SellerPayout', ['any']),
+            visible: isAllowed('get', ['all'], 'PayoutRequest', ['any']),
             notifications: pendingPayouts.value,
           },
           {
