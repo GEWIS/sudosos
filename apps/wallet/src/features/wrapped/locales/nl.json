@@ -1,0 +1,144 @@
+{
+  "deck": {
+    "label": "Jouw SudoSOS Wrapped",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "pause": "Pauzeren",
+    "resume": "Verdergaan",
+    "close": "Sluiten",
+    "card": "{{label}}, kaart {{position}} van {{total}}"
+  },
+  "topPercent": "Top {{percent}}%",
+  "welcome": {
+    "label": "Welkom",
+    "greeting": "Hoi {{name}}, dit was",
+    "title": "Jouw {{year}}"
+  },
+  "purchases": {
+    "label": "Aankopen",
+    "intro": "Je deed",
+    "unit_one": "aankoop",
+    "unit_other": "aankopen",
+    "more_one": "{{count, number}} meer dan in {{year}}",
+    "more_other": "{{count, number}} meer dan in {{year}}",
+    "fewer_one": "{{count, number}} minder dan in {{year}}",
+    "fewer_other": "{{count, number}} minder dan in {{year}}",
+    "same": "Precies evenveel als in {{year}}"
+  },
+  "year": {
+    "label": "Jouw jaar",
+    "title": "Je drukste dag was",
+    "dayCount_zero": "{{date}}: geen aankopen",
+    "dayCount_one": "{{date}}: {{count, number}} aankoop",
+    "dayCount_other": "{{date}}: {{count, number}} aankopen",
+    "hint": "Tik op een dag voor het aantal",
+    "summary_one": "Kalender van {{year}} met een stip voor elke dag. Je kocht iets op {{count, number}} dag.",
+    "summary_other": "Kalender van {{year}} met een stip voor elke dag. Je kocht iets op {{count, number}} dagen."
+  },
+  "rhythm": {
+    "label": "Ritme",
+    "day": "Jouw dag is",
+    "hour": "Jouw uur is {{from}} tot {{to}}",
+    "summary": "Klok met je aankopen per uur. De meeste waren tussen {{from}} en {{to}}."
+  },
+  "streak": {
+    "label": "Reeks",
+    "runIntro": "Je langste reeks was",
+    "run_one": "dag achter elkaar",
+    "run_other": "dagen achter elkaar",
+    "daysIntro": "Je kocht iets op",
+    "days_one": "dag",
+    "days_other": "dagen",
+    "activeDays_one": "Je kocht in totaal op {{count, number}} dag iets",
+    "activeDays_other": "Je kocht in totaal op {{count, number}} dagen iets",
+    "month": "{{month}} was je drukste maand"
+  },
+  "favouriteProduct": {
+    "label": "Favoriete product",
+    "intro": "Je favoriet was",
+    "count_one": "Je kocht het {{count, number}} keer",
+    "count_other": "Je kocht het {{count, number}} keer",
+    "place": "Nr. {{place}}",
+    "placeCaption": "van alle kopers"
+  },
+  "topProducts": {
+    "label": "Topproducten",
+    "title": "Jouw top {{count}}",
+    "total_one": "Je kocht {{items}} producten, {{count, number}} soort",
+    "total_other": "Je kocht {{items}} producten, {{count, number}} verschillende"
+  },
+  "spending": {
+    "label": "Uitgaven",
+    "intro": "Je gaf dit uit",
+    "more": "{{amount}} meer dan in {{year}}",
+    "less": "{{amount}} minder dan in {{year}}",
+    "same": "Precies evenveel als in {{year}}",
+    "bar": "Waarvan {{amount}} aan de bar",
+    "rest": "Al het andere"
+  },
+  "biggestRound": {
+    "label": "Grootste rondje",
+    "intro": "Je grootste rondje was",
+    "unit_one": "product",
+    "unit_other": "producten",
+    "detail": "{{amount}} op {{date}}"
+  },
+  "topUpsAndFines": {
+    "label": "Opwaarderingen en boetes",
+    "topUps_one": "{{count, number}} opwaardering",
+    "topUps_other": "{{count, number}} opwaarderingen",
+    "fines_one": "{{count, number}} boete",
+    "fines_other": "{{count, number}} boetes"
+  },
+  "organ": {
+    "label": "Achter de bar voor {{organ}}",
+    "intro": "Je stond achter de bar voor",
+    "sales": "Verkopen aangeslagen",
+    "turnover": "Omzet",
+    "customers": "Klanten geholpen",
+    "rank_ordinal_one": "{{count}}e",
+    "rank_ordinal_two": "{{count}}e",
+    "rank_ordinal_few": "{{count}}e",
+    "rank_ordinal_other": "{{count}}e",
+    "rankOf": "van {{sellers}}"
+  },
+  "archetype": {
+    "label": "Archetype",
+    "intro": "Jouw archetype is",
+    "names": {
+      "monsterSjaars": "Monster Sjaars",
+      "bartender": "Tapper",
+      "driver": "Bob",
+      "explorer": "Ontdekker",
+      "regular": "Stamgast",
+      "daytimer": "Dagmens",
+      "purist": "Purist",
+      "allRounder": "Allrounder"
+    },
+    "reasons": {
+      "monsterSjaars": "Je kocht meer dan 50 Monsters.",
+      "bartender": "Je sloeg voor anderen meer aan dan je zelf kocht.",
+      "driver": "In niets wat je kocht zat alcohol.",
+      "explorer": "Je kocht meer dan 75 verschillende producten.",
+      "regular": "Je kocht op meer dan 100 dagen iets.",
+      "daytimer": "Meer dan 60% van je aankopen deed je tussen 06:00 en 16:30.",
+      "purist": "In meer dan 75% van wat je kocht zat alcohol.",
+      "allRounder": "Je deed van alles wat, en geen gewoonte springt eruit."
+    }
+  },
+  "summary": {
+    "label": "Samenvatting",
+    "share": "Delen",
+    "syncedTo": "Geteld tot {{date}}"
+  },
+  "facts": {
+    "totalSpent": "Uitgegeven",
+    "transactionCount": "Aankopen",
+    "favouriteProduct": "Favoriet",
+    "favouriteWeekday": "Favoriete dag"
+  },
+  "picture": {
+    "label": "Afbeelding van jouw {{year}}",
+    "signature": "SudoSOS Wrapped"
+  }
+}

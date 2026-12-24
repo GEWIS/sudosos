@@ -177,6 +177,13 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The till card keeps its widths while loading.** The number's placeholder covers an invisible stand-in of the same width: the session's `E{id}` with every digit as `0`, or `0000` for a member, whose number only the profile has. The real number is never in the page while loading. The E-number instruction renders the real id invisibly under its placeholder, so the sentence wraps the same way loaded and loading. Neither the instruction nor the card moves when the profile arrives (`components/TillCard.tsx`).
 - **The till buttons stack full width when the card is narrower than 19rem** (a container query), so Dutch labels at 320px do not wrap into two ragged right-aligned buttons. Change PIN stays last in reading order and both stay 44px (`components/TillCard.tsx`).
 
+## Wrapped (`apps/wallet`)
+
+- **Art is path data, not SVG files.** The archetype caps appear on the cards as SVG and in the shared picture on a canvas. Both draw the same paths from `wrapped-art.ts`, and the canvas reads its colours from the tone tokens on the canvas element, so the picture cannot drift from the cards (`components/wrapped-art.ts`, `components/share-picture.ts`).
+- **The size of display text follows its longest word**, in container units, so "Donderdag" and "€ 13.124,04" fill the width without measuring. Only a normal space splits words: the space in a Dutch amount does not break (`hooks/display-size.pure.ts`).
+- **The tally on the purchases card is exact.** It draws one stroke for each purchase (`hooks/tally.pure.ts`).
+- **The scattered bottle caps, tally, streak caps and glasses are hidden from screen readers**, because the text on the same card already says the number (`components/ActivityCards.tsx`, `components/MoneyCards.tsx`).
+
 ## Invoices (`apps/backoffice`)
 
 - **A sent invoice is read-only**, because its printed fields must match what the recipient got, and GEWIS/sudosos#560 makes the backend refuse such edits. State changes and cancelling still work from `SENT` (`views/InvoiceDetailView.tsx`, `hooks/invoice-state.pure.ts`).

@@ -1,0 +1,144 @@
+{
+  "deck": {
+    "label": "Your SudoSOS Wrapped",
+    "previous": "Previous",
+    "next": "Next",
+    "pause": "Pause",
+    "resume": "Resume",
+    "close": "Close",
+    "card": "{{label}}, card {{position}} of {{total}}"
+  },
+  "topPercent": "Top {{percent}}%",
+  "welcome": {
+    "label": "Welcome",
+    "greeting": "Hi {{name}}, this was",
+    "title": "Your {{year}}"
+  },
+  "purchases": {
+    "label": "Purchases",
+    "intro": "You made",
+    "unit_one": "purchase",
+    "unit_other": "purchases",
+    "more_one": "{{count, number}} more than in {{year}}",
+    "more_other": "{{count, number}} more than in {{year}}",
+    "fewer_one": "{{count, number}} fewer than in {{year}}",
+    "fewer_other": "{{count, number}} fewer than in {{year}}",
+    "same": "Exactly as many as in {{year}}"
+  },
+  "year": {
+    "label": "Your year",
+    "title": "Your busiest day was",
+    "dayCount_zero": "{{date}}: no purchases",
+    "dayCount_one": "{{date}}: {{count, number}} purchase",
+    "dayCount_other": "{{date}}: {{count, number}} purchases",
+    "hint": "Tap a day to see its count",
+    "summary_one": "Calendar of {{year}} with a dot for each day. You bought something on {{count, number}} day.",
+    "summary_other": "Calendar of {{year}} with a dot for each day. You bought something on {{count, number}} days."
+  },
+  "rhythm": {
+    "label": "Rhythm",
+    "day": "Your day is",
+    "hour": "Your hour is {{from}} to {{to}}",
+    "summary": "Clock with your purchases per hour. Most were between {{from}} and {{to}}."
+  },
+  "streak": {
+    "label": "Streak",
+    "runIntro": "Your longest run was",
+    "run_one": "day in a row",
+    "run_other": "days in a row",
+    "daysIntro": "You bought something on",
+    "days_one": "day",
+    "days_other": "days",
+    "activeDays_one": "You bought something on {{count, number}} day in total",
+    "activeDays_other": "You bought something on {{count, number}} days in total",
+    "month": "{{month}} was your busiest month"
+  },
+  "favouriteProduct": {
+    "label": "Favourite product",
+    "intro": "Your favourite was",
+    "count_one": "You bought it {{count, number}} time",
+    "count_other": "You bought it {{count, number}} times",
+    "place": "No. {{place}}",
+    "placeCaption": "among its buyers"
+  },
+  "topProducts": {
+    "label": "Top products",
+    "title": "Your top {{count}}",
+    "total_one": "You bought {{items}} products, {{count, number}} kind",
+    "total_other": "You bought {{items}} products, {{count, number}} different ones"
+  },
+  "spending": {
+    "label": "Spending",
+    "intro": "You spent",
+    "more": "{{amount}} more than in {{year}}",
+    "less": "{{amount}} less than in {{year}}",
+    "same": "Exactly as much as in {{year}}",
+    "bar": "{{amount}} of it at the bar",
+    "rest": "Everything else"
+  },
+  "biggestRound": {
+    "label": "Biggest round",
+    "intro": "Your biggest round was",
+    "unit_one": "product",
+    "unit_other": "products",
+    "detail": "{{amount}} on {{date}}"
+  },
+  "topUpsAndFines": {
+    "label": "Top-ups and fines",
+    "topUps_one": "{{count, number}} top-up",
+    "topUps_other": "{{count, number}} top-ups",
+    "fines_one": "{{count, number}} fine",
+    "fines_other": "{{count, number}} fines"
+  },
+  "organ": {
+    "label": "Serving for {{organ}}",
+    "intro": "You served for",
+    "sales": "Sales rung up",
+    "turnover": "Turnover",
+    "customers": "Customers served",
+    "rank_ordinal_one": "{{count}}st",
+    "rank_ordinal_two": "{{count}}nd",
+    "rank_ordinal_few": "{{count}}rd",
+    "rank_ordinal_other": "{{count}}th",
+    "rankOf": "of {{sellers}}"
+  },
+  "archetype": {
+    "label": "Archetype",
+    "intro": "Your archetype is",
+    "names": {
+      "monsterSjaars": "Monster Sjaars",
+      "bartender": "Bartender",
+      "driver": "Driver",
+      "explorer": "Explorer",
+      "regular": "Regular",
+      "daytimer": "Daytimer",
+      "purist": "Purist",
+      "allRounder": "All-rounder"
+    },
+    "reasons": {
+      "monsterSjaars": "You bought more than 50 Monsters.",
+      "bartender": "You rang up more sales for others than you bought yourself.",
+      "driver": "Nothing you bought had alcohol in it.",
+      "explorer": "You bought more than 75 different products.",
+      "regular": "You bought something on more than 100 days.",
+      "daytimer": "More than 60% of your purchases were between 06:00 and 16:30.",
+      "purist": "More than 75% of what you bought had alcohol in it.",
+      "allRounder": "You did a bit of everything, and no single habit stands out."
+    }
+  },
+  "summary": {
+    "label": "Summary",
+    "share": "Share",
+    "syncedTo": "Counted until {{date}}"
+  },
+  "facts": {
+    "totalSpent": "Spent",
+    "transactionCount": "Purchases",
+    "favouriteProduct": "Favourite",
+    "favouriteWeekday": "Favourite day"
+  },
+  "picture": {
+    "label": "Picture of your {{year}}",
+    "signature": "SudoSOS Wrapped"
+  }
+}
