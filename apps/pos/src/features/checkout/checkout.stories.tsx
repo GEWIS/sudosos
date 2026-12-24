@@ -108,6 +108,7 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     filter: all,
     setFilter: noop,
     left: null,
+    missingCents: 0,
     tooExpensive: null,
     isSaleRunning: false,
     add: noop,
@@ -279,6 +280,36 @@ export const TooExpensive: Story = {
       tooExpensive: { tap: 1, product: 'Cola', priceCents: 110, leftCents: 40 },
     }),
 };
+
+function missingBalance(language: SupportedLocale): Story {
+  return {
+    render: () =>
+      rail(
+        {
+          checkout: checkoutOf({
+            ...withOrder,
+            buyer: { ...elias, balanceCents: 1005 },
+            left: -12_180,
+            missingCents: 12_180,
+          }),
+          onCheckout: noop,
+          onLockBuyer: noop,
+          onPickBuyer: noop,
+        },
+        language,
+      ),
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const message = canvas.getByText(/121[.,]80/);
+      await expect(message.scrollWidth).toBeLessThanOrEqual(message.clientWidth);
+      expectBox(canvas.getByTestId('order-total'), { x: 883, right: 1233, bottom: 832 });
+      expect(canvas.getByRole('button', { name: texts[language].checkout })).toBeDisabled();
+    },
+  };
+}
+
+export const BuyerWithoutEnoughBalance = missingBalance('en');
+export const BuyerWithoutEnoughBalanceInDutch = missingBalance('nl');
 
 export const BalanceLoading: Story = {
   render: () => screen({ ...withOrder, buyer: { ...elias, balanceCents: undefined } }),
@@ -462,6 +493,13 @@ function headerStory(language: SupportedLocale, buyer: Checkout['buyer'], onLock
           height: 52,
         });
         expect(canvas.queryByText(orderTexts.for)).toBeNull();
+        const marks = canvas.queryAllByLabelText(texts[language].buyers.under18);
+        expect(marks).toHaveLength(buyer.ofAge === false ? 1 : 0);
+        for (const mark of marks) {
+          const { x, right } = mark.getBoundingClientRect();
+          expect(x).toBeGreaterThanOrEqual(943);
+          expect(right).toBeLessThan(buyerButton.getBoundingClientRect().x);
+        }
       } else {
         const label = canvas.getByText(orderTexts.for);
         expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
@@ -480,3 +518,5 @@ export const HeaderWithLockAndLongName: Story = headerStory('en', longBuyer, noo
 export const HeaderWithLockAndLongNameInDutch: Story = headerStory('nl', longBuyer, noop);
 export const HeaderWithLongName: Story = headerStory('en', longBuyer);
 export const HeaderWithLongNameInDutch: Story = headerStory('nl', longBuyer);
+export const HeaderUnder18: Story = headerStory('en', { ...elias, ofAge: false }, noop);
+export const HeaderUnder18WithLongName: Story = headerStory('nl', { ...longBuyer, ofAge: false }, noop);

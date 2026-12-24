@@ -152,4 +152,42 @@ export class CheckoutDriver extends UnlockDriver {
   public lines(): Locator {
     return this.checkoutPage.getByTestId('order-line');
   }
+
+  public buyer(): Locator {
+    return this.checkoutPage.getByTestId('buyer');
+  }
+
+  public picker(): Locator {
+    return this.checkoutPage.getByRole('dialog', { name: /^(Choose a buyer|Kies een koper)$/ });
+  }
+
+  public buyerRows(): Locator {
+    return this.checkoutPage.getByTestId('buyer-row');
+  }
+
+  public buyerNames(): Locator {
+    return this.checkoutPage.getByTestId('buyer-name');
+  }
+
+  public async openPicker(): Promise<void> {
+    await this.buyer().click();
+    await expect(this.picker().getByRole('textbox')).toBeFocused();
+  }
+
+  public async searchBuyer(text: string): Promise<void> {
+    await this.checkoutPage.keyboard.type(text);
+    await expect(this.picker().getByTestId('buyer-results')).toHaveAttribute('aria-busy', 'false');
+  }
+
+  public async pickBuyer(person: CheckoutPerson, search = String(person.memberNumber)): Promise<void> {
+    await this.openPicker();
+    await this.searchBuyer(search);
+    await this.buyerRows().filter({ hasText: person.name }).click();
+    await expect(this.picker()).toHaveCount(0);
+    await expect(this.buyer()).toHaveText(person.name);
+  }
+
+  public async removeLine(product: CheckoutProduct): Promise<void> {
+    await this.checkoutPage.getByRole('button', { name: `Remove one ${product.name}` }).click();
+  }
 }

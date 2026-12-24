@@ -23,6 +23,8 @@ import { sessionFromAuthResponse, type SessionState, type SessionUser } from '..
 import { decodeSudososToken } from '../token';
 import { mayPairTill } from './till-pairing';
 
+export const CARD_PREFIX = 'nfc';
+
 export type TillCredentials =
   | { method: 'member-pin'; memberId: number; pin: string }
   | { method: 'user-pin'; userId: number; pin: string }

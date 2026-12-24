@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 const CHECK_MS = 60_000;
+const NOW_STEP_MS = 10_000;
 
 function startOfToday(): number {
   return new Date().setHours(0, 0, 0, 0);
@@ -25,4 +26,13 @@ function watchDay(onCheck: () => void): () => void {
 
 export function useToday(): number {
   return useSyncExternalStore(watchDay, startOfToday);
+}
+
+export function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const handle = window.setInterval(() => setNow(Date.now()), NOW_STEP_MS);
+    return () => window.clearInterval(handle);
+  }, []);
+  return now;
 }

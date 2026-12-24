@@ -24,6 +24,8 @@ import type { EntityManager } from 'typeorm';
 import Config from '../../src/config';
 import PinAuthenticator from '../../src/entity/authenticator/pin-authenticator';
 import ContainerRevision from '../../src/entity/container/container-revision';
+import Transaction from '../../src/entity/transactions/transaction';
+import MemberUser from '../../src/entity/user/member-user';
 import User, { UserType } from '../../src/entity/user/user';
 import VatGroup from '../../src/entity/vat-group';
 import AuthenticationService from '../../src/service/authentication-service';
@@ -33,10 +35,13 @@ import PointOfSaleService from '../../src/service/point-of-sale-service';
 import ProductCategoryService from '../../src/service/product-category-service';
 import ProductService from '../../src/service/product-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
+import TransactionService from '../../src/service/transaction-service';
 import TransferService from '../../src/service/transfer-service';
 import UserService, { AcceptTosResult } from '../../src/service/user-service';
 import { findOrCreateCatalogOrgan } from './backoffice-catalog';
-import { emitJson, findScenarioActor, withBackend } from './core';
+import {
+  emitJson, findScenarioActor, setCreatedAt, withBackend,
+} from './core';
 
 const PIN = '2468';
 
@@ -50,6 +55,8 @@ const PRODUCTS = [
   { key: 'toastie', name: 'Toastie', cents: 250, alcohol: 0, category: 'Snacks' },
 ] as const;
 
+type ProductKey = typeof PRODUCTS[number]['key'];
+
 interface Person {
   firstName: string;
   lastName: string;
@@ -58,6 +65,8 @@ interface Person {
   ofAge?: boolean;
   active?: boolean;
   emailName?: string;
+  nickname?: string;
+  acceptsTerms?: boolean;
 }
 
 const CASHIERS: Record<string, Person> = {
@@ -66,7 +75,7 @@ const CASHIERS: Record<string, Person> = {
 };
 
 const BUYERS: Record<string, Person> = {
-  elias: { firstName: 'Elias', lastName: 'de Wit', balanceCents: 2000 },
+  elias: { firstName: 'Elias', lastName: 'de Wit', nickname: 'Eli', balanceCents: 2000 },
   mila: { firstName: 'Mila', lastName: 'Visser', balanceCents: 1000 },
   nora: { firstName: 'Nora', lastName: 'Bos', balanceCents: 600, canGoIntoDebt: false },
   robin: { firstName: 'Robin', lastName: 'Smit', balanceCents: 1000, ofAge: false },
@@ -74,7 +83,29 @@ const BUYERS: Record<string, Person> = {
   zoeJanssens: { firstName: 'Zoe', lastName: 'Janssens' },
   anna: { firstName: 'Anna', lastName: 'de Jong', emailName: 'anna-zoe' },
   zoran: { firstName: 'Zoran', lastName: 'Mulder', active: false },
+  tess: { firstName: 'Tess', lastName: 'Vos', acceptsTerms: false },
+  wilhelmina: { firstName: 'Wilhelmina Alexandra', lastName: 'van der Boschkamper' },
 };
+
+const memberNumberOf = ({ id }: User) => 20000 + id;
+
+interface EarlierSale {
+  buyer: string;
+  cashier: keyof typeof CASHIERS;
+  product: ProductKey;
+  amount: number;
+  minutesAgo: number;
+  elsewhere?: boolean;
+}
+
+const EARLIER_SALES: EarlierSale[] = [
+  { buyer: 'zoe', cashier: 'bob', product: 'cola', amount: 1, minutesAgo: 24 * 60 },
+  { buyer: 'tess', cashier: 'bob', product: 'weizen', amount: 2, minutesAgo: 3 * 60 },
+  { buyer: 'elias', cashier: 'bob', product: 'toastie', amount: 1, minutesAgo: 60, elsewhere: true },
+  { buyer: 'mila', cashier: 'bob', product: 'blond', amount: 1, minutesAgo: 40 },
+  { buyer: 'robin', cashier: 'alice', product: 'appleJuice', amount: 1, minutesAgo: 25 },
+  { buyer: 'elias', cashier: 'alice', product: 'colaZero', amount: 3, minutesAgo: 2 },
+];
 
 function requireTest(): void {
   if (!Config.get().app.isTest) {
@@ -86,11 +117,13 @@ async function arrangePerson(manager: EntityManager, key: string, till: string, 
   const actor = await findScenarioActor(manager);
   const {
     firstName, lastName, balanceCents = 0, canGoIntoDebt = true, ofAge = true, active = true, emailName = key,
+    nickname, acceptsTerms = true,
   } = person;
   const users = new UserService(manager);
   const created = await users.createUser({
     firstName,
     lastName,
+    nickname,
     email: `checkout-${till.toLowerCase()}-${emailName.toLowerCase()}@sudosos.test`,
     type: UserType.MEMBER,
     ofAge,
@@ -98,7 +131,10 @@ async function arrangePerson(manager: EntityManager, key: string, till: string, 
   }, actor);
   const user = await users.updateUser(created.id, { active }, actor);
   await new AuthenticationService(manager).setUserAuthenticationHash(user, PIN, PinAuthenticator, actor);
-  if (user.tosRequired) {
+  await manager.save(Object.assign(new MemberUser(), {
+    user, userId: user.id, memberId: memberNumberOf(user),
+  }));
+  if (user.tosRequired && acceptsTerms) {
     const version = await TermsOfServiceService.getCurrentVersion();
     const result = await users.acceptToS(user.id, { version, extensiveDataProcessing: true });
     if (result !== AcceptTosResult.SUCCESS) throw new Error(`Could not accept the terms for ${key}`);
@@ -149,9 +185,43 @@ async function arrangeProducts(manager: EntityManager, owner: User): Promise<Rec
   return productIds;
 }
 
+interface SaleTarget {
+  pos: { id: number; revision: number };
+  container: { id: number; revision: number };
+  ownerId: number;
+  products: Record<string, { id: number; revision: number; priceCents: number }>;
+}
+
+/** Records a sale of some time ago. Like a real old sale, its buyer may since have to accept new terms. */
+async function arrangeEarlierSale(
+  manager: EntityManager, target: SaleTarget, buyer: User, cashier: User, sale: EarlierSale,
+): Promise<void> {
+  const { id, revision, priceCents } = target.products[sale.product];
+  const total = dinero({ amount: priceCents * sale.amount }).toObject();
+  const request = {
+    from: buyer.id,
+    createdBy: cashier.id,
+    pointOfSale: target.pos,
+    totalPriceInclVat: total,
+    subTransactions: [{
+      to: target.ownerId,
+      container: target.container,
+      totalPriceInclVat: total,
+      subTransactionRows: [{ product: { id, revision }, amount: sale.amount, totalPriceInclVat: total }],
+    }],
+  };
+  const transactions = new TransactionService(manager);
+  const { valid, context } = await transactions.verifyTransaction(request, true);
+  if (!valid || !context) throw new Error(`Could not record the earlier sale of ${sale.buyer}`);
+  const { id: transactionId } = await transactions.createTransaction(request, context);
+  await setCreatedAt(manager, Transaction, transactionId, new Date(Date.now() - sale.minutesAgo * 60_000));
+}
+
 function describePeople(people: Record<string, User>) {
   return Object.fromEntries(Object.entries(people).map(([key, user]) => [
-    key, { id: user.id, name: User.fullName(user), pin: PIN },
+    key, {
+      id: user.id, name: `${user.firstName} ${user.lastName}`, memberNumber: memberNumberOf(user), pin: PIN,
+    },
   ]));
 }
 
@@ -161,7 +231,8 @@ export function register(program: Command): void {
     .command('arrange-checkout')
     .description('Create the point of sale, products, cashiers and buyers of the checkout stories, after a reset')
     .option('--self-service', 'The self-service till "Bar" instead of the staffed till "Borrel"', false)
-    .action(async (opts: { selfService: boolean }) => {
+    .option('--earlier-sales', 'Record sales of the last day, one of them at another point of sale', false)
+    .action(async (opts: { selfService: boolean; earlierSales: boolean }) => {
       requireTest();
       const till = opts.selfService ? 'Bar' : 'Borrel';
       emitJson(await withBackend(async ({ manager }) => {
@@ -184,14 +255,33 @@ export function register(program: Command): void {
         });
         const revisions = new Map(products.map(({ product, revision }) => [product.id, revision]));
 
+        const target: SaleTarget = {
+          pos: { id: pos.pointOfSaleId, revision: pos.revision },
+          container: { id: container.containerId, revision: container.revision },
+          ownerId: owner.id,
+          products: Object.fromEntries(PRODUCTS.map(({ key, cents }) => [key, {
+            id: productIds[key], revision: revisions.get(productIds[key]), priceCents: cents,
+          }])),
+        };
+        if (opts.earlierSales) {
+          const elsewhere = await new PointOfSaleService(manager).createPointOfSale({
+            ownerId: owner.id, name: `${till} elsewhere`, useAuthentication: false, containers: [container.containerId],
+          }, owner);
+          for (const sale of EARLIER_SALES) {
+            const at = sale.elsewhere
+              ? { ...target, pos: { id: elsewhere.pointOfSaleId, revision: elsewhere.revision } } : target;
+            await arrangeEarlierSale(manager, at, buyers[sale.buyer], cashiers[sale.cashier], sale);
+          }
+          const ids = [owner, ...Object.values(buyers)].map(({ id }) => id);
+          await new BalanceService(manager).updateBalances({ ids });
+        }
+
         return {
           ok: true,
           adminId: admin.id,
-          pos: { id: pos.pointOfSaleId, revision: pos.revision, name: pos.name, ownerId: owner.id },
-          container: { id: container.containerId, revision: container.revision },
-          products: Object.fromEntries(PRODUCTS.map(({ key, name, cents }) => [key, {
-            id: productIds[key], revision: revisions.get(productIds[key]), name, priceCents: cents,
-          }])),
+          pos: { ...target.pos, name: pos.name, ownerId: owner.id },
+          container: target.container,
+          products: Object.fromEntries(PRODUCTS.map(({ key, name }) => [key, { ...target.products[key], name }])),
           cashiers: describePeople(cashiers),
           buyers: describePeople(buyers),
         };

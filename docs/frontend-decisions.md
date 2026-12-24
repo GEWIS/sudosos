@@ -183,6 +183,16 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A new order must start without a previous attempt.** The same products for the same buyer would otherwise reuse the key, and the server would return the first sale and record nothing (`sale-request.pure.ts`).
 - **`removeGone` also takes the gone products out of the revision of the order.** The grid shows that revision, so they could be added again. The prices and revisions of the rest stay (`order.pure.ts`).
 - **Tiles and cashiers are always sorted with Dutch rules.** The language of the screen must not move them (`products.pure.ts`, `cashier-slots.pure.ts`).
+- **Text with the card prefix `nfc` is never searched,** in any case and however long ago it was typed. A card reader types its code into the search field, and a slow one leaves it there. The code would otherwise be in the address of a request. Such text finds nobody. The search also waits until nobody typed for 150 ms, which saves requests but does not protect the code (`pos-sales.ts`).
+- **`useBuyerSearch` returns the text its results belong to.** While a search runs, the list still shows the results of the text before it. Enter picks the first row only when both texts are equal, the field is not empty and that row may buy. Another row is never picked instead (`pos-sales.ts`, `BuyerPicker.tsx`).
+- **A held Enter presses a button once.** Closing the picker gives the focus back to the buyer button, and the repeats of the same key would open it again (`useTillKeys.ts`).
+- **A second tap at the place of a tap in the picker does nothing.** The picker closes at the first tap, so the second one would add the product that appears there. A tap elsewhere counts at once. The till compares the times and places of the two taps, because it may not use a timer (`CheckoutView.tsx`, `second-tap.pure.ts`).
+- **How long ago a sale was comes from `useNow`,** which follows the clock every 10 seconds. A sale from a clock that runs ahead counts as "now" (`use-today.ts`, `buyers.pure.ts`).
+- **A sale of last night is counted in hours for 12 hours.** An evening goes on after midnight, and "yesterday" would hide that a round is recent (`buyers.pure.ts`).
+- **Products and search are covered while the picker is open, not removed.** The search text, the category and the place in the grid are the same afterwards (`CheckoutView.tsx`).
+- **The "-18" mark of the picked buyer comes from their row in the picker.** It is there at once, also when loading the buyer fails. A self-service till never sets it (`useCheckout.ts`).
+- **Picking the same buyer again keeps the lock.** Only another buyer or "Select no one" releases it (`useCheckout.ts`).
+- **The missing amount replaces "After purchase" in the total.** That row has a fixed height, so the order lines do not move (`OrderTotal.tsx`).
 
 ## Sign-in (`packages/auth`)
 

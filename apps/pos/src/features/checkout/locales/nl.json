@@ -24,7 +24,24 @@
     "total": "Totaal",
     "afterPurchase": "Na aankoop",
     "balanceLoading": "Saldo laden",
-    "balanceFailed": "Saldo onbekend"
+    "balanceFailed": "Saldo onbekend",
+    "missing": "Te weinig saldo: er mist {{amount}}"
+  },
+  "buyers": {
+    "label": "Kies een koper",
+    "close": "Sluiten",
+    "search": "Naam of nummer",
+    "noOne": "Kies niemand",
+    "recent": "Laatste kopers",
+    "results": "Zoekresultaten",
+    "loading": "Kopers laden",
+    "searching": "Zoeken",
+    "failed": "De kopers konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "none": "Niemand kocht hier de laatste tijd iets. Typ een naam om te zoeken.",
+    "empty": "Niemand gevonden voor “{{search}}”.",
+    "under18": "Onder de 18",
+    "notAccepted": "Kan niet kopen: voorwaarden niet geaccepteerd"
   },
   "sales": {
     "till": "Recente verkopen",

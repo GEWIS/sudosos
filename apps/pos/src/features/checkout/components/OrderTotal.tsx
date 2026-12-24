@@ -1,4 +1,4 @@
-import { Money, Skeleton } from '@sudosos/ui';
+import { formatMoney, Money, Skeleton } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { Buyer } from '../hooks/useCheckout';
 
@@ -28,9 +28,10 @@ function BalanceAfter({ buyer, totalCents }: { buyer: OrderTotalProps['buyer']; 
 export interface OrderTotalProps {
   buyer: Pick<Buyer, 'balanceCents' | 'failed'> | null;
   totalCents: number;
+  missingCents: number;
 }
 
-export function OrderTotal({ buyer, totalCents }: OrderTotalProps) {
+export function OrderTotal({ buyer, totalCents, missingCents }: OrderTotalProps) {
   const { t, i18n } = useTranslation();
   return (
     <div
@@ -40,10 +41,16 @@ export function OrderTotal({ buyer, totalCents }: OrderTotalProps) {
       <p className="flex justify-between font-bold">
         <span>{t('checkout.order.total')}</span> <Money cents={totalCents} locale={i18n.language} />
       </p>
-      <div className="flex h-6 items-center justify-between">
-        {buyer ? <span>{t('checkout.order.afterPurchase')}</span> : null}{' '}
-        <BalanceAfter buyer={buyer} totalCents={totalCents} />
-      </div>
+      {missingCents > 0 ? (
+        <p className="h-6 font-semibold whitespace-nowrap text-warning" role="status">
+          {t('checkout.order.missing', { amount: formatMoney(missingCents, i18n.language) })}
+        </p>
+      ) : (
+        <div className="flex h-6 items-center justify-between">
+          {buyer ? <span>{t('checkout.order.afterPurchase')}</span> : null}{' '}
+          <BalanceAfter buyer={buyer} totalCents={totalCents} />
+        </div>
+      )}
     </div>
   );
 }

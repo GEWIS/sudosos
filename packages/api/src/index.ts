@@ -777,6 +777,7 @@ export { useAttempts } from './till/use-attempts';
 export { useIdleTimer } from './till/use-idle-timer';
 export { useTillPerson } from './till/use-till-person';
 export {
+  CARD_PREFIX,
   isTillAdmin,
   linkCardFailure,
   mayUnpairTill,
