@@ -40,6 +40,12 @@ export interface SellerSettlementsSearch {
   pageSize: number;
 }
 
+export type SettlementDetailTab = 'overview' | 'sales';
+
+export interface SettlementDetailSearch {
+  tab: SettlementDetailTab;
+}
+
 export interface NewSettlementSearch {
   organId?: number;
 }
@@ -354,6 +360,16 @@ export function toSellerSettlementsSearchParams(
 
 export function parseNewSettlementSearch(raw: Record<string, unknown>): NewSettlementSearch {
   return { organId: parsePositiveInt(raw.organId) };
+}
+
+export function parseSettlementDetailSearch(raw: Record<string, unknown>): SettlementDetailSearch {
+  return { tab: raw.tab === 'sales' ? 'sales' : 'overview' };
+}
+
+export function toSettlementDetailSearchParams(
+  search: SettlementDetailSearch,
+): Record<string, string | undefined> {
+  return { tab: search.tab === 'overview' ? undefined : search.tab };
 }
 
 export function toSellerPayoutsListParams(

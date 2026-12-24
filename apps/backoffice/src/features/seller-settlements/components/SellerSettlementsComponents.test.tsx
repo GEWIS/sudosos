@@ -400,7 +400,18 @@ describe('SellerSettlements component edge branches', () => {
       />,
     );
     expect(errorView.container.textContent).toContain('Inactief');
-    expect(errorView.container.textContent).toContain('opgeslagen PDF-versie');
+    const reversedSales = await mountNode(
+      <SellerSettlementDetailContent
+        payout={{ ...SAMPLE_PAYOUT, reversedAt: '2026-06-05T10:00:00.000Z' }}
+        pdf={pdf}
+        pdfVersions={[]}
+        reportState="unavailable"
+        state="ready"
+        tab="sales"
+        trail={[]}
+      />,
+    );
+    expect(reversedSales.container.textContent).toContain('opgeslagen PDF-versie');
     const activeReportError = await mountNode(
       <SellerSettlementDetailContent
         payout={SAMPLE_PAYOUT}
@@ -408,6 +419,7 @@ describe('SellerSettlements component edge branches', () => {
         pdfVersions={[]}
         reportState="error"
         state="ready"
+        tab="sales"
         trail={[]}
       />,
     );

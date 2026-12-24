@@ -417,6 +417,7 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     );
 
     await expect(driver.main().getByText('Sales drift detected')).toBeVisible();
+    await driver.tab('Sales breakdown').click();
     await expect(driver.main().getByText('Blond')).toBeVisible();
     await expect(driver.main().getByText('Late Tosti')).toBeVisible();
 
@@ -434,7 +435,9 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     await driver.confirmReconcileButton().click();
 
     await expect(driver.main().getByText('Sales drift detected')).toHaveCount(0);
-    await expect(driver.main().getByText('€15,00').first()).toBeVisible();
+    await driver.tab('Overview').click();
+    await expect(driver.main().getByTestId('seller-settlement-summary')).toContainText('€15,00');
+    await expect(driver.main().getByText(/^Version #\d+$/)).toHaveCount(2);
 
     const inspected = await scenario.inspectSellerPayout(payout.payout.id);
     expect(inspected.payout?.amount.amount).toBe(1500);

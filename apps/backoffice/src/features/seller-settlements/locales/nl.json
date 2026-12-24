@@ -109,6 +109,10 @@
     }
   },
   "detail": {
+    "tabs": {
+      "overview": "Overzicht",
+      "sales": "Verkoopspecificatie"
+    },
     "summaryCard": "Uitbetalingsgegevens",
     "organ": "Orgaan",
     "reference": "Referentie",
@@ -121,11 +125,9 @@
     "reversedAt": "Teruggedraaid op",
     "inactiveBadge": "Inactief",
     "deletedBadge": "Verwijderd",
-    "actionsCard": "Acties",
     "driftTitle": "Verkoopafwijking gevonden",
     "driftBody": "Het uitbetaalde bedrag ({{settled}}) wijkt {{diff}} af van de actuele verkopen in deze periode ({{live}}).",
-    "reversedNotice": "Deze uitbetaling is teruggedraaid. De gekoppelde verkopen zijn weer vrijgegeven zodat ze aangepast of opnieuw uitbetaald kunnen worden. Eerdere PDF-versies hieronder blijven beschikbaar.",
-    "reportCard": "Verkoopspecificatie",
+    "reversedNotice": "Deze uitbetaling is teruggedraaid. De gekoppelde verkopen zijn weer vrijgegeven zodat ze aangepast of opnieuw uitbetaald kunnen worden. Eerdere PDF-versies blijven beschikbaar.",
     "reportLoading": "Verkooprapport laden...",
     "reportError": "Kon het verkooprapport niet laden.",
     "reportUnavailableReversed": "De actuele verkoopspecificatie is niet beschikbaar voor teruggedraaide uitbetalingen. Gebruik een opgeslagen PDF-versie om de oorspronkelijke verkopen te bekijken.",

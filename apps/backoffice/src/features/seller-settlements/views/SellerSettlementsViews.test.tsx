@@ -668,7 +668,10 @@ describe('SellerSettlements views and components', () => {
     const failed = await mountRouted('/seller-settlements/500', makeSession(1, FULL_PERMS));
     await vi.waitFor(() => expect(findButton(failed.container, 'Try again')).toBeDefined());
 
-    const detailReady = await mountRouted('/seller-settlements/12', makeSession(1, FULL_PERMS));
+    const detailReady = await mountRouted(
+      '/seller-settlements/12?tab=sales',
+      makeSession(1, FULL_PERMS),
+    );
     await vi.waitFor(() => expect(detailReady.container.textContent).toContain('Beer'));
     await act(async () => {
       activateRadixTab(detailReady.container, 'VAT');
@@ -856,6 +859,10 @@ describe('SellerSettlements views and components', () => {
 
     await vi.waitFor(() => expect(dir.container.textContent).toContain('Version #5'));
     await act(async () => {
+      activateRadixTab(dir.container, 'Sales breakdown');
+    });
+    await vi.waitFor(() => expect(dir.router.state.location.search).toEqual({ tab: 'sales' }));
+    await act(async () => {
       activateRadixTab(dir.container, 'Categories');
     });
     await vi.waitFor(() => expect(dir.container.textContent).toContain('Drinks'));
@@ -868,6 +875,10 @@ describe('SellerSettlements views and components', () => {
     });
     await vi.waitFor(() => expect(dir.container.textContent).toContain('Fridge 1'));
 
+    await act(async () => {
+      activateRadixTab(dir.container, 'Overview');
+    });
+    await vi.waitFor(() => expect(dir.router.state.location.search).toEqual({}));
     const verDownloadBtn = dir.container.querySelector(
       '[aria-label*="Version #5"]',
     ) as HTMLButtonElement;
