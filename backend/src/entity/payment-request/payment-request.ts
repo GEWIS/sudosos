@@ -56,6 +56,17 @@
  * and the actual charge would diverge. To correct a wrong amount, cancel
  * the request and create a new one — never mutate.
  *
+ * ## Inactive beneficiaries and waiting payout requests
+ *
+ * An inactive user can only pay off their exact debt, so a request for them
+ * must be for that amount and is refused while another payment for them is
+ * open. {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}
+ * checks this when the request is created and again whenever its payment
+ * starts or resumes. A request that no longer matches the debt cannot be
+ * paid. Nothing can be created or started for a user whose payout request
+ * waits for a decision. Marking a request as fulfilled does not start a
+ * payment, so it stays possible.
+ *
  * ## Always credits balance on success
  *
  * A successful payment **always** results in a standard void->user `Transfer`

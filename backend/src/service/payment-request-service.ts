@@ -34,16 +34,16 @@ import PaymentRequest from '../entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
 import User, { UserType } from '../entity/user/user';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
-import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
-import { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
+import StripePaymentIntent, { STRIPE_MIN_AMOUNT } from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager from '../database/with-manager';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService from './audit-service';
+import PaymentStartService from './payment-start-service';
 import UserService from './user-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
-import { hasPaymentIntentState, isPaymentIntentCancelled } from '../helpers/payment-intent-state';
+import { isPaymentIntentPayable } from '../helpers/payment-intent-state';
 import { toMySQLString } from '../helpers/timestamps';
 import { getConfiguredLogger } from '../helpers/logging';
 import Notifier from '../notifications';
@@ -93,12 +93,6 @@ export const validPaymentRequestBeneficiaryTypes = (): UserType[] => [
 export const PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH = 255;
 export const TRANSFER_DESCRIPTION_MAX_LENGTH = 255;
 
-/**
- * Smallest charge Stripe accepts, in cents. A smaller request could be
- * created but never paid.
- */
-export const PAYMENT_REQUEST_MIN_AMOUNT = 50;
-
 export interface CreatePaymentRequestParams {
   /** The user whose balance will be credited on successful payment. */
   for: User;
@@ -134,7 +128,8 @@ export interface PaymentRequestFilterParameters {
  * ## Creation & validation
  *
  * - `createPaymentRequest` validates the beneficiary user and persists a
- *   fresh PENDING request with a fixed amount and expiry.
+ *   fresh PENDING request with a fixed amount and expiry. For an inactive
+ *   user the amount must be their exact debt.
  * - `sendPaymentLink` emails the share link to the beneficiary.
  *
  * ## Lookup
@@ -176,8 +171,9 @@ export default class PaymentRequestService extends WithManager {
    * - User type must be on {@link validPaymentRequestBeneficiaryTypes}.
    *   INVOICE is intentionally on the allow list so alumni with an invoice
    *   account can pay off their balance via a shareable link.
-   * - Inactive users are allowed (the whole point is that they can still
-   *   settle outstanding balances).
+   * - Inactive users are allowed, because they can still pay off their debt.
+   *   {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}
+   *   checks that the amount is that debt, with the user locked.
    *
    * @throws InvalidPaymentRequestBeneficiaryError when the user is ineligible.
    */
@@ -197,11 +193,11 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Whether an amount can be requested: an integer of at least
-   * {@link PAYMENT_REQUEST_MIN_AMOUNT} in the system currency and precision.
+   * {@link STRIPE_MIN_AMOUNT} in the system currency and precision.
    * Any other precision would be stored as a different amount.
    */
   public static isPayableAmount(amount: DineroObject): boolean {
-    return Number.isInteger(amount.amount) && amount.amount >= PAYMENT_REQUEST_MIN_AMOUNT
+    return Number.isInteger(amount.amount) && amount.amount >= STRIPE_MIN_AMOUNT
       && amount.precision === dinero.defaultPrecision
       && amount.currency === dinero.defaultCurrency;
   }
@@ -250,9 +246,11 @@ export default class PaymentRequestService extends WithManager {
    * which records `params.createdBy` as the actor. Amount is immutable after this.
    * @throws InvalidPaymentRequestBeneficiaryError if `params.for` is ineligible.
    * @throws InvalidPaymentRequestError if `params.expiresAt` is not strictly in the future,
-   *   `params.amount` is not an integer of at least {@link PAYMENT_REQUEST_MIN_AMOUNT} in the
+   *   `params.amount` is not an integer of at least {@link STRIPE_MIN_AMOUNT} in the
    *   default currency and precision, or
    *   `params.description` exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
+   * @throws UserInactiveError if a payment of the amount may not start now, see
+   *   {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}.
    */
   public async createPaymentRequest(params: CreatePaymentRequestParams): Promise<PaymentRequest> {
     PaymentRequestService.validatePayable(params.for);
@@ -266,7 +264,7 @@ export default class PaymentRequestService extends WithManager {
     if (!params.amount || !PaymentRequestService.isPayableAmount(params.amount.toObject())) {
       throw new InvalidPaymentRequestError(
         'INVALID_AMOUNT',
-        `PaymentRequest amount must be an integer of at least ${PAYMENT_REQUEST_MIN_AMOUNT} in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`,
+        `PaymentRequest amount must be an integer of at least ${STRIPE_MIN_AMOUNT} in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`,
       );
     }
     if (
@@ -286,7 +284,8 @@ export default class PaymentRequestService extends WithManager {
     request.expiresAt = params.expiresAt;
     request.description = params.description ?? null;
 
-    return runInTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [params.for.id], async (manager) => {
+      await new PaymentStartService(manager).assertMayStart(params.for.id, params.amount);
       const created = await manager.save(PaymentRequest, request);
       await new AuditService(manager).log(params.createdBy, {
         action: AuditAction.PAYMENT_REQUEST_CREATE,
@@ -449,15 +448,6 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Whether the payer may still complete the intent: not succeeded and not cancelled.
-   * A failed intent stays payable at Stripe, so it counts as open.
-   */
-  private static isOpenPaymentIntent(intent: StripePaymentIntent): boolean {
-    return !isPaymentIntentCancelled(intent)
-      && !hasPaymentIntentState(intent, StripePaymentIntentState.SUCCEEDED);
-  }
-
-  /**
    * Payment intents of the request that the payer may still complete.
    */
   public async getOpenPaymentIntents(requestId: string): Promise<StripePaymentIntent[]> {
@@ -465,8 +455,7 @@ export default class PaymentRequestService extends WithManager {
       where: { paymentRequestUuid: requestId },
       relations: { paymentIntent: { paymentIntentStatuses: true } },
     });
-    return attempts.map((attempt) => attempt.paymentIntent)
-      .filter((intent) => PaymentRequestService.isOpenPaymentIntent(intent));
+    return attempts.map((attempt) => attempt.paymentIntent).filter(isPaymentIntentPayable);
   }
 
   /**
@@ -479,8 +468,7 @@ export default class PaymentRequestService extends WithManager {
       where: { paymentRequest: { for: { id: userId } } },
       relations: { paymentIntent: { paymentIntentStatuses: true } },
     });
-    return attempts.map((attempt) => attempt.paymentIntent)
-      .filter((intent) => PaymentRequestService.isOpenPaymentIntent(intent));
+    return attempts.map((attempt) => attempt.paymentIntent).filter(isPaymentIntentPayable);
   }
 
   /**

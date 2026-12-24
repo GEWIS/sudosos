@@ -46,18 +46,29 @@
  * still races the deletion is credited and logged as `stripe_deposit.deleted_recipient`.
  *
  * ### Limits
- * Both come from the Stripe configuration:
+ * The first two come from the Stripe configuration:
  * - The amount must be at least `minTopupAmount`, unless it brings a negative balance exactly to zero.
  * - The balance after the top-up may not exceed `maxBalanceAmount`. Deposits that are not yet
  *   credited or cancelled count as if they were credited: processing ones at any age, and others,
  *   including failed attempts the payer may still retry, for an hour after creation
  *   (`DEPOSIT_RESERVATION_WINDOW_MS`), so an abandoned checkout stops holding room after an hour.
+ * - Stripe cannot charge less than {@link STRIPE_MIN_AMOUNT}, so a smaller debt cannot be paid
+ *   online.
+ *
+ * ### Inactive accounts and waiting payout requests
+ * An inactive account can only pay off its exact debt, and only while no other deposit or payment
+ * link of the account has an open payment. An unpaid checkout of more than an hour old does not
+ * count: the next start cancels it at Stripe. No deposit can start while a payout request of the
+ * account waits for a decision. {@link PaymentStartService.assertMayStart} refuses with
+ * `USER_INACTIVE`.
  *
  * ### Concurrency and retries
  * Deposits to one user are created one at a time, so two tabs cannot both pass the cap. A client
  * may send an `Idempotency-Key` header. A repeat with the same key and amount returns the same
  * deposit and client secret instead of a new payment; the same key with another amount is
- * refused with `IDEMPOTENCY_KEY_REUSED`. A new top-up needs a new key.
+ * refused with `IDEMPOTENCY_KEY_REUSED`. A new top-up needs a new key. While the deposit can still
+ * be paid, a repeat is refused with `USER_INACTIVE` when a new deposit would be, but the deposit
+ * itself does not count as another open payment.
  *
  * ### Other Stripe payments
  * {@link StripePaymentIntent} is also used by:

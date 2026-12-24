@@ -403,6 +403,7 @@ describe('PaymentRequestController', (): void => {
         const beneficiary = await User.save({
           firstName: 'Alumnus', type: UserType.MEMBER, active: false, email,
         } as User);
+        await Transfer.save({ fromId: beneficiary.id, amountInclVat: DineroTransformer.Instance.from(1840) });
         const res = await request(ctx.app)
           .post('/payment-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -452,6 +453,23 @@ describe('PaymentRequestController', (): void => {
         expect(res.body.emailSent).to.be.true;
         expect(send.calledOnce).to.be.true;
       });
+    });
+
+    it('should return 409 USER_INACTIVE when an inactive beneficiary does not owe the amount', async () => {
+      const beneficiary = await User.save({ firstName: 'Alumnus', type: UserType.MEMBER, active: false } as User);
+      const res = await request(ctx.app)
+        .post('/payment-requests')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          forId: beneficiary.id,
+          amount: { amount: 1840, precision: 2, currency: 'EUR' },
+          expiresAt: futureDate(),
+        });
+
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_INACTIVE');
+      expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(await PaymentRequest.countBy({ for: { id: beneficiary.id } })).to.equal(0);
     });
 
     it('should record the payment request id on the audit entry', async () => {
@@ -703,6 +721,40 @@ describe('PaymentRequestController', (): void => {
       } finally {
         stripe.factory.restore();
       }
+    });
+  });
+
+  describe('a link that an inactive beneficiary can no longer pay', () => {
+    async function createStaleRequest(): Promise<PaymentRequest> {
+      const beneficiary = await User.save({ firstName: 'Alumnus', type: UserType.MEMBER, active: false } as User);
+      return Object.assign(new PaymentRequest(), {
+        for: beneficiary,
+        createdBy: ctx.adminUser,
+        amount: DineroTransformer.Instance.from(900),
+        expiresAt: new Date(Date.now() + 86400000),
+      }).save();
+    }
+
+    it('should answer 409 USER_INACTIVE when its payment starts', async () => {
+      const { id } = await createStaleRequest();
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${id}/start`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_INACTIVE');
+      expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    it('should still be marked fulfilled', async () => {
+      const { id } = await createStaleRequest();
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${id}/mark-fulfilled`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reason: 'bank transfer' });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.status).to.equal(PaymentRequestStatus.PAID);
     });
   });
 

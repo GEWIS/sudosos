@@ -122,6 +122,13 @@ export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED'
 export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
 
 /**
+ * @typedef {object} UserInactiveErrorResponse
+ * @property {string} code.required - enum:USER_INACTIVE - A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+ * @property {string} message.required - Human-readable error message
+ */
+export type UserInactiveErrorResponse = ErrorResponse<'USER_INACTIVE'>;
+
+/**
  * @typedef {object} IdempotencyKeyErrorResponse
  * @property {string} code.required - enum:IDEMPOTENCY_KEY_REUSED - The Idempotency-Key was already used for a request with another body
  * @property {string} message.required - Human-readable error message
@@ -279,7 +286,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PaymentRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_AMOUNT,DESCRIPTION_TOO_LONG,INVALID_BENEFICIARY,USER_DELETED,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED,REASON_TOO_LONG - Reason the payment request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_AMOUNT,DESCRIPTION_TOO_LONG,INVALID_BENEFICIARY,USER_DELETED,USER_INACTIVE,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED,REASON_TOO_LONG - Reason the payment request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PaymentRequestErrorResponse = ErrorResponse<
@@ -291,6 +298,7 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 | 'DESCRIPTION_TOO_LONG'
 | 'INVALID_BENEFICIARY'
 | 'USER_DELETED'
+| 'USER_INACTIVE'
 | 'INVALID_STATE_TRANSITION'
 | 'PAYMENT_IN_PROGRESS'
 | 'REASON_REQUIRED'

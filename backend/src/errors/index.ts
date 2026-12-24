@@ -62,5 +62,6 @@ export { SellerPayoutNotAllowedError } from './seller-payout-not-allowed-error';
 export { TransactionDeletedError } from './transaction-deleted-error';
 export { TransferNotReversibleError } from './transfer-not-reversible-error';
 export { UnknownFinancialMutationCursorError } from './unknown-financial-mutation-cursor-error';
+export { UserInactiveError } from './user-inactive-error';
 export { VatGroupNotDeletableError } from './vat-group-not-deletable-error';
 export { WriteOffNotAllowedError } from './write-off-not-allowed-error';

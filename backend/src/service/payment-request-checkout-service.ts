@@ -35,8 +35,9 @@
 import { EntityManager } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import PaymentRequestService from './payment-request-service';
+import PaymentStartService from './payment-start-service';
 import StripeService from './stripe-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInSerialTransaction } from '../database/with-manager';
 import { lockUsers } from '../helpers/lock-users';
 import { getConfiguredLogger } from '../helpers/logging';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
@@ -63,12 +64,19 @@ export default class PaymentRequestCheckoutService extends WithManager {
   /**
    * Start a Stripe payment session for the given PaymentRequest.
    *
+   * Whether the payment may start is checked under a lock on the beneficiary, before the open
+   * checkout is resumed or a new intent is created at Stripe, and again when that intent is saved.
+   * The lock is not held across the Stripe calls.
+   *
    * @param request - The PaymentRequest to start payment for.
    * @param actor - The user or system part starting the payment, recorded in the audit log.
    * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
    * @throws InvalidPaymentRequestBeneficiaryError if the beneficiary is no
    *   longer payable (soft-deleted, type became invalid, etc.), also when that
    *   happens while Stripe is called.
+   * @throws UserInactiveError if a payment of the amount may not start now, for example because
+   *   it no longer matches the debt of an inactive beneficiary. See
+   *   {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}.
    * @throws PaymentInProgressError if a payment for the request may still succeed.
    *
    * @returns the open Stripe PaymentIntent's ID and the Stripe `client_secret` the caller
@@ -80,7 +88,11 @@ export default class PaymentRequestCheckoutService extends WithManager {
     PaymentRequestService.assertPending(request, 'start payment on');
     PaymentRequestService.validatePayable(request.for);
 
-    const open = await new PaymentRequestService(this.manager).getOpenPaymentIntents(request.id);
+    const { open, abandoned } = await runInSerialTransaction(
+      this.manager, (manager) => PaymentRequestCheckoutService.lockAndCheckStart(manager, request),
+    );
+    const stripeService = new StripeService(this.manager);
+    await stripeService.cancelAbandonedIntents(abandoned);
     if (open.length > 0) {
       const resumed = await this.resumeCheckout(request.id, open);
       if (resumed) return resumed;
@@ -89,7 +101,7 @@ export default class PaymentRequestCheckoutService extends WithManager {
     // The attempt is saved in the same transaction as the intent: an intent without one could be
     // paid but never settle the request.
     try {
-      const { stripePaymentIntent, clientSecret } = await new StripeService(this.manager).createStripePaymentIntent(
+      const { stripePaymentIntent, clientSecret } = await stripeService.createStripePaymentIntent(
         request.for,
         request.amount,
         'digital',
@@ -108,15 +120,14 @@ export default class PaymentRequestCheckoutService extends WithManager {
           return saved;
         },
         async (manager) => {
-          // Lock before any read or insert in the transaction: the request may have been closed
-          // while Stripe was called, and closing checks open attempts under the same lock.
-          const service = new PaymentRequestService(manager);
-          // Deleting the beneficiary checks open intents under a lock on the user, so take it too.
-          await lockUsers(manager, [request.for.id]);
-          const current = await service.lockPendingRequest(request.id, 'start payment on');
-          PaymentRequestService.validatePayable(current.for);
+          // The request may have been closed while Stripe was called, and closing checks open
+          // attempts under the same lock.
+          await PaymentRequestCheckoutService.lockAndCheckStart(
+            manager, request, abandoned.map((intent) => intent.id),
+          );
           // Another start may have saved an intent while Stripe was called.
-          await service.assertNoOpenIntents(request.id, open.map((intent) => intent.id));
+          await new PaymentRequestService(manager)
+            .assertNoOpenIntents(request.id, open.map((intent) => intent.id));
         },
         User.publicName(request.for),
       );
@@ -136,6 +147,30 @@ export default class PaymentRequestCheckoutService extends WithManager {
       if (fresh) PaymentRequestService.assertPending(fresh, 'start payment on');
       throw error;
     }
+  }
+
+  /**
+   * Lock the beneficiary and the request, and check that a payment for the request may start.
+   * Call it before any other read or insert in the transaction.
+   * @param manager - The manager of the open transaction.
+   * @param request - The request to start, whose state is read again under the lock.
+   * @param resolvedIntentIds - When saving a new intent, the abandoned checkouts that were
+   *   cancelled at Stripe. Any other one refuses the start.
+   * @returns The intents of the request that can still be paid, and the abandoned checkouts of
+   *   an inactive beneficiary to cancel at Stripe.
+   */
+  private static async lockAndCheckStart(
+    manager: EntityManager, request: PaymentRequest, resolvedIntentIds?: number[],
+  ): Promise<{ open: StripePaymentIntent[], abandoned: StripePaymentIntent[] }> {
+    const service = new PaymentRequestService(manager);
+    // Deleting the beneficiary checks open intents under a lock on the user, so take it too.
+    await lockUsers(manager, [request.for.id]);
+    const current = await service.lockPendingRequest(request.id, 'start payment on');
+    PaymentRequestService.validatePayable(current.for);
+    const open = await service.getOpenPaymentIntents(request.id);
+    const abandoned = await new PaymentStartService(manager)
+      .assertMayStart(current.for.id, current.amount, open.map((intent) => intent.id), resolvedIntentIds);
+    return { open, abandoned };
   }
 
   /**
