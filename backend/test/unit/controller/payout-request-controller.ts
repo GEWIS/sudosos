@@ -445,14 +445,6 @@ describe('PayoutRequestController', () => {
       expect(payoutRequest.approvedBy.nickname).to.equal('Penny');
     });
 
-    it('should return 403 for own payout request if user has no PayoutRequest permission', async () => {
-      const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id === ctx.localUser.id)[0];
-      const res = await request(ctx.app)
-        .get(`/payout-requests/${id}`)
-        .set('Authorization', `Bearer ${ctx.userToken}`);
-      expect(res.status).to.equal(403);
-    });
-
     it("should return 403 if requesting someone else's payout request and not admin", async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
       const res = await request(ctx.app)
@@ -463,23 +455,16 @@ describe('PayoutRequestController', () => {
 
     it("should not let a forId in the body grant own access to someone else's payout request", async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
-      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
-      can.withArgs(sinon.match.any, 'get', 'own', 'PayoutRequest', ['*']).resolves(true);
-
-      try {
-        const res = await request(ctx.app)
-          .get(`/payout-requests/${id}`)
-          .set('Authorization', `Bearer ${ctx.userToken}`)
-          .send({ forId: ctx.localUser.id });
-        expect(res.status).to.equal(403);
-        const pdf = await request(ctx.app)
-          .get(`/payout-requests/${id}/pdf/download`)
-          .set('Authorization', `Bearer ${ctx.userToken}`)
-          .send({ forId: ctx.localUser.id });
-        expect(pdf.status).to.equal(403);
-      } finally {
-        can.restore();
-      }
+      const res = await request(ctx.app)
+        .get(`/payout-requests/${id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ forId: ctx.localUser.id });
+      expect(res.status).to.equal(403);
+      const pdf = await request(ctx.app)
+        .get(`/payout-requests/${id}/pdf/download`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ forId: ctx.localUser.id });
+      expect(pdf.status).to.equal(403);
     });
 
     it('should return 404 if payout request does not exist', async () => {
@@ -714,21 +699,15 @@ describe('PayoutRequestController', () => {
           .post('/payout-requests')
           .set('Authorization', `Bearer ${token}`)
           .send(body);
-        const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
-        can.withArgs(sinon.match.any, 'create', 'own', 'PayoutRequest', ['*']).resolves(true);
 
-        try {
-          expect((await create(memberToken)).status).to.equal(201);
-          for (const token of [memberToken, ctx.adminToken]) {
-            const res = await create(token);
-            expect(res.status).to.equal(409);
-            expect(res.body).to.deep.equal({
-              code: 'OPEN_REQUEST_EXISTS',
-              message: 'This user already has an open payout request.',
-            });
-          }
-        } finally {
-          can.restore();
+        expect((await create(memberToken)).status).to.equal(201);
+        for (const token of [memberToken, ctx.adminToken]) {
+          const res = await create(token);
+          expect(res.status).to.equal(409);
+          expect(res.body).to.deep.equal({
+            code: 'OPEN_REQUEST_EXISTS',
+            message: 'This user already has an open payout request.',
+          });
         }
         expect(await PayoutRequest.countBy({ requestedBy: { id: user.id } })).to.equal(1);
       });
@@ -748,7 +727,7 @@ describe('PayoutRequestController', () => {
       });
     });
 
-    it('should return 403 if user without PayoutRequest permission tries to create', async () => {
+    it('should return 403 if not admin tries to create for someone else', async () => {
       const res = await request(ctx.app)
         .post('/payout-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
@@ -959,38 +938,30 @@ describe('PayoutRequestController', () => {
 
     it('lets an owner with update:own cancel their request but reserves denial for update:all', async () => {
       const payout = await new PayoutRequestSeeder().init(ctx.localUser);
-      const can = sinon.stub(RoleManager.prototype, 'can').callThrough();
-      can.withArgs(sinon.match.any, 'update', 'own', 'PayoutRequest', ['*']).resolves(true);
 
-      try {
-        expect((await request(ctx.app)
-          .post(`/payout-requests/${payout.id}/deny`)
-          .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
-        expect((await request(ctx.app)
-          .post(`/payout-requests/${payout.id}/approve`)
-          .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
-        const cancelled = await request(ctx.app)
-          .post(`/payout-requests/${payout.id}/cancel`)
-          .set('Authorization', `Bearer ${ctx.userToken}`);
-        expect(cancelled.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'PayoutRequestResponse',
-          cancelled.body,
-          false,
-          true,
-        ).valid).to.be.true;
-        const states = (cancelled.body as PayoutRequestResponse).statuses.map((status) => status.state);
-        expect(states).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.CANCELLED]);
-      } finally {
-        can.restore();
-      }
+      expect((await request(ctx.app)
+        .post(`/payout-requests/${payout.id}/deny`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
+      expect((await request(ctx.app)
+        .post(`/payout-requests/${payout.id}/approve`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
+      const cancelled = await request(ctx.app)
+        .post(`/payout-requests/${payout.id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(cancelled.status).to.equal(200);
+      expect(ctx.specification.validateModel(
+        'PayoutRequestResponse',
+        cancelled.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      const states = (cancelled.body as PayoutRequestResponse).statuses.map((status) => status.state);
+      expect(states).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.CANCELLED]);
     });
 
-    it('should return 403 if user without PayoutRequest permission tries to cancel own', async () => {
-      const userRequests = ctx.payoutRequests
-        .filter((req) => req.requestedBy.id === ctx.localUser.id
-          && req.payoutRequestStatus.length === 1);
-      const { id } = userRequests[0];
+    it("should return 403 if not admin tries to cancel someone else's payout request", async () => {
+      const { id } = ctx.payoutRequests.find((req) => req.requestedBy.id !== ctx.localUser.id
+        && req.payoutRequestStatus.length === 1);
       const res = await request(ctx.app)
         .post(`/payout-requests/${id}/cancel`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
@@ -1023,6 +994,98 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
+    });
+  });
+
+  describe('with only the default roles', () => {
+    const tokenHandler = new TokenHandler({
+      algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+    });
+
+    const call = (token: string, method: 'get' | 'post', path: string, body?: object) => request(ctx.app)[method](`/payout-requests${path}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+    it('should let a member create, read and cancel their own request, but not decide on it', async () => {
+      const builder = await (await UserFactory()).addBalance(500);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const token = await signTokenFor(user, tokenHandler);
+
+        const created = await call(token, 'post', '', getValidPayoutRequest(user.id));
+        expect(created.status).to.equal(201);
+        const { id } = created.body as PayoutRequestResponse;
+
+        const read = await call(token, 'get', `/${id}`);
+        expect(read.status).to.equal(200);
+        expect(read.body.requestedBy.id).to.equal(user.id);
+
+        const { amount } = created.body as PayoutRequestResponse;
+        expect((await call(token, 'post', `/${id}/approve`, { amount })).status).to.equal(403);
+        expect((await call(token, 'post', `/${id}/deny`)).status).to.equal(403);
+
+        const cancelled = await call(token, 'post', `/${id}/cancel`);
+        expect(cancelled.status).to.equal(200);
+        expect(cancelled.body.status).to.equal(PayoutRequestState.CANCELLED);
+      });
+    });
+
+    it("should refuse a member the full list and everything on someone else's request", async () => {
+      const users = [
+        await (await UserFactory()).get(),
+        await (await (await UserFactory()).addBalance(500)).get(),
+      ];
+      await inUserContext(users, async (user: User, other: User) => {
+        const token = await signTokenFor(user, tokenHandler);
+        expect((await call(token, 'post', '', getValidPayoutRequest(other.id))).status).to.equal(403);
+
+        const { id, amount } = await new PayoutRequestService()
+          .createPayoutRequest(getValidPayoutRequest(other.id), other);
+        expect((await call(token, 'get', '')).status).to.equal(403);
+        expect((await call(token, 'get', `?requestedById=${user.id}`)).status).to.equal(403);
+        expect((await call(token, 'get', `/${id}`)).status).to.equal(403);
+        expect((await call(token, 'get', `/${id}/pdf/download`)).status).to.equal(403);
+        expect((await call(token, 'post', `/${id}/approve`, { amount: amount.toObject() })).status).to.equal(403);
+        expect((await call(token, 'post', `/${id}/deny`)).status).to.equal(403);
+        expect((await call(token, 'post', `/${id}/cancel`)).status).to.equal(403);
+
+        const { payoutRequestStatus } = await new PayoutRequestService().getSinglePayoutRequest(id);
+        expect(payoutRequestStatus.map(({ state }) => state)).to.deep.equal([PayoutRequestState.CREATED]);
+      });
+    });
+
+    [UserType.INVOICE, UserType.ORGAN].forEach((type) => {
+      it(`should return 400 INVALID_USER_TYPE when an account of type ${type} requests its own payout`, async () => {
+        const builder = await (await UserFactory()).addBalance(500);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await User.update(user.id, { type });
+          const account = await User.findOneByOrFail({ id: user.id });
+
+          const res = await call(await signTokenFor(account, tokenHandler), 'post', '', getValidPayoutRequest(user.id));
+
+          expect(res.status).to.equal(400);
+          expect(res.body.code).to.equal('INVALID_USER_TYPE');
+          expect((await User.findOneByOrFail({ id: user.id })).active).to.be.true;
+          expect(await PayoutRequest.countBy({ requestedBy: { id: user.id } })).to.equal(0);
+        });
+      });
+    });
+
+    it('should return 403 LESSER_TOKEN_FORBIDDEN for a member who signed in at a till', async () => {
+      const builder = await (await UserFactory()).addBalance(500);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(user.id), user);
+        const token = await signTokenFor(user, tokenHandler, 'nonce', undefined, 1);
+
+        for (const res of [
+          await call(token, 'post', '', getValidPayoutRequest(user.id)),
+          await call(token, 'get', `/${id}`),
+          await call(token, 'get', `/${id}/pdf/download`),
+          await call(token, 'post', `/${id}/cancel`),
+        ]) {
+          expect(res.status).to.equal(403);
+          expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
+        }
+      });
     });
   });
 
@@ -1090,19 +1153,18 @@ describe('PayoutRequestController', () => {
       });
     });
 
-    it('should let the requester download their own PDF with only the own permission', async () => {
+    it('should let the requester download their own PDF', async () => {
       const { id, requestedBy } = inState(PayoutRequestState.APPROVED);
       const tokenHandler = new TokenHandler({
         algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
       });
-      const can = sinon.stub(RoleManager.prototype, 'can').resolves(false);
-      can.withArgs(sinon.match.any, 'get', 'own', 'PayoutRequest', ['*']).resolves(true);
 
       expect((await download(id, await signTokenFor(requestedBy, tokenHandler))).status).to.equal(200);
     });
 
-    it('should return 403 without permission', async () => {
-      const { id } = inState(PayoutRequestState.APPROVED);
+    it("should return 403 for someone else's PDF if not admin", async () => {
+      const { id } = ctx.payoutRequests.find((req) => req.requestedBy.id !== ctx.localUser.id
+        && getLatestStatus(req.payoutRequestStatus)?.state === PayoutRequestState.APPROVED);
       expect((await download(id, ctx.userToken)).status).to.equal(403);
       expect(compileStub).to.not.have.been.called;
     });

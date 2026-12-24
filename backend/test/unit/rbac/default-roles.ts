@@ -229,6 +229,18 @@ describe('DefaultRoles', () => {
       expect((await DefaultRoles.synchronize()).map((r) => r.name)).to.include(SELLER_ROLE);
       await Role.delete(custom.id);
     });
+    it('should give an existing role the permissions that were added to its definition', async () => {
+      await DefaultRoles.synchronize();
+      const { id } = await Role.findOneByOrFail({ name: 'User' });
+      await Permission.delete({ roleId: id, entity: 'PayoutRequest' });
+      const before = await Permission.countBy({ roleId: id });
+
+      await DefaultRoles.synchronize();
+
+      expect((await Permission.findBy({ roleId: id, entity: 'PayoutRequest' })).map((p) => `${p.action}:${p.relation}`))
+        .to.have.members(['get:own', 'create:own', 'update:own']);
+      expect(await Permission.countBy({ roleId: id })).to.equal(before + 3);
+    });
     it('should update the attributes of a default permission in place', async () => {
       const [role] = await DefaultRoles.synchronize();
       const [permission] = role.permissions;

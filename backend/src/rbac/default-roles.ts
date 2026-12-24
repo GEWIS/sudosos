@@ -115,6 +115,11 @@ export default class DefaultRoles {
           create: { own: star },
           update: { own: star },
         },
+        PayoutRequest: {
+          get: { own: star },
+          create: { own: star },
+          update: { own: star },
+        },
       },
     }, {
       name: 'Local User',
