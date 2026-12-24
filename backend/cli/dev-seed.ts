@@ -87,7 +87,7 @@ export default async function devSeed() {
   // Payout requests - alice has a pending request, user's has been approved by admin
   await new PayoutRequestSeeder().init(alice);
   await new PayoutRequestSeeder().init(user, 1500, admin);
-  logger.info('Payout requests created: alice requests EUR 10.00 (pending), user requests EUR 15.00 (approved)');
+  logger.info('Payout requests created: alice requests her full balance (pending), user got EUR 15.00 (approved)');
 
   // Fines - bob's is still outstanding, alice's gets waived
   await new FineSeeder().init(bob);

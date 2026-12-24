@@ -33,7 +33,8 @@ export default class PayoutRequestSeeder extends WithManager {
    * approve the request, which settles it with a linked transfer.
    *
    * @param member - The MEMBER user who requests the payout.
-   * @param amountInCents - The requested amount in cents (defaults to EUR 10.00).
+   * @param amountInCents - The stored amount in cents (defaults to EUR 10.00). For an approved request
+   * this is what was paid out. A pending one shows the current balance of the member instead.
    * @param approvedBy - The admin who approves the request, or undefined to leave it in the CREATED state.
    */
   public async init(member: User, amountInCents = 1000, approvedBy?: User): Promise<PayoutRequest> {
