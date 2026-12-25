@@ -67,7 +67,7 @@ const PAID_QUERY_IDS = [
 const SERVER_STILL_PENDING_RETRY_MS = 30_000;
 const MAX_TIMER_MS = 2_147_000_000;
 
-function untilExpiry(
+export function untilExpiry(
   requests: readonly Pick<BasePaymentRequestResponse, 'status' | 'expiresAt'>[],
 ): number | false {
   const expiries = requests
