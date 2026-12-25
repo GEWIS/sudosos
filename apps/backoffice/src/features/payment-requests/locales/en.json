@@ -95,7 +95,9 @@
       "expiryPast": "The expiry must be in the future.",
       "descriptionTooLong": "The description must be 255 characters or fewer."
     },
-    "balanceError": "Could not load the balance, so the debt cannot be filled in."
+    "balanceError": "Could not load the balance, so the debt cannot be filled in.",
+    "inactiveExactDebt": "This account is inactive, so the link can only be for its exact debt.",
+    "inactiveWithoutDebt": "This account is inactive and has no debt, so it cannot get a payment link."
   },
   "share": {
     "label": "Payment link",
@@ -154,6 +156,7 @@
   "errors": {
     "notPending": "This request is no longer pending.",
     "paymentInProgress": "A payment is being processed. Try again in a few minutes.",
+    "userInactive": "This account is inactive. A link can only be for its exact debt, and not while another payment is open or a payout request waits.",
     "forbidden": "You do not have permission to perform this action.",
     "generic": "Something went wrong. Try again."
   }

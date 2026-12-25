@@ -343,7 +343,7 @@ test('S10: An inactive member can still read and use their profile', async ({ pr
   await p.loaded();
 
   await expect(page.getByRole('status').filter({ hasText: 'Your account is inactive.' })).toHaveText(
-    `Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email ${FINANCIAL}.`,
+    `Your account is inactive. You can see your history and pay off a debt, but you cannot buy at the till or add money. If this is wrong, email ${FINANCIAL}.`,
   );
   await expect(p.tillNumber()).toHaveText(String(MEMBER_NUMBER));
   await expect(p.cardTitles()).toHaveText(['Your details', 'Paying at the till', 'My settings']);
@@ -373,6 +373,7 @@ test('S11: An invoice account sees only what applies to it', async ({ profile: p
   const settings = p.card('My settings');
   await expect(settings).toContainText('Want a copy of your data, or close your account?');
   await expect(p.downloadDataButton()).toHaveCount(0);
+  await expect(settings.getByRole('link', { name: 'Request a payout' })).toHaveCount(0);
   await expect(page.getByRole('switch', { name: /purchase history/ })).toHaveCount(0);
   await expect(settings.getByText(/Terms of Service/)).toHaveCount(0);
   await expect(settings.getByRole('link', { name: 'Read the terms' })).toHaveCount(0);
@@ -613,6 +614,7 @@ test('S18: A member downloads a copy of their personal data', async ({ profile: 
   await p.openSetting('Data use');
   const settings = p.card('My settings');
   await expect(p.downloadDataButton()).toBeVisible();
+  await expect(settings.getByRole('link', { name: 'Request a payout' })).toHaveAttribute('href', '/payouts');
 
   expect((await p.triggerDataExport()).status()).toBe(500);
   await expect(settings.getByRole('alert')).toHaveText(EXPORT_FAILED);

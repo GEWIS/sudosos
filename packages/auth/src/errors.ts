@@ -26,6 +26,15 @@ export function passwordResetErrorKey(error: unknown): AuthMessageKey {
 
 export function acceptTermsErrorKey(error: unknown): AuthMessageKey {
   if (error instanceof TermsVersionChangedError) return 'tos.versionChanged';
+  if (
+    error instanceof ApiError &&
+    typeof error.details === 'object' &&
+    error.details !== null &&
+    'code' in error.details &&
+    error.details.code === 'PAYOUT_REQUEST_OPEN'
+  ) {
+    return 'tos.payoutRequestOpen';
+  }
   return genericKey(error);
 }
 

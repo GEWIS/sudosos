@@ -1,6 +1,7 @@
 import {
   useDeleteUser,
   usePatchUserType,
+  useReopenUser,
   useUpdateUser,
   type BalanceResponse,
   type UserResponse,
@@ -23,7 +24,7 @@ import {
   Label,
 } from '@sudosos/ui';
 import { CheckCircle2 } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
 import { getApiErrorCode } from '../../../lib/api-error.pure';
@@ -35,9 +36,12 @@ import {
   isLocalUserType,
   isValidEmailFormat,
   maxExpiryDateValue,
+  reopenProblem,
+  saveProblem,
   userToFormValues,
   type EditableUserFormValues,
 } from '../hooks/users.pure';
+import { ReopenAccountDialog } from './ReopenAccountDialog';
 
 export interface UserOverviewTabProps {
   user: UserResponse;
@@ -48,7 +52,9 @@ export interface UserOverviewTabProps {
   canUpdateField: (field: keyof EditableUserFormValues) => boolean;
   canConvertType: boolean;
   canDelete: boolean;
+  canReopen: boolean;
   onDeleted: () => void;
+  onOutdated: () => void;
 }
 
 type FieldErrors = Partial<Record<keyof EditableUserFormValues, string>>;
@@ -408,9 +414,7 @@ function ProfileSettingsForm({
 
       {updateUser.isError ? (
         <Alert variant="destructive">
-          {getApiErrorCode(updateUser.error) === 'EMAIL_ALREADY_IN_USE'
-            ? t('users.overview.emailInUseError')
-            : t('users.overview.saveError')}
+          {t(`users.overview.${saveProblem(updateUser.error)}`)}
         </Alert>
       ) : null}
 
@@ -446,20 +450,27 @@ export function UserOverviewTab({
   canUpdateField,
   canConvertType,
   canDelete,
+  canReopen,
   onDeleted,
+  onOutdated,
 }: UserOverviewTabProps) {
   const { t } = useTranslation();
   const [profileSaved, setProfileSaved] = useState(false);
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
   const [convertSucceeded, setConvertSucceeded] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
+  const [reopenedUserId, setReopenedUserId] = useState<number | null>(null);
+  const reopenedNotice = useRef<HTMLDivElement>(null);
   const patchUserType = usePatchUserType(user.id);
   const deleteUser = useDeleteUser();
+  const reopenUser = useReopenUser(user.id);
 
   const fullName = formatUserFullName(user);
   const isConvertibleType = user.type === 'MEMBER' || user.type === 'LOCAL_USER';
   const showConvertAction = canConvertType && isConvertibleType;
-  const showActionsCard = showConvertAction || canDelete;
+  const showActionsCard = showConvertAction || canDelete || canReopen;
+  const showReopenedNotice = reopenedUserId === user.id && !user.deleted && !user.active;
 
   const targetType = user.type === 'MEMBER' ? 'LOCAL_USER' : 'MEMBER';
   const convertButtonLabel =
@@ -533,8 +544,30 @@ export function UserOverviewTab({
     }
   }
 
+  function handleReopenDialogChange(nextOpen: boolean) {
+    if (reopenUser.isPending) return;
+    if (!nextOpen) reopenUser.reset();
+    setReopenDialogOpen(nextOpen);
+  }
+
+  async function handleConfirmReopen() {
+    if (reopenUser.isPending) return;
+    try {
+      await reopenUser.mutateAsync({ path: { id: user.id } });
+      setReopenedUserId(user.id);
+      setReopenDialogOpen(false);
+    } catch (error) {
+      if (reopenProblem(error) === 'notDeleted') onOutdated();
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {showReopenedNotice ? (
+        <div className="rounded-xl" ref={reopenedNotice} tabIndex={-1}>
+          <Alert variant="success">{t('users.reopen.success')}</Alert>
+        </div>
+      ) : null}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle>{t('users.overview.profileTitle')}</CardTitle>
@@ -587,6 +620,25 @@ export function UserOverviewTab({
                   variant="outline"
                 >
                   {convertButtonLabel}
+                </Button>
+              </div>
+            ) : null}
+
+            {canReopen ? (
+              <div className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-foreground">
+                    {t('users.reopen.rowTitle')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{t('users.reopen.hint')}</p>
+                </div>
+                <Button
+                  className="shrink-0 self-start sm:self-center"
+                  onClick={() => handleReopenDialogChange(true)}
+                  size="sm"
+                  variant="outline"
+                >
+                  {t('users.actions.reopenAccount')}
                 </Button>
               </div>
             ) : null}
@@ -648,6 +700,20 @@ export function UserOverviewTab({
           </DialogContent>
         </Dialog>
       ) : null}
+
+      <ReopenAccountDialog
+        onCloseAutoFocus={(event) => {
+          if (!reopenedNotice.current) return;
+          event.preventDefault();
+          reopenedNotice.current.focus();
+        }}
+        onConfirm={() => void handleConfirmReopen()}
+        onOpenChange={handleReopenDialogChange}
+        open={reopenDialogOpen}
+        pending={reopenUser.isPending}
+        problem={reopenUser.isError ? reopenProblem(reopenUser.error) : null}
+        user={user}
+      />
 
       {canDelete ? (
         <Dialog onOpenChange={handleDeleteDialogChange} open={deleteDialogOpen}>

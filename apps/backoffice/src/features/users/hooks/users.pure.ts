@@ -7,6 +7,7 @@ import {
   type UsersListParams,
 } from '@sudosos/api';
 import { z } from 'zod';
+import { getApiErrorCode } from '../../../lib/api-error.pure';
 import { billingAddressShape } from '../../../lib/billing-address.pure';
 
 export const USER_DIRECTORY_TYPES = [
@@ -54,6 +55,41 @@ export interface UserDetailSearch {
 
 export function isLocalUserType(type: string | undefined): boolean {
   return type !== undefined && LOCAL_USER_TYPES.has(type);
+}
+
+export type ReopenActivation = 'gewis' | 'directory' | 'manual';
+
+export function reopenActivation(user: Pick<UserResponse, 'type' | 'memberId'>): ReopenActivation {
+  if (user.type === 'MEMBER' || user.memberId != null) return 'gewis';
+  return user.type === 'ORGAN' || user.type === 'INTEGRATION' ? 'directory' : 'manual';
+}
+
+export type ReopenProblem = 'emailInUse' | 'notDeleted' | 'invalidType' | 'failed';
+
+export function reopenProblem(error: unknown): ReopenProblem {
+  switch (getApiErrorCode(error)) {
+    case 'EMAIL_ALREADY_IN_USE':
+      return 'emailInUse';
+    case 'USER_NOT_DELETED':
+      return 'notDeleted';
+    case 'INVALID_USER_TYPE':
+      return 'invalidType';
+    default:
+      return 'failed';
+  }
+}
+
+export type SaveProblem = 'emailInUseError' | 'payoutRequestOpenError' | 'saveError';
+
+export function saveProblem(error: unknown): SaveProblem {
+  switch (getApiErrorCode(error)) {
+    case 'EMAIL_ALREADY_IN_USE':
+      return 'emailInUseError';
+    case 'PAYOUT_REQUEST_OPEN':
+      return 'payoutRequestOpenError';
+    default:
+      return 'saveError';
+  }
 }
 
 export function isDirectoryType(value: unknown): value is UserDirectoryType {

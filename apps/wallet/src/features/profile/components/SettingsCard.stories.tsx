@@ -68,6 +68,7 @@ const memberSettings: SettingsCardProps = {
   dataUse: {
     consent: consentOn,
     dataExport: exportReady,
+    payouts: true,
     terms: { state: 'ready', acceptance: { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' } },
     onRetryTerms,
   },
@@ -91,8 +92,9 @@ function Routed({ children }: { children: ReactNode }) {
     const root = createRootRoute({ component: Outlet });
     const home = createRoute({ getParentRoute: () => root, path: '/', component: () => children });
     const terms = createRoute({ getParentRoute: () => root, path: '/terms', component: () => null });
+    const payouts = createRoute({ getParentRoute: () => root, path: '/payouts', component: () => null });
     return createRouter({
-      routeTree: root.addChildren([home, terms]),
+      routeTree: root.addChildren([home, terms, payouts]),
       history: createMemoryHistory({ initialEntries: ['/'] }),
     });
   });
@@ -177,6 +179,7 @@ export const ReceiptsExpanded: Story = {
     await expect(canvas.getByRole('switch', { name: /purchase history/ })).toBeChecked();
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Download my data' })).toBeVisible());
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Read the terms' })).toBeVisible());
+    await expect(canvas.getByRole('link', { name: 'Request a payout' })).toHaveAttribute('href', '/payouts');
   },
 };
 
@@ -296,7 +299,10 @@ export const ReceiptsFailed: Story = {
 export const PrivacyOnly: Story = {
   name: 'Privacy row for an account without consent or export (laptop)',
   globals: { viewport: { value: 'desktop' } },
-  args: { receipts: memberSettings.receipts, dataUse: { consent: null, dataExport: null, terms: null, onRetryTerms } },
+  args: {
+    receipts: memberSettings.receipts,
+    dataUse: { consent: null, dataExport: null, payouts: false, terms: null, onRetryTerms },
+  },
   play: async ({ canvasElement }) => {
     const privacy = row(canvasElement, 'Privacy');
     await expect(privacy).toHaveAccessibleName('Privacy Request your data or close your account');
@@ -304,13 +310,17 @@ export const PrivacyOnly: Story = {
     await waitFor(() => expect(within(canvasElement).getByText(/Want a copy of your data/)).toBeVisible());
     await expect(within(canvasElement).queryByRole('switch')).toBeNull();
     await expect(within(canvasElement).queryByRole('button', { name: 'Download my data' })).toBeNull();
+    await expect(within(canvasElement).queryByRole('link', { name: 'Request a payout' })).toBeNull();
   },
 };
 
 export const PrivacyWithExport: Story = {
   name: 'Privacy row with personal data export and no consent switch (laptop)',
   globals: { viewport: { value: 'desktop' } },
-  args: { receipts: memberSettings.receipts, dataUse: { consent: null, dataExport: exportReady, terms: null, onRetryTerms } },
+  args: {
+    receipts: memberSettings.receipts,
+    dataUse: { consent: null, dataExport: exportReady, payouts: false, terms: null, onRetryTerms },
+  },
   play: async ({ canvasElement }) => {
     const privacy = row(canvasElement, 'Privacy');
     await expect(privacy).toHaveAccessibleName('Privacy Download your data or close your account');

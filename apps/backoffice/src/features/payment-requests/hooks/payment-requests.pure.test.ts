@@ -198,6 +198,10 @@ describe('actionProblem', () => {
       kind: 'translated',
       key: 'paymentInProgress',
     });
+    expect(actionProblem(new ApiError(409, 'x', { code: 'USER_INACTIVE' }))).toEqual({
+      kind: 'translated',
+      key: 'userInactive',
+    });
     expect(actionProblem(new ApiError(403, 'x', {}))).toEqual({
       kind: 'translated',
       key: 'forbidden',

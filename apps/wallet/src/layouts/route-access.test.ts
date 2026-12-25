@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canOpenPayouts,
   isGewiswebCallbackPath,
   isWalletSession,
   isOtherAppPath,
@@ -109,5 +110,21 @@ describe('isWalletSession', () => {
     expect(isWalletSession({ type: 'POINT_OF_SALE' }, token)).toBe(false);
     expect(isWalletSession({ type: 'INTEGRATION' }, token)).toBe(false);
     expect(isWalletSession({ type: 'MEMBER' }, jwt({ user: { id: 1 }, posId: 2 }))).toBe(false);
+  });
+});
+
+describe('canOpenPayouts', () => {
+  const token = `e30.${btoa('{}')}.sig`;
+  const user = { id: 1, type: 'MEMBER' };
+  const without = (denied: string) => (_action: unknown, _relation: unknown, resource: string) => resource !== denied;
+
+  it('needs a person who can be paid out, a full session and both grants', () => {
+    expect(canOpenPayouts({ user, token, can: () => true })).toBe(true);
+    expect(canOpenPayouts({ user: { ...user, type: 'LOCAL_USER' }, token, can: () => true })).toBe(true);
+    for (const type of ['LOCAL_ADMIN', 'ORGAN', 'INVOICE'])
+      expect(canOpenPayouts({ user: { ...user, type }, token, can: () => true })).toBe(false);
+    expect(canOpenPayouts({ user, token: `e30.${btoa('{"posId":3}')}.sig`, can: () => true })).toBe(false);
+    expect(canOpenPayouts({ user, token, can: without('PayoutRequest') })).toBe(false);
+    expect(canOpenPayouts({ user, token, can: without('Balance') })).toBe(false);
   });
 });

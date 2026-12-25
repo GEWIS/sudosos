@@ -15,6 +15,7 @@
     "waiveFines": "Waive fines",
     "convertType": "Convert account type",
     "deleteAccount": "Delete account",
+    "reopenAccount": "Reopen account",
     "manageInAccessControl": "Manage in Access control"
   },
   "types": {
@@ -164,6 +165,7 @@
     "saved": "Changes saved.",
     "saveError": "Could not save changes. Check the fields and try again.",
     "emailInUseError": "This email address is already in use by another local account.",
+    "payoutRequestOpenError": "Nothing was saved. This account stays inactive while its payout request waits. It becomes active again when the request is cancelled or denied, unless it was already inactive before the request.",
     "actionsTitle": "Account actions",
     "convertHint": "Switch between a GEWIS Member and a Local user account.",
     "convertToLocal": "Convert to Local user",
@@ -175,14 +177,35 @@
     "convertSuccess": "Account type updated.",
     "convertError": "Could not change account type. Try again.",
     "deleteRowTitle": "Archive account",
-    "deleteHint": "Permanently archives this account once the balance is EUR 0.00.",
+    "deleteHint": "Closes this account. The balance must be EUR 0.00.",
     "deleteSelfBlocked": "You cannot delete your own account.",
     "deleteNonZeroBlocked": "Balance must be EUR 0.00 before deleting.",
     "deleteBalanceUnknown": "Check that balance is EUR 0.00 before deleting.",
     "deleteConfirmTitle": "Delete {{name}}?",
-    "deleteConfirmBody": "This permanently archives the account. If an NFC card is linked, unlink it first so the card can be reused. This cannot be undone.",
+    "deleteConfirmBody": "This closes the account and unlinks its NFC card. An administrator can reopen the account later.",
     "deleteDepositPendingError": "This account has an open Stripe deposit. Wait for it to settle or cancel it before deleting.",
     "deleteError": "Could not delete this account. Ensure the balance is EUR 0.00 and try again."
+  },
+  "reopen": {
+    "rowTitle": "Reopen account",
+    "hint": "Opens this deleted account again.",
+    "confirmTitle": "Reopen {{name}}?",
+    "confirmBody": "The account comes back inactive.",
+    "activation": {
+      "gewis": "It becomes active at the next GEWIS sign-in, at the nightly sync, or when an administrator makes it active.",
+      "directory": "It becomes active at the next AD sync, or when an administrator makes it active.",
+      "manual": "It becomes active when an administrator makes it active."
+    },
+    "debt": "Going into debt stays off.",
+    "nfc": "An NFC card has to be linked again.",
+    "pending": "Reopening...",
+    "success": "The account is open again. It is still inactive.",
+    "errors": {
+      "emailInUse": "Another local account now uses this email address. Change the email address of that account first.",
+      "notDeleted": "This account is already open.",
+      "invalidType": "The account of a point of sale cannot be reopened.",
+      "failed": "Could not reopen this account. Try again."
+    }
   },
   "ledger": {
     "title": "Financial history",

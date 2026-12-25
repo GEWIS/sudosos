@@ -1,0 +1,101 @@
+{
+  "title": "Uitbetalingen",
+  "close": "Sluiten",
+  "retry": "Opnieuw proberen",
+  "states": {
+    "CREATED": "In afwachting",
+    "APPROVED": "Goedgekeurd",
+    "DENIED": "Afgewezen",
+    "CANCELLED": "Geannuleerd"
+  },
+  "explanations": {
+    "CREATED": "De penningmeester moet hier nog naar kijken. Je account is inactief zolang je wacht.",
+    "APPROVED": "Je saldo is van je account gehaald. De penningmeester maakt het met de hand over naar je bankrekening, dus het kan een paar dagen duren.",
+    "DENIED": "Je saldo is niet veranderd. Vragen? Mail <mail>{{email}}</mail>.",
+    "CANCELLED": "Je saldo is niet veranderd."
+  },
+  "card": {
+    "title": "Je saldo",
+    "loading": "Je saldo laden",
+    "failed": "Je saldo kon niet worden geladen.",
+    "available": "Je kunt je hele saldo laten uitbetalen naar je bankrekening. Dit is bedoeld voor als je van plan bent te stoppen met SudoSOS.",
+    "nothing": "Er is niets om uit te betalen.",
+    "request": "Uitbetaling aanvragen",
+    "view": "Aanvraag bekijken"
+  },
+  "list": {
+    "title": "Je aanvragen",
+    "loading": "Je aanvragen laden",
+    "failed": "Je aanvragen konden niet worden geladen.",
+    "pastEnd": "Er staat niets op deze pagina",
+    "firstPage": "Naar de eerste pagina",
+    "previous": "Nieuwer",
+    "next": "Ouder",
+    "pagination": "Pagina's",
+    "pageOf": "Pagina {{page}} van {{pages}}"
+  },
+  "detail": {
+    "title": "Uitbetalingsaanvraag",
+    "loading": "Aanvraag laden",
+    "failed": "Deze aanvraag kon niet worden geladen.",
+    "notFound": "Aanvraag niet gevonden",
+    "notFoundHint": "De aanvraag bestaat niet of is niet van jou.",
+    "byTreasurer": "Voor je aangevraagd door de penningmeester",
+    "closesAccount": "Je account wordt gesloten zodra de penningmeester deze aanvraag goedkeurt.",
+    "name": "Rekeninghouder",
+    "iban": "IBAN",
+    "history": "Wat er is gebeurd",
+    "pdf": "PDF downloaden"
+  },
+  "form": {
+    "titles": {
+      "payout": "Uitbetaling aanvragen",
+      "declineTerms": "Niet akkoord en uitbetaling aanvragen",
+      "closeAccount": "Niet akkoord, uitbetaling aanvragen en mijn account sluiten"
+    },
+    "amount": "Je hele saldo",
+    "name": "Naam op de bankrekening",
+    "iban": "IBAN",
+    "submit": "Aanvraag versturen",
+    "back": "Terug",
+    "consequences": {
+      "inactiveNow": "Je account wordt meteen inactief. Zolang je wacht kun je niets kopen en niet opwaarderen.",
+      "fullBalance": "Het uitbetaalde bedrag is gelijk aan het saldo op je account op het moment dat de penningmeester de aanvraag goedkeurt.",
+      "byHand": "De penningmeester maakt het geld met de hand over, dus het kan een paar dagen duren.",
+      "staysInactive": "Je account blijft na de uitbetaling inactief, totdat een beheerder het activeert.",
+      "keepsAccount": "Je houdt je account, maar je kunt het pas weer gebruiken als je akkoord gaat met de voorwaarden.",
+      "closesAccount": "Je account wordt gesloten zodra de penningmeester goedkeurt. Daarna kun je niet meer inloggen."
+    },
+    "validation": {
+      "accountNameRequired": "Vul de naam op de bankrekening in.",
+      "accountNameTooLong": "Gebruik maximaal 255 tekens.",
+      "ibanRequired": "Vul je IBAN in.",
+      "ibanInvalid": "Dit IBAN klopt niet. Controleer het op typefouten."
+    }
+  },
+  "cancel": {
+    "action": "Aanvraag annuleren",
+    "title": "Deze aanvraag annuleren?",
+    "description": "Je saldo blijft op je account staan. Wil je het later toch laten uitbetalen, dan doe je een nieuwe aanvraag.",
+    "keep": "Aanvraag houden",
+    "confirm": "Ja, aanvraag annuleren"
+  },
+  "terms": {
+    "declineTitle": "Ga je niet akkoord met de voorwaarden?",
+    "choices": "Je kunt je saldo laten uitbetalen naar je bankrekening.",
+    "contact": "Mail <mail>{{email}}</mail> om je account te sluiten.",
+    "debt": "Betaal eerst je schuld af. Mail <mail>{{email}}</mail> voor een betaallink.",
+    "waitingTitle": "Je uitbetalingsaanvraag",
+    "waiting": "Je kunt nog steeds akkoord gaan met de voorwaarden. Je account blijft inactief totdat de penningmeester deze aanvraag heeft behandeld.",
+    "closing": "Je account wordt gesloten zodra de penningmeester deze aanvraag goedkeurt. Wil je toch akkoord gaan met de voorwaarden, annuleer de aanvraag dan eerst."
+  },
+  "errors": {
+    "openRequestExists": "Je hebt al een aanvraag die in behandeling is.",
+    "insufficientBalance": "Er is niets om uit te betalen. Je saldo is veranderd.",
+    "depositPending": "Er wordt nog een opwaardering verwerkt. Probeer het later opnieuw.",
+    "invalidStateTransition": "Deze aanvraag was al behandeld.",
+    "maintenance": "SudoSOS is in onderhoud. Probeer het later opnieuw.",
+    "pdfFailed": "De PDF kon niet worden gemaakt. Probeer het later opnieuw.",
+    "generic": "Er ging iets mis. Controleer je verbinding en probeer het opnieuw."
+  }
+}

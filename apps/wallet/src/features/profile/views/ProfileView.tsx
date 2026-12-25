@@ -1,5 +1,6 @@
 import { useProfile, useSession, useTosStatus, type UserResponse } from '@sudosos/api';
 import type { ReactNode } from 'react';
+import { canOpenPayouts } from '../../../layouts/route-access.pure';
 import type { TermsState } from '../components/DataUsePanel';
 import { DetailsCard } from '../components/DetailsCard';
 import { ProfileHeading } from '../components/ProfileHeading';
@@ -99,6 +100,7 @@ function Profile({ id }: { id: number }) {
           terms,
           consent: !known || !sections.showConsent ? null : user ? { state: 'ready', ...consent } : { state: 'loading' },
           dataExport: !known || !sections.showDataExport ? null : user ? { state: 'ready', ...dataExport } : { state: 'loading' },
+          payouts: canOpenPayouts(session),
           onRetryTerms: () => void tos.refetch(),
         },
         password: known && sections.showPassword ? { state: user ? 'ready' : 'loading', ...passwordChange } : null,

@@ -27,7 +27,7 @@ const on: ConsentSwitchProps = {
 };
 
 function ConsentInDataUsePanel(props: ConsentSwitchProps) {
-  return <DataUsePanel consent={props} dataExport={null} terms={null} onRetryTerms={fn()} />;
+  return <DataUsePanel consent={props} dataExport={null} payouts={false} terms={null} onRetryTerms={fn()} />;
 }
 
 const meta: Meta<typeof ConsentInDataUsePanel> = {

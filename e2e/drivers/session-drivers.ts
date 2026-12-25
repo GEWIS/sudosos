@@ -1,3 +1,4 @@
+import { createHmac, randomInt } from 'node:crypto';
 import { expect, type Page, type Request, type Response } from '@playwright/test';
 import { getVerifyEnv, loginMockViaApi, type LocalLoginResponse } from '../fixtures/scenario';
 
@@ -188,4 +189,47 @@ export async function getWithToken(path: string, token: string): Promise<number>
     headers: { Authorization: `Bearer ${token}` },
   });
   return res.status;
+}
+
+function signGewiswebToken(claims: Record<string, unknown>, secret: string): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = `${encode({ alg: 'HS512', typ: 'JWT' })}.${encode(claims)}`;
+  return `${unsigned}.${createHmac('sha512', secret).update(unsigned).digest('base64url')}`;
+}
+
+export async function signInThroughGewisweb(
+  page: Page,
+  driver: WalletSessionDriver,
+  secret: string,
+  memberId = randomInt(900_000, 999_999),
+) {
+  const captured: { loginUrl?: URL } = {};
+  await page.route('https://gewis.nl/**', async (route) => {
+    captured.loginUrl = new URL(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>GEWIS</title>' });
+  });
+
+  await driver.open('/login');
+  await driver.button('Sign in with GEWIS').click();
+  await expect.poll(() => captured.loginUrl?.pathname).toBe(`/user/token/${process.env.GEWISWEB_PUBLIC_TOKEN}`);
+  const nonce = captured.loginUrl?.searchParams.get('nonce') ?? '';
+  expect(nonce.length).toBeGreaterThan(20);
+
+  const email = `s10-${memberId}@gewis.test`;
+  const now = Math.floor(Date.now() / 1000);
+  const token = signGewiswebToken(
+    {
+      iss: 'https://gewis.nl',
+      sub: String(memberId),
+      email,
+      given_name: 'Gerrit',
+      family_name: 'Webber',
+      is_18_plus: true,
+      nonce,
+      iat: now,
+      exp: now + 300,
+    },
+    secret,
+  );
+  return { email, token };
 }

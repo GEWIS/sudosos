@@ -140,10 +140,12 @@ vi.mock('@tanstack/react-router', async (original) => ({
 vi.mock('../components/UserOverviewTab', () => ({
   UserOverviewTab: ({
     user,
+    canReopen,
     canUpdateField,
     onDeleted,
   }: {
     user: UserResponse;
+    canReopen: boolean;
     canUpdateField: (field: keyof EditableUserFormValues) => boolean;
     onDeleted: () => void;
   }) => (
@@ -152,6 +154,7 @@ vi.mock('../components/UserOverviewTab', () => ({
       <span data-testid="mock-can-update-firstName">
         {String(canUpdateField('firstName'))}
       </span>
+      <span data-testid="mock-can-reopen">{String(canReopen)}</span>
       <button onClick={onDeleted} type="button">
         Trigger deleted
       </button>
@@ -977,6 +980,47 @@ describe('UserBalanceCard', () => {
     expect(queryButton('Save changes', harness.host ?? document.body)).toBeUndefined();
     expect(queryButton('Waive fines', harness.host ?? document.body)).toBeUndefined();
     expect(queryButton('View fine breakdown', harness.host ?? document.body)).toBeDefined();
+  });
+});
+
+describe('offering to reopen an account', () => {
+  const DELETE_ALL: PermissionEntry = {
+    action: 'delete',
+    relation: 'all',
+    resource: 'User',
+    attributes: ['*'],
+  };
+  const GET_ALL: PermissionEntry = { ...DELETE_ALL, action: 'get' };
+  const DELETE_ORGAN: PermissionEntry = { ...DELETE_ALL, relation: 'organ' };
+
+  it.each<[string, UserResponse, PermissionEntry[], string]>([
+    ['a deleted member', deletedMember, [GET_ALL, DELETE_ALL], 'true'],
+    ['an open account', memberUser, [GET_ALL, DELETE_ALL], 'false'],
+    [
+      'a deleted point of sale',
+      { ...deletedMember, type: 'POINT_OF_SALE' },
+      [GET_ALL, DELETE_ALL],
+      'false',
+    ],
+    ['a deleted member without the grant', deletedMember, [GET_ALL, DELETE_ORGAN], 'false'],
+  ])('for %s', (_name, user, permissions, expected) => {
+    mocks.session.mockReturnValue({
+      user: { id: 1, type: 'LOCAL_USER', firstName: 'Vera', lastName: 'Viewer' },
+      organs: [{ id: user.id, firstName: 'Own', lastName: 'Organ' }] as SessionOrgan[],
+      can: makeCan(permissions),
+    });
+    mocks.useUser.mockReturnValue({
+      data: user,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mocks.params = { userId: String(user.id) };
+    render(<UserDetailView />);
+    expect(harness.host?.querySelector('[data-testid="mock-can-reopen"]')?.textContent).toBe(
+      expected,
+    );
   });
 });
 

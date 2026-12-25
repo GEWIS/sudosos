@@ -6,9 +6,9 @@
   "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
   "close": "Sluiten",
   "inactive": {
-    "member": "Je account is inactief. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Klopt dit niet? Mail dan naar <mail>{{email}}</mail>.",
-    "since": "Je account is inactief sinds {{date}}. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Mail naar <mail>{{email}}</mail> om het weer te activeren.",
-    "other": "Je account is inactief. Je kunt nog opwaarderen en je geschiedenis bekijken, maar niet afrekenen aan de kassa. Mail naar <mail>{{email}}</mail> om het weer te activeren."
+    "member": "Je account is inactief. Je kunt je geschiedenis bekijken en een schuld aflossen, maar niet afrekenen aan de kassa of opwaarderen. Klopt dit niet? Mail dan naar <mail>{{email}}</mail>.",
+    "since": "Je account is inactief sinds {{date}}. Je kunt je geschiedenis bekijken en een schuld aflossen, maar niet afrekenen aan de kassa of opwaarderen. Mail naar <mail>{{email}}</mail> om het weer te activeren.",
+    "other": "Je account is inactief. Je kunt je geschiedenis bekijken en een schuld aflossen, maar niet afrekenen aan de kassa of opwaarderen. Mail naar <mail>{{email}}</mail> om het weer te activeren."
   },
   "details": {
     "title": "Je gegevens",
@@ -84,6 +84,7 @@
     "exportDownloaded": "Je gegevens zijn gedownload.",
     "exportFailed": "Je gegevens konden niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
     "closeAccount": "Wil je je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is.",
+    "requestPayout": "Uitbetaling aanvragen",
     "yourData": "Jouw gegevens",
     "statement": "Privacyverklaring"
   },

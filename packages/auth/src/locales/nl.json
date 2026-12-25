@@ -58,6 +58,7 @@
     "accept": "Accepteren en doorgaan",
     "accepting": "Bezig met accepteren...",
     "versionChanged": "Er is een nieuwe versie van de algemene voorwaarden gepubliceerd. Lees deze en accepteer opnieuw.",
+    "payoutRequestOpen": "Je hebt gevraagd om je account te sluiten. Annuleer die uitbetalingsaanvraag voordat je akkoord gaat met de voorwaarden.",
     "loadFailed": "De algemene voorwaarden konden niet worden geladen."
   },
   "qr": {

@@ -18,12 +18,21 @@ export interface DataUsePanelProps {
   terms: TermsState | null;
   consent: ConsentSwitchProps | null;
   dataExport: DataExportProps | null;
+  payouts: boolean;
   onRetryTerms: () => void;
 }
 
-export function DataUsePanel({ terms, consent, dataExport, onRetryTerms }: DataUsePanelProps) {
+export function DataUsePanel({ terms, consent, dataExport, payouts, onRetryTerms }: DataUsePanelProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const { privacy } = contactAddresses();
+  const payoutLink = payouts ? (
+    <>
+      {' '}
+      <Link className={textLinkClass} to="/payouts">
+        {t('privacy.requestPayout')}
+      </Link>
+    </>
+  ) : null;
 
   return (
     <div className="grid gap-4">
@@ -35,12 +44,15 @@ export function DataUsePanel({ terms, consent, dataExport, onRetryTerms }: DataU
             {dataExport ? (
               t('privacy.exportDescription')
             ) : (
-              <Trans
-                t={t}
-                i18nKey="privacy.data"
-                values={{ email: privacy }}
-                components={{ mail: <MailLink email={privacy} /> }}
-              />
+              <>
+                <Trans
+                  t={t}
+                  i18nKey="privacy.data"
+                  values={{ email: privacy }}
+                  components={{ mail: <MailLink email={privacy} /> }}
+                />
+                {payoutLink}
+              </>
             )}
           </p>
         </div>
@@ -53,6 +65,7 @@ export function DataUsePanel({ terms, consent, dataExport, onRetryTerms }: DataU
               values={{ email: privacy }}
               components={{ mail: <MailLink email={privacy} /> }}
             />
+            {payoutLink}
           </p>
         ) : null}
       </div>

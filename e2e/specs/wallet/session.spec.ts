@@ -1,7 +1,11 @@
-import { createHmac, randomInt } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { AppShellDriver } from '../../drivers/app-drivers';
-import { decodeJwt, getWithToken, WalletSessionDriver } from '../../drivers/session-drivers';
+import {
+  decodeJwt,
+  getWithToken,
+  signInThroughGewisweb,
+  WalletSessionDriver,
+} from '../../drivers/session-drivers';
 import { getVerifyEnv, scenario } from '../../fixtures/scenario';
 
 const PRE_TOS_ALLOW_LIST = [
@@ -10,6 +14,8 @@ const PRE_TOS_ALLOW_LIST = [
   /^POST \/users\/accept-tos$/,
   /^GET \/users\/\d+\/tos$/,
   /^GET \/authentication\/refresh-token$/,
+  /^GET \/balances$/,
+  /^GET \/users\/\d+\/payout-requests$/,
 ];
 
 const STRONG_PASSWORD = 'NewPassw0rd!';
@@ -21,45 +27,6 @@ async function holdRequest(page: Page, pattern: string) {
   });
   await page.route(pattern, capture, { times: 1 });
   return { pending };
-}
-
-function signGewiswebToken(claims: Record<string, unknown>, secret: string): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const unsigned = `${encode({ alg: 'HS512', typ: 'JWT' })}.${encode(claims)}`;
-  return `${unsigned}.${createHmac('sha512', secret).update(unsigned).digest('base64url')}`;
-}
-
-async function signInThroughGewisweb(page: Page, driver: WalletSessionDriver, secret: string) {
-  const captured: { loginUrl?: URL } = {};
-  await page.route('https://gewis.nl/**', async (route) => {
-    captured.loginUrl = new URL(route.request().url());
-    await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>GEWIS</title>' });
-  });
-
-  await driver.open('/login');
-  await driver.button('Sign in with GEWIS').click();
-  await expect.poll(() => captured.loginUrl?.pathname).toBe(`/user/token/${process.env.GEWISWEB_PUBLIC_TOKEN}`);
-  const nonce = captured.loginUrl?.searchParams.get('nonce') ?? '';
-  expect(nonce.length).toBeGreaterThan(20);
-
-  const memberId = randomInt(900_000, 999_999);
-  const email = `s10-${memberId}@gewis.test`;
-  const now = Math.floor(Date.now() / 1000);
-  const token = signGewiswebToken(
-    {
-      iss: 'https://gewis.nl',
-      sub: String(memberId),
-      email,
-      given_name: 'Gerrit',
-      family_name: 'Webber',
-      is_18_plus: true,
-      nonce,
-      iat: now,
-      exp: now + 300,
-    },
-    secret,
-  );
-  return { email, token };
 }
 
 test.describe('wallet/session', () => {
