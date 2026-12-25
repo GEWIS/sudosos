@@ -16,7 +16,6 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
-  cn,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -31,7 +30,7 @@ import {
   type TransactionsTransfersSearch,
 } from '../hooks/searchParams.pure';
 import { AccountPicker } from './AccountPicker';
-import { DateRangePicker } from './DateRangePicker';
+import { DateRangeFields } from './DateRangeFields';
 import { BUYER_ACCOUNT_TYPES, TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 
 export type TransactionsListState = 'loading' | 'error' | 'loaded';
@@ -86,7 +85,7 @@ function SelectAll({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label className="whitespace-nowrap text-xs" htmlFor={id} id={`${id}-label`}>
+      <Label className="whitespace-nowrap" htmlFor={id} id={`${id}-label`}>
         {label}
       </Label>
       <Select
@@ -249,138 +248,130 @@ export function TransactionsTabContent({
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <Card className="shrink-0" data-testid="transactions-filters-card">
         <CardContent className="p-3">
-          <div className="flex items-end gap-2">
-            <div
-              className="grid min-w-0 flex-1 grid-cols-1 items-end gap-2 sm:grid-cols-2 lg:grid-cols-4"
-              data-testid="transactions-filters-row"
-            >
-              <DateRangePicker
-                className="sm:col-span-2"
-                id={`${id}-period`}
-                onChange={({ since, until }) => onSearchChange({ since, until, page: 1 })}
-                since={search.since}
-                until={search.until}
+          <div
+            className="grid grid-cols-2 items-end gap-x-2 gap-y-3 lg:grid-cols-3 xl:grid-cols-5"
+            data-testid="transactions-filters-row"
+          >
+            <DateRangeFields
+              onChange={(patch) => onSearchChange({ ...patch, page: 1 })}
+              since={search.since}
+              until={search.until}
+            />
+
+            {canListUsers ? (
+              <AccountPicker
+                allowedTypes={BUYER_ACCOUNT_TYPES}
+                className="min-w-0"
+                enabled={canListUsers}
+                key={`buyer-${search.buyer ?? 'none'}`}
+                label={t('filters.buyer')}
+                onChange={(buyer) => onSearchChange({ buyer, page: 1 })}
+                placeholder={t('filters.accountPlaceholder')}
+                value={search.buyer}
               />
+            ) : null}
 
-              {canListUsers ? (
-                <AccountPicker
-                  allowedTypes={BUYER_ACCOUNT_TYPES}
-                  className="min-w-0"
-                  enabled={canListUsers}
-                  key={`buyer-${search.buyer ?? 'none'}`}
-                  label={t('filters.buyer')}
-                  onChange={(buyer) => onSearchChange({ buyer, page: 1 })}
-                  placeholder={t('filters.accountPlaceholder')}
-                  value={search.buyer}
-                />
-              ) : null}
-
-              {organMode ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label className="whitespace-nowrap text-xs" htmlFor={`${id}-organ`} id={`${id}-organ-label`}>
-                    {t('filters.organ')}
-                  </Label>
-                  <Select
-                    onValueChange={(value) => onSearchChange({ organ: Number.parseInt(value, 10), page: 1 })}
-                    value={selectedOrganId !== undefined ? String(selectedOrganId) : ''}
-                  >
-                    <SelectTrigger aria-labelledby={`${id}-organ-label`} id={`${id}-organ`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {organs.map((organ) => (
-                        <SelectItem key={organ.id} value={String(organ.id)}>
-                          {organ.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : canListUsers ? (
-                <AccountPicker
-                  allowedTypes={TRANSFER_ACCOUNT_TYPES}
-                  className="min-w-0"
-                  enabled={canListUsers}
-                  key={`seller-${search.seller ?? 'none'}`}
-                  label={t('filters.seller')}
-                  onChange={(seller) => onSearchChange({ seller, page: 1 })}
-                  placeholder={t('filters.accountPlaceholder')}
-                  value={search.seller}
-                />
-              ) : null}
-
-              {canListUsers ? (
-                <AccountPicker
-                  allowedTypes={TRANSFER_ACCOUNT_TYPES}
-                  className="min-w-0"
-                  enabled={canListUsers}
-                  key={`cashier-${search.cashier ?? 'none'}`}
-                  label={t('filters.cashier')}
-                  onChange={(cashier) => onSearchChange({ cashier, page: 1 })}
-                  placeholder={t('filters.accountPlaceholder')}
-                  value={search.cashier}
-                />
-              ) : null}
-
-              {canListPos ? (
-                <SelectAll
-                  allLabel={t('filters.allPointsOfSale')}
-                  id={`${id}-pos`}
-                  label={t('filters.pointOfSale')}
-                  onChange={(pos) => onSearchChange({ pos, page: 1 })}
-                  options={posOptions}
-                  value={search.pos}
-                />
-              ) : null}
-
-              {canListProducts ? (
-                <SelectAll
-                  allLabel={t('filters.allProducts')}
-                  id={`${id}-product`}
-                  label={t('filters.product')}
-                  onChange={(product) => onSearchChange({ product, page: 1 })}
-                  options={productOptions}
-                  value={search.product}
-                />
-              ) : null}
-
+            {organMode ? (
               <div className="flex flex-col gap-1.5">
-                <Label className="whitespace-nowrap text-xs" htmlFor={`${id}-number`}>
-                  {t('filters.transactionNumber')}
+                <Label className="whitespace-nowrap" htmlFor={`${id}-organ`} id={`${id}-organ-label`}>
+                  {t('filters.organ')}
                 </Label>
-                <div className="relative">
-                  <Search
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                  />
-                  <Input
-                    className="pl-9"
-                    id={`${id}-number`}
-                    min={1}
-                    onChange={(event) => {
-                      const raw = event.target.value.trim();
-                      const parsed = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : undefined;
-                      onSearchChange({ id: parsed && parsed > 0 ? parsed : undefined, page: 1 });
-                    }}
-                    placeholder={t('filters.transactionNumberPlaceholder')}
-                    type="number"
-                    value={search.id ?? ''}
-                  />
-                </div>
+                <Select
+                  onValueChange={(value) => onSearchChange({ organ: Number.parseInt(value, 10), page: 1 })}
+                  value={selectedOrganId !== undefined ? String(selectedOrganId) : ''}
+                >
+                  <SelectTrigger aria-labelledby={`${id}-organ-label`} id={`${id}-organ`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {organs.map((organ) => (
+                      <SelectItem key={organ.id} value={String(organ.id)}>
+                        {organ.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : canListUsers ? (
+              <AccountPicker
+                allowedTypes={TRANSFER_ACCOUNT_TYPES}
+                className="min-w-0"
+                enabled={canListUsers}
+                key={`seller-${search.seller ?? 'none'}`}
+                label={t('filters.seller')}
+                onChange={(seller) => onSearchChange({ seller, page: 1 })}
+                placeholder={t('filters.accountPlaceholder')}
+                value={search.seller}
+              />
+            ) : null}
+
+            {canListUsers ? (
+              <AccountPicker
+                allowedTypes={TRANSFER_ACCOUNT_TYPES}
+                className="min-w-0"
+                enabled={canListUsers}
+                key={`cashier-${search.cashier ?? 'none'}`}
+                label={t('filters.cashier')}
+                onChange={(cashier) => onSearchChange({ cashier, page: 1 })}
+                placeholder={t('filters.accountPlaceholder')}
+                value={search.cashier}
+              />
+            ) : null}
+
+            {canListPos ? (
+              <SelectAll
+                allLabel={t('filters.allPointsOfSale')}
+                id={`${id}-pos`}
+                label={t('filters.pointOfSale')}
+                onChange={(pos) => onSearchChange({ pos, page: 1 })}
+                options={posOptions}
+                value={search.pos}
+              />
+            ) : null}
+
+            {canListProducts ? (
+              <SelectAll
+                allLabel={t('filters.allProducts')}
+                id={`${id}-product`}
+                label={t('filters.product')}
+                onChange={(product) => onSearchChange({ product, page: 1 })}
+                options={productOptions}
+                value={search.product}
+              />
+            ) : null}
+
+            <div className="flex flex-col gap-1.5">
+              <Label className="whitespace-nowrap" htmlFor={`${id}-number`}>
+                {t('filters.transactionNumber')}
+              </Label>
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  className="pl-9"
+                  id={`${id}-number`}
+                  min={1}
+                  onChange={(event) => {
+                    const raw = event.target.value.trim();
+                    const parsed = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : undefined;
+                    onSearchChange({ id: parsed && parsed > 0 ? parsed : undefined, page: 1 });
+                  }}
+                  placeholder={t('filters.transactionNumberPlaceholder')}
+                  type="number"
+                  value={search.id ?? ''}
+                />
               </div>
             </div>
-            <div className="flex shrink-0 items-end">
-              <Button
-                aria-hidden={!hasActiveTransactionFilters(search) || undefined}
-                className={cn('whitespace-nowrap', !hasActiveTransactionFilters(search) && 'invisible')}
-                disabled={!hasActiveTransactionFilters(search)}
-                onClick={onClearFilters}
-                tabIndex={hasActiveTransactionFilters(search) ? undefined : -1}
-                variant="outline"
-              >
-                {t('actions.clearFilters')}
-              </Button>
-            </div>
+            <Button
+              className="col-start-2 justify-self-end whitespace-nowrap lg:col-start-3 xl:col-start-5"
+              disabled={!hasActiveTransactionFilters(search)}
+              onClick={onClearFilters}
+              variant="outline"
+            >
+              {t('actions.clearFilters')}
+            </Button>
           </div>
         </CardContent>
       </Card>

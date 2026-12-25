@@ -408,9 +408,10 @@ describe('transactions-transfers views', () => {
     const router = await renderAt('/transactions-transfers?tab=transactions&buyer=1&since=2026-12-01');
     await pickAccount('Buyer', 'Carla Gamma');
     await vi.waitFor(() => expect(decodeURIComponent(router.state.location.href)).toMatch(/buyer=(?:"4"|4)/));
-    await act(async () => inputByLabel('From').click());
-    const endDay = document.querySelector<HTMLButtonElement>('button[data-date="2026-12-22"]');
-    await act(async () => endDay!.click());
+    await act(async () => buttonByText('Open calendar for Until').click());
+    await act(async () => buttonByText('Previous month').click());
+    await act(async () => buttonByText('Next month').click());
+    await act(async () => buttonByText('Tuesday, December 22, 2026').click());
     await vi.waitFor(() =>
       expect(decodeURIComponent(router.state.location.href)).toMatch(/until=(?:"2026-12-22"|2026-12-22)/),
     );

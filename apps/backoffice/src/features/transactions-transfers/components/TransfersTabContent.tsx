@@ -14,7 +14,7 @@ import {
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import { formatDateTime, searchRecord, userFullName } from '../hooks/format.pure';
@@ -29,7 +29,7 @@ import {
 import { summaryGroups, summaryTotals } from '../hooks/summary.pure';
 import { transferCategory } from '../hooks/transferCategory.pure';
 import { AccountPicker } from './AccountPicker';
-import { DateRangePicker } from './DateRangePicker';
+import { DateRangeFields } from './DateRangeFields';
 
 export type TransfersListState = 'loading' | 'error' | 'loaded';
 export type SummaryListState = 'loading' | 'error' | 'loaded';
@@ -166,7 +166,6 @@ export function TransfersTabContent({
   onSelectTransfer,
 }: TransfersTabContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
-  const id = useId();
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const rowLinkState = breadcrumbLinkState([
     {
@@ -332,52 +331,45 @@ export function TransfersTabContent({
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <Card className="shrink-0" data-testid="transfers-filters-card">
         <CardContent className="p-3">
-          <div className="flex items-end gap-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-end gap-1.5" data-testid="transfers-filters-row">
-              <DateRangePicker
-                className="min-w-[17rem] flex-[2_1_17rem]"
-                id={`${id}-period`}
-                onChange={({ since, until }) => onSearchChange({ since, until, page: 1 })}
-                since={search.since}
-                until={search.until}
+          <div className="flex flex-wrap items-end gap-x-2 gap-y-3" data-testid="transfers-filters-row">
+            <DateRangeFields
+              className="min-w-36 flex-1"
+              onChange={(patch) => onSearchChange({ ...patch, page: 1 })}
+              since={search.since}
+              until={search.until}
+            />
+            {canListUsers ? (
+              <AccountPicker
+                allowedTypes={TRANSFER_ACCOUNT_TYPES}
+                className="min-w-36 flex-1"
+                enabled={canListUsers}
+                key={`from-${search.from ?? 'none'}`}
+                label={t('filters.from')}
+                onChange={(from) => onSearchChange({ from, page: 1 })}
+                placeholder={t('filters.accountPlaceholder')}
+                value={search.from}
               />
-              {canListUsers ? (
-                <AccountPicker
-                  allowedTypes={TRANSFER_ACCOUNT_TYPES}
-                  className="min-w-[8.5rem] flex-1"
-                  enabled={canListUsers}
-                  key={`from-${search.from ?? 'none'}`}
-                  label={t('filters.from')}
-                  onChange={(from) => onSearchChange({ from, page: 1 })}
-                  placeholder={t('filters.accountPlaceholder')}
-                  value={search.from}
-                />
-              ) : null}
-              {canListUsers ? (
-                <AccountPicker
-                  allowedTypes={TRANSFER_ACCOUNT_TYPES}
-                  className="min-w-[8.5rem] flex-1"
-                  enabled={canListUsers}
-                  key={`to-${search.to ?? 'none'}`}
-                  label={t('filters.to')}
-                  onChange={(to) => onSearchChange({ to, page: 1 })}
-                  placeholder={t('filters.accountPlaceholder')}
-                  value={search.to}
-                />
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-end">
-              <Button
-                aria-hidden={!hasActiveTransferFilters(search) || undefined}
-                className={cn('whitespace-nowrap', !hasActiveTransferFilters(search) && 'invisible')}
-                disabled={!hasActiveTransferFilters(search)}
-                onClick={onClearFilters}
-                tabIndex={hasActiveTransferFilters(search) ? undefined : -1}
-                variant="outline"
-              >
-                {t('actions.clearFilters')}
-              </Button>
-            </div>
+            ) : null}
+            {canListUsers ? (
+              <AccountPicker
+                allowedTypes={TRANSFER_ACCOUNT_TYPES}
+                className="min-w-36 flex-1"
+                enabled={canListUsers}
+                key={`to-${search.to ?? 'none'}`}
+                label={t('filters.to')}
+                onChange={(to) => onSearchChange({ to, page: 1 })}
+                placeholder={t('filters.accountPlaceholder')}
+                value={search.to}
+              />
+            ) : null}
+            <Button
+              className="ml-auto whitespace-nowrap"
+              disabled={!hasActiveTransferFilters(search)}
+              onClick={onClearFilters}
+              variant="outline"
+            >
+              {t('actions.clearFilters')}
+            </Button>
           </div>
         </CardContent>
       </Card>

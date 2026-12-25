@@ -56,12 +56,6 @@ function inputByLabel(text: string): HTMLInputElement {
   return input;
 }
 
-function dayByIso(iso: string): HTMLButtonElement {
-  const day = document.querySelector<HTMLButtonElement>(`button[data-date="${iso}"]`);
-  if (!day) throw new Error(`No calendar day ${iso}`);
-  return day;
-}
-
 function buttonByText(text: string | RegExp, root: ParentNode = document.body): HTMLButtonElement {
   const button = [...root.querySelectorAll('button')].find((candidate) =>
     typeof text === 'string'
@@ -182,14 +176,10 @@ describe('TransactionsTabContent', () => {
 
     expect(inputByLabel('From').value).toBe('21/12/2026');
     expect(inputByLabel('Until').value).toBe('22/12/2026');
-    await act(async () => inputByLabel('From').click());
-    await act(async () => dayByIso('2026-12-20').click());
-    await act(async () => dayByIso('2026-12-23').click());
-    expect(onSearchChange).toHaveBeenLastCalledWith({
-      since: '2026-12-20',
-      until: '2026-12-23',
-      page: 1,
-    });
+    await act(async () => setInputValue(inputByLabel('From'), '20/12/2026'));
+    expect(onSearchChange).toHaveBeenLastCalledWith({ since: '2026-12-20', page: 1 });
+    await act(async () => setInputValue(inputByLabel('Until'), '23/12/2026'));
+    expect(onSearchChange).toHaveBeenLastCalledWith({ until: '2026-12-23', page: 1 });
     const number = inputByLabel('Transaction number');
     await act(async () => setInputValue(number, '7'));
     expect(onSearchChange).toHaveBeenLastCalledWith({ id: 7, page: 1 });
@@ -325,14 +315,10 @@ describe('TransfersTabContent', () => {
 
     expect(inputByLabel('From').value).toBe('01/11/2026');
     expect(inputByLabel('Until').value).toBe('30/11/2026');
-    await act(async () => inputByLabel('From').click());
-    await act(async () => dayByIso('2026-11-02').click());
-    await act(async () => dayByIso('2026-11-15').click());
-    expect(onSearchChange).toHaveBeenLastCalledWith({
-      since: '2026-11-02',
-      until: '2026-11-15',
-      page: 1,
-    });
+    await act(async () => setInputValue(inputByLabel('From'), '02/11/2026'));
+    expect(onSearchChange).toHaveBeenLastCalledWith({ since: '2026-11-02', page: 1 });
+    await act(async () => setInputValue(inputByLabel('Until'), '15/11/2026'));
+    expect(onSearchChange).toHaveBeenLastCalledWith({ until: '2026-11-15', page: 1 });
     await pickAccount('From account', 'Anna Alpha');
     expect(onSearchChange).toHaveBeenLastCalledWith({ from: 1, page: 1 });
     await pickAccount('To account', 'Bram Beta');

@@ -287,8 +287,10 @@ test.describe('backoffice/transactions-transfers', () => {
     expect(driver.searchParam('until')).toBe(TUESDAY);
 
     await driver.goBack();
-    expect(driver.searchParam('since')).toBeNull();
-    expect(driver.searchParam('until')).toBeNull();
+    await expect.poll(() => driver.searchParam('until')).toBeNull();
+    expect(driver.searchParam('since')).toBe(TUESDAY);
+    await driver.goBack();
+    await expect.poll(() => driver.searchParam('since')).toBeNull();
     await expect(driver.transactionLink(bramTuesday!.transactionId)).toBeVisible();
     await expect(driver.transactionLink(bramMonday!.transactionId)).toBeVisible();
 
