@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   attachableTo,
+  automaticTheme,
   canListOrgans,
   canListRoles,
   createPosSchema,
@@ -220,6 +221,7 @@ describe('editing', () => {
     expect(isPosDraftDirty({ ...saved, useAuthentication: true }, saved)).toBe(true);
     expect(isPosDraftDirty({ ...saved, containers: [] }, saved)).toBe(true);
     expect(isPosDraftDirty({ ...saved, cashierRoleIds: [] }, saved)).toBe(true);
+    expect(isPosDraftDirty({ ...saved, themeOverride: 'ivv-navy' }, saved)).toBe(true);
   });
 
   it('leaves cashier roles out of the update unless they changed in cashier mode', () => {
@@ -233,6 +235,21 @@ describe('editing', () => {
     expect(
       toPosUpdate({ ...saved, cashierRoleIds: [], useAuthentication: true }, saved),
     ).not.toHaveProperty('cashierRoleIds');
+  });
+
+  it('only sends the theme when it changed, and null to make it automatic again', () => {
+    expect(toPosUpdate({ ...saved, name: 'New' }, saved)).not.toHaveProperty('themeOverride');
+    const picked = { ...saved, themeOverride: 'ivv-navy' };
+    expect(toPosUpdate(picked, saved).themeOverride).toBe('ivv-navy');
+    expect(toPosUpdate(saved, picked).themeOverride).toBeNull();
+  });
+
+  it('only knows the theme of the owner while the till shows it', () => {
+    const green = { ...POS, theme: 'grolsch-green' };
+    expect(automaticTheme(green)).toBe('grolsch-green');
+    expect(automaticTheme(POS)).toBe('sudosos-red');
+    expect(automaticTheme({ ...green, themeOverride: 'grolsch-green' })).toBeUndefined();
+    expect(automaticTheme({ ...POS, useAuthentication: true })).toBeUndefined();
   });
 
   it('toggles roles and containers', () => {

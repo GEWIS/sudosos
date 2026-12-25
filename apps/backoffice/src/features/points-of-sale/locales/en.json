@@ -120,9 +120,16 @@
   },
   "settings": {
     "title": "Settings",
-    "theme": "Theme",
     "saved": "Point of sale saved.",
     "notice": "Changes take effect on the till automatically."
+  },
+  "theme": {
+    "label": "Theme",
+    "automatic": "Automatic",
+    "ownerThemeHint": "Follows the owner, now {{theme}}.",
+    "ownerHint": "Follows the theme of the owner.",
+    "selfServiceHint": "Self-service tills show SudoSOS red.",
+    "pickedHint": "Only applies to this till."
   },
   "themes": {
     "sudosos-red": "SudoSOS red",

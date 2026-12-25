@@ -352,6 +352,7 @@
       "organId": "Organ",
       "organName": "Organ name",
       "theme": "Theme",
+      "themeOverride": "Own theme",
       "themeTier": "Theme level",
       "duration": "Duration (seconds)",
       "startDate": "Start",

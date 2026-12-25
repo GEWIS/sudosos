@@ -10,7 +10,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Collapse,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -18,7 +17,6 @@ import {
   DialogTitle,
   FormField,
   Input,
-  isGewisTheme,
 } from '@sudosos/ui';
 import { Plus } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
@@ -42,6 +40,7 @@ import { ContainerPicker } from './ContainerPicker';
 import { ModeCheckbox } from './ModeCheckbox';
 import { PosContainerList } from './PosContainerList';
 import { PosPairedDevices } from './PosPairedDevices';
+import { PosThemeField, PosThemeReadout } from './PosThemeField';
 
 export interface PosOverviewTabProps {
   pointOfSale: PointOfSaleWithContainersResponse;
@@ -102,7 +101,6 @@ export function PosOverviewTab({
   const ownerName = personName(pointOfSale.owner);
   const canAddContainers = canEdit && canListContainers;
   const rolesEditable = canEdit && canPickRoles && !values.useAuthentication;
-  const theme = isGewisTheme(pointOfSale.theme) ? pointOfSale.theme : null;
 
   function edit(patch: Partial<PosDraft>) {
     setJustSaved(false);
@@ -270,22 +268,18 @@ export function PosOverviewTab({
                 ) : null}
               </section>
 
-              {theme ? (
-                <Collapse open={!values.useAuthentication}>
-                  <dl className="flex items-center justify-between gap-3 border-t border-border/70 pt-4 text-sm">
-                    <dt className="text-muted-foreground">{t('points-of-sale.settings.theme')}</dt>
-                    <dd className="flex min-w-0 items-center gap-2 text-foreground">
-                      <span className="flex" data-theme={theme}>
-                        <span
-                          aria-hidden="true"
-                          className="size-3.5 rounded-full border border-border bg-primary"
-                        />
-                      </span>
-                      {t(`points-of-sale.themes.${theme}`)}
-                    </dd>
-                  </dl>
-                </Collapse>
-              ) : null}
+              <div className="border-t border-border/70 pt-4">
+                {canEdit ? (
+                  <PosThemeField
+                    disabled={isSaving}
+                    draft={values}
+                    onChange={(themeOverride) => edit({ themeOverride })}
+                    pointOfSale={pointOfSale}
+                  />
+                ) : (
+                  <PosThemeReadout pointOfSale={pointOfSale} />
+                )}
+              </div>
 
               {canEdit ? (
                 <div className="space-y-3 border-t border-border/70 pt-4">

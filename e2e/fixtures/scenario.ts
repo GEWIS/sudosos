@@ -1313,6 +1313,7 @@ export interface InspectedPosResult {
     id: number;
     name: string;
     useAuthentication: boolean;
+    themeOverride: string | null;
     currentRevision: number;
     deletedAt: string | null;
     ownerId: number;

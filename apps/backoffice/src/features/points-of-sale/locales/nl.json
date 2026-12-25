@@ -120,9 +120,16 @@
   },
   "settings": {
     "title": "Instellingen",
-    "theme": "Thema",
     "saved": "Kassa opgeslagen.",
     "notice": "Wijzigingen zijn automatisch zichtbaar op de kassa."
+  },
+  "theme": {
+    "label": "Thema",
+    "automatic": "Automatisch",
+    "ownerThemeHint": "Volgt de eigenaar, nu {{theme}}.",
+    "ownerHint": "Volgt het thema van de eigenaar.",
+    "selfServiceHint": "Zelfbedieningskassa's zijn SudoSOS-rood.",
+    "pickedHint": "Geldt alleen voor deze kassa."
   },
   "themes": {
     "sudosos-red": "SudoSOS-rood",
