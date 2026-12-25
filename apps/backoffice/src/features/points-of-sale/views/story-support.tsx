@@ -24,7 +24,7 @@ import {
 } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { expect, spyOn, waitFor, within } from 'storybook/test';
+import { expect, spyOn, within } from 'storybook/test';
 import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
 
 const backofficeLocales = import.meta.glob<{ default: LocaleTree }>(
@@ -177,7 +177,8 @@ export function stubContainers(records: ContainerResponse[] = CONTAINERS, status
 
 export async function openedDialog() {
   const dialog = await within(document.body).findByRole('dialog');
-  await waitFor(() => expect(getComputedStyle(dialog).opacity).toBe('1'));
+  await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
+  await expect(getComputedStyle(dialog).opacity).toBe('1');
   return within(dialog);
 }
 
