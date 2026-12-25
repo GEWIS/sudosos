@@ -4292,15 +4292,20 @@ window.EXTRA_VARIANTS.v11 = {
     }).join("");
   }
 
-  function v12CompactKeypad({ keyW = 72, keyH = 60, gap = 12, fontSize = 24 } = {}) {
-    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "back"];
+  function v12CompactKeypad({ keyW = 72, keyH = 60, gap = 12, fontSize = 24, bottomLeft = "Clear" } = {}) {
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", bottomLeft, "0", "back"];
     return `
       <div style="display:grid;grid-template-columns:repeat(3, ${keyW}px);grid-template-rows:repeat(4, ${keyH}px);gap:${gap}px;justify-content:center">
         ${keys
           .map((k) => {
+            const isExternal = k === "E";
             const isAction = k === "Clear" || k === "back";
             const label = k === "back" ? BACKSPACE_ICON(22) : k;
-            return `<button type="button" style="width:${keyW}px;height:${keyH}px;border-radius:12px;border:1px solid var(--border);background:${isAction ? "var(--card)" : "var(--muted)"};color:${isAction ? "var(--muted-fg)" : "var(--fg)"};font:inherit;font-size:${k === "Clear" ? "14.5px" : `${fontSize}px`};font-weight:${isAction ? 700 : 700};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,0.04)">${label}</button>`;
+            const border = isExternal ? "2px solid var(--primary)" : "1px solid var(--border)";
+            const bg = isExternal || isAction ? "var(--card)" : "var(--muted)";
+            const color = isExternal ? "var(--accent-text)" : isAction ? "var(--muted-fg)" : "var(--fg)";
+            const size = k === "Clear" ? "14.5px" : `${fontSize}px`;
+            return `<button type="button" style="width:${keyW}px;height:${keyH}px;border-radius:12px;border:${border};background:${bg};color:${color};font:inherit;font-size:${size};font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,0.04)">${label}</button>`;
           })
           .join("")}
       </div>`;
@@ -4740,7 +4745,7 @@ window.EXTRA_VARIANTS.v11 = {
             </div>
 
             <div style="padding-top:2px">
-              ${v12CompactKeypad({ keyW: 72, keyH: 60, gap: 14, fontSize: 24 })}
+              ${v12CompactKeypad({ keyW: 72, keyH: 60, gap: 14, fontSize: 24, bottomLeft: "E" })}
             </div>
 
             <div style="border-top:1px solid var(--border);padding-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted-fg);font-size:14px;font-weight:600">
@@ -4877,9 +4882,9 @@ const SCREENS = [
   { id: "refused", label: "Refused (S12)", hint: "Insufficient balance notice" },
   { id: "recorded", label: "Recorded (S1)", hint: "Self-service confirmation + new balance" },
   { id: "card-payment", label: "Card payment (S14)", hint: "Staffed guest card terminal dialog" },
-  { id: "settings-pin-a", label: "Option A: Compact 420px", hint: "Settings PIN Entry Option A: Compact 420 px passcode sheet", group: "settings-pin" },
+  { id: "settings-pin-a", label: "Option A: Compact 420px (PR #792)", hint: "Settings PIN Entry Option A: Compact 420 px passcode sheet (Implemented in PR #792)", group: "settings-pin" },
   { id: "settings-pin-b", label: "Option B: Left pane", hint: "Settings PIN Entry Option B: Left-pane V12 view (no modal)", group: "settings-pin" },
-  { id: "settings-pin-c", label: "Option C: Frosted UnlockPad", hint: "Settings PIN Entry Option C: Full-screen frosted takeover (PR #792)", group: "settings-pin" },
+  { id: "settings-pin-c", label: "Option C: Frosted UnlockPad", hint: "Settings PIN Entry Option C: Full-screen frosted takeover", group: "settings-pin" },
 ];
 
 const state = {

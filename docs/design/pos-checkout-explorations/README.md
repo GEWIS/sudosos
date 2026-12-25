@@ -149,11 +149,11 @@ Three ways to present the Settings sign-in gate over the V12 Bar Till (staffed m
 
 | Option | Pattern | Tradeoffs |
 | --- | --- | --- |
-| **Option A: Compact 420 px Passcode Sheet** | Dimmed blurred backdrop with a focused `420 px` white modal card, stacked `Member number` + 4-dot `PIN` fields, `72 x 60 px` `3 x 4` touch keypad, and `"Or tap your card"` footer. | Clear modal boundary and fits comfortably at both `1280 x 1024` and `1333 x 800`, with a smaller keypad than the locked screen. |
+| **Option A: Compact 420 px Passcode Sheet (Implemented in PR #792)** | Dimmed blurred backdrop with a focused `420 px` white modal card, stacked `Member number` + 4-dot `PIN` fields, `72 x 60 px` `3 x 4` touch keypad (`1-9 / E / 0 / Backspace`, matching the locked-screen external-member `E` key and auto-progress logic), and `"Or tap your card"` footer. | Clear modal boundary and fits comfortably at both `1280 x 1024` and `1333 x 800`, preserving the exact locked-screen `E` key and member-number auto-progress inside a smaller keypad. |
 | **Option B: Left-Pane V12 View (No Modal)** | Replaces the left pane with `< Back`, `"Sign in to open Settings"`, stacked fields, and a `3 x 4` keypad while the tinted right receipt rail stays undisturbed. | Matches Buyer Picker and Cashier Picker with zero modal-on-card stacking; swaps straight into Till Switcher / Unpair after sign-in. |
-| **Option C: Full-Screen Frosted Takeover (Implemented in PR #792)** | Full-viewport frosted blur overlay (`rgba(249, 250, 251, 0.86)` + `14 px` blur), top-left `< Back` pill, and the exact `UnlockPad` `95 x 95 px` keypad in locked-screen coordinates. | Zero modal frame and preserves full locked-screen keypad muscle memory (`95 x 95 px` keys) plus `"Tap your card to sign in"` below. |
+| **Option C: Full-Screen Frosted Takeover** | Full-viewport frosted blur overlay (`rgba(249, 250, 251, 0.86)` + `14 px` blur), top-left `< Back` pill, and the exact `UnlockPad` `95 x 95 px` keypad in locked-screen coordinates. | Zero modal frame and preserves full locked-screen keypad muscle memory (`95 x 95 px` keys) plus `"Tap your card to sign in"` below. |
 
-| Option A: Compact 420 px Passcode Sheet | Option B: Left-Pane V12 View (No Modal) | Option C: Full-Screen Frosted Takeover (PR #792) |
+| Option A: Compact 420 px Passcode Sheet (PR #792) | Option B: Left-Pane V12 View (No Modal) | Option C: Full-Screen Frosted Takeover |
 | --- | --- | --- |
 | ![V12 Settings PIN Option A](./images/v12-settings-pin-a-compact.png) | ![V12 Settings PIN Option B](./images/v12-settings-pin-b-left-pane.png) | ![V12 Settings PIN Option C](./images/v12-settings-pin-c-frosted.png) |
 
