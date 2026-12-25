@@ -67,6 +67,7 @@ const POS: PointOfSaleWithContainersResponse = {
   user: { id: 70, firstName: 'Point of Sale', lastName: '' },
   useAuthentication: false,
   theme: null,
+  themeOverride: null,
   containerCount: 1,
   cashierRoles: [{ id: 5, name: 'Bartender', systemDefault: false }],
   containers: [{ id: 1, name: 'Drinks', revision: 1, public: false, owner: BAC, products: [] }],

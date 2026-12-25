@@ -169,6 +169,7 @@ export const SAMPLE_POS_REVISION: PointOfSaleWithContainersResponse = {
   user: { id: 99, firstName: 'Bar', lastName: 'Till' },
   cashierRoles: [],
   theme: null,
+  themeOverride: null,
   containerCount: 2,
   containers: [
     {

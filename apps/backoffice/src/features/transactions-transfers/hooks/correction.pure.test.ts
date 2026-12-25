@@ -92,6 +92,7 @@ function revision(): PointOfSaleWithContainersResponse {
     user: { id: 99, firstName: 'Bar', lastName: 'Till' },
     cashierRoles: [],
     theme: null,
+    themeOverride: null,
     containerCount: 1,
     containers: [
       {

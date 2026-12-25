@@ -9,7 +9,7 @@ export const IBAN = 'NL91ABNA0417164300';
 
 export const settledRequest = {
   uuid: '0f8fad5b-d9cb-469f-a165-70867728950e',
-  for: { id: ACCOUNT_ID, firstName: 'Sam', lastName: 'Smith' },
+  for: { id: ACCOUNT_ID, firstName: 'Sam', lastName: 'Smith', active: true, deleted: false },
   createdBy: alex,
   amount: money(1500),
   expiresAt: '2026-12-20T00:00:00Z',

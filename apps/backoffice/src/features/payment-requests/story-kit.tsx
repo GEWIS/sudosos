@@ -31,7 +31,7 @@ export function sample(
     uuid: `3f2b8c1e-9a4d-4c2b-8f6e-00000000000${index}`,
     createdAt: '2026-03-01T12:00:00.000Z',
     updatedAt: '2026-03-01T12:00:00.000Z',
-    for: { id: 10 + index, firstName: 'Anna', lastName: `Member ${index}` },
+    for: { id: 10 + index, firstName: 'Anna', lastName: `Member ${index}`, active: true, deleted: false },
     createdBy: { id: 2, firstName: 'Ada', lastName: 'Treasurer' },
     amount: { amount: index * 1250, currency: 'EUR', precision: 2 },
     expiresAt: '2099-03-15T22:59:00.000Z',

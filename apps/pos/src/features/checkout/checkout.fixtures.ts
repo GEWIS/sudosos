@@ -64,6 +64,7 @@ export function pointOfSale(
     user: { id: 901, firstName: 'Borrel', lastName: '' },
     cashierRoles: [],
     theme: null,
+    themeOverride: null,
     containerCount: containers.length,
     containers,
   };
