@@ -7,6 +7,7 @@ export const SEASONS = [
   'carnaval',
   'valentine',
   'easter',
+  'kingsday',
   'halloween',
 ] as const;
 
@@ -36,6 +37,12 @@ function daysAfterEaster(date: Date): number {
   return Math.round((midnight.getTime() - easterSunday(date.getFullYear()).getTime()) / DAY_MS);
 }
 
+function isKingsWeek(date: Date): boolean {
+  const isSunday = new Date(date.getFullYear(), 3, 27).getDay() === 0;
+  const kingsDay = isSunday ? 26 : 27;
+  return date.getMonth() === 3 && date.getDate() > kingsDay - 7 && date.getDate() <= kingsDay;
+}
+
 const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   christmas: (date) =>
     (date.getMonth() === 11 && date.getDate() >= 6) ||
@@ -43,6 +50,7 @@ const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   carnaval: (date) => daysAfterEaster(date) >= -51 && daysAfterEaster(date) <= -47,
   valentine: (date) => date.getMonth() === 1 && date.getDate() >= 7 && date.getDate() <= 14,
   easter: (date) => daysAfterEaster(date) >= -6 && daysAfterEaster(date) <= 1,
+  kingsday: isKingsWeek,
   halloween: (date) => date.getMonth() === 9 && date.getDate() >= 25,
 };
 

@@ -248,6 +248,15 @@ export const EasterOnTablet: Story = {
   globals: { season: 'easter', viewport: { value: 'tillTablet' } },
 };
 
+export const KingsDay: Story = { ...Empty, globals: { season: 'kingsday' } };
+
+export const KingsDayDark: Story = { ...Empty, globals: { season: 'kingsday', mode: 'dark' } };
+
+export const KingsDayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'kingsday', viewport: { value: 'tillTablet' } },
+};
+
 export const Halloween: Story = { ...Empty, globals: { season: 'halloween' } };
 
 export const HalloweenDark: Story = { ...Empty, globals: { season: 'halloween', mode: 'dark' } };

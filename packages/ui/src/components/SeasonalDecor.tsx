@@ -116,6 +116,34 @@ const TULIPS = [
   { x: 1160, y: 82, color: 'fill-season-accent' },
 ];
 
+const CROWN_POINTS = 'l5-14 5 8 5-10 5 10 5-8 5 14';
+const CROWN_BANK_PATH = `M0 20V17${CROWN_POINTS.repeat(40)}V20Z`;
+const CROWN_CAP_PATH = `M0 20${CROWN_POINTS.repeat(40)}Z`;
+
+const GABLES = {
+  step: 'H7V-7H14V-14H20V-20H30V-14H36V-7H43V0H50',
+  bell: 'Q12 0 14-13 25-26 36-13 38 0 50 0',
+  spout: 'L20-20H30L50 0',
+} as const;
+
+const HOUSE_WIDTH = 50;
+const HOUSE_HEIGHTS = [66, 80, 58, 74, 62, 76, 54, 64, 48, 56, 42, 50];
+const HOUSE_COLORS = ['fill-season-scene', 'fill-season-scene-far', 'fill-season-accent'];
+const HOUSE_GABLES = ['step', 'bell', 'spout', 'bell', 'step'] as const;
+
+const HOUSES = [...HOUSE_HEIGHTS, ...HOUSE_HEIGHTS.toReversed()].map((height, index) => ({
+  x: index * HOUSE_WIDTH,
+  height,
+  color: HOUSE_COLORS[index % HOUSE_COLORS.length],
+  gable: GABLES[HOUSE_GABLES[index % HOUSE_GABLES.length]!],
+  hasFlag: [1, 6, 16, 21].includes(index),
+}));
+
+const BOATS = [
+  { x: 330, crew: [-30, -4, 24] },
+  { x: 880, crew: [-26, 4, 30] },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -364,6 +392,91 @@ function SpringScene({ className }: DecorProps) {
   );
 }
 
+function CanalHouse({ x, height, color, gable, hasFlag }: (typeof HOUSES)[number]) {
+  return (
+    <g transform={`translate(${x} ${144 - height})`}>
+      {hasFlag ? (
+        <g>
+          <path className="stroke-muted-foreground" d="M25-18V-46" fill="none" strokeWidth="1.5" />
+          <path d="M26-46Q38-50 50-43 38-45 26-42Z" fill="#F57C00" />
+          <path d="M26-41H48V-36H26Z" fill="#C8102E" />
+          <path d="M26-36H48V-31H26Z" fill="#FFFFFF" />
+          <path d="M26-31H48V-26H26Z" fill="#1E4F9C" />
+          <path d="M26-41H48V-26H26Z" fill="none" stroke="#A9B4C1" strokeWidth="0.75" />
+        </g>
+      ) : null}
+      <path className={color} d={`M0 ${height}V0${gable}V${height}Z`} />
+      {[4, 24, 44].map((y) =>
+        y + 14 < height
+          ? [9, 21, 33].map((windowX) => (
+              <rect
+                className="fill-season-glow"
+                height="12"
+                key={`${windowX}-${y}`}
+                rx="1"
+                width="8"
+                x={windowX}
+                y={y}
+              />
+            ))
+          : null,
+      )}
+    </g>
+  );
+}
+
+function PartyBoat({ x, crew }: (typeof BOATS)[number]) {
+  return (
+    <g transform={`translate(${x} 142)`}>
+      {crew.map((person) => (
+        <g key={person} transform={`translate(${person} 0)`}>
+          <g stroke="#FFFFFF" strokeLinejoin="round" strokeWidth="3">
+            <path d="M-8 2C-8-9 8-9 8 2Z" />
+            <circle cy="-12" r="6" />
+            <path d="M-6-15-7-23-3-19 0-25 3-19 7-23 6-15Z" />
+          </g>
+          <path d="M-8 2C-8-9 8-9 8 2Z" fill="#F57C00" />
+          <circle cy="-12" fill="#E8B48C" r="6" />
+          <path d="M-6-15-7-23-3-19 0-25 3-19 7-23 6-15Z" fill="#FFC83D" />
+        </g>
+      ))}
+      <path d="M-58-2H58Q54 14 42 14H-44Q-54 12-58-2Z" fill="#1E4F9C" />
+      <path d="M-57 2H57L56 6H-55Z" fill="#FFFFFF" />
+    </g>
+  );
+}
+
+function CanalScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        {HOUSES.map((house) => (
+          <CanalHouse key={house.x} {...house} />
+        ))}
+        <path d="M0 144H1200V170H0Z" fill="#6AA5DC" />
+        {BOATS.map((boat) => (
+          <PartyBoat key={boat.x} {...boat} />
+        ))}
+        <path
+          d={`M0 160${'q15-6 30 0t30 0'.repeat(20)}`}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeOpacity="0.45"
+          strokeWidth="2"
+        />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -494,6 +607,30 @@ function RabbitEars({ className }: DecorProps) {
   );
 }
 
+function CrownBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={CROWN_BANK_PATH} />;
+}
+
+function CrownCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={CROWN_CAP_PATH} />;
+}
+
+function OrangeCrown({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M2 1-1-11 7-5 14-15 21-5 29-11 26 1Z" fill="#F57C00" />
+      <g fill="#FFC83D">
+        <circle cx="-1" cy="-11" r="1.8" />
+        <circle cx="14" cy="-15" r="1.8" />
+        <circle cx="29" cy="-11" r="1.8" />
+      </g>
+      <path d="M1.4-3H26.6V-1.4H1.4Z" fill="#C8102E" />
+      <path d="M1.4-1.4H26.6V.2H1.4Z" fill="#FFFFFF" />
+      <path d="M1.4 .2H26.6V1.8H1.4Z" fill="#1E4F9C" />
+    </g>
+  );
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -552,6 +689,13 @@ const SEASON_DECOR = {
     bank: GrassBank,
     cap: GrassCap,
     hat: RabbitEars,
+  },
+  kingsday: {
+    weather: Drift,
+    scene: CanalScene,
+    bank: CrownBank,
+    cap: CrownCap,
+    hat: OrangeCrown,
   },
   halloween: {
     weather: Drift,
