@@ -37,6 +37,12 @@ const manyTills = [
   { id: 14, name: 'Trip', useAuthentication: false, owner: activities },
   { id: 15, name: 'Gala', useAuthentication: false, owner: activities },
   { id: 16, name: 'Barbecue', useAuthentication: false, owner: activities },
+  { id: 17, name: 'Pub quiz', useAuthentication: true, owner: activities },
+  { id: 18, name: 'Sports day', useAuthentication: false, owner: activities },
+  { id: 19, name: 'Movie night', useAuthentication: true, owner: activities },
+  { id: 20, name: 'Ski trip', useAuthentication: false, owner: activities },
+  { id: 21, name: 'Karaoke', useAuthentication: true, owner: activities },
+  { id: 22, name: 'Game night', useAuthentication: false, owner: activities },
 ] as PointOfSaleResponse[];
 
 const baseSettings: SettingsDialogProps = {
@@ -133,6 +139,7 @@ export const SettingsManyTills: Story = {
   play: async () => {
     const dialog = within(document.body).getByRole('dialog');
     await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    await expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight);
     for (const tile of within(dialog).getAllByRole('button', { name: /Bar|Terrace|Kiosk/ })) {
       await expect(tile.offsetHeight).toBeGreaterThanOrEqual(80);
     }
