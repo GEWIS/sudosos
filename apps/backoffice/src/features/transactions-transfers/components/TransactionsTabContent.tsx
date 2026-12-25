@@ -23,6 +23,7 @@ import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
 import { formatDateTime, searchRecord, userFullName } from '../../../lib/format.pure';
 import {
@@ -368,14 +369,13 @@ export function TransactionsTabContent({
                 />
               </div>
             </div>
-            <Button
-              className="col-start-2 justify-self-end whitespace-nowrap lg:col-start-3 xl:col-start-5"
+            <ClearFiltersButton
+              className="col-start-2 justify-self-end lg:col-start-3 xl:col-start-5"
               disabled={!hasActiveTransactionFilters(search)}
               onClick={onClearFilters}
-              variant="outline"
             >
               {t('actions.clearFilters')}
-            </Button>
+            </ClearFiltersButton>
           </div>
         </CardContent>
       </Card>

@@ -21,6 +21,7 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
 import { parseInstant } from '../../../lib/period.pure';
 import { formatDateTime, formatExactTime, searchRecord, userFullName } from '../../../lib/format.pure';
@@ -374,14 +375,13 @@ export function TransfersTabContent({
                 value={search.to}
               />
             ) : null}
-            <Button
-              className="ml-auto whitespace-nowrap"
+            <ClearFiltersButton
+              className="ml-auto"
               disabled={!hasActiveTransferFilters(search)}
               onClick={onClearFilters}
-              variant="outline"
             >
               {t('actions.clearFilters')}
-            </Button>
+            </ClearFiltersButton>
           </div>
         </CardContent>
       </Card>

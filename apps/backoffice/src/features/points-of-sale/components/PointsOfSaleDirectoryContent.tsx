@@ -21,6 +21,7 @@ import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import {
   hasActivePosFilters,
   personName,
@@ -256,9 +257,9 @@ export function PointsOfSaleDirectoryContent({
             </div>
 
             <div className="flex h-10 items-center justify-end sm:col-span-2 lg:col-span-1">
-              <Button disabled={!filtered} onClick={onClearFilters} size="sm" variant="outline">
+              <ClearFiltersButton disabled={!filtered} onClick={onClearFilters}>
                 {t('points-of-sale.actions.clearFilters')}
-              </Button>
+              </ClearFiltersButton>
             </div>
           </div>
         </CardContent>
@@ -295,9 +296,9 @@ export function PointsOfSaleDirectoryContent({
               <EmptyState
                 action={
                   filtered ? (
-                    <Button onClick={onClearFilters} size="sm" variant="outline">
+                    <ClearFiltersButton onClick={onClearFilters}>
                       {t('points-of-sale.actions.clearFilters')}
-                    </Button>
+                    </ClearFiltersButton>
                   ) : undefined
                 }
                 description={t(

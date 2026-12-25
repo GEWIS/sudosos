@@ -1,8 +1,9 @@
 import type { InactiveAdministrativeCostResponse } from '@sudosos/api';
 import { Button, formatMoney } from '@sudosos/ui';
 import { useId } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ClearFiltersButton } from '../../../../lib/ClearFiltersButton';
 import { formatDate, formatUserName, moneyLocale, sumCents } from '../../hooks/debt.pure';
 import { Amount } from '../shared/Amount';
 import { DebtListCard, type DebtColumn, type DebtListState } from '../shared/DebtListCard';
@@ -108,16 +109,13 @@ export function HandedOutCostsCard({
             {t('common.reported.reason')}
           </p>
           <NameSearch onChange={(name) => onSearchChange({ name })} value={search.name} />
-          <Button
+          <ClearFiltersButton
+            className="ml-auto"
             disabled={!filtered}
             onClick={() => onSearchChange({ name: '' })}
-            size="sm"
-            type="button"
-            variant="outline"
           >
-            <X aria-hidden="true" className="size-3.5" />
             {t('common.clearFilters')}
-          </Button>
+          </ClearFiltersButton>
         </>
       }
       columns={columns}

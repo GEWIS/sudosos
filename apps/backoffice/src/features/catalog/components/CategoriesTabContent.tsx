@@ -14,6 +14,7 @@ import {
 import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import {
   buildCategoryTree,
   filterCategoryTree,
@@ -135,20 +136,9 @@ export function CategoriesTabContent({
             </div>
 
             <div className="flex h-10 items-center justify-end">
-              <Button
-                className={
-                  hasQuery
-                    ? 'shrink-0 whitespace-nowrap'
-                    : 'shrink-0 whitespace-nowrap border border-transparent'
-                }
-                disabled={!hasQuery}
-                onClick={() => onQueryChange('')}
-                size="sm"
-                type="button"
-                variant={hasQuery ? 'outline' : 'ghost'}
-              >
+              <ClearFiltersButton disabled={!hasQuery} onClick={() => onQueryChange('')}>
                 {t('catalog.actions.clearFilters')}
-              </Button>
+              </ClearFiltersButton>
             </div>
           </div>
         </CardContent>
@@ -227,14 +217,9 @@ export function CategoriesTabContent({
                 <EmptyState
                   action={
                     hasQuery ? (
-                      <Button
-                        onClick={() => onQueryChange('')}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                      >
+                      <ClearFiltersButton onClick={() => onQueryChange('')}>
                         {t('catalog.actions.clearFilters')}
-                      </Button>
+                      </ClearFiltersButton>
                     ) : undefined
                   }
                   description={t('catalog.categories.emptyDescription')}

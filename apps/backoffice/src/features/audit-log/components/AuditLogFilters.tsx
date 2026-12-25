@@ -13,6 +13,7 @@ import { X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccountPicker } from '../../../lib/AccountPicker';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
 import { actionsOfKinds, ALL_KINDS, KIND_OF_ACTION } from '../hooks/kinds.pure';
 import {
@@ -186,18 +187,15 @@ export function AuditLogFilters({
           value={search.id}
         />
         <div className="flex h-10 items-center justify-end lg:col-start-5">
-          <Button
+          <ClearFiltersButton
             disabled={!hasActiveFilters(search)}
             onClick={() => {
               setClearCount((count) => count + 1);
               onClear();
             }}
-            size="sm"
-            type="button"
-            variant="outline"
           >
             {t('actions.clearFilters')}
-          </Button>
+          </ClearFiltersButton>
         </div>
       </CardContent>
     </Card>

@@ -23,6 +23,7 @@ import { ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import {
   CATALOG_PAGE_SIZE_OPTIONS,
   countActiveContainerFilters,
@@ -312,20 +313,9 @@ export function ContainersTabContent({
                 showClear ? 'flex' : collapsible,
               )}
             >
-              <Button
-                className={
-                  showClear
-                    ? 'shrink-0 whitespace-nowrap'
-                    : 'shrink-0 whitespace-nowrap border border-transparent'
-                }
-                disabled={!showClear}
-                onClick={onClearFilters}
-                size="sm"
-                type="button"
-                variant={showClear ? 'outline' : 'ghost'}
-              >
+              <ClearFiltersButton disabled={!showClear} onClick={onClearFilters}>
                 {t('catalog.actions.clearFilters')}
-              </Button>
+              </ClearFiltersButton>
             </div>
           </div>
         </CardContent>
@@ -412,9 +402,9 @@ export function ContainersTabContent({
                 <EmptyState
                   action={
                     showClear ? (
-                      <Button onClick={onClearFilters} size="sm" type="button" variant="outline">
+                      <ClearFiltersButton onClick={onClearFilters}>
                         {t('catalog.actions.clearFilters')}
-                      </Button>
+                      </ClearFiltersButton>
                     ) : undefined
                   }
                   description={t('catalog.containers.emptyDescription')}
