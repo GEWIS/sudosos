@@ -24,7 +24,8 @@
     "off": "Off",
     "christmas": "Christmas",
     "carnaval": "Carnaval",
-    "valentine": "Valentine"
+    "valentine": "Valentine",
+    "halloween": "Halloween"
   },
   "login": {
     "title": "Sign in to Backoffice",

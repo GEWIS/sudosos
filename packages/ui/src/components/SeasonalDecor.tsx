@@ -55,6 +55,33 @@ const GARLAND_ITEMS = GARLAND_SWAGS.flatMap(({ from, to, sag }) => {
   });
 });
 
+const BATWING_BANK_PATH = `M0 20V4${'q15 14 30 0'.repeat(40)}V20Z`;
+const BATWING_CAP_PATH = `M0 20Q15 20 30 4${'q15 16 30 0'.repeat(38)}Q1185 20 1200 20Z`;
+const GHOST_PATH =
+  'M-26 36V-8C-26-26-14-36 0-36S26-26 26-8V36L17 28 9 36 0 28-9 36-17 28Z';
+const PUMPKIN_RIBS = [
+  { x: -21, rx: 11, ry: 15 },
+  { x: 21, rx: 11, ry: 15 },
+  { x: -12, rx: 12, ry: 18 },
+  { x: 12, rx: 12, ry: 18 },
+  { x: 0, rx: 10, ry: 19.5 },
+];
+const PUMPKIN_GRIN_PATH =
+  'M-17-2-10-11-5-2Q-11 0-17-2ZM5-2 10-11 17-2Q11 0 5-2ZM-2.5 3 0-1.5 2.5 3ZM-21 4Q-14 8-9 8L-7 11.5-4 8.5H4L7 11.5 9 8Q14 8 21 4 17 16 6 17L4 13.5H-3L-5 17Q-17 16-21 4Z';
+const PUMPKIN_GASP_PATH =
+  'M-10-9A4 5 0 1 0-10 1 4 5 0 1 0-10-9ZM10-9A4 5 0 1 0 10 1 4 5 0 1 0 10-9ZM0 4A5.5 5 0 1 0 0 14 5.5 5 0 1 0 0 4Z';
+
+const PUMPKINS = [
+  { x: 180, y: 122, scale: 1.4, face: PUMPKIN_GASP_PATH },
+  { x: 80, y: 104, scale: 2.3, face: PUMPKIN_GRIN_PATH },
+  { x: 233, y: 134, scale: 0.8, face: null },
+];
+
+const GHOSTS = [
+  { x: 176, y: 70, scale: 1.15, tilt: 8 },
+  { x: 76, y: 46, scale: 0.75, tilt: -10 },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -154,6 +181,63 @@ function PartyScene({ className }: DecorProps) {
           </g>
         ))}
       </svg>
+    </div>
+  );
+}
+
+function HauntedCorner({ className }: DecorProps) {
+  return (
+    <div className={cn('absolute bottom-0 hidden w-64 max-sm:block max-sm:w-36 lg:block', className)}>
+      <svg
+        className="sudosos-ghosts mb-4 w-full overflow-visible"
+        viewBox="0 0 260 120"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        {GHOSTS.map(({ x, y, scale, tilt }) => (
+          <g key={x} transform={`translate(${x} ${y}) rotate(${tilt}) scale(${scale})`}>
+            <path className="fill-season-accent" d={GHOST_PATH} />
+            <g fill="#3B2458">
+              <ellipse cx="-9" cy="-10" rx="3.5" ry="5" />
+              <ellipse cx="9" cy="-10" rx="3.5" ry="5" />
+              <ellipse cx="0" cy="5" rx="4" ry="6" />
+            </g>
+          </g>
+        ))}
+      </svg>
+      <svg className="w-full" viewBox="0 0 260 152" xmlns="http://www.w3.org/2000/svg">
+        {PUMPKINS.map(({ x, y, scale, face }) => (
+          <g key={x} transform={`translate(${x} ${y}) scale(${scale})`}>
+            {PUMPKIN_RIBS.map((rib) => (
+              <ellipse
+                className="fill-season-scene stroke-season-scene-far"
+                cx={rib.x}
+                key={rib.x}
+                rx={rib.rx}
+                ry={rib.ry}
+                strokeWidth="1.2"
+              />
+            ))}
+            <path
+              d="M-5-17Q-2-19-2.5-23-3-27-7-29L-3-32Q3-29 3-23 3-19 6-17 0-14.5-5-17Z"
+              fill="#4E7A3A"
+            />
+            {face ? <path className="fill-season-glow" d={face} /> : null}
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function HauntedScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <HauntedCorner className="left-4" />
+      <HauntedCorner className="right-4 -scale-x-100" />
     </div>
   );
 }
@@ -265,6 +349,25 @@ function JesterHat({ className }: DecorProps) {
   );
 }
 
+function BatwingBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
+}
+
+function BatwingCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={BATWING_CAP_PATH} />;
+}
+
+function WitchHat({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <ellipse cx="14" cy="0" fill="#4A2D73" rx="18" ry="3.2" />
+      <path d="M5-1C8-7 9-12 12-16 15-19 20-18 22-15 19-15 18-14 18.5-11 19-7 21-4 23-1Q14 1.5 5-1Z" fill="#6A45A0" />
+      <path d="M6.5-4Q14-1.5 21.3-4L23-1Q14 1.5 5-1Z" fill="#F08A24" />
+      <rect fill="none" height="3.2" rx="0.5" stroke="#FFD84D" strokeWidth="1" width="4" x="12" y="-3.6" />
+    </g>
+  );
+}
+
 function SantaHat({ className }: DecorProps) {
   return (
     <g className={className}>
@@ -297,6 +400,13 @@ const SEASON_DECOR = {
     bank: LaceBank,
     cap: LaceCap,
     hat: HeartHeadband,
+  },
+  halloween: {
+    weather: Drift,
+    scene: HauntedScene,
+    bank: BatwingBank,
+    cap: BatwingCap,
+    hat: WitchHat,
   },
 } satisfies Record<Season, Record<string, ComponentType<DecorProps>>>;
 

@@ -239,6 +239,15 @@ export const ValentineOnTablet: Story = {
   globals: { season: 'valentine', viewport: { value: 'tillTablet' } },
 };
 
+export const Halloween: Story = { ...Empty, globals: { season: 'halloween' } };
+
+export const HalloweenDark: Story = { ...Empty, globals: { season: 'halloween', mode: 'dark' } };
+
+export const HalloweenOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'halloween', viewport: { value: 'tillTablet' } },
+};
+
 export const EveryStateKeepsTheKeysInPlace: Story = {
   parameters: {
     a11y: {

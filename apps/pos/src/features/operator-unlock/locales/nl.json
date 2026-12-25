@@ -106,7 +106,8 @@
       "off": "Uit",
       "christmas": "Kerst",
       "carnaval": "Carnaval",
-      "valentine": "Valentijn"
+      "valentine": "Valentijn",
+      "halloween": "Halloween"
     },
     "reconnect": "WebSocket opnieuw verbinden",
     "reconnecting": "Opnieuw verbinden",

@@ -24,7 +24,8 @@
     "off": "Uit",
     "christmas": "Kerst",
     "carnaval": "Carnaval",
-    "valentine": "Valentijn"
+    "valentine": "Valentijn",
+    "halloween": "Halloween"
   },
   "login": {
     "title": "Inloggen bij Backoffice",
