@@ -302,7 +302,7 @@ describe('S14 guest card payment flow', () => {
     expect(lines()).toBe(2);
 
     await pushUpdate(makePayment(55, 'declined'));
-    expect(text()).toContain('Card was declined');
+    expect(text()).toContain('Card payment declined');
     expect(sounds).toEqual(['/sounds/sale-failed.wav']);
     expect(lines()).toBe(2);
 

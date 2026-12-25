@@ -226,7 +226,7 @@ The cashier picker lists `GET /points-of-sale/:id/associates`. It leaves out `ow
 
 1. With an order and no buyer on a staffed till, the card button opens the cashier picker, then sends the amount to the card reader.
 2. The dialog follows the payment: sending, waiting for the card, paid, declined, cancelled. It uses the room `terminal_payment:{id}:updates` and asks for the state every 5 seconds as well.
-3. Declined offers "Try again" on the same payment, and "Cancel".
+3. Declined offers "Try again" on the same payment, and "Cancel". Paid and declined share one look: the same round mark, drawn as a tick or a cross, and nothing moves when the state changes.
 4. Cancel keeps the order. **If cancelling fails for any reason, the card may have been charged just before.** The till then loads the payment and keeps following it until it is `paid` or `cancelled`. The server answers `409` or `500` in that case, depending on timing (`terminal-payment-controller.ts:313-330`, `terminal-payment-service.ts:355-366`). When that is still not known after 60 seconds, "Try again" and "Cancel" come back.
 5. The order is cleared only when the state is `paid`.
 6. An order that is refused with `400` is handled like a refused balance sale: the till reloads its products, takes out what is gone and says which.

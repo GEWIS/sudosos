@@ -1,9 +1,7 @@
 import { Button, Money } from '@sudosos/ui';
-import { CircleX, CreditCard, LoaderCircle } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardStartFailureReason, TerminalPaymentState } from '../hooks/terminal-payment.pure';
-import { SuccessMark } from './SaleNotice';
+import { StatusMark, type StatusMarkStatus } from './StatusMark';
 
 export type CardPaymentViewState = Extract<
   TerminalPaymentState,
@@ -39,34 +37,19 @@ function startFailureKey(reason: CardStartFailureReason): string {
   }
 }
 
-function stateIcon(state: CardPaymentViewState): ReactNode {
+function markStatus(state: CardPaymentViewState): StatusMarkStatus {
   switch (state.at) {
     case 'sending':
     case 'cancelling':
     case 'verifying-cancel':
-      return (
-        <LoaderCircle
-          aria-hidden="true"
-          className="size-16 shrink-0 text-muted-foreground motion-safe:animate-spin"
-        />
-      );
+      return 'busy';
     case 'waiting':
-      return (
-        <CreditCard
-          aria-hidden="true"
-          className="size-16 shrink-0 text-primary motion-safe:animate-pulse"
-        />
-      );
+      return 'waiting';
     case 'declined':
     case 'start-failed':
-      return (
-        <CircleX
-          aria-hidden="true"
-          className="size-16 shrink-0 text-destructive motion-safe:animate-[sudosos-refusal-shake_340ms_ease-out_both]"
-        />
-      );
+      return 'failure';
     case 'paid':
-      return <SuccessMark />;
+      return 'success';
   }
 }
 
@@ -122,7 +105,7 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
       >
         {state.reader.name}
       </p>
-      {stateIcon(state)}
+      <StatusMark status={markStatus(state)} />
       <Money
         cents={state.totalCents}
         className="text-4xl font-extrabold tracking-tight text-foreground tabular-nums"
@@ -132,35 +115,36 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
         className="flex max-w-xl flex-col items-center gap-2 text-balance"
         role={isError ? 'alert' : 'status'}
       >
-        <p className="text-2xl leading-9 font-semibold text-foreground">{headline}</p>
-        {helper ? <p className="text-lg text-muted-foreground">{helper}</p> : null}
+        <p
+          className="text-2xl leading-9 font-semibold text-foreground motion-safe:animate-[sudosos-notice-rise_var(--duration-spring)_var(--ease-spring)_both]"
+          key={headline}
+        >
+          {headline}
+        </p>
+        <p className="min-h-7 text-lg text-muted-foreground">{helper}</p>
       </div>
-      {showRetry || showCancel ? (
-        <div className="mt-2 flex flex-wrap justify-center gap-4">
-          {showRetry ? (
-            <Button
-              className={actionButtonClass}
-              onClick={onRetry}
-              ref={focusButton}
-              variant="primary"
-            >
-              {t('checkout.card.tryAgain')}
-            </Button>
-          ) : null}
-          {showCancel ? (
-            <Button
-              className={actionButtonClass}
-              onClick={onCancel}
-              ref={showRetry ? undefined : focusButton}
-              variant="outline"
-            >
-              {t('checkout.card.cancel')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {state.at === 'paid' ? (
-        <div className="mt-2 flex justify-center">
+      <div className="flex min-h-16 flex-wrap justify-center gap-4">
+        {showRetry ? (
+          <Button
+            className={actionButtonClass}
+            onClick={onRetry}
+            ref={focusButton}
+            variant="primary"
+          >
+            {t('checkout.card.tryAgain')}
+          </Button>
+        ) : null}
+        {showCancel ? (
+          <Button
+            className={actionButtonClass}
+            onClick={onCancel}
+            ref={showRetry ? undefined : focusButton}
+            variant="outline"
+          >
+            {t('checkout.card.cancel')}
+          </Button>
+        ) : null}
+        {state.at === 'paid' ? (
           <Button
             className={actionButtonClass}
             onClick={onDone}
@@ -169,8 +153,8 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
           >
             {t('checkout.card.done')}
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

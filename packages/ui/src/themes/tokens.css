@@ -861,37 +861,30 @@
   }
 }
 
-@keyframes sudosos-success-halo {
-  0% {
-    transform: scale(0.65);
-    opacity: 0.7;
-  }
-  100% {
-    transform: scale(1.48);
+@keyframes sudosos-mark-in {
+  from {
+    transform: scale(0.8);
     opacity: 0;
   }
 }
 
-@keyframes sudosos-success-pop {
-  0% {
-    transform: scale(0.5);
+@keyframes sudosos-mark-halo {
+  from {
+    transform: scale(0.9);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.5);
     opacity: 0;
-  }
-  65% {
-    transform: scale(1.07);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
   }
 }
 
-@keyframes sudosos-success-draw {
-  0% {
-    stroke-dashoffset: 56;
+/* Starts past the stroke's own length, so its round cap stays hidden until it is drawn. */
+@keyframes sudosos-mark-draw {
+  from {
+    stroke-dashoffset: 1.2;
   }
-  100% {
+  to {
     stroke-dashoffset: 0;
   }
 }
@@ -915,25 +908,6 @@
   100% {
     transform: translateY(0) scale(1);
     opacity: 1;
-  }
-}
-
-@keyframes sudosos-refusal-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  20% {
-    transform: translateX(-6px);
-  }
-  45% {
-    transform: translateX(5px);
-  }
-  70% {
-    transform: translateX(-3px);
-  }
-  88% {
-    transform: translateX(2px);
   }
 }
 

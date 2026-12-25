@@ -543,7 +543,7 @@ test.describe('pos/checkout', () => {
     const stripeId = first.lastTerminalPaymentIntentId();
     await first.deliverTerminalWebhook(stripeId, 'declined');
 
-    await expect(first.cardPaymentView()).toContainText('Card was declined');
+    await expect(first.cardPaymentView()).toContainText('Card payment declined');
     await expect(first.cardPaymentView().getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(first.cardPaymentView().getByRole('button', { name: 'Cancel' })).toBeVisible();
     await expect(first.lines()).toHaveCount(3);
@@ -592,7 +592,7 @@ test.describe('pos/checkout', () => {
 
     const stripeId = driver.lastTerminalPaymentIntentId();
     await driver.deliverTerminalWebhook(stripeId, 'declined');
-    await expect(driver.cardPaymentView()).toContainText('Card was declined');
+    await expect(driver.cardPaymentView()).toContainText('Card payment declined');
 
     const cancelled = page.waitForResponse(
       (response) =>
