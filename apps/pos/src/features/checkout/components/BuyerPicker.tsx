@@ -13,7 +13,7 @@ const MAX_SEARCH_LENGTH = 100;
 
 const RECENCY_PILL: Record<RecencyTier, string> = {
   hot: 'rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-primary-foreground',
-  warm: 'rounded-full border border-warning/35 bg-warning/5 px-3 py-1 text-xs font-bold text-warning',
+  warm: 'rounded-full bg-primary-soft px-3 py-1 text-xs font-bold text-accent-text',
   today: 'rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground',
   old: 'text-xs font-semibold text-muted-foreground',
 };
