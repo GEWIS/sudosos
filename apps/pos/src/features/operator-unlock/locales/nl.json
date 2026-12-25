@@ -105,6 +105,7 @@
       "auto": "Automatisch",
       "off": "Uit",
       "christmas": "Kerst",
+      "carnaval": "Carnaval",
       "valentine": "Valentijn"
     },
     "reconnect": "WebSocket opnieuw verbinden",

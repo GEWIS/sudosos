@@ -221,6 +221,15 @@ export const ChristmasOnTablet: Story = {
   globals: { season: 'christmas', viewport: { value: 'tillTablet' } },
 };
 
+export const Carnaval: Story = { ...Empty, globals: { season: 'carnaval' } };
+
+export const CarnavalDark: Story = { ...Empty, globals: { season: 'carnaval', mode: 'dark' } };
+
+export const CarnavalOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'carnaval', viewport: { value: 'tillTablet' } },
+};
+
 export const Valentine: Story = { ...Empty, globals: { season: 'valentine' } };
 
 export const ValentineDark: Story = { ...Empty, globals: { season: 'valentine', mode: 'dark' } };

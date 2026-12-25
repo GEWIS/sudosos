@@ -4,6 +4,7 @@ import { useToday } from '../lib/use-today';
 
 export const SEASONS = [
   'christmas',
+  'carnaval',
   'valentine',
 ] as const;
 
@@ -13,10 +14,31 @@ export const SEASON_CHOICES = ['auto', 'off', ...SEASONS] as const;
 
 export type SeasonChoice = (typeof SEASON_CHOICES)[number];
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function easterSunday(year: number): Date {
+  const century = Math.floor(year / 100);
+  const yearOfCentury = year % 100;
+  const goldenYear = year % 19;
+  const moonShift = Math.floor((century - Math.floor((century + 8) / 25) + 1) / 3);
+  const moon = (19 * goldenYear + century - Math.floor(century / 4) - moonShift + 15) % 30;
+  const weekday =
+    (32 + 2 * (century % 4) + 2 * Math.floor(yearOfCentury / 4) - moon - (yearOfCentury % 4)) % 7;
+  const lateMoon = Math.floor((goldenYear + 11 * moon + 22 * weekday) / 451);
+  const order = moon + weekday - 7 * lateMoon + 114;
+  return new Date(year, Math.floor(order / 31) - 1, (order % 31) + 1);
+}
+
+function daysAfterEaster(date: Date): number {
+  const midnight = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((midnight.getTime() - easterSunday(date.getFullYear()).getTime()) / DAY_MS);
+}
+
 const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   christmas: (date) =>
     (date.getMonth() === 11 && date.getDate() >= 6) ||
     (date.getMonth() === 0 && date.getDate() <= 6),
+  carnaval: (date) => daysAfterEaster(date) >= -51 && daysAfterEaster(date) <= -47,
   valentine: (date) => date.getMonth() === 1 && date.getDate() >= 7 && date.getDate() <= 14,
 };
 

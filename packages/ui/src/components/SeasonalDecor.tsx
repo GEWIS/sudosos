@@ -31,6 +31,30 @@ const BALLOONS = [
   { x: 106, y: 215, scale: 5.5, tilt: -4, color: 'fill-season-scene-far', string: 'M108 248Q108 340 130 420' },
 ];
 
+const FLAG_PATH = 'M-17 0H17L0 34Z';
+const BULB_PATH =
+  'M-4 8H4C5 13 10 16 10 23 10 29 6 33 0 33S-10 29-10 23C-10 16-5 13-4 8Z';
+const SOCKET_PATH = 'M-4.5-1H4.5V8H-4.5Z';
+const ZIGZAG_BANK_PATH = `M0 20V14${'l15-12 15 12'.repeat(40)}V20Z`;
+const ZIGZAG_CAP_PATH = `M0 20${'l15-18 15 18'.repeat(40)}Z`;
+
+const GARLAND_SPACING = 26;
+const GARLAND_SWAGS = [
+  { from: 0, to: 340, sag: 3 },
+  { from: 340, to: 860, sag: 32 },
+  { from: 860, to: 1200, sag: 3 },
+];
+const GARLAND_STRING_PATH = GARLAND_SWAGS.map(
+  ({ from, to, sag }) => `M${from} 1Q${(from + to) / 2} ${1 + sag * 2} ${to} 1`,
+).join('');
+const GARLAND_ITEMS = GARLAND_SWAGS.flatMap(({ from, to, sag }) => {
+  const count = Math.round((to - from) / GARLAND_SPACING);
+  return Array.from({ length: count }, (_, index) => {
+    const along = (index + 0.5) / count;
+    return { x: from + along * (to - from), y: 1 + 4 * sag * along * (1 - along) };
+  });
+});
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -79,6 +103,56 @@ function WinterScene({ className }: DecorProps) {
           />
         ))}
         <path className="fill-season-scene" d={NEAR_HILLS_PATH} />
+      </svg>
+    </div>
+  );
+}
+
+function Bulb() {
+  return (
+    <>
+      <path className="fill-season-scene-far" d={BULB_PATH} />
+      <path className="fill-muted-foreground" d={SOCKET_PATH} />
+    </>
+  );
+}
+
+function PartyScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className="absolute top-0 left-1/2 w-full min-w-[75rem] -translate-x-1/2 in-data-page-stage:top-auto in-data-page-stage:bottom-0"
+        viewBox="0 0 1200 80"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          className="hidden stroke-muted-foreground in-data-page-stage:block"
+          d="M340 0V80M860 0V80"
+          strokeWidth="4"
+        />
+        <path
+          className="stroke-muted-foreground"
+          d={GARLAND_STRING_PATH}
+          fill="none"
+          strokeOpacity="0.45"
+          strokeWidth="1.5"
+        />
+        {GARLAND_ITEMS.map(({ x, y }, index) => (
+          <g key={x} transform={`translate(${x} ${y}) scale(.68)`}>
+            {index % 2 === 0 ? (
+              <Bulb />
+            ) : (
+              <path
+                className={index % 4 === 1 ? 'fill-season-scene' : 'fill-season-accent'}
+                d={FLAG_PATH}
+              />
+            )}
+          </g>
+        ))}
       </svg>
     </div>
   );
@@ -167,6 +241,30 @@ function HeartHeadband({ className }: DecorProps) {
   );
 }
 
+function ZigzagBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={ZIGZAG_BANK_PATH} />;
+}
+
+function ZigzagCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={ZIGZAG_CAP_PATH} />;
+}
+
+function JesterHat({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M2 1C3-5 0-8-4-7.5-1-14 8-14 12-5V1Z" fill="#F07D1A" />
+      <path d="M26 1C25-5 28-8 32-7.5 29-14 20-14 16-5V1Z" fill="#F07D1A" />
+      <path d="M7 1C8-6 11-10 14-13 17-10 20-6 21 1Z" fill="#2B62B8" />
+      <rect fill="#12306B" height="4" rx="2" width="26" x="1" y="-1.5" />
+      <g fill="#FFD84D" stroke="#B57F00" strokeWidth="0.6">
+        <circle cx="-4" cy="-6.5" r="1.9" />
+        <circle cx="32" cy="-6.5" r="1.9" />
+        <circle cx="14" cy="-13.5" r="1.9" />
+      </g>
+    </g>
+  );
+}
+
 function SantaHat({ className }: DecorProps) {
   return (
     <g className={className}>
@@ -185,6 +283,13 @@ const SEASON_DECOR = {
     bank: SnowBank,
     cap: SnowCap,
     hat: SantaHat,
+  },
+  carnaval: {
+    weather: Drift,
+    scene: PartyScene,
+    bank: ZigzagBank,
+    cap: ZigzagCap,
+    hat: JesterHat,
   },
   valentine: {
     weather: Drift,
