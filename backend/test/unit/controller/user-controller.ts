@@ -2221,6 +2221,29 @@ describe('UserController', (): void => {
         expect(found).to.not.be.undefined;
       });
     });
+    it('should return the transfers of a deleted user with the all grant', async () => {
+      const user = ctx.users[0];
+      const count = await Transfer.count({ where: [{ from: { id: user.id } }, { to: { id: user.id } }] });
+      expect(count).to.be.greaterThan(0);
+
+      await User.update(user.id, { deleted: true });
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${user.id}/transfers`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination.count).to.equal(count);
+      } finally {
+        await User.update(user.id, { deleted: false });
+      }
+    });
+    it('should return an HTTP 404 for an unknown user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${(await User.count()) + 1000}/transfers`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
   });
 
   describe('GET /users/:id/payout-requests', () => {
