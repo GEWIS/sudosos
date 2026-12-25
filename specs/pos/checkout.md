@@ -3,7 +3,7 @@
 - **App:** `pos`
 - **Domain:** POS
 - **Wave:** 2
-- **Status:** `Approved` (Stage A, 2026-12-24)
+- **Status:** `Implemented` (Stage B, 2026-12-25, PRs #792, #794, #799, #808; `S1`-`S16` in `e2e/specs/pos/checkout.spec.ts`)
 - **Backend controllers:** `backend/src/controller/transaction-controller.ts`, `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/user-controller.ts`, `backend/src/controller/balance-controller.ts`, `backend/src/controller/terminal-payment-controller.ts`, `backend/src/service/websocket-service.ts`
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md` ("POS checkout policy", "Terminal Payment"), `backend/src/entity/transactions/transaction.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`, plus a fresh-context Nuance Auditor run on 2026-12-24. Its confirmed findings are folded in.
@@ -425,7 +425,7 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 - [x] Unit tests cover the pure functions of section 6, including events that arrive twice, late or in the wrong order.
 - [x] Stories cover every state: products loading and failed, the three order panel views, "Not live", an empty search, each refused sale, and each card payment state (PR 1-3 complete).
 - [x] `pnpm check` and `pnpm verify pos/checkout` pass, with proof screenshots.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] GitHub Project Draft card moved to `Verified`.
 
 **Before the new POS goes live:** two real tills ring up a trial evening side by side, and one card payment runs on a real reader.
 
