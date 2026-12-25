@@ -357,17 +357,17 @@ Why: deleting it would make the ledger disagree with a report that was already i
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
-All 14 defects found in Stage A are fixed on `develop` and synced to `next`. Stage B found two more, `BE-fine-handout-created-by-nullable` and `BE-write-off-transfer-missing`.
+All 14 defects found in Stage A and `BE-write-off-transfer-missing` are fixed on `develop` and synced to `next`. One Stage B hardening item remains open: `BE-fine-handout-created-by-nullable`.
 
 | ID | Tier (`Blocker` / `Hardening`) | Defect & Evidence (`file:line`) | Action (`develop` PR or tracked card) |
 |---|---|---|---|
-| `BE-write-off-transfer-missing` | Hardening | `transfer` is required on `WriteOffResponse`, but the column is nullable and a write-off that failed halfway before PR #228 has none, so the field is missing in the response and the PDF download answers 500 (`entity/transactions/write-off.ts:76-78`; `service/write-off-service.ts:71-76`). | Fixed on `develop` in PR #800, not yet synced to `next`: `transfer` is `null` when there is none and the PDF answers `409 WRITE_OFF_WITHOUT_TRANSFER`. The slice shows a dash. |
 | `BE-fine-handout-created-by-nullable` | Hardening | `createdBy` is required on `BaseFineHandoutEventResponse`, but the column is nullable and the dev seed stores rounds without a creator, so the field is missing in the response (`entity/fine/fineHandoutEvent.ts:44-46`; `service/debtor-service.ts:284`; `backend/test/seed/ledger/fine-seeder.ts:42-44,81-83`). | Set the creator in the seed and make the column not nullable. Until then the slice shows a dash. |
 
 Fixed:
 
 | ID | Tier (`Blocker` / `Hardening`) | Defect | Resolution (`develop` PR, synced to `next`) |
 |---|---|---|---|
+| `BE-write-off-transfer-missing` | Hardening | `transfer` was required on `WriteOffResponse`, while the column is nullable and older half-failed write-offs lacked a transfer. | Fixed in [PR #800](https://github.com/GEWIS/sudosos/pull/800) (`c34853e43`): migration `1798900000017` links repairable write-offs, `transfer` is nullable, and `GET /write-offs/:id/pdf/download` answers `409 WRITE_OFF_WITHOUT_TRANSFER`. |
 | `BE-inactive-cost-eligible-details` | Hardening | The candidate lists returned names only and looked up activity per person. | Fixed in [PR #671](https://github.com/GEWIS/sudosos/pull/671) (`0821bbe1f`): `balance`, `lastActivityAt` and `chargeAmount` per user. |
 | `BE-inactive-cost-report-vat` | Blocker | The fee report split VAT with the setting at the moment it ran, so changing the setting changed past reports. | Fixed in [PR #613](https://github.com/GEWIS/sudosos/pull/613) (`9940e97ea`): a stored report freezes the percentage, and a missing setting answers `409 VAT_GROUP_NOT_CONFIGURED`. The fee transfer still has no VAT group (`N8`). |
 | `BE-debt-report-pdf-period` | Blocker | The PDFs of both reports printed the exclusive end date in the server's timezone. | Fixed in [PR #654](https://github.com/GEWIS/sudosos/pull/654) (`9c18164c9`): both print the first and last included day in Europe/Amsterdam. |

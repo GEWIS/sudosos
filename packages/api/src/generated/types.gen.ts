@@ -1810,7 +1810,7 @@ export type WriteOffErrorResponse = {
     /**
      * Reason the write-off operation was rejected
      */
-    code: 'INVALID_FILTER' | 'WRITE_OFF_NOT_FOUND' | 'USER_NOT_FOUND' | 'CANNOT_WRITE_OFF_SELF' | 'INVALID_USER_TYPE' | 'USER_HAS_BALANCE' | 'VAT_GROUP_NOT_CONFIGURED' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'WRITE_OFF_NOT_FOUND' | 'USER_NOT_FOUND' | 'CANNOT_WRITE_OFF_SELF' | 'INVALID_USER_TYPE' | 'USER_HAS_BALANCE' | 'VAT_GROUP_NOT_CONFIGURED' | 'WRITE_OFF_WITHOUT_TRANSFER' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -3871,7 +3871,7 @@ export type BaseWriteOffResponse = BaseResponse & {
 };
 
 export type WriteOffResponse = BaseWriteOffResponse & {
-    transfer: TransferResponse;
+    transfer?: TransferResponse;
 };
 
 export type PaginatedWriteOffResponse = {
@@ -13661,6 +13661,10 @@ export type DownloadWriteOffPdfErrors = {
      * Nonexistent write off id
      */
     404: WriteOffErrorResponse;
+    /**
+     * The write-off has no transfer with a VAT group (`WRITE_OFF_WITHOUT_TRANSFER`)
+     */
+    409: WriteOffErrorResponse;
     /**
      * Internal server error
      */

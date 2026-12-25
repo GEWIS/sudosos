@@ -50,7 +50,7 @@ export const WithoutTransfer: Story = {
   render: () => (
     <WriteOffDetailContent
       {...READY}
-      writeOff={{ ...makeWriteOff(7, 'Cas', 4800), transfer: undefined as never }}
+      writeOff={{ ...makeWriteOff(7, 'Cas', 4800), transfer: undefined }}
     />
   ),
   play: async ({ canvasElement }) => {
