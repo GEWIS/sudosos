@@ -1,6 +1,7 @@
 {
   "loading": "Loading entry",
   "notFound": "This entry no longer exists or isn't yours",
+  "notFound_staff": "This entry no longer exists or isn't on this account",
   "error": "Could not load this entry",
   "retry": "Retry",
   "time": "Time",

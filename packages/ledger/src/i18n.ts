@@ -39,6 +39,8 @@ export const ledgerLocales: FeatureLocaleBundles = {
   nl: { ledger: ledgerTree('nl', nl) },
 };
 
+export type LedgerAudience = 'member' | 'staff';
+
 export function useLedgerTranslation() {
   return useTranslation(undefined, { keyPrefix: 'ledger' }).t;
 }

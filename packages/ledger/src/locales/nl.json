@@ -20,6 +20,7 @@
     "invoiceCredit": "Factuur teruggedraaid",
     "invoiceCreditNamed": "Factuur {{reference}} teruggedraaid",
     "payout": "Uitbetaling naar je bank",
+    "payout_staff": "Uitbetaling naar bankrekening",
     "sellerPayout": "Uitbetaling aan verkoper",
     "sellerPayoutNamed": "Uitbetaling aan verkoper {{reference}}",
     "fine": "Boete",

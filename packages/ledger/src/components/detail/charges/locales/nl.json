@@ -7,6 +7,7 @@
   "fineWhyText": "SudoSOS controleert het saldo op vaste momenten. Je stond twee controles achter elkaar €5 of meer in de min, dus kreeg je deze boete. Na de eerste controle kreeg je een waarschuwing per e-mail. Hoe groter de schuld, hoe hoger de boete.",
   "fineDetails": "Details",
   "fineZero": "Voor deze boete is niets van je saldo afgehaald.",
+  "fineZero_staff": "Voor deze boete is niets van het saldo afgehaald.",
   "fineAvoid": "Een boete voorkomen",
   "fineAvoidText": "Houd je saldo boven nul. Je kunt altijd opwaarderen.",
   "fineWaiver": "Kwijtschelding",
@@ -14,6 +15,9 @@
   "finesWaived": "De organisatie heeft je boetes geheel of gedeeltelijk kwijtgescholden. Dit bedrag is weer bij je saldo opgeteld.",
   "finesWaivedFull": "De organisatie heeft deze boetes volledig kwijtgescholden. Dit bedrag is weer bij je saldo opgeteld.",
   "finesWaivedPart": "De organisatie heeft een deel van deze boetes kwijtgescholden. Dit bedrag is weer bij je saldo opgeteld.",
+  "finesWaived_staff": "De boetes zijn geheel of gedeeltelijk kwijtgescholden. Dit bedrag is weer bij het saldo opgeteld.",
+  "finesWaivedFull_staff": "Deze boetes zijn volledig kwijtgescholden. Dit bedrag is weer bij het saldo opgeteld.",
+  "finesWaivedPart_staff": "Een deel van deze boetes is kwijtgescholden. Dit bedrag is weer bij het saldo opgeteld.",
   "waivedOn": "Kwijtgescholden op",
   "waivedFinesFor": "Voor deze boetes",
   "waivedFineOn": "Boete van {{date}}",
@@ -29,5 +33,9 @@
   "invoiceCredited": "De aankopen op deze factuur worden per bankoverschrijving betaald, dus het totaal is bij je saldo opgeteld.",
   "invoiceReversedText": "Deze factuur is geannuleerd. Het bedrag is weer van je saldo afgehaald, in een aparte boeking “Factuur {{reference}} teruggedraaid”.",
   "invoiceReversedTextUnnamed": "Deze factuur is geannuleerd. Het bedrag is weer van je saldo afgehaald, in een aparte boeking.",
-  "invoiceCreditTaken": "De factuur is geannuleerd, dus het bedrag dat ze bij je saldo had opgeteld is er weer afgehaald."
+  "invoiceCreditTaken": "De factuur is geannuleerd, dus het bedrag dat ze bij je saldo had opgeteld is er weer afgehaald.",
+  "invoiceCredited_staff": "De aankopen op deze factuur worden per bankoverschrijving betaald, dus het totaal is bij het saldo opgeteld.",
+  "invoiceReversedText_staff": "Deze factuur is geannuleerd. Het bedrag is weer van het saldo afgehaald, in een aparte boeking “Factuur {{reference}} teruggedraaid”.",
+  "invoiceReversedTextUnnamed_staff": "Deze factuur is geannuleerd. Het bedrag is weer van het saldo afgehaald, in een aparte boeking.",
+  "invoiceCreditTaken_staff": "De factuur is geannuleerd, dus het bedrag dat bij het saldo was opgeteld is er weer afgehaald."
 }

@@ -7,11 +7,14 @@
   "each": "{{price}} each",
   "paidByCardAtTill": "Paid by card at the till.",
   "paidByCardBalance": "The same amount was added to your balance as a separate “Paid by card” entry, so your balance did not change.",
+  "paidByCardBalance_staff": "The same amount was added to the balance as a separate “Paid by card” entry, so the balance did not change.",
   "paidFor": "Paid for",
   "purchaseNumber": "Purchase #{{id}}",
   "loadingPurchase": "Loading the purchase",
   "purchaseGone": "The purchase it paid for no longer exists.",
   "unlinkedPurchase": "A purchase at the till",
   "cardPaymentExplained": "You paid for this purchase by card at the till. The card payment added this amount to your balance and the purchase took it off again, so your balance did not change.",
-  "cardPaymentUnlinked": "This card payment has no link to its purchase, which happens with older card payments. The purchase it paid for has the same amount and time, and says “Paid by card” in your activity."
+  "cardPaymentUnlinked": "This card payment has no link to its purchase, which happens with older card payments. The purchase it paid for has the same amount and time, and says “Paid by card” in your activity.",
+  "cardPaymentExplained_staff": "This purchase was paid by card at the till. The card payment added this amount to the balance and the purchase took it off again, so the balance did not change.",
+  "cardPaymentUnlinked_staff": "This card payment has no link to its purchase, which happens with older card payments. The purchase it paid for has the same amount and time, and says “Paid by card” in the ledger."
 }

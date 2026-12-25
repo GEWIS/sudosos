@@ -7,6 +7,7 @@
   "fineWhyText": "SudoSOS checks balances on set dates. You were €5 or more in debt on two checks in a row, so you got this fine. After the first check you got a warning by email. The bigger the debt, the bigger the fine.",
   "fineDetails": "Details",
   "fineZero": "Nothing was taken from your balance for this fine.",
+  "fineZero_staff": "Nothing was taken from the balance for this fine.",
   "fineAvoid": "Avoid a fine",
   "fineAvoidText": "Keep your balance above zero. You can top up at any time.",
   "fineWaiver": "Waivers",
@@ -14,6 +15,9 @@
   "finesWaived": "The organisation waived your fines, in full or in part. This amount was added back to your balance.",
   "finesWaivedFull": "The organisation waived these fines in full. This amount was added back to your balance.",
   "finesWaivedPart": "The organisation waived part of these fines. This amount was added back to your balance.",
+  "finesWaived_staff": "The fines were waived, in full or in part. This amount was added back to the balance.",
+  "finesWaivedFull_staff": "These fines were waived in full. This amount was added back to the balance.",
+  "finesWaivedPart_staff": "Part of these fines was waived. This amount was added back to the balance.",
   "waivedOn": "Waived on",
   "waivedFinesFor": "For these fines",
   "waivedFineOn": "Fine of {{date}}",
@@ -29,5 +33,9 @@
   "invoiceCredited": "The purchases on this invoice are paid by bank transfer, so their total was added to your balance.",
   "invoiceReversedText": "This invoice was cancelled. Its amount was taken off your balance again, in a separate “Invoice {{reference}} reversed” entry.",
   "invoiceReversedTextUnnamed": "This invoice was cancelled. Its amount was taken off your balance again, in a separate entry.",
-  "invoiceCreditTaken": "The invoice was cancelled, so the amount it had added to your balance was taken off again."
+  "invoiceCreditTaken": "The invoice was cancelled, so the amount it had added to your balance was taken off again.",
+  "invoiceCredited_staff": "The purchases on this invoice are paid by bank transfer, so their total was added to the balance.",
+  "invoiceReversedText_staff": "This invoice was cancelled. Its amount was taken off the balance again, in a separate “Invoice {{reference}} reversed” entry.",
+  "invoiceReversedTextUnnamed_staff": "This invoice was cancelled. Its amount was taken off the balance again, in a separate entry.",
+  "invoiceCreditTaken_staff": "The invoice was cancelled, so the amount it had added to the balance was taken off again."
 }

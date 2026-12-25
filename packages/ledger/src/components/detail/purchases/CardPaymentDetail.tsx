@@ -97,7 +97,7 @@ function PaidPurchase({
   );
 }
 
-export function CardPaymentBody({ transfer, onOpenEntry }: KindDetailBodyProps) {
+export function CardPaymentBody({ audience, transfer, onOpenEntry }: KindDetailBodyProps) {
   const t = useLedgerTranslation();
   const transactionId = transfer?.terminalPayment?.transactionId ?? undefined;
   const buyerId = transfer?.to?.id;
@@ -112,7 +112,7 @@ export function CardPaymentBody({ transfer, onOpenEntry }: KindDetailBodyProps) 
         <Field label={t('detail.paidFor')}>{paidFor}</Field>
       </dl>
       <p className="text-sm text-muted-foreground">
-        {transactionId === undefined ? t('detail.cardPaymentUnlinked') : t('detail.cardPaymentExplained')}
+        {t(transactionId === undefined ? 'detail.cardPaymentUnlinked' : 'detail.cardPaymentExplained', { context: audience })}
       </p>
     </div>
   );

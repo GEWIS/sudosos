@@ -4,13 +4,13 @@ import type { DetailFact } from '../parts';
 import { CardPaymentBody } from './CardPaymentDetail';
 import { PurchaseLines } from './PurchaseLines';
 
-function ReceiptBody({ entry, accountId, transaction, language, action }: KindDetailBodyProps) {
+function ReceiptBody({ entry, accountId, audience, transaction, language, action }: KindDetailBodyProps) {
   const t = useLedgerTranslation();
   if (!transaction) return null;
   const sellerId = entry.kind === 'sale' ? accountId : undefined;
   return (
     <div className="grid min-w-0 gap-4 border-t border-border pt-4">
-      {entry.kind === 'purchaseForYou' ? (
+      {entry.kind === 'purchaseForYou' && audience === 'member' ? (
         <p data-testid="entered-for-you" className="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
           {t('detail.enteredForYou')}
         </p>
@@ -19,7 +19,7 @@ function ReceiptBody({ entry, accountId, transaction, language, action }: KindDe
       {entry.paidByCard ? (
         <p data-testid="paid-by-card" className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{t('detail.paidByCardAtTill')}</span>{' '}
-          {t('detail.paidByCardBalance')}
+          {t('detail.paidByCardBalance', { context: audience })}
         </p>
       ) : null}
       {action ? <div className="-mt-3 grid min-w-0">{action}</div> : null}

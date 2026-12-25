@@ -20,6 +20,7 @@
     "invoiceCredit": "Invoice reversed",
     "invoiceCreditNamed": "Invoice {{reference}} reversed",
     "payout": "Payout to your bank",
+    "payout_staff": "Payout to bank account",
     "sellerPayout": "Seller payout",
     "sellerPayoutNamed": "Seller payout {{reference}}",
     "fine": "Fine",

@@ -2,7 +2,7 @@ import type { TransferResponse } from '@sudosos/api';
 import { cn, Money } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { LedgerEntry, LedgerKey, UnreadableEntry } from '../describe.pure';
-import { useLedgerTranslation } from '../i18n';
+import { useLedgerTranslation, type LedgerAudience } from '../i18n';
 
 type Described = LedgerEntry | UnreadableEntry;
 type Translate = ReturnType<typeof useLedgerTranslation>;
@@ -13,7 +13,7 @@ function nonEmpty(value: string | undefined | null): string | undefined {
   return value == null || value.trim() === '' ? undefined : value;
 }
 
-export function entryLabel(entry: LedgerEntry, t: Translate): string {
+export function entryLabel(entry: LedgerEntry, t: Translate, audience: LedgerAudience): string {
   const transfer = entry.record as TransferResponse;
   switch (entry.kind) {
     case 'purchase':
@@ -46,6 +46,8 @@ export function entryLabel(entry: LedgerEntry, t: Translate): string {
     case 'manualCredit':
     case 'manualDebit':
       return t('kind.correction');
+    case 'payout':
+      return t('kind.payout', { context: audience });
     default:
       return t(`kind.${entry.kind}`);
   }
@@ -61,12 +63,13 @@ function transferId(key: string): string | undefined {
 
 export interface LedgerRowProps {
   entry: Described;
+  audience?: LedgerAudience;
   onOpen?: (key: LedgerKey) => void;
   showDate?: boolean;
   timeZone?: string;
 }
 
-export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerRowProps) {
+export function LedgerRow({ entry, audience = 'member', onOpen, showDate = false, timeZone }: LedgerRowProps) {
   const t = useLedgerTranslation();
   const { i18n } = useTranslation();
   const language = i18n.language;
@@ -78,7 +81,7 @@ export function LedgerRow({ entry, onOpen, showDate = false, timeZone }: LedgerR
       : date.toLocaleString(language, showDate ? { dateStyle: 'medium', timeStyle: 'short', timeZone } : { timeStyle: 'short', timeZone });
 
   const unreadable = entry.kind === 'unreadable';
-  const label = unreadable ? t('kind.unreadable') : entryLabel(entry, t);
+  const label = unreadable ? t('kind.unreadable') : entryLabel(entry, t, audience);
   const opens = onOpen !== undefined && !unreadable;
   const notes: string[] = [];
   if (unreadable) notes.push(t(`unreadable.${entry.reason}`));

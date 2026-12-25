@@ -15,7 +15,7 @@ import {
   type LedgerKind,
   type UnreadableEntry,
 } from '../../describe.pure';
-import { useLedgerTranslation } from '../../i18n';
+import { useLedgerTranslation, type LedgerAudience } from '../../i18n';
 import { entryAmountTone, entryLabel } from '../LedgerRow';
 import { chargesDetail } from './charges/ChargesDetail';
 import type { KindDetailGroup, KindDetailProps } from './kind-detail';
@@ -36,6 +36,7 @@ export interface PurchaseReceipt {
 export interface LedgerEntryDetailProps {
   entryKey: LedgerKey;
   accountId: number;
+  audience?: LedgerAudience;
   entry?: LedgerEntry;
   onOpenEntry?: (key: LedgerKey) => void;
   renderPurchaseAction?: (receipt: PurchaseReceipt) => ReactNode;
@@ -86,6 +87,7 @@ function Skeletons() {
 function Body({
   entry,
   accountId,
+  audience,
   transfer,
   transaction,
   heading,
@@ -96,6 +98,7 @@ function Body({
 }: {
   entry: Described;
   accountId: number;
+  audience: LedgerAudience;
   transfer?: TransferResponse;
   transaction?: TransactionResponse;
   heading: (label: string) => ReactNode;
@@ -123,7 +126,7 @@ function Body({
   }
 
   const group: KindDetailGroup = detailGroups[entry.kind];
-  const props: KindDetailProps = { entry, accountId, transfer, transaction, language, formatDate, onOpenEntry };
+  const props: KindDetailProps = { entry, accountId, audience, transfer, transaction, language, formatDate, onOpenEntry };
   const time = formatDate(entry.date);
   const facts = group.facts?.(props, t) ?? [];
   const ownPurchase = entry.kind === 'purchase' || entry.kind === 'purchaseForYou';
@@ -136,7 +139,7 @@ function Body({
 
   return (
     <div className="grid min-w-0 gap-4">
-      {heading(entryLabel(entry, t))}
+      {heading(entryLabel(entry, t, audience))}
       {transfer ? (
         <div className="grid min-w-0 gap-1">
           <div className={moneyColumns}>
@@ -173,6 +176,7 @@ function Body({
 export function LedgerEntryDetail({
   entryKey,
   accountId,
+  audience = 'member',
   entry,
   onOpenEntry,
   renderPurchaseAction,
@@ -191,7 +195,7 @@ export function LedgerEntryDetail({
   const heading = (label: string) => (
     <Title className="min-w-0 pr-10 text-xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-2xl">{label}</Title>
   );
-  const notFound = () => <div role="status">{heading(t('detail.notFound'))}</div>;
+  const notFound = () => <div role="status">{heading(t('detail.notFound', { context: audience }))}</div>;
 
   if (transactionId === undefined && transferId === undefined) return notFound();
   const fromList = transactionId === undefined && entry !== undefined;
@@ -215,7 +219,7 @@ export function LedgerEntryDetail({
   }
   if (!fromList && query.data === 'notFound') return notFound();
 
-  const common = { accountId, heading, language: i18n.language, timeZone, onOpenEntry };
+  const common = { accountId, audience, heading, language: i18n.language, timeZone, onOpenEntry };
   if (transactionId !== undefined) {
     const transaction = transactionQuery.data;
     if (!transaction || transaction === 'notFound') return notFound();
