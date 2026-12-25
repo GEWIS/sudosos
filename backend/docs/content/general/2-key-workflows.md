@@ -214,7 +214,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Invoices vs. payment requests**
 - Invoices create their own credit transfer on behalf of the user (a "paper-trail top-up").
-- Payment requests do not pre-create a credit transfer — the Stripe deposit is the single settlement event. A future "invoice via payment link" flow will compose by leaving the settlement to the payment request.
+- Payment requests do not pre-create a credit transfer, and no `StripeDeposit` is involved. The succeeded Stripe intent settles the request: `PaymentRequestService.settlePaidStripeIntent` creates the credit transfer and marks the request `PAID`. A future "invoice via payment link" flow will compose by leaving the settlement to the payment request.
 
 ## Payout request (withdraw balance)
 

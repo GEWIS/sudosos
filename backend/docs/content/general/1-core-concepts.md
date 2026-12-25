@@ -116,12 +116,12 @@ A **payment request** is a fixed-amount, time-bounded invitation to top up a spe
 
 - The request is created in `PENDING` state and carries an `expiresAt` plus an immutable `amount`.
 - A user can retry: a retry continues the open `StripePaymentIntent`, and a new intent is only created after the earlier one was cancelled. The request becomes `PAID` when one of those intents succeeds.
-- A successful payment **always credits the recipient's balance** via the standard Stripe deposit transfer (void → user). It is a pure top-up primitive.
+- A successful payment **always credits the recipient's balance** with one transfer (void → user) that records the request in `Transfer.paymentRequest`. No `StripeDeposit` settles it: the webhook lets `PaymentRequestService.settlePaidStripeIntent` create the transfer. It is a pure top-up primitive.
 - Cancellation is explicit and audit-tracked (`cancelledBy`, `cancelledAt`). To "change the amount", cancel and create a new one.
 - An admin escape hatch marks a request fulfilled out-of-band (e.g. bank transfer) — this creates the credit transfer manually.
 - A request for an inactive user can only be for their exact debt. If the debt changes, the request can no longer be paid.
 
-Payment requests and **invoices** overlap conceptually (both top up a balance) but differ in who owns settlement: invoices pre-create their own credit transfer, payment requests delegate to the Stripe deposit. A future "invoice via payment link" flow will compose them by having the invoice skip pre-creating a transfer when a payment request is attached.
+Payment requests and **invoices** overlap conceptually (both top up a balance) but differ in who owns settlement: invoices pre-create their own credit transfer, a payment request gets its credit transfer only when its payment succeeds. A future "invoice via payment link" flow will compose them by having the invoice skip pre-creating a transfer when a payment request is attached.
 
 ## Seller payouts (settling sellers and recording VAT)
 
