@@ -3,7 +3,7 @@
 - **App:** `wallet`
 - **Domain:** `Wallet`
 - **Wave:** `1`
-- **Status:** `Approved` (Stage A, 2026-12-23, PR #696; ready for Stage B)
+- **Status:** `Implemented` (Stage B; `e2e/specs/wallet/public-pay.spec.ts`)
 - **Backend controllers:** `backend/src/controller/payment-request-public-controller.ts`, `backend/src/controller/stripe-webhook-controller.ts` (`GET /v1/stripe/public`)
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Payment requests"), `backend/docs/content/general/2-key-workflows.md` ("Payment request (shareable payment link)")
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`; fresh-context Nuance Auditor run, findings folded in
@@ -11,14 +11,14 @@
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] Anyone with a payment link can see who it is for, how much, why and until when, without signing in (`S1`)
-- [ ] Anyone with the link can pay it online and sees when the money has arrived (`S2`)
-- [ ] A payer who comes back from their bank is not asked to pay again while the payment is processing (`S3`)
-- [ ] A payer whose payment fails or who closes the payment window can try again (`S4`)
-- [ ] A link that is paid, cancelled or expired says so and takes no money (`S5`, `S6`)
-- [ ] A wrong link says that no payment request was found (`S7`)
-- [ ] Inactive members, invoice accounts and people who have not accepted the terms can use the link (`S8`)
-- [ ] During maintenance, or without online payments, the page says that paying is unavailable (`S9`, `S10`)
+- [x] Anyone with a payment link can see who it is for, how much, why and until when, without signing in (`S1`)
+- [x] Anyone with the link can pay it online and sees when the money has arrived (`S2`)
+- [x] A payer who comes back from their bank is not asked to pay again while the payment is processing (`S3`)
+- [x] A payer whose payment fails or who closes the payment window can try again (`S4`)
+- [x] A link that is paid, cancelled or expired says so and takes no money (`S5`, `S6`)
+- [x] A wrong link says that no payment request was found (`S7`)
+- [x] Inactive members, invoice accounts and people who have not accepted the terms can use the link (`S8`)
+- [x] During maintenance, or without online payments, the page says that paying is unavailable (`S9`, `S10`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -31,7 +31,7 @@
 | **`acceptedToS: NOT_ACCEPTED`** | Allowed. No terms gate. | No token is read |
 | **`deleted: true` behavior** | The request still loads and reads as `PENDING`. Starting a payment answers `400 INVALID_BENEFICIARY`. | `payment-request-service.ts:180-182,341-347`; `payment-request-checkout-service.ts` (`startPayment`) |
 | **Maintenance mode (`503`)** | Both payment-request routes answer `503 MAINTENANCE_MODE`. `GET /v1/stripe/public` stays available. The public layout already replaces the page with the maintenance notice. The Stripe webhook also answers `503`, so a payment made just before maintenance is credited when Stripe retries. | `backend/src/middleware/restriction-middleware.ts:96-126`; `stripe-webhook-controller.ts` (`availableDuringMaintenance`); `apps/wallet/src/layouts/PublicLayout.tsx` |
-| **Client-enforced-only rules** | Do not offer payment while a payment started in this tab is processing or has succeeded. A new tab or another browser cannot know about it: the server accepts a second start (`BE-payment-request-processing-restart`). | `payment-request-checkout-service.ts` (`startPayment`) |
+| **Client-enforced-only rules** | Do not offer payment while a payment started in this tab is processing or has succeeded. A new tab or another browser cannot know about it and does offer Pay; the server then answers `409 PAYMENT_IN_PROGRESS`. | `payment-request-checkout-service.ts` (`startPayment`) |
 
 ## 3. Scope & Non-Goals
 
@@ -131,7 +131,7 @@ Every scenario runs signed out unless it says otherwise.
 ## 6. API & Data Contract
 
 - **Generated operations:** `getPublicPaymentRequest`, `startPaymentRequestPublic`, `getStripePublicKey`.
-- **Domain wrapper (`packages/api/src/domains/payment-requests.ts`):** `usePublicPaymentRequest(id)` with `staleTime: 0` and `retry: false`; `useStartPublicPayment(id)` with `retry: false`, which invalidates the public request key when it settles.
+- **Domain wrapper (`packages/api/src/domains/public-payment.ts`):** `usePublicPayment(id, checkout)` with `staleTime: 0` and `retry: false`, which also follows the outcome of a payment started in this tab; `useStartPublicPayment(id)` with `retry: false`, which invalidates the public request key when it settles.
 - **Public response:** `uuid`, `forDisplayName`, `amount`, `expiresAt`, `description` (nullable), `status` (`PENDING`, `PAID`, `EXPIRED`, `CANCELLED`). The server derives the status; do not recompute it from the clock.
 - **Start errors:** `404 PAYMENT_REQUEST_NOT_FOUND`, `409 INVALID_STATE_TRANSITION` (refetch), `409 PAYMENT_IN_PROGRESS` (say a payment is already being processed; added by `N2`), `409 USER_INACTIVE` (say the link cannot be paid now, with the treasurer's email address; the page does not say why, because the payer may be someone else), `400 INVALID_BENEFICIARY` (say it cannot be paid online), `503`, and `500`. Without Stripe: `401 MISSING_TOKEN` or a non-JSON 404 (`N4`). Starting again after an unknown outcome is safe: an intent whose secret never arrived cannot be paid.
 - **Stripe:**
@@ -142,27 +142,27 @@ Every scenario runs signed out unless it says otherwise.
   - If confirm fails because the intent was cancelled, refetch the request and show its state.
   - While it is `processing` or `succeeded` and the request is not `PAID`, refetch every 2 seconds for at most 60 seconds, then leave a manual check.
   - A late success on an expired request still credits it and sets it `PAID` (`payment-request-service.ts:685-735`), so the Stripe outcome wins over `EXPIRED`. In a tab without the secret, such a payment shows as expired until it settles.
-- **Shared payment form:** the Stripe dialog in `apps/wallet/src/features/balance-and-topup/components/Checkout.tsx` moves to `apps/wallet/src/components/` in a small prep PR, since features may not import each other. The same PR changes its error handling: today every confirm error except `validation_error`, a declined card included, ends in an unknown outcome (`Checkout.tsx`, `confirm`). A decline must stay retryable.
+- **Shared payment form:** the Stripe dialog in `apps/wallet/src/features/balance-and-topup/components/Checkout.tsx` lives in `apps/wallet/src/components/checkout/`, since features may not import each other. A declined card keeps the form open for another try, for top-ups too.
 - **Feature layout:** `apps/wallet/src/features/public-pay/`, route `/pay/$id` registered under `public` (not `guest`, so signed-in people keep access).
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 
-- [ ] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on Stage A spec; all `N*` questions resolved and merged on `next`.
-- [ ] Any newly discovered doc-only nuance backported to `backend/docs/content/general/`, including that no Stripe deposit settles a payment request (`1-core-concepts.md`, `2-key-workflows.md`, against `payment-request-service.ts:669-674`).
-- [ ] `scripts/verify.mjs` starts the backend without Stripe for `public-pay` too.
-- [ ] Playwright specs in `e2e/specs/wallet/public-pay.spec.ts` map 1:1 to S1-S10 with ARIA handles and backend assertions, using the Stripe fixture in `e2e/fixtures/stripe.cjs`.
-- [ ] Unit tests cover pure logic (`*.pure.ts`) and hooks (`use*.ts`).
-- [ ] Every data state has a story and the loading state keeps the loaded size.
-- [ ] `pnpm check` passes cleanly.
-- [ ] `pnpm verify wallet/public-pay` passes with proof in `e2e/proof/public-pay/`.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on Stage A spec; all `N*` questions resolved and merged on `next`.
+- [x] Any newly discovered doc-only nuance backported to `backend/docs/content/general/`, including that no Stripe deposit settles a payment request (`1-core-concepts.md`, `2-key-workflows.md`, against `payment-request-service.ts:669-674`).
+- [x] `scripts/verify.mjs` starts the backend without Stripe for `public-pay` too.
+- [x] Playwright specs in `e2e/specs/wallet/public-pay.spec.ts` map 1:1 to S1-S10 with ARIA handles and backend assertions, using the Stripe fixture in `e2e/fixtures/stripe.cjs`.
+- [x] Unit tests cover pure logic (`*.pure.ts`) and hooks (`use*.ts`).
+- [x] Every data state has a story and the loading state keeps the loaded size.
+- [x] `pnpm check` passes cleanly.
+- [x] `pnpm verify wallet/public-pay` passes with proof in `e2e/proof/public-pay/`.
+- [x] GitHub Project Draft card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
 | ID | Tier (`Blocker` / `Hardening`) | Defect & Evidence (`file:line`) | Action (`develop` PR or tracked card) |
 |---|---|---|---|
-| `BE-payment-request-processing-restart` | Blocker | `startPayment` only checks that the request is `PENDING`, so it starts a new charge while an earlier one is open or processing (`service/payment-request-checkout-service.ts`) | On `develop` before Stage B: refuse with `409 PAYMENT_IN_PROGRESS` while an intent is processing, cancel the other open ones (`N2`) |
-| `BE-payment-request-public-name` | Hardening | The public response and the Stripe intent description carry the full name (`service/payment-request-service.ts:226-236`; `service/stripe-service.ts:486`) | Show first name and last initial in both, on `develop` (`N1`) |
-| `BE-payment-request-minimum-amount` | Hardening | No minimum above 0 (`service/payment-request-service.ts:194-198`), while Stripe refuses EUR under €0.50, so paying answers 500 | Refuse such amounts at creation |
-| `BE-payment-request-public-start-limit` | Hardening | Each unauthenticated `POST .../start` creates a new intent at Stripe, without a rate limit | Rate-limit or reuse the open intent |
-| `BE-payment-request-delete-in-flight` | Hardening | Deletion ignores payment-request intents and settlement ignores `deleted` (`service/user-service.ts:595-598`; `service/payment-request-service.ts:694-720`) | On `develop`: block deletion while a payment is processing and cancel the other open intents (`N3`) |
+| `BE-payment-request-processing-restart` | Blocker | `startPayment` only checks that the request is `PENDING`, so it starts a new charge while an earlier one is open or processing (`service/payment-request-checkout-service.ts`) | Fixed in PR #699 |
+| `BE-payment-request-public-name` | Hardening | The public response and the Stripe intent description carry the full name (`service/payment-request-service.ts:226-236`; `service/stripe-service.ts:486`) | Fixed in PR #700 |
+| `BE-payment-request-minimum-amount` | Hardening | No minimum above 0 (`service/payment-request-service.ts:194-198`), while Stripe refuses EUR under €0.50, so paying answers 500 | Fixed in PR #701 |
+| `BE-payment-request-public-start-limit` | Hardening | Each unauthenticated `POST .../start` creates a new intent at Stripe, without a rate limit | Won't fix: `start` reuses the open intent since PR #699 |
+| `BE-payment-request-delete-in-flight` | Hardening | Deletion ignores payment-request intents and settlement ignores `deleted` (`service/user-service.ts:595-598`; `service/payment-request-service.ts:694-720`) | Fixed in PR #703 |

@@ -50,12 +50,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Guards read the stored token, not React state,** so they never see a stale render. `onSessionChange` re-runs them. The GEWIS Web callback loader redirects itself after entering the session; re-running the guards at that moment would abort its redirect (`layouts/guards.ts`, `main.tsx`).
 - **Layouts render nothing** between a sign-out or ToS change and the guard's redirect (`AuthenticatedLayout.tsx`, `PreTosLayout.tsx`).
 - **Search params are raw strings.** The router parses them without JSON coercion, so `token=1e5` stays `"1e5"`, and serializes them with `URLSearchParams` (`router.tsx`).
-- **Stripe's return query** is removed before router history or a guard can keep it (`route-access.pure.ts`).
+- **Stripe's return query** is removed before router history or a guard can keep it. On `/pay/:id` the client secret goes to `sessionStorage` first (`route-access.pure.ts`, `main.tsx`).
 - **`next` redirects** accept same-origin paths only: they reject absolute and protocol-relative URLs, backslashes and control characters (`packages/auth/src/auth-redirect.ts`).
   - A `next` into the sign-in flow itself is refused, because it would loop.
   - Paths of another app on the origin need a document navigation.
   - Pre-ToS sessions always go to `/tos` first, keeping `next` (`route-access.pure.ts`).
-- **Sign-in views load with their route,** so the forms stay out of the signed-in bundle. Stripe and the checkout load with the top-up route (`features/*/routes.tsx`).
+- **Sign-in views load with their route,** so the forms stay out of the signed-in bundle. Stripe and the checkout load with the top-up and `/pay/:id` routes (`features/*/routes.tsx`).
 
 ## Backoffice shell (`apps/backoffice`, `apps/wallet`)
 
@@ -258,6 +258,16 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **`/tos` shows the terms only once the waiting request is known,** so terms that cannot be accepted yet never flash (`useTermsPayout.ts`, `TosGateView.tsx`).
 - **The approve dialog remembers the amount it opened with.** A refetch can change the amount while the dialog is open, so any difference shows the "balance changed" warning. The treasurer never confirms an amount that changed unnoticed (`MemberPayoutDetailContent.tsx`).
 - **The Backoffice detail shows no separate balance.** The amount of a waiting request is the requester's current balance, so a second figure could only repeat or contradict it (`MemberPayoutDetailContent.tsx`).
+
+## Public payment link (`apps/wallet`, `packages/api`)
+
+- **The client secret stays in `sessionStorage`,** under the uuid of the request, from just before the first confirm. The public API does not say that a payment is processing, so without the secret a reload would offer Pay again. A payment form that was opened but never confirmed stores nothing, so it does not read as a failed payment (`lib/checkout-secret.ts`, `hooks/usePayLink.ts`).
+- **Pay stays hidden until Stripe has answered** about an earlier payment in this tab, also when that check fails. Showing it early could make someone pay twice (`hooks/pay-state.pure.ts`).
+- **Money received by Stripe wins over an expired request,** because the backend still credits it. A paid or cancelled request wins over Stripe, because the backend never credits those again (`hooks/pay-state.pure.ts`).
+- **Stripe.js loads before the payment starts,** so an ad blocker or a dropped connection creates no intent (`hooks/usePayLink.ts`).
+- **After a refused start the request is read again first,** so a request that was just cancelled shows as cancelled and no error flashes by (`hooks/usePayLink.ts`).
+- **The top of the card is fixed** and only its lower edge moves, so a longer message never shifts the amount someone is reading (`components/PayPage.tsx`).
+- **Both reads survive a change of session.** The link is the credential, so signing in or out in another tab does not reset the page (`session-queries.ts`).
 
 ## Ledger (`packages/ledger`, `packages/api`)
 
