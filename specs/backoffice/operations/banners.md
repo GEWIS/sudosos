@@ -163,7 +163,7 @@
 - [x] View stories cover loading (same size as loaded), empty, failed, stale and loaded states; complex image widget has interaction and a11y stories.
 - [x] EN/NL locale keys in exact parity; no code comments; `pnpm check` passes cleanly.
 - [x] `pnpm verify backoffice/operations` passes against the isolated backend under `NODE_ENV=test`.
-- [ ] GitHub Project Draft card moved to `In Review` (blocked locally without `read:project` scope; note in PR).
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 - [x] Shell integration (`specs/backoffice/shell.md`): authenticated backoffice layout, RBAC-filtered Operations navigation entry, and upstream `/backoffice/tos`/login flow replacing the preview gate.
 - [x] Backend hardening items tracked in `specs/BACKEND_ISSUES.md` (no frontend workaround).
 

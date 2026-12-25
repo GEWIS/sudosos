@@ -226,7 +226,7 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 - [x] Unit tests cover `resolvePosSession` and the code format.
 - [x] Stories cover every state of the unpaired screen and of `/pair`: loading, empty, failed, expired and done.
 - [x] `pnpm check` and `pnpm verify pos/till-pairing` pass, with proof screenshots.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 **Before the new POS goes live:** "Unpair all devices" works in the backoffice (`N3`). Shipped in #713.
 

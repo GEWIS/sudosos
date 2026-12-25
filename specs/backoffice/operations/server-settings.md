@@ -181,7 +181,7 @@
 - [ ] Backend hardening entries referenced in Section 8 exist in `specs/BACKEND_ISSUES.md` and mirror `App: backend` Draft cards.
 - [ ] `specs/backoffice/operations/banners.md` links to this spec instead of listing server settings as deferred.
 - [ ] Backport the stale sliding-refresh/RBAC notes: `backend/docs/content/general/3-system-architecture.md:164` says refresh re-signs the payload unchanged (while `src/index.ts:191-208` and `src/service/authentication-service.ts:219-229,708-720` re-derive claims), and `docs/backend-nuance-audit.md` §1/§4 still describe verbatim refresh and the old `RbacAction` union.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

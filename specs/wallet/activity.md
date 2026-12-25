@@ -190,7 +190,7 @@ Capture the short history from S1, and one detail per kind group at desktop and 
 - [x] `describeEntry` unit tests cover the kinds table; Storybook covers every row kind in the grouped list and every applicable detail, including unreadable entries, with accessibility checks. Sales have no detail link.
 - [x] `specs/wallet/balance-and-topup.md` and its tests updated for the shared rows.
 - [x] `pnpm check`, `pnpm build:apps`, `pnpm verify` pass. EN/NL parity.
-- [x] Board card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

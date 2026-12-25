@@ -19,7 +19,7 @@
 1. **Manage products and immutable revisions:** browse, server-filter, create, edit, soft-delete, and upload/replace/remove square images for `Product` entries (price incl. VAT in integer cents, VAT group, category, alcohol percentage, and POS display flags `featured`, `preferred`, `priceList`).
 2. **Manage containers and seller ownership:** browse, server-filter, create, edit, and soft-delete `Container` entries, assign any active products into them (including cross-organ products), and toggle `public` visibility.
 3. **Manage product categories:** browse the `ProductCategory` hierarchy (unlimited subcategory depth via `parentId`), create root or child categories, and rename or reparent existing categories (categories have no delete endpoint to preserve historical product revisions).
-4. **Consume VAT groups read-only:** fetch `GET /v1/vat-groups` to show VAT group names and percentages in product lists and pickers (VAT group CRUD and declarations live in `backoffice/financial-reporting`).
+4. **Read VAT groups.** The catalog uses `GET /v1/vat-groups` for product lists and pickers. Manage groups in the [financial overview](./financial-reporting.md).
 
 **Core domain rules that shape the UI:**
 
@@ -76,7 +76,7 @@
   - `@sudosos/api` additions: `productSelfService?: boolean` on `SessionOrgan` (`packages/api/src/token.ts`, `session-state.ts`, as fallback when `get:all:User` is absent) and new `packages/api/src/domains/catalog.ts` query/mutation wrappers with full invalidation and `take=500` lookup pagination helpers.
 - **Out of scope:**
   - Point-of-sale creation, editing, assigning containers to POSes, auth mode, or container sales summaries (owned by `backoffice/points-of-sale`).
-  - Creating, editing, hiding, or soft-deleting VAT groups, or VAT declarations (owned by `backoffice/financial-reporting`).
+  - Creating, editing, hiding, deleting and restoring VAT groups belongs to the financial overview. SudoSOS does not prepare VAT declarations.
   - Toggling `User.productSelfService` on an organ (owned by `backoffice/users`, shipped in PR #373; this slice links to `/backoffice/users/$organId` when `canOpenUsers(can)`).
   - Seller payout settlements or per-revision VAT breakdowns (owned by `backoffice/seller-settlements`).
   - `SimpleFileController` (`/v1/files`, dev-only mock controller with zero default RBAC grants).
@@ -192,7 +192,7 @@ Proof screenshots: S1 (Products directory light & dark at `1280x800`), S4 (Produ
   - Products: `getAllProductsOptions` (with server filter params from PR #253 + PR #415), `getSingleProductOptions`, `createProductMutation`, `updateProductMutation`, `deleteProductMutation`, `updateProductImageMutation`, `deleteProductImageMutation` (added in PR #416).
   - Containers: `getAllContainersOptions` (with `ownerId`, `containerName`, `public` from PR #415), `getSingleContainerOptions`, `getProductsContainerOptions`, `getPublicContainersOptions`, `createContainerMutation`, `updateContainerMutation`, `deleteContainerMutation`.
   - Categories: `getAllProductCategoriesOptions`, `getSingleProductCategoryOptions`, `createProductCategoryMutation`, `updateProductCategoryMutation` (nullable `parentCategoryId` from PR #414).
-  - VAT groups (read-only): `getAllVatGroupsOptions`, `getSingleVatGroupOptions`.
+  - [useVatGroups](../../packages/api/src/domains/vat-groups.ts) loads all pages of VAT groups for the product list and details.
   - Users (owner lookup and live `productSelfService`): `getAllUsersOptions` (`query: { type: 'ORGAN' }`).
   - `@sudosos/api` is regenerated and up to date on `next` (`f036b0fc`, PR #421).
 - **Domain wrappers (`packages/api/src/domains/catalog.ts`, new):**
@@ -227,7 +227,7 @@ Proof screenshots: S1 (Products directory light & dark at `1280x800`), S4 (Produ
 - [ ] Any new `@sudosos/ui` primitives have passing Storybook interaction and a11y tests; data views have loading, empty, failed, and loaded Storybook stories with loading-vs-loaded size stability tests (`DESIGN.md`).
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, EN/NL i18n parity, coverage ratchet green).
 - [ ] `pnpm verify backoffice/catalog` passes against real backend state with proof screenshots saved in `e2e/proof/backoffice-catalog/`.
-- [ ] Project #14 Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 9. Backend Defects Observed (Perfect-World Policy)
 

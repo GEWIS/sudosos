@@ -201,7 +201,7 @@ Run every scenario under `NODE_ENV=test` with real backend RBAC and `scripts/ver
 - [x] Directory and detail views have Storybook stories for loading (matching loaded geometry), empty, failed, not-authorized, and loaded states.
 - [x] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, EN/NL i18n parity, ledger check).
 - [x] `pnpm verify backoffice/member-payouts` passes against the isolated backend under `NODE_ENV=test`.
-- [x] GitHub Project Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

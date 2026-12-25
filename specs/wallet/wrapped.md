@@ -270,7 +270,7 @@ Unless stated otherwise, Wrapped is switched on for 2027, the member is active, 
 - [x] Every page state, card and archetype has a story, in both languages, with a long product and organ name at 320 px. The loading state keeps the size of the deck.
 - [x] `pnpm check` passes cleanly.
 - [x] `pnpm verify wallet/wrapped` passes with proof in `e2e/proof/wrapped/`.
-- [x] GitHub Project Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

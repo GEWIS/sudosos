@@ -299,7 +299,7 @@ Proof screenshots: S1 (filtered list, light and dark, `1280x800`), S3 (correctio
 - [ ] Each data view has loading, empty, failed and loaded stories, with a test that loading and loaded have the same size.
 - [ ] `pnpm check` passes (types, lint, EN/NL parity, ledger check).
 - [ ] `pnpm verify backoffice/transactions-transfers` passes with proof in `e2e/proof/`.
-- [ ] Project #14 Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
