@@ -140,6 +140,7 @@ export default class PointOfSaleService extends WithManager {
       },
       cashierRoles: revision.pointOfSale.cashierRoles.map((r) => RBACService.asRoleResponse(r)),
       theme: PointOfSaleService.themeFor(revision, details.ownerTheme),
+      themeOverride: revision.pointOfSale.themeOverride ?? null,
       containerCount: details.containerCount,
     };
     if (revision.containers) {
@@ -152,14 +153,15 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * The theme a POS shows. A POS without authentication is the organ's own till, so it shows the
-   * owner's theme. A POS with authentication always shows the default theme.
+   * The theme a POS shows. A theme picked for the POS itself always wins. Otherwise a POS without
+   * authentication is the organ's own till, so it shows the owner's theme, and a POS with
+   * authentication shows the default theme.
    * @param revision - The POS revision
    * @param ownerTheme - The theme of the POS owner, or null if it has none
    * @returns The theme key, or null for the default theme
    */
   public static themeFor(revision: PointOfSaleRevision, ownerTheme: string | null): string | null {
-    return revision.useAuthentication ? null : ownerTheme;
+    return revision.pointOfSale.themeOverride ?? (revision.useAuthentication ? null : ownerTheme);
   }
 
   /**
@@ -416,6 +418,7 @@ export default class PointOfSaleService extends WithManager {
       useAuthentication: revision?.useAuthentication,
       containers: (revision?.containers ?? []).map((c) => c.containerId).sort((a, b) => a - b),
       cashierRoles: pointOfSale.cashierRoles.map((r) => r.id).sort((a, b) => a - b),
+      themeOverride: pointOfSale.themeOverride ?? null,
     };
   }
 
@@ -490,6 +493,7 @@ export default class PointOfSaleService extends WithManager {
       if (Array.isArray(update.cashierRoleIds)) {
         base.cashierRoles = await m.find(Role, { where: { id: In(update.cashierRoleIds) } });
       }
+      if (update.themeOverride !== undefined) base.themeOverride = update.themeOverride;
       base.currentRevision = revision;
       await m.save(base);
 
@@ -532,12 +536,14 @@ export default class PointOfSaleService extends WithManager {
       };
       const service = new PointOfSaleService(m);
       const created = await service.revisePointOfSale(update);
-      const { name, useAuthentication, containers, cashierRoles } = await service.auditedFields(created.pointOfSale);
+      const {
+        name, useAuthentication, containers, cashierRoles, themeOverride,
+      } = await service.auditedFields(created.pointOfSale);
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_CREATE,
         entityType: AuditEntityType.POINT_OF_SALE,
         entityId: base.id,
-        changes: { name, useAuthentication, ownerId: owner.id, containers, cashierRoles },
+        changes: { name, useAuthentication, ownerId: owner.id, containers, cashierRoles, themeOverride },
       });
       return created;
     });

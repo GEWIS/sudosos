@@ -2306,6 +2306,12 @@ export interface CreatePointOfSaleRequest {
      * @memberof CreatePointOfSaleRequest
      */
     'cashierRoleIds'?: Array<number>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. Null or omitted picks the theme automatically.
+     * @type {string}
+     * @memberof CreatePointOfSaleRequest
+     */
+    'themeOverride'?: string | null;
 }
 /**
  * @type CreateProduct400Response
@@ -5542,11 +5548,17 @@ export interface PointOfSaleResponse {
      */
     'cashierRoles': Array<RoleResponse>;
     /**
-     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * Key of the theme this POS shows, like grolsch-green: themeOverride if set, otherwise the theme of its owner organ for a POS without authentication. Null means the default theme.
      * @type {string}
      * @memberof PointOfSaleResponse
      */
     'theme': string | null;
+    /**
+     * Key of the theme picked for this POS, or null when its theme is picked automatically
+     * @type {string}
+     * @memberof PointOfSaleResponse
+     */
+    'themeOverride': string | null;
     /**
      * The number of containers in this POS
      * @type {number}
@@ -5621,11 +5633,17 @@ export interface PointOfSaleWithContainersResponse {
      */
     'cashierRoles': Array<RoleResponse>;
     /**
-     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * Key of the theme this POS shows, like grolsch-green: themeOverride if set, otherwise the theme of its owner organ for a POS without authentication. Null means the default theme.
      * @type {string}
      * @memberof PointOfSaleWithContainersResponse
      */
     'theme': string | null;
+    /**
+     * Key of the theme picked for this POS, or null when its theme is picked automatically
+     * @type {string}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'themeOverride': string | null;
     /**
      * The number of containers in this POS
      * @type {number}
@@ -8778,6 +8796,12 @@ export interface UpdatePointOfSaleRequest {
      * @memberof UpdatePointOfSaleRequest
      */
     'cashierRoleIds'?: Array<number>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. Null picks the theme automatically. Omit it to keep the current one.
+     * @type {string}
+     * @memberof UpdatePointOfSaleRequest
+     */
+    'themeOverride'?: string | null;
     /**
      * The revision the caller edited. The update is refused when the point of sale has a newer one
      * @type {number}

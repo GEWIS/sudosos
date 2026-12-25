@@ -32,8 +32,8 @@
  *
  * ### Where the settings are used
  * - Authentication responses list the theme of every organ of the user in `organBranding`.
- * - A point of sale without authentication uses the theme of its owner. See
- *   {@link internal/services!PointOfSaleService | PointOfSaleService}.
+ * - A point of sale without authentication uses the theme of its owner, unless it has a theme of
+ *   its own. See {@link internal/services!PointOfSaleService | PointOfSaleService}.
  *
  * An organ only has rows for settings that were changed. {@link OrganSettingsStore} fills in the
  * defaults. `GET /users/{id}/organ-settings` returns all settings of an organ.

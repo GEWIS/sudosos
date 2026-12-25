@@ -38,10 +38,12 @@ import { catalogNameSpec } from './string-spec';
 import {
   CONTAINER_NOT_PUBLIC,
   INVALID_CONTAINER_ID,
+  INVALID_THEME_KEY,
 } from './validation-errors';
 import { ownerIsOrgan, rolesCannotBeSystemDefault, rolesMustExist } from './general-validators';
 import ContainerService from '../../../service/container-service';
 import PointOfSaleService from '../../../service/point-of-sale-service';
+import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../../../entity/organ-setting';
 
 /**
  * Tests if the given param is the ID of an existing container
@@ -51,6 +53,14 @@ async function validContainerId(p: number | null) {
   const container = p === null ? undefined : await new ContainerService().getContainerById(p);
   if (!container) return toFail(INVALID_CONTAINER_ID(p));
   return toPass(p);
+}
+
+/**
+ * Only the format is checked: the frontends own the theme catalog.
+ */
+function validThemeKey(p: string | null | undefined) {
+  if (p == null || (p.length <= THEME_KEY_MAX_LENGTH && THEME_KEY_PATTERN.test(p))) return toPass(p);
+  return toFail(INVALID_THEME_KEY());
 }
 
 /**
@@ -93,6 +103,7 @@ Specification<T, ValidationError> = () => [
   [catalogNameSpec(), 'name', new ValidationError('Name:')],
   [[createArrayRule([validContainerId])], 'containers', new ValidationError('Containers:')],
   [[rolesMustExist, rolesCannotBeSystemDefault], 'cashierRoleIds', new ValidationError('cashierRoleIds:')],
+  [[validThemeKey], 'themeOverride', new ValidationError('themeOverride:')],
 ];
 
 export function createPointOfSaleRequestSpecFactory(): Specification<CreatePointOfSaleParams, ValidationError> {
