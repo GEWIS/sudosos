@@ -41,9 +41,10 @@ import UserService from './user-service';
  */
 export default class PaymentStartService extends WithManager {
   /**
-   * Check that a payment to the account may start. No payment can start while a payout request
-   * of the account waits for a decision. An inactive account can only pay off its exact debt, and
-   * only while it has no other open payment, so two payments cannot together add money to it.
+   * Check that a payment to the account may start. No payment can start for a deleted account, or
+   * while a payout request of the account waits for a decision. An inactive account can only pay
+   * off its exact debt, and only while it has no other open payment, so two payments cannot
+   * together add money to it.
    *
    * An unpaid checkout stops blocking after {@link DEPOSIT_RESERVATION_WINDOW_MS}. Otherwise one
    * that the payer abandoned would keep the account from ever paying its debt. It can still be paid
@@ -72,7 +73,8 @@ export default class PaymentStartService extends WithManager {
     const user = await this.manager.findOne(User, UserService.getOptions({
       id: userId, allowDeleted: true, allowPos: true,
     }));
-    if (user?.active && !user.deleted) return [];
+    if (user?.deleted) throw new UserInactiveError();
+    if (user?.active) return [];
 
     const balance = await new BalanceService(this.manager).getBalance(userId);
     const debt = -balance.amount.amount;

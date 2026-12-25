@@ -345,8 +345,8 @@ describe('PaymentRequestService', async (): Promise<void> => {
       await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
     });
 
-    it('does not treat a deleted user with active true as active in assertMayStart', async () => {
-      const user = await saveUser(true, 0);
+    it.each([true, false])('refuses the exact debt of a deleted account in assertMayStart, with active %s', async (active) => {
+      const user = await saveUser(active, -833);
       await User.update(user.id, { deleted: true });
 
       await expect(new PaymentStartService().assertMayStart(
