@@ -71,7 +71,7 @@ export default class WriteOffService extends WithManager {
   public static asWriteOffResponse(writeOff: WriteOff): WriteOffResponse {
     return {
       ...WriteOffService.asBaseWriteOffResponse(writeOff),
-      transfer: writeOff.transfer ? TransferService.asTransferResponse(writeOff.transfer) : undefined,
+      transfer: writeOff.transfer ? TransferService.asTransferResponse(writeOff.transfer) : null,
     };
   }
 

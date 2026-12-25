@@ -10443,6 +10443,7 @@ export const WriteOffErrorResponseCodeEnum = {
     InvalidUserType: 'INVALID_USER_TYPE',
     UserHasBalance: 'USER_HAS_BALANCE',
     VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED',
+    WriteOffWithoutTransfer: 'WRITE_OFF_WITHOUT_TRANSFER',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -10508,7 +10509,7 @@ export interface WriteOffResponse {
      * @type {TransferResponse}
      * @memberof WriteOffResponse
      */
-    'transfer': TransferResponse;
+    'transfer'?: TransferResponse;
 }
 
 /**

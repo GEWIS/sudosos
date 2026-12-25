@@ -31,6 +31,7 @@ import { WRITE_OFF_PDF_LOCATION } from '../../files/storage';
 import { createWriteOffPdf, IWriteOffPdf } from '../../html/write-off.html';
 import { splitVat } from '../../helpers/vat';
 import DineroTransformer from '../../entity/transformer/dinero-transformer';
+import { ConflictError } from '../../errors';
 
 export default class WriteOffPdfService extends StoredPdfService<WriteOff, WriteOffPdf, IWriteOffPdf> {
   readonly location = WRITE_OFF_PDF_LOCATION;
@@ -51,8 +52,12 @@ export default class WriteOffPdfService extends StoredPdfService<WriteOff, Write
 
   /**
    * @param entity - The write-off, with its account and the VAT group of its transfer loaded.
+   * @throws ConflictError if the write-off has no transfer with a VAT group.
    */
   async getParameters(entity: WriteOff): Promise<IWriteOffPdf> {
+    if (!entity.transfer?.vat) {
+      throw new ConflictError(`Write-off ${entity.id} has no transfer with a VAT group, so it has no PDF.`);
+    }
     const { percentage } = entity.transfer.vat;
     const { exclVat, vat } = splitVat(entity.amount.getAmount(), percentage);
     return {

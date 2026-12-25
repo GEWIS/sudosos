@@ -51,7 +51,7 @@
  * ### Listing and PDFs
  * `GET /write-offs` and `GET /write-offs/{id}` page through past write-offs for treasurer
  * reconciliation. `GET /write-offs/{id}/pdf/download` answers the receipt from
- * `WriteOffPdfService`. The PDF is stored once.
+ * `WriteOffPdfService`. The PDF is stored once. A write-off without a transfer has no PDF.
  *
  * @module write-offs
  * @mergeTarget
@@ -73,9 +73,13 @@ export default class WriteOff extends BaseEntity {
   @JoinColumn()
   public to: User;
 
+  /**
+   * The credit that cancels the debt. `null` when an old write-off failed halfway and its credit
+   * could not be found, so the debt may still be open.
+   */
   @OneToOne(() => Transfer, { nullable: true })
   @JoinColumn()
-  public transfer?: Transfer;
+  public transfer?: Transfer | null;
 
   @Column({
     type: 'integer',
