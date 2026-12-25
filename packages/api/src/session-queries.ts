@@ -11,11 +11,16 @@ export const TILL_PAIRING_QUERY_IDS = {
   claim: 'tillPairingClaim',
 } as const;
 
+export const CHECKOUT_STATE_QUERY_ID = 'publicCheckoutState';
+const PUBLIC_PAYMENT_REQUEST_QUERY_ID = 'getPublicPaymentRequest';
+
 const SESSION_INDEPENDENT_QUERY_IDS: ReadonlySet<string> = new Set([
   pingQueryKey()[0]._id,
   getLatestTermsOfServiceQueryKey()[0]._id,
   getGewisWebPublicQueryKey()[0]._id,
   getAllOpenBannersQueryKey()[0]._id,
+  PUBLIC_PAYMENT_REQUEST_QUERY_ID,
+  CHECKOUT_STATE_QUERY_ID,
   ...Object.values(TILL_PAIRING_QUERY_IDS),
 ]);
 

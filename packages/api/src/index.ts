@@ -551,6 +551,17 @@ export {
   type PaymentRequestsListParams,
   type PaymentRequestStatus,
 } from './domains/payment-requests';
+export type { PublicPaymentRequestResponse } from './generated/types.gen';
+export {
+  PAYMENT_WATCH_MS,
+  publicPaymentRequestOptions,
+  startPublicPaymentOptions,
+  useLoadStripePublicKey,
+  usePublicPayment,
+  useStartPublicPayment,
+  type CheckoutState,
+  type PublicCheckout,
+} from './domains/public-payment';
 export {
   AUDIT_LOG_PAGE_SIZE,
   auditLogEntriesOptions,
