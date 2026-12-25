@@ -26,6 +26,7 @@ import {
   pointOfSaleLookupOptions,
   pointOfSaleRevisionOptions,
   productLookupOptions,
+  productRevisionOptions,
   sellerPayoutsForSellerOptions,
   TRANSACTIONS_PAGE_SIZE,
   transactionDetailOptions,
@@ -38,12 +39,14 @@ import {
   usePointOfSaleLookup,
   usePointOfSaleRevision,
   useProductLookup,
+  useProductRevisions,
   useSellerPayoutsForSeller,
   useSellerPayoutWarnings,
   useTransaction,
   useTransactionInvoices,
   useTransactions,
   useUpdateTransaction,
+  useUsersById,
 } from './transactions';
 
 function makeFetchRecorder(handler?: (request: Request) => Response | Promise<Response>) {
@@ -83,6 +86,7 @@ describe('transactions domain query options', () => {
       accountLookupOptions('anna'),
       pointOfSaleLookupOptions(),
       productLookupOptions('Cola'),
+      productRevisionOptions(50, 2),
       sellerPayoutsForSellerOptions(10, '2026-01-01', '2026-02-01'),
       auditLogEntriesOptions('Transaction', 4),
     ];
@@ -324,6 +328,8 @@ describe('transactions domain hooks', () => {
       useProductLookup('', false);
       useSellerPayoutsForSeller(10, undefined, undefined, false);
       useAuditLogEntries('Transaction', 4, false);
+      useProductRevisions([{ id: 50, revision: 2 }], false);
+      useUsersById([1], false);
       return null;
     }
     act(() => {
@@ -334,6 +340,47 @@ describe('transactions domain hooks', () => {
       );
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('looks up exact product revisions and users, and leaves out the ones it cannot find', async () => {
+    const { calls } = makeFetchRecorder((request) => {
+      const url = new URL(request.url);
+      if (url.pathname === '/products') {
+        const found = url.searchParams.get('productId') === '50';
+        return Response.json({
+          _pagination: { take: 1, skip: 0, count: found ? 1 : 0 },
+          records: found ? [{ id: 50, revision: 2, name: 'Cola' }] : [],
+        });
+      }
+      if (url.pathname === '/users/1') return Response.json({ id: 1, firstName: 'Anna' });
+      return Response.json({}, { status: 404 });
+    });
+    let products: ReturnType<typeof useProductRevisions> | undefined;
+    let users: ReturnType<typeof useUsersById> | undefined;
+    function Probe() {
+      products = useProductRevisions([
+        { id: 50, revision: 2 },
+        { id: 51, revision: 1 },
+      ]);
+      users = useUsersById([1, 2]);
+      return null;
+    }
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={createSudososQueryClient()}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+    expect(products?.isLoading).toBe(true);
+    await vi.waitFor(() => {
+      expect(products?.isLoading).toBe(false);
+      expect(users?.isLoading).toBe(false);
+    });
+    expect(products?.records.map((product) => product.name)).toEqual(['Cola']);
+    expect(users?.records.map((user) => user.firstName)).toEqual(['Anna']);
+    const productUrl = calls.map((call) => new URL(call.url)).find((url) => url.searchParams.get('productId') === '50');
+    expect(productUrl?.searchParams.get('productRevision')).toBe('2');
   });
 
   it('exposes every transaction query hook and seller payout warnings', async () => {

@@ -7,6 +7,7 @@ import type {
   TransferResponse,
   TransferSummaryResponse,
 } from '@sudosos/api';
+import type { HistoryNames } from '../hooks/history.pure';
 
 const ANNA = { id: 1, firstName: 'Anna', lastName: 'Alpha' };
 const BRAM = { id: 2, firstName: 'Bram', lastName: 'Beta' };
@@ -271,9 +272,35 @@ export const SAMPLE_AUDIT_ENTRIES: readonly AuditLogEntryResponse[] = [
         before: { amount: 280, currency: 'EUR', precision: 2 },
         after: { amount: 380, currency: 'EUR', precision: 2 },
       },
+      rows: {
+        before: [
+          { toId: 10, productId: 50, revision: 2, amount: 2 },
+          { toId: 11, productId: 51, revision: 1, amount: 1 },
+        ],
+        after: [
+          { toId: 10, productId: 50, revision: 2, amount: 1 },
+          { toId: 10, productId: 52, revision: 1, amount: 1 },
+          { toId: 11, productId: 51, revision: 1, amount: 1 },
+        ],
+      },
     },
   },
 ];
+
+export const SAMPLE_HISTORY_NAMES: HistoryNames = {
+  users: new Map([
+    [1, 'Anna Alpha'],
+    [2, 'Bram Beta'],
+    [10, 'BAC'],
+    [11, 'Cie'],
+  ]),
+  products: new Map([
+    ['50:2', 'Cola'],
+    ['51:1', 'Crisps'],
+    ['52:1', 'Beer'],
+  ]),
+  pointsOfSale: new Map([[5, 'Bar']]),
+};
 
 export const SAMPLE_TRANSFERS: readonly TransferResponse[] = [
   {

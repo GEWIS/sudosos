@@ -265,6 +265,30 @@
     "title": "History",
     "loadError": "Could not load the history.",
     "empty": "No changes recorded.",
+    "fields": {
+      "Transaction": {
+        "fromId": "Buyer",
+        "createdById": "Cashier",
+        "pointOfSaleId": "Point of sale",
+        "totalPriceInclVat": "Total"
+      },
+      "Transfer": {
+        "fromId": "From",
+        "toId": "To",
+        "amount": "Amount",
+        "description": "Description",
+        "vatId": "VAT",
+        "createdAt": "Date",
+        "reversedById": "Reversed by"
+      }
+    },
+    "references": {
+      "user": "User #{{id}}",
+      "product": "Product #{{id}}",
+      "pointOfSale": "Point of sale #{{id}}",
+      "transfer": "Transfer #{{id}}",
+      "vatGroup": "VAT group #{{id}}"
+    },
     "actions": {
       "transaction": {
         "update": "Updated transaction",

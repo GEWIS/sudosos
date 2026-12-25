@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => ({
   usePointOfSaleRevision: vi.fn(),
   useAuditLogEntries: vi.fn(),
   useSellerPayoutWarnings: vi.fn(),
+  useProductRevisions: vi.fn(),
+  useUsersById: vi.fn(),
   useUpdateTransaction: vi.fn(),
   useDeleteTransaction: vi.fn(),
   useTransfer: vi.fn(),
@@ -65,6 +67,8 @@ vi.mock('@sudosos/api', async (importOriginal) => {
     usePointOfSaleRevision: mocks.usePointOfSaleRevision,
     useAuditLogEntries: mocks.useAuditLogEntries,
     useSellerPayoutWarnings: mocks.useSellerPayoutWarnings,
+    useProductRevisions: mocks.useProductRevisions,
+    useUsersById: mocks.useUsersById,
     useUpdateTransaction: mocks.useUpdateTransaction,
     useDeleteTransaction: mocks.useDeleteTransaction,
     useTransfer: mocks.useTransfer,
@@ -157,6 +161,8 @@ describe('transactions-transfers views', () => {
     mocks.usePointOfSaleRevision.mockReturnValue(loaded(SAMPLE_POS_REVISION));
     mocks.useAuditLogEntries.mockReturnValue(loaded({ _pagination: { count: 0 }, records: [] }));
     mocks.useSellerPayoutWarnings.mockReturnValue([]);
+    mocks.useProductRevisions.mockReturnValue({ records: [], isLoading: false });
+    mocks.useUsersById.mockReturnValue({ records: [], isLoading: false });
     mocks.useUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mocks.useDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mocks.useTransfer.mockReturnValue(loaded(SAMPLE_TRANSFERS[0]));
@@ -555,6 +561,31 @@ describe('transactions-transfers views', () => {
       pointOfSaleId: 5,
     });
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/transactions-transfers'));
+  });
+
+  it('looks up only the names in the history that the purchase does not carry', async () => {
+    mocks.useSession.mockReturnValue(
+      sessionFor([
+        { action: 'get', resource: 'Transaction' },
+        { action: 'get', resource: 'AuditLog' },
+        { action: 'get', resource: 'Product' },
+      ]),
+    );
+    mocks.useAuditLogEntries.mockReturnValue(loaded({ _pagination: { count: 1 }, records: SAMPLE_AUDIT_ENTRIES }));
+    mocks.useProductRevisions.mockReturnValue({ records: [], isLoading: true });
+    await renderAt('/transactions-transfers/transactions/101');
+    expect(mocks.useProductRevisions).toHaveBeenCalledWith([{ id: 52, revision: 1 }], true);
+    expect(mocks.useUsersById).toHaveBeenCalledWith([2], false);
+    const card = () => container.querySelector('[data-testid="entity-history-card"]');
+    expect(card()?.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    mocks.useProductRevisions.mockReturnValue({
+      records: [{ id: 52, revision: 1, name: 'Beer' }],
+      isLoading: false,
+    });
+    await renderAt('/transactions-transfers/transactions/101');
+    expect(card()?.textContent).toContain('Beer0 → 1');
+    expect(card()?.textContent).toContain('Anna Alpha → User #2');
   });
 
   it('handles transaction detail not-found, terminal, revision errors, and card retries', async () => {

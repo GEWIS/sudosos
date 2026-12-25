@@ -15,6 +15,7 @@ const defaultArgs: TransferDetailContentProps = {
   transfer: SAMPLE_TRANSFERS[0],
   auditState: 'loaded',
   auditEntries: [],
+  historyNames: { users: new Map(), products: new Map(), pointsOfSale: new Map() },
   canListAudit: true,
   canDelete: true,
   canDownloadPdf: true,
