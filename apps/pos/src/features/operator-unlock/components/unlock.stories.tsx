@@ -269,6 +269,18 @@ export const LiberationDayOnTablet: Story = {
   globals: { season: 'liberationday', viewport: { value: 'tillTablet' } },
 };
 
+export const AscensionDay: Story = { ...Empty, globals: { season: 'ascension' } };
+
+export const AscensionDayDark: Story = {
+  ...Empty,
+  globals: { season: 'ascension', mode: 'dark' },
+};
+
+export const AscensionDayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'ascension', viewport: { value: 'tillTablet' } },
+};
+
 export const Halloween: Story = { ...Empty, globals: { season: 'halloween' } };
 
 export const HalloweenDark: Story = { ...Empty, globals: { season: 'halloween', mode: 'dark' } };

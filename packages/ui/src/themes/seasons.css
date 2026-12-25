@@ -258,6 +258,36 @@
   --season-glow: #ffd45c;
 }
 
+:root[data-season='ascension'] {
+  --surface-background: #fbf8ec;
+  --surface-muted: #f8f4e4;
+  --surface-border: #e6dfc0;
+
+  --season-drift: #d3d6e8;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #b9d6ec;
+  --season-scene: #7fb56a;
+  --season-scene-far: #bcdaa4;
+  --season-accent: #ffe9b8;
+  --season-glow: #ffc64d;
+}
+
+:root.dark[data-season='ascension'] {
+  --surface-background: #0e0f1f;
+  --surface-card: #17192e;
+  --surface-muted: #252844;
+  --surface-muted-foreground: #b8bbd8;
+  --surface-border: #33375a;
+
+  --season-drift: #3e4268;
+  --season-drift-far: #544815;
+  --season-drift-middle: #2b4a66;
+  --season-scene: #2f5a3a;
+  --season-scene-far: #24452f;
+  --season-accent: #4a3a4e;
+  --season-glow: #f2a94a;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
   :root.dark[data-season='christmas'] {
     --surface-glass: rgba(19, 27, 42, 0.82);
@@ -285,6 +315,10 @@
 
   :root.dark[data-season='exams'] {
     --surface-glass: rgba(20, 33, 28, 0.82);
+  }
+
+  :root.dark[data-season='ascension'] {
+    --surface-glass: rgba(23, 25, 46, 0.82);
   }
 
   :root.dark[data-season='halloween'] {
@@ -524,4 +558,26 @@
 
 :root[data-season='exams'] .sudosos-drift[data-depth='near'] {
   --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7' transform='translate(84 96) rotate(-10) scale(1.05)'/%3E%3Cpath d='M-3-9Q-7-9-7-4T-10 0Q-7 0-7 4T-3 9M3-9Q7-9 7-4T10 0Q7 0 7 4T3 9' transform='translate(318 60) rotate(6) scale(0.9)'/%3E%3Cpath d='M7-8H-7L1 0-7 8H7' transform='translate(318 205) rotate(8) scale(0.95)'/%3E%3Cpath d='M-5-6-11 0-5 6M5-6 11 0 5 6M2-8-2 8' transform='translate(171 344) rotate(-6) scale(1.05)'/%3E%3Cpath d='M5-9Q0-11 0-5V5Q0 11-5 9' transform='translate(60 260) rotate(8) scale(1)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='ascension'] header {
+  --season-drift-far: #fff0b3;
+  --season-drift-middle: #d3e6ff;
+}
+
+:root[data-season='ascension'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.5'/%3E%3Ccircle cx='97' cy='14' r='1.1'/%3E%3Ccircle cx='151' cy='58' r='1.6'/%3E%3Ccircle cx='64' cy='83' r='1.2'/%3E%3Ccircle cx='119' cy='112' r='1.5'/%3E%3Ccircle cx='31' cy='139' r='1.1'/%3E%3Ccircle cx='164' cy='158' r='1.4'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='ascension'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(41 52) scale(0.7)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(203 27) scale(0.55)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(132 121) scale(0.75)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(262 168) scale(0.6)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(66 207) scale(0.55)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(179 251) scale(0.7)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='ascension'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Cg transform='translate(84 96) rotate(-18) scale(1)'%3E%3Cpath d='M0 11V-1M0-1-9-7M0-1-5.5-10M0-1V-12M0-1 5.5-10M0-1 9-7'/%3E%3Cpath d='M0 9V12' stroke-width='3'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(22) scale(0.85)'%3E%3Cpath d='M0 11V-1M0-1-9-7M0-1-5.5-10M0-1V-12M0-1 5.5-10M0-1 9-7'/%3E%3Cpath d='M0 9V12' stroke-width='3'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-8) scale(1.15)'%3E%3Cpath d='M0 11V-1M0-1-9-7M0-1-5.5-10M0-1V-12M0-1 5.5-10M0-1 9-7'/%3E%3Cpath d='M0 9V12' stroke-width='3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --drift-direction: reverse;
 }

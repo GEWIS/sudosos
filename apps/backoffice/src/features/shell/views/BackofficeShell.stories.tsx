@@ -520,6 +520,16 @@ export const LiberationDayDark: Story = {
   globals: { season: 'liberationday', mode: 'dark' },
 };
 
+export const AscensionDay: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'ascension' },
+};
+
+export const AscensionDayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'ascension', mode: 'dark' },
+};
+
 export const Halloween: Story = { ...LoadedSuperAdmin, globals: { season: 'halloween' } };
 
 export const HalloweenDark: Story = {

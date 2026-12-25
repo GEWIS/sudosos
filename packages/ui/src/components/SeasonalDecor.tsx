@@ -231,6 +231,24 @@ const TREE_NODES = [
   { x: 93, y: 58 },
 ];
 
+const CLOUD_PUFFS = 'q4-10 16-8q8-10 22-1q14-5 22 9';
+const CLOUD_BANK_PATH = `M0 20V17${CLOUD_PUFFS.repeat(20)}V20Z`;
+const CLOUD_CAP_PATH = `M0 20${CLOUD_PUFFS.repeat(20)}Z`;
+const DAISY_PETALS = [0, 45, 90, 135, 180, 225, 270, 315];
+const SUN_RAYS = [-75, -50, -25, 0, 25, 50, 75];
+
+const MEADOW_DAISIES = [
+  { x: 40, y: 152, scale: 0.9 },
+  { x: 236, y: 158, scale: 1.1 },
+  { x: 292, y: 150, scale: 0.8 },
+  { x: 540, y: 157, scale: 1 },
+  { x: 610, y: 151, scale: 0.8 },
+  { x: 700, y: 159, scale: 1.1 },
+  { x: 1010, y: 156, scale: 1 },
+  { x: 1090, y: 150, scale: 0.8 },
+  { x: 1164, y: 158, scale: 1.1 },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -886,6 +904,110 @@ function StudyScene({ className }: DecorProps) {
   );
 }
 
+function Daisy({ x, y, scale }: (typeof MEADOW_DAISIES)[number]) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      {DAISY_PETALS.map((angle) => (
+        <ellipse
+          cy="-5"
+          fill="#FFFFFF"
+          key={angle}
+          rx="2.1"
+          ry="3.6"
+          stroke="#D9DEE6"
+          strokeWidth="0.5"
+          transform={`rotate(${angle})`}
+        />
+      ))}
+      <circle fill="#F7C531" r="2.8" />
+    </g>
+  );
+}
+
+function Sunrise() {
+  return (
+    <g transform="translate(930 128)">
+      {SUN_RAYS.map((angle) => (
+        <path
+          className="fill-season-accent"
+          d="M-6-58H6L10-88H-10Z"
+          key={angle}
+          transform={`rotate(${angle})`}
+        />
+      ))}
+      <circle className="fill-season-glow" r="48" />
+    </g>
+  );
+}
+
+function Windmill() {
+  return (
+    <g transform="translate(140 138)">
+      <path d="M-19 0-12-56H12L19 0Z" fill="#9A7156" />
+      <path d="M-15.5-30H15.5L16.5-22H-16.5Z" fill="#F3E9DA" />
+      <path d="M-14-54Q-12-72 0-72T14-54Z" fill="#4C5B6B" />
+      <path d="M-5 0V-14Q0-19 5-14V0Z" fill="#4C5B6B" />
+      {[20, 110, 200, 290].map((angle) => (
+        <g key={angle} transform={`translate(0 -62) rotate(${angle})`}>
+          <path d="M1-8H10V-46H1Z" fill="#F3E9DA" stroke="#6B4E37" strokeWidth="1.2" />
+          <path d="M1-17H10M1-27H10M1-37H10" stroke="#6B4E37" strokeWidth="1" />
+          <path d="M0 0V-48" stroke="#6B4E37" strokeWidth="2.5" />
+        </g>
+      ))}
+      <circle cy="-62" fill="#6B4E37" r="3.5" />
+    </g>
+  );
+}
+
+function Bicycle({ x, color }: { x: number; color: string }) {
+  return (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round" transform={`translate(${x} 152)`}>
+      <g className="stroke-muted-foreground" strokeWidth="2.6">
+        <circle cx="-22" cy="-15" r="14" />
+        <circle cx="23" cy="-15" r="14" />
+      </g>
+      <path
+        d="M-22-15H-2L-9-37M-22-15-9-33M-2-15Q6-22 15-36M15-42 23-15"
+        stroke={color}
+        strokeWidth="3"
+      />
+      <path d="M-15-39H-4M15-42Q15-48 6-46" stroke="#6B4E37" strokeWidth="3.4" />
+    </g>
+  );
+}
+
+function DawnScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <Sunrise />
+        <path
+          className="fill-season-scene-far"
+          d="M0 170V126C150 108 300 118 470 128S760 136 900 122 1090 108 1200 118V170Z"
+        />
+        <Windmill />
+        <path
+          className="fill-season-scene"
+          d="M0 170V138C200 132 380 146 600 142S1000 136 1200 142V170Z"
+        />
+        <Bicycle color="#2B62B8" x={390} />
+        <Bicycle color="#C8443C" x={466} />
+        {MEADOW_DAISIES.map((daisy) => (
+          <Daisy key={daisy.x} {...daisy} />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -1093,6 +1215,27 @@ function GraduationCap({ className }: DecorProps) {
   );
 }
 
+function CloudBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={CLOUD_BANK_PATH} />;
+}
+
+function CloudCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={CLOUD_CAP_PATH} />;
+}
+
+function DaisyCrown({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M1 1Q14-5 27 1" fill="none" stroke="#5E9A4B" strokeWidth="2" />
+      <Daisy scale={0.62} x={1.5} y={0.5} />
+      <Daisy scale={0.72} x={8} y={-2} />
+      <Daisy scale={0.85} x={15} y={-2.8} />
+      <Daisy scale={0.72} x={21.5} y={-1.6} />
+      <Daisy scale={0.62} x={27} y={0.8} />
+    </g>
+  );
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -1165,6 +1308,13 @@ const SEASON_DECOR = {
     bank: FlagBank,
     cap: FlagCap,
     hat: FoamFlag,
+  },
+  ascension: {
+    weather: Drift,
+    scene: DawnScene,
+    bank: CloudBank,
+    cap: CloudCap,
+    hat: DaisyCrown,
   },
   halloween: {
     weather: Drift,
