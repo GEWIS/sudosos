@@ -169,6 +169,26 @@ const METAFORUM_WINDOWS = [-100, -89, -78, -67].flatMap((y, row) =>
   Array.from({ length: 11 }, (_, column) => ({ x: -39 + column * 9 + (row % 2) * 3, y })),
 );
 
+const FLAG_WAVES = 'q15-10 30 0t30 0';
+const FLAG_BANK_PATH = `M0 20V13${FLAG_WAVES.repeat(20)}V20Z`;
+const FLAG_CAP_PATH = `M0 20Q10 10 30 10${FLAG_WAVES.repeat(19)}Q1190 10 1200 20Z`;
+
+const FLAG_BANDS = ['#C8102E', '#FFFFFF', '#1E4F9C'];
+
+const FLAGPOLES = [
+  { x: 52, top: 34 },
+  { x: 930, top: 44 },
+  { x: 1070, top: 18 },
+];
+
+const FLOWER_ROWS = [
+  { y: 146, className: 'fill-season-accent' },
+  { y: 153, className: 'fill-white' },
+  { y: 160, className: 'fill-season-scene' },
+].flatMap(({ y, className }, row) =>
+  Array.from({ length: 86 }, (_, index) => ({ x: index * 14 + (row % 2) * 7 + 3, y, className })),
+);
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -654,6 +674,66 @@ function SteamboatScene({ className }: DecorProps) {
   );
 }
 
+function DutchFlag() {
+  return (
+    <>
+      {FLAG_BANDS.map((color, band) => (
+        <path
+          d="M0 0q21-9 42 0t42 0v14q-21 9-42 0t-42 0z"
+          fill={color}
+          key={color}
+          transform={`translate(0 ${band * 14})`}
+        />
+      ))}
+      <path d="M0 0q21-9 42 0t42 0v42q-21 9-42 0t-42 0z" fill="none" stroke="#A9B4C1" />
+    </>
+  );
+}
+
+function LiberationFire() {
+  return (
+    <g transform="translate(236 0)">
+      <path d="M0 14C24 40 30 56 24 74 20 88-20 88-24 74-30 58-14 50-12 34-4 40-2 28 0 14Z" fill="#F57C00" />
+      <path
+        className="fill-season-glow"
+        d="M2 42C14 56 18 66 14 76 10 86-12 86-14 76-16 66-6 62-5 52 0 56 2 50 2 42Z"
+      />
+      <path d="M-38 80H38Q34 102 12 104H-12Q-34 102-38 80Z" fill="#8894A3" />
+      <path d="M-41 77H41V84H-41Z" fill="#A9B4C1" />
+      <path d="M-9 104H9L15 146H-15Z" fill="#8894A3" />
+    </g>
+  );
+}
+
+function LiberationScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        {FLAGPOLES.map(({ x, top }) => (
+          <g key={x} transform={`translate(${x} ${top})`}>
+            <path d={`M0-6V${146 - top}`} fill="none" stroke="#8894A3" strokeWidth="3" />
+            <circle cy="-8" fill="#F2B632" r="4" />
+            <DutchFlag />
+          </g>
+        ))}
+        <LiberationFire />
+        <path className="fill-season-scene-far" d="M0 170V142Q300 134 600 141T1200 138V170Z" />
+        {FLOWER_ROWS.map(({ x, y, className: color }) => (
+          <circle className={color} cx={x} cy={y} key={`${x}-${y}`} r="4" />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -826,6 +906,26 @@ function Mitre({ className }: DecorProps) {
   );
 }
 
+function FlagBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={FLAG_BANK_PATH} />;
+}
+
+function FlagCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={FLAG_CAP_PATH} />;
+}
+
+function FoamFlag({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M6 3V-20" stroke="#8894A3" strokeLinecap="round" strokeWidth="1.4" />
+      <circle cx="6" cy="-20.5" fill="#F2B632" r="1.5" />
+      <g transform="translate(6.6 -18.5) scale(.28)">
+        <DutchFlag />
+      </g>
+    </g>
+  );
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -891,6 +991,13 @@ const SEASON_DECOR = {
     bank: CrownBank,
     cap: CrownCap,
     hat: OrangeCrown,
+  },
+  liberationday: {
+    weather: Drift,
+    scene: LiberationScene,
+    bank: FlagBank,
+    cap: FlagCap,
+    hat: FoamFlag,
   },
   halloween: {
     weather: Drift,
