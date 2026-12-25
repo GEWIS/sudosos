@@ -98,9 +98,8 @@ export function CreatePayoutDialog({
   }
 
   function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen && !createMutation.isPending) {
-      resetAll();
-    }
+    if (createMutation.isPending) return;
+    if (!nextOpen) resetAll();
     onOpenChange(nextOpen);
   }
 

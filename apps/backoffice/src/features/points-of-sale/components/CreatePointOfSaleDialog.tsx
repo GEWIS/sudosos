@@ -49,6 +49,7 @@ export interface CreatePointOfSaleDialogProps {
 }
 
 type CreateFormProps = Omit<CreatePointOfSaleDialogProps, 'open' | 'onOpenChange'> & {
+  onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
 };
 
@@ -59,6 +60,7 @@ function CreatePointOfSaleForm({
   rolesState,
   roles,
   onCreated,
+  onBusyChange,
   onCancel,
 }: CreateFormProps) {
   const { t } = useTranslation();
@@ -87,6 +89,7 @@ function CreatePointOfSaleForm({
   }
 
   async function submit(values: CreatePosValues) {
+    onBusyChange(true);
     const created = await createPointOfSale
       .mutateAsync({
         body: {
@@ -98,6 +101,7 @@ function CreatePointOfSaleForm({
         },
       })
       .catch(() => undefined);
+    onBusyChange(false);
     if (created) onCreated(created.id);
   }
 
@@ -215,7 +219,7 @@ function CreatePointOfSaleForm({
       ) : null}
 
       <div className="sticky bottom-0 -mx-5 flex justify-end gap-2 border-t border-border/70 bg-card px-5 py-4 sm:-mx-8 sm:px-8">
-        <Button onClick={onCancel} variant="outline">
+        <Button disabled={submitting} onClick={onCancel} variant="outline">
           {t('points-of-sale.actions.cancel')}
         </Button>
         <Button aria-busy={submitting || undefined} disabled={submitting} type="submit">
@@ -237,9 +241,10 @@ export function CreatePointOfSaleDialog({
   ...formProps
 }: CreatePointOfSaleDialogProps) {
   const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
       <DialogContent
         bodyClassName="pb-0 sm:pb-0"
         className="sm:max-w-xl"
@@ -250,7 +255,11 @@ export function CreatePointOfSaleDialog({
           <DialogTitle>{t('points-of-sale.create.title')}</DialogTitle>
           <DialogDescription>{t('points-of-sale.create.description')}</DialogDescription>
         </DialogHeader>
-        <CreatePointOfSaleForm {...formProps} onCancel={() => onOpenChange(false)} />
+        <CreatePointOfSaleForm
+          {...formProps}
+          onBusyChange={setBusy}
+          onCancel={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

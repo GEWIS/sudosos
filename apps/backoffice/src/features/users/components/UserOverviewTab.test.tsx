@@ -547,6 +547,26 @@ describe('WaiveFinesDialog', () => {
     });
     expect(mocks.waiveMutateAsync).not.toHaveBeenCalled();
   });
+
+  it('cannot be closed while the waiver is sent', async () => {
+    const onOpenChange = vi.fn();
+    let finish: () => void = () => undefined;
+    mocks.waiveMutateAsync.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const balance = makeBalance({ fine: { amount: 500, currency: 'EUR', precision: 2 }, nrFines: 1 });
+    render(<WaiveFinesDialog balance={balance} onOpenChange={onOpenChange} open userId={42} />);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    await act(async () => findButton('Waive fines', dialog).click());
+    const close = dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
+    act(() => close.click());
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await act(async () => finish());
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
 });
 
 describe('UserOverviewTab', () => {
@@ -787,6 +807,30 @@ describe('UserOverviewTab', () => {
     });
     expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
     expect(onDeleted).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the delete and convert dialogs open while their request runs', () => {
+    const props = makeOverviewProps({ user: makeUser({ memberId: 7702 }) });
+    const dialog = () => document.body.querySelector('[role="dialog"]');
+    const pressClose = () =>
+      act(() => dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+
+    render(<UserOverviewTab {...props} />);
+    act(() => findButton('Delete account', host).click());
+    mocks.deleteState = { isPending: true, isError: false };
+    render(<UserOverviewTab {...props} />);
+    pressClose();
+    expect(dialog()).not.toBeNull();
+    mocks.deleteState = { isPending: false, isError: false };
+    render(<UserOverviewTab {...props} />);
+    pressClose();
+    expect(dialog()).toBeNull();
+
+    act(() => findButton('Convert to Member', host).click());
+    mocks.patchTypeState = { isPending: true, isError: false };
+    render(<UserOverviewTab {...props} />);
+    pressClose();
+    expect(dialog()).not.toBeNull();
   });
 
   it('validates required firstName and email format on LOCAL_USER and surfaces save errors', async () => {

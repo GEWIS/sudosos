@@ -296,7 +296,7 @@ function BannerFormDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next && !saving) onClose();
       }}
     >
       <DialogContent
@@ -421,7 +421,7 @@ function BannerFormDialog({
             </DialogContent>
           </Dialog>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button disabled={saving} type="button" variant="outline" onClick={onClose}>
               {t('operations.banners.form.cancel')}
             </Button>
             <Button disabled={saving} type="submit">

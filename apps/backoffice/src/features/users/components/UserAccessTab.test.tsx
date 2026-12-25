@@ -1019,4 +1019,29 @@ describe('UserAccessTab API key dialogs', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(harness.host?.textContent).toContain('API key revoked.');
   });
+
+  it.each([
+    ['Set PIN', memberUser, mocks.setPinState],
+    ['Link NFC card', memberUser, mocks.linkNfcState],
+    ['Set local password', localUser, mocks.setLocalPasswordState],
+    ['Generate new API key', memberUser, mocks.generateApiKeyState],
+    ['Revoke API key', memberUser, mocks.revokeApiKeyState],
+  ])('keeps the "%s" dialog open while its request runs', (action, user, state) => {
+    render(<UserAccessTab relation="all" user={user} />);
+    act(() => findButton(action, harness.host!).click());
+    state.isPending = true;
+    render(<UserAccessTab relation="all" user={user} />);
+
+    expect(findButton('Cancel', findDialog()).disabled).toBe(true);
+    act(() => findDialog().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    act(() => {
+      findDialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+    state.isPending = false;
+    render(<UserAccessTab relation="all" user={user} />);
+    act(() => findDialog().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
 });

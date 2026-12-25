@@ -818,7 +818,7 @@ export function ProductDetailContent({
             </aside>
           </div>
 
-          <Dialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
+          <Dialog onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))} open={deleteDialogOpen}>
             <DialogContent closeLabel={t('catalog.actions.close')}>
               <DialogHeader>
                 <DialogTitle>

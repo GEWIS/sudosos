@@ -13,7 +13,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -385,6 +385,52 @@ describe('points of sale views', () => {
     expect(field('Name').value).toBe('Terrace');
     expect(update).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/points-of-sale/7');
+  });
+
+  it('cannot close the create, delete and unpair dialogs while their request runs', async () => {
+    const dialog = () => document.querySelector('[role="dialog"]');
+    let finish: (value: unknown) => void = () => undefined;
+    const pending = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+
+    await open('/points-of-sale');
+    create.mockImplementationOnce(pending);
+    await click(button('New point of sale'));
+    await type(field('Name'), 'Kiosk');
+    await click(button('Create'));
+    expect(create).toHaveBeenCalledTimes(1);
+    await click(button('Close'));
+    expect(dialog()).not.toBeNull();
+    await act(async () => finish(undefined));
+    await click(button('Close'));
+    expect(dialog()).toBeNull();
+
+    function usePendingMutation() {
+      const [isPending, setIsPending] = useState(false);
+      return {
+        isPending,
+        mutateAsync: async () => {
+          setIsPending(true);
+          await pending();
+          setIsPending(false);
+        },
+      };
+    }
+    for (const [action, confirm, hook] of [
+      ['Unpair all devices', 'Unpair all', api.useUnpairPointOfSale],
+      ['Delete point of sale', 'Delete', api.useDeletePointOfSale],
+    ] as const) {
+      hook.mockImplementation(usePendingMutation);
+      await open('/points-of-sale/7');
+      await click(button(action));
+      await click(button(confirm));
+      await click(button('Close'));
+      expect(dialog(), action).not.toBeNull();
+      await act(async () => finish(undefined));
+      expect(dialog(), action).toBeNull();
+    }
   });
 
   it('explains a failed unpair and clears the error on the next attempt', async () => {

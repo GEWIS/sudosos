@@ -548,6 +548,30 @@ describe('BannersView', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('keeps the form open while it saves', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.updateMutateAsync.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<BannersView />);
+    act(() => buttonByText('Edit', rowByName('Lunch deal'))?.click());
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    act(() => {
+      dialog
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(buttonByText('Cancel', dialog)?.disabled).toBe(true);
+    act(() => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+    finish(BANNERS[0]);
+    await flushMicrotasks();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it('hides image upload for update-only roles and skips PATCH on create-only image retry', async () => {
     mocks.can.mockImplementation((action: string) => action === 'get' || action === 'update');
     render(<BannersView />);

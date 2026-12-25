@@ -1087,4 +1087,71 @@ describe('Catalog tabs and detail components', () => {
     expect(host.textContent).toContain('Pilsner removed.');
     expect(host.textContent).toContain('Undo');
   });
+
+  it.each(['product', 'container'] as const)(
+    'keeps the delete %s dialog open while the request runs',
+    async (kind) => {
+      let finish: () => void = () => undefined;
+      const request = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      function Harness() {
+        const [isDeleting, setIsDeleting] = useState(false);
+        const shared = {
+          canDelete: true,
+          canEdit: true,
+          canOpenUsers: true,
+          isDeleting,
+          isSaving: false,
+          lockedOrganName: null,
+          onRetry: vi.fn(),
+          onDelete: async () => {
+            setIsDeleting(true);
+            await request;
+            setIsDeleting(false);
+          },
+        };
+        return kind === 'product' ? (
+          <ProductDetailContent
+            {...shared}
+            canListCategories
+            categories={CATEGORIES}
+            isRemovingImage={false}
+            isUploadingImage={false}
+            onRemoveImage={vi.fn()}
+            onSave={vi.fn()}
+            onUploadImage={vi.fn()}
+            product={PRODUCT}
+            state="loaded"
+            vatGroups={VAT_GROUPS}
+          />
+        ) : (
+          <ContainerDetailContent
+            {...shared}
+            canListProducts
+            container={CONTAINER_DETAIL}
+            onSave={vi.fn()}
+            productsEditor={IDLE_EDITOR}
+            state="loaded"
+          />
+        );
+      }
+      await renderInRouter(<Harness />);
+      const press = (parent: ParentNode, name: string) =>
+        act(async () => {
+          Array.from(parent.querySelectorAll('button'))
+            .find((b) => b.textContent === name || b.getAttribute('aria-label') === name)!
+            .click();
+        });
+      const dialog = () => document.querySelector('[role="dialog"]');
+
+      await press(host, `Delete ${kind}`);
+      await press(dialog()!, `Delete ${kind}`);
+      await press(dialog()!, 'Close');
+      expect(dialog()).not.toBeNull();
+
+      await act(async () => finish());
+      expect(dialog()).toBeNull();
+    },
+  );
 });

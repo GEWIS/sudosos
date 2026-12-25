@@ -229,4 +229,38 @@ describe('ProductImageCard', () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
   });
+
+  it('keeps the remove dialog open while the request runs', async () => {
+    const render = (isRemoving: boolean) =>
+      act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <ProductImageCard
+              canManageImage
+              imageFilename="abc.png"
+              isRemoving={isRemoving}
+              isUploading={false}
+              onRemove={vi.fn()}
+              onUpload={vi.fn()}
+              productName="Pils"
+            />
+          </I18nextProvider>,
+        );
+      });
+    const pressClose = () =>
+      act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+
+    await render(false);
+    await act(async () => {
+      Array.from(host.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Remove image')!
+        .click();
+    });
+    await render(true);
+    await pressClose();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await render(false);
+    await pressClose();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 });

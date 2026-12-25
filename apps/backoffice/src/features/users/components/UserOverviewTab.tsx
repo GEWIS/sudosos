@@ -669,7 +669,10 @@ export function UserOverviewTab({
       ) : null}
 
       {showConvertAction ? (
-        <Dialog onOpenChange={handleConvertDialogChange} open={convertDialogOpen}>
+        <Dialog
+          onOpenChange={(next) => (patchUserType.isPending ? undefined : handleConvertDialogChange(next))}
+          open={convertDialogOpen}
+        >
           <DialogContent closeLabel={t('users.actions.close')}>
             <DialogHeader>
               <DialogTitle>{convertButtonLabel}</DialogTitle>
@@ -716,7 +719,10 @@ export function UserOverviewTab({
       />
 
       {canDelete ? (
-        <Dialog onOpenChange={handleDeleteDialogChange} open={deleteDialogOpen}>
+        <Dialog
+          onOpenChange={(next) => (deleteUser.isPending ? undefined : handleDeleteDialogChange(next))}
+          open={deleteDialogOpen}
+        >
           <DialogContent closeLabel={t('users.actions.close')}>
             <DialogHeader>
               <DialogTitle>

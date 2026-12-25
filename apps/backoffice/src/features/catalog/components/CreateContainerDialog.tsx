@@ -117,7 +117,7 @@ export function CreateContainerDialog({
   const submitting = createContainer.isPending;
 
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog onOpenChange={(next) => (submitting ? undefined : handleOpenChange(next))} open={open}>
       <DialogContent closeLabel={t('catalog.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('catalog.containers.createDialog.title')}</DialogTitle>
@@ -275,7 +275,12 @@ export function CreateContainerDialog({
           {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
           <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-            <Button onClick={() => handleOpenChange(false)} type="button" variant="outline">
+            <Button
+              disabled={submitting}
+              onClick={() => handleOpenChange(false)}
+              type="button"
+              variant="outline"
+            >
               {t('catalog.actions.cancel')}
             </Button>
             <Button aria-busy={submitting || undefined} disabled={submitting} type="submit">
