@@ -69,7 +69,7 @@ function CashierTile({
       </span>
       {isRecording ? (
         <span
-          className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-primary"
+          className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-accent-text"
           role="status"
         >
           <LoaderCircle
