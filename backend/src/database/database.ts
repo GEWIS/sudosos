@@ -203,6 +203,9 @@ import {
   PayoutRequestCloseAccount1798900000016,
 } from '../migrations/1798900000016-payout-request-close-account';
 import { LinkWriteOffTransfers1798900000017 } from '../migrations/1798900000017-link-write-off-transfers';
+import {
+  FineHandoutCreatedByNotNull1798900000018,
+} from '../migrations/1798900000018-fine-handout-created-by-not-null';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -301,6 +304,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PayoutRequestRequesterWasActive1798900000015,
       PayoutRequestCloseAccount1798900000016,
       LinkWriteOffTransfers1798900000017,
+      FineHandoutCreatedByNotNull1798900000018,
     ],
     extra: {
       authPlugins: {
