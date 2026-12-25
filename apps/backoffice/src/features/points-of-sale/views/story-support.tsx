@@ -60,6 +60,7 @@ export const POINT_OF_SALE: PointOfSaleWithContainersResponse = {
   user: { id: 70, firstName: 'Point of Sale', lastName: '' },
   useAuthentication: false,
   theme: 'grolsch-green',
+  themeOverride: null,
   containerCount: 2,
   cashierRoles: [{ id: 5, name: 'Bartender', systemDefault: false }],
   containers: CONTAINERS.slice(0, 2).map((container) => ({ ...container, products: [] })),

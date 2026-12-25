@@ -391,7 +391,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **"Select all" puts every kind in the URL instead of clearing the filter,** so that one kind can be cleared again to leave it out. No kinds means no filter.
 - **Ticks made while a menu is open share one history entry.** The first tick adds it and the next ones replace it, so Back undoes the whole choice (`MultiSelectFilter.tsx`).
 - **Opening an entry replaces the URL.** `open=` survives Back from a product or account page, but Back never just closes an entry (`AuditLogView.tsx`).
-- **The actor of a `terminal_payment.*` entry is never a link.** It can be a till, the response does not say so, and `GET /users/:id` answers `404` for tills (`BE-audit-till-actor`, `hooks/entry.pure.ts`).
+- **The actor of a `terminal_payment.*` entry is never a link.** It can be a till, and `GET /users/:id` answers `404` for tills. The response names the till in `pointOfSale`, which the page does not show yet (`BE-audit-till-actor`, `hooks/entry.pure.ts`).
 - **The person filter asks nothing until someone types.** It needs one request for open and one for closed accounts, and most visits do not use it (`searchOnly` and `includeClosed` in `lib/AccountPicker.tsx`).
 - **A person opened from an entry keeps the name in that entry.** The name is held in memory, so a reload asks for the current one, or shows the account number when that is not allowed or not found (`AuditLogView.tsx`).
 - **The table is not a `DataTable`,** because each entry unfolds in a row of its own under it (`AuditLogTable.tsx`).

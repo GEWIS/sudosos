@@ -76,7 +76,7 @@ function request(patch: Partial<BasePaymentRequestResponse> = {}): BasePaymentRe
     uuid: UUID,
     createdAt: '2026-03-01T12:00:00.000Z',
     updatedAt: '2026-03-01T12:00:00.000Z',
-    for: { id: 7, firstName: 'Anna', lastName: 'Jansen' },
+    for: { id: 7, firstName: 'Anna', lastName: 'Jansen', active: true, deleted: false },
     createdBy: { id: 42, firstName: 'Ada', lastName: 'Treasurer' },
     amount: { amount: 1840, currency: 'EUR', precision: 2 },
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),

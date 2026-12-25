@@ -513,6 +513,11 @@ export type CreatePointOfSaleRequest = {
      * can create transactions in this POS (but not open/close/edit it)
      */
     cashierRoleIds?: Array<number>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. Null or omitted
+     * picks the theme automatically.
+     */
+    themeOverride?: string | null;
 };
 
 /**
@@ -537,6 +542,11 @@ export type UpdatePointOfSaleRequest = {
      * can create transactions in this POS (but not open/close/edit it)
      */
     cashierRoleIds?: Array<number>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. Null picks the
+     * theme automatically. Omit it to keep the current one.
+     */
+    themeOverride?: string | null;
     /**
      * The revision the caller edited. The update is refused when the point of sale has a newer one
      */
@@ -1002,9 +1012,10 @@ export type WriteOffRequest = {
 export type AuditLogEntryResponse = BaseResponse & {
     actor?: BaseUserResponse;
     /**
-     * The name the actor had at the time
+     * The name the actor had at the time. Accounts of points of sale share one name, so use pointOfSale to tell them apart
      */
     actorName: string;
+    pointOfSale?: BasePointOfSaleResponse;
     /**
      * The part of the system that performed the mutation, absent when a user did
      */
@@ -2291,6 +2302,21 @@ export type OrganBrandingResponse = {
 };
 
 /**
+ * The beneficiary of a payment request, with the state of their account. That state can block
+ * a payment, but an active account does not guarantee that one can start.
+ */
+export type PaymentRequestBeneficiaryResponse = BaseUserResponse & {
+    /**
+     * Whether the account is active. An inactive account can only pay off its exact debt.
+     */
+    active: boolean;
+    /**
+     * Whether the account is soft-deleted. A request for a deleted account cannot be paid or marked as paid.
+     */
+    deleted: boolean;
+};
+
+/**
  * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on
  * other responses is the numeric DB id), the UUID is exposed under a
  * semantically named field, mirroring how `QRAuthenticator` exposes its UUID
@@ -2314,7 +2340,7 @@ export type BasePaymentRequestResponse = {
      * Optimistic-locking version.
      */
     version?: number;
-    for: BaseUserResponse;
+    for: PaymentRequestBeneficiaryResponse;
     createdBy: BaseUserResponse;
     amount: DineroObject;
     /**
@@ -2505,10 +2531,16 @@ export type PointOfSaleResponse = BasePointOfSaleResponse & {
      */
     cashierRoles: Array<RoleResponse>;
     /**
-     * Key of the theme this POS shows, like grolsch-green. A POS without
-     * authentication shows the theme of its owner organ. Null means the default theme.
+     * Key of the theme this POS shows, like grolsch-green: themeOverride if
+     * set, otherwise the theme of its owner organ for a POS without authentication. Null means the default
+     * theme.
      */
     theme: string | null;
+    /**
+     * Key of the theme picked for this POS, or null when its theme is
+     * picked automatically
+     */
+    themeOverride: string | null;
     /**
      * The number of containers in this POS
      */

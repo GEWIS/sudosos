@@ -19,7 +19,7 @@
  */
 
 import WithManager from '../../../src/database/with-manager';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
@@ -35,12 +35,14 @@ export default class FineSeeder extends WithManager {
    * A FineHandoutEvent is created and the given user receives a EUR 5.00 fine.
    *
    * @param user - The user to fine (bob).
+   * @param admin - The user handing out the fine (admin).
    */
-  public async init(user: User): Promise<{ fineHandoutEvent: FineHandoutEvent; fine: Fine; fineTransfer: Transfer }> {
+  public async init(user: User, admin: User): Promise<{ fineHandoutEvent: FineHandoutEvent; fine: Fine; fineTransfer: Transfer }> {
     const amountInclVat = dinero({ amount: 500 });
 
     const fineHandoutEvent = await this.manager.save(FineHandoutEvent, {
       referenceDate: new Date(),
+      createdBy: admin,
     });
 
     const userFineGroup = await this.manager.save(UserFineGroup, {
@@ -72,14 +74,16 @@ export default class FineSeeder extends WithManager {
    * Produces both a fine transfer and a waived-fine transfer for the given user.
    *
    * @param user - The user to fine and waive.
+   * @param admin - The user handing out the fine (admin).
    */
-  public async initWaived(user: User): Promise<{
+  public async initWaived(user: User, admin: User): Promise<{
     fineHandoutEvent: FineHandoutEvent; fine: Fine; fineTransfer: Transfer; waivedTransfer: Transfer;
   }> {
     const amountInclVat = dinero({ amount: 500 });
 
     const fineHandoutEvent = await this.manager.save(FineHandoutEvent, {
       referenceDate: new Date(),
+      createdBy: admin,
     });
 
     const userFineGroup = await this.manager.save(UserFineGroup, {
@@ -117,7 +121,7 @@ export default class FineSeeder extends WithManager {
 
   /**
    * Fines every second user whose balance at the reference date is below EUR 5.00,
-   * reusing any provided user fine groups.
+   * reusing any provided user fine groups. The first local admin among the users hands out the fines.
    */
   public async seedSingleFines(
     users: User[],
@@ -138,6 +142,7 @@ export default class FineSeeder extends WithManager {
 
     const fineHandoutEvent = await this.manager.save(FineHandoutEvent, {
       referenceDate: firstReferenceDate,
+      createdBy: users.find((u) => u.type === UserType.LOCAL_ADMIN),
     });
 
     const fineTransfers: Transfer[] = [];

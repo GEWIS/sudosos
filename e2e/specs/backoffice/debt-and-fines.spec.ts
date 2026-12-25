@@ -1120,7 +1120,7 @@ test.describe('backoffice/debt-and-fines', () => {
     await expect(driver.button('Email 1 selected debtor')).toBeEnabled();
     await expect(page.getByRole('button', { name: /^Write off debt/ })).toHaveCount(0);
     await driver.tab('Fine rounds').click();
-    await expect(driver.row('fine-rounds', 'Admin SudoSOS')).toBeVisible();
+    await expect(driver.row('fine-rounds', '€2,00')).toContainText('Admin SudoSOS');
     await expect(driver.link('Start fine round')).toHaveCount(0);
     await driver.open(`/backoffice/debt-and-fines/fine-rounds/${round.roundId}`);
     await expect(driver.row('fine-round-fines', 'DfAnna')).toBeVisible();

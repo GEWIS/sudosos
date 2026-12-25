@@ -49,6 +49,7 @@ import {
   INVALID_CUSTOM_ROLE_ID,
   INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
+  INVALID_THEME_KEY,
 } from '../../../src/controller/request/validators/validation-errors';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { UpdateContainerRequest } from '../../../src/controller/request/container-request';
@@ -1477,6 +1478,11 @@ describe('PointOfSaleController', async () => {
       };
       await expectError(invalidRequest, `cashierRoleIds: ${INVALID_CUSTOM_ROLE_ID(roleId).value}`);
     });
+    it('should verify the theme override is a theme key', async () => {
+      for (const themeOverride of ['', 'Grolsch Green', 'grolsch-', 'a'.repeat(33)]) {
+        await expectError({ ...ctx.validPOSRequest, themeOverride }, `themeOverride: ${INVALID_THEME_KEY().value}`);
+      }
+    });
   }
   describe('POST /points-of-sale', () => {
     describe('verifyPointOfSaleRequest Specification', async (): Promise<void> => {
@@ -1958,6 +1964,84 @@ describe('PointOfSaleController', async () => {
       expect([patch.status, remove.status]).to.deep.equal([403, 403]);
     });
   });
+  describe('theme override', () => {
+    let pos: PointOfSaleWithContainersResponse;
+
+    const update = async (changes: Partial<UpdatePointOfSaleRequest>) => {
+      const res = await request(ctx.app)
+        .patch(`/points-of-sale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          name: pos.name,
+          useAuthentication: pos.useAuthentication,
+          containers: pos.containers.map((c) => c.id),
+          revision: pos.revision,
+          ...changes,
+        });
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel('PointOfSaleWithContainersResponse', res.body, false, true).valid).to.be.true;
+      pos = res.body as PointOfSaleWithContainersResponse;
+    };
+
+    beforeAll(async () => {
+      await new OrganSettingsStore().setSettings(ctx.organUser.id, { theme: 'grolsch-green' }, ctx.adminUser);
+    });
+
+    afterAll(async () => {
+      await OrganSetting.clear();
+    });
+
+    beforeEach(async () => {
+      const res = await request(ctx.app)
+        .post('/points-of-sale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPOSRequest, ownerId: ctx.organUser.id, useAuthentication: false, themeOverride: 'ivv-navy' });
+      expect(res.status).to.equal(201);
+      pos = res.body as PointOfSaleWithContainersResponse;
+    });
+
+    afterEach(async () => {
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+      await PointOfSale.delete({ id: pos.id });
+    });
+
+    it('should win over the owner theme and apply with authentication', async () => {
+      expect(pos).to.include({ theme: 'ivv-navy', themeOverride: 'ivv-navy' });
+      await update({ useAuthentication: true });
+      expect(pos).to.include({ theme: 'ivv-navy', themeOverride: 'ivv-navy' });
+    });
+    it('should be kept when left out and return to the automatic theme when null', async () => {
+      await update({ name: 'Renamed' });
+      expect(pos.themeOverride).to.equal('ivv-navy');
+      await update({ themeOverride: null });
+      expect(pos).to.include({ theme: 'grolsch-green', themeOverride: null });
+      await update({ useAuthentication: true });
+      expect(pos).to.include({ theme: null, themeOverride: null });
+    });
+    it('should be kept when another change makes a new revision', async () => {
+      await new PointOfSaleService().revisePointOfSale({
+        id: pos.id, name: pos.name, useAuthentication: false, containers: [],
+      });
+      const base = await PointOfSale.findOne({ where: { id: pos.id } });
+      expect(base.currentRevision).to.equal(pos.revision + 1);
+      expect(base.themeOverride).to.equal('ivv-navy');
+    });
+    it('should be recorded in the audit log', async () => {
+      await update({ themeOverride: 'boom-mango' });
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.POINT_OF_SALE_UPDATE,
+          entityType: AuditEntityType.POINT_OF_SALE,
+          entityId: String(pos.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entry.changes).to.deep.equal({
+        revision: { before: 1, after: 2 },
+        themeOverride: { before: 'ivv-navy', after: 'boom-mango' },
+      });
+    });
+  });
   describe('audit log', () => {
     let pos: PointOfSaleWithContainersResponse;
 
@@ -1990,6 +2074,7 @@ describe('PointOfSaleController', async () => {
         ownerId: ctx.validPOSRequest.ownerId,
         containers: [...ctx.validPOSRequest.containers].sort((a, b) => a - b),
         cashierRoles: [ctx.bacFeutenRole.id],
+        themeOverride: null,
       });
       // Creating also makes the first revision, which is not an update.
       expect(await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id)).to.be.null;

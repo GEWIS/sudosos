@@ -1238,10 +1238,13 @@ describe('TransferService', async (): Promise<void> => {
       );
       const credit = await Transfer.findOneByOrFail({ paymentRequest: { id: request.id } });
 
+      await User.update(member.id, { active: false, deleted: true });
+
       const [entities] = await new TransferService().getTransfers({ id: credit.id });
       const records = entities.map((t) => TransferService.asTransferResponse(t));
       expect(records).to.have.length(1);
       expect(records[0].paymentRequest!.uuid).to.equal(request.id);
+      expect(records[0].paymentRequest!.for).to.include({ id: member.id, active: false, deleted: true });
 
       const filters = { toId: member.id, fromDate: new Date(credit.createdAt.getTime() - 1000) };
       const manual = await new TransferService().getTransferAggregate({

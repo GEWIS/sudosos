@@ -91,9 +91,11 @@ export default class AuditController extends BaseController {
     }
 
     try {
-      const [entries, count] = await new AuditService().getAuditLogEntries(filters, { take, skip });
+      const service = new AuditService();
+      const [entries, count] = await service.getAuditLogEntries(filters, { take, skip });
+      const pointsOfSale = await service.getActorPointsOfSale(entries);
       res.json(toResponse(
-        entries.map(AuditService.asAuditLogEntryResponse), count, { take, skip },
+        entries.map((e) => AuditService.asAuditLogEntryResponse(e, pointsOfSale.get(e.actor?.id))), count, { take, skip },
       ));
     } catch (error) {
       this.logger.error('audit_log.list.failed', error);

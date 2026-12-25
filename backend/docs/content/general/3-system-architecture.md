@@ -124,6 +124,10 @@ values. `entityId` needs exactly one `entityType`, because ids repeat across obj
 but keeps those of removed users. The `AuditLog` permission gates it; only Super admin holds
 it by default.
 
+Every point of sale account has the same name, "Point of Sale". When one is the actor, the response
+also has a `pointOfSale` with the id and name of that point of sale, even if it has been deleted. It
+is looked up when the log is read, so after a rename it shows the current name.
+
 Two rules keep the trail trustworthy:
 
 - **Append only.** Nothing updates or deletes an entry, and there is no job that

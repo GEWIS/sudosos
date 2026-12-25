@@ -54,6 +54,12 @@
  * sessions and closes approved till pairing sessions. Tokens of the POS and lesser tokens
  * scoped to it carry the version they were signed with, so they stop working at once.
  *
+ * ### Theme
+ * `themeOverride` is the key of the theme the POS shows, whatever its checkout mode. Without one, a
+ * staffed POS shows the theme of its owner organ and a self-service POS shows the default theme.
+ * The theme does not matter for past transactions, so it is not part of the revision. That also
+ * keeps it when a container update creates a new revision.
+ *
  * ### Checkout policy
  * `useAuthentication` selects the balance checkout mode:
  * - `true` — self-service. The buyer authenticates at the POS (PIN, NFC, EAN or QR) and charges
@@ -89,6 +95,7 @@ import Role from '../rbac/role';
  * @property {integer} currentRevision - The current revision of the pointOfSale.
  * Can be null if no revision exists.
  * @property {User.model} owner.required - The owner of the pointOfSale.
+ * @property {string} themeOverride - Key of the theme picked for this POS, or null for none.
  */
 @Entity()
 export default class PointOfSale extends BaseEntity {
@@ -111,6 +118,9 @@ export default class PointOfSale extends BaseEntity {
    */
   @Column({ type: 'integer', default: 0, nullable: false, select: false })
   public tokenVersion: number;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  public themeOverride: string | null;
 
   @OneToOne(() => User, { nullable: false })
   @JoinColumn()

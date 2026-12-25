@@ -132,6 +132,10 @@ describe('PaymentRequestPublicController', (): void => {
       expect(res.body.cancelledBy).to.be.undefined;
       expect(res.body.cancelledAt).to.be.undefined;
       expect(res.body.paidAt).to.be.undefined;
+      // Nor whether the account of the beneficiary is inactive or deleted.
+      expect(res.body).to.have.all.keys(
+        'uuid', 'forDisplayName', 'amount', 'expiresAt', 'description', 'status',
+      );
       expect(res.body.status).to.equal(PaymentRequestStatus.CANCELLED);
     });
 

@@ -199,7 +199,8 @@ export const zCreatePointOfSaleRequest = z.object({
     useAuthentication: z.boolean(),
     containers: z.array(z.int()),
     ownerId: z.int(),
-    cashierRoleIds: z.array(z.int()).optional()
+    cashierRoleIds: z.array(z.int()).optional(),
+    themeOverride: z.string().nullish()
 });
 
 /**
@@ -210,6 +211,7 @@ export const zUpdatePointOfSaleRequest = z.object({
     useAuthentication: z.boolean(),
     containers: z.array(z.int()),
     cashierRoleIds: z.array(z.int()).optional(),
+    themeOverride: z.string().nullish(),
     revision: z.int()
 });
 
@@ -1550,6 +1552,7 @@ export const zBaseUserResponse = zBaseResponse.and(z.object({
 export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
     actor: zBaseUserResponse.optional(),
     actorName: z.string(),
+    pointOfSale: zBasePointOfSaleResponse.optional(),
     systemActor: z.enum([
         'LDAP_SYNC',
         'GEWISDB_SYNC',
@@ -1828,6 +1831,15 @@ export const zInvoiceStatusResponse = z.object({
 });
 
 /**
+ * The beneficiary of a payment request, with the state of their account. That state can block
+ * a payment, but an active account does not guarantee that one can start.
+ */
+export const zPaymentRequestBeneficiaryResponse = zBaseUserResponse.and(z.object({
+    active: z.boolean(),
+    deleted: z.boolean()
+}));
+
+/**
  * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on
  * other responses is the numeric DB id), the UUID is exposed under a
  * semantically named field, mirroring how `QRAuthenticator` exposes its UUID
@@ -1839,7 +1851,7 @@ export const zBasePaymentRequestResponse = z.object({
     createdAt: z.string().optional(),
     updatedAt: z.string().optional(),
     version: z.int().optional(),
-    for: zBaseUserResponse,
+    for: zPaymentRequestBeneficiaryResponse,
     createdBy: zBaseUserResponse,
     amount: zDineroObject,
     expiresAt: z.string(),
@@ -2352,6 +2364,7 @@ export const zPointOfSaleResponse = zBasePointOfSaleResponse.and(z.object({
     useAuthentication: z.boolean(),
     cashierRoles: z.array(zRoleResponse),
     theme: z.string().nullable(),
+    themeOverride: z.string().nullable(),
     containerCount: z.int()
 }));
 
