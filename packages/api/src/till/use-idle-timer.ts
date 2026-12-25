@@ -18,7 +18,10 @@ interface Moment {
   monotonic: number;
 }
 
-const nothingToExpire = () => undefined;
+interface RunningTimer {
+  expireIfIdle: () => void;
+  timeLeft: () => number;
+}
 
 function currentMoment(): Moment {
   return { wall: Date.now(), monotonic: performance.now() };
@@ -36,9 +39,9 @@ export function useIdleTimer({
   endsAt?: number;
   visit?: string;
   onIdle: () => void;
-}): { expireIfIdle: () => void } {
+}): { expireIfIdle: () => void; msLeft: () => number | null } {
   const onIdleRef = useRef(onIdle);
-  const expireIfIdleRef = useRef<() => void>(nothingToExpire);
+  const runningRef = useRef<RunningTimer | null>(null);
   const visitRef = useRef<{ id?: string; start: Moment; lastActivity: Moment } | null>(null);
 
   useLayoutEffect(() => {
@@ -73,7 +76,7 @@ export function useIdleTimer({
 
     const stop = () => {
       running = false;
-      expireIfIdleRef.current = nothingToExpire;
+      runningRef.current = null;
       clearTimeout(timeout);
       for (const type of ACTIVITY_EVENTS) {
         window.removeEventListener(type, onActivity, LISTENER_OPTIONS);
@@ -104,12 +107,13 @@ export function useIdleTimer({
       window.addEventListener(type, onActivity, LISTENER_OPTIONS);
     }
     timeout = setTimeout(wake, Math.max(timeLeft(), 0));
-    expireIfIdleRef.current = expireIfIdle;
+    runningRef.current = { expireIfIdle, timeLeft };
 
     return stop;
   }, [enabled, idleMs, endsAt, visit]);
 
-  const expireIfIdle = useCallback(() => expireIfIdleRef.current(), []);
+  const expireIfIdle = useCallback(() => runningRef.current?.expireIfIdle(), []);
+  const msLeft = useCallback(() => runningRef.current?.timeLeft() ?? null, []);
 
-  return { expireIfIdle };
+  return { expireIfIdle, msLeft };
 }

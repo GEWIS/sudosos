@@ -41,7 +41,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
-  useTill: () => ({ work: 'none' }),
+  useTill: () => ({ work: 'none', idleMsLeft: () => null }),
   useTillWork: () => api.setWork,
   usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: api.addSale }),
   useBuyerSales: () => ({ sales: [], failed: false }),

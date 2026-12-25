@@ -61,6 +61,7 @@ export interface TillContextValue {
   visitId: string | null;
   enter: (person: TillPerson) => void;
   leave: (parting?: TillParting) => void;
+  idleMsLeft: () => number | null;
   work: TillWork;
   parting: TillParting | null;
   clearParting: () => void;
@@ -159,6 +160,7 @@ export function TillProvider({ children }: { children: ReactNode }): ReactElemen
     visitId,
     enter: enterPerson,
     leave: leavePerson,
+    idleMsLeft,
   } = useTillPerson({
     lifetime: selfService === false ? 'renewed' : 'idle',
     idleLockWaits: work === 'sale',
@@ -384,6 +386,7 @@ export function TillProvider({ children }: { children: ReactNode }): ReactElemen
         visitId,
         enter,
         leave,
+        idleMsLeft,
         work,
         parting,
         clearParting,

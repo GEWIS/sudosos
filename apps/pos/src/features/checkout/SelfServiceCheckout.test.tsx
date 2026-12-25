@@ -22,6 +22,7 @@ import { TillWorkspace } from './workspace';
 
 const api = vi.hoisted(() => ({
   setWork: vi.fn<(work: TillWork) => void>(),
+  idleMsLeft: vi.fn<() => number | null>(),
   add: vi.fn(),
   buyer: vi.fn(),
   buyerSales: vi.fn(),
@@ -34,7 +35,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
-  useTill: () => ({ work: 'none' }),
+  useTill: () => ({ work: 'none', idleMsLeft: api.idleMsLeft }),
   useTillWork: () => api.setWork,
   usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: api.add }),
   useBuyerSales: api.buyerSales,
@@ -173,6 +174,7 @@ beforeEach(() => {
     sounds.push(this.src.split('/').at(-1) ?? '');
     return Promise.resolve();
   });
+  api.idleMsLeft.mockReturnValue(30_000);
   api.buyerSales.mockReturnValue({ sales: [], failed: false });
   api.buyer.mockReturnValue({
     balanceCents: 1000,
@@ -242,6 +244,69 @@ describe('product flight', () => {
     click(tile('Cola'));
     expect(flights()).toHaveLength(0);
     expect(text()).toContain('€1.00 left, Cola costs €1.10');
+  });
+});
+
+describe('the time left on the sign-out button', () => {
+  const hint = () => {
+    const id = button('Sign out').getAttribute('aria-describedby');
+    return id === null ? null : document.getElementById(id)!.textContent;
+  };
+  const isWarning = () => button('Sign out').classList.contains('text-warning');
+
+  it('follows the idle lock, warns in the last ten seconds and starts again at a touch', async () => {
+    show();
+    expect(hint()).toBe('Signs you out in 30 seconds');
+
+    api.idleMsLeft.mockReturnValue(10_001);
+    await wait(250);
+    expect(hint()).toBe('Signs you out in 11 seconds');
+    expect(isWarning()).toBe(false);
+
+    api.idleMsLeft.mockReturnValue(10_000);
+    await wait(250);
+    expect(hint()).toBe('Signs you out in 10 seconds');
+    expect(isWarning()).toBe(true);
+
+    api.idleMsLeft.mockReturnValue(400);
+    await wait(250);
+    expect(hint()).toBe('Signs you out in 1 second');
+
+    api.idleMsLeft.mockReturnValue(30_000);
+    await wait(250);
+    expect(hint()).toBe('Signs you out in 30 seconds');
+    expect(isWarning()).toBe(false);
+  });
+
+  it('keeps the last number when the lock has just ended the visit', async () => {
+    show();
+    api.idleMsLeft.mockReturnValue(900);
+    await wait(250);
+    api.idleMsLeft.mockReturnValue(null);
+    await wait(250);
+    expect(hint()).toBe('Signs you out in 1 second');
+  });
+
+  it('is hidden from the moment the sale is sent, because the lock then waits', async () => {
+    show();
+    click(tile('Cola'));
+    press('Checkout');
+    await wait(2_000);
+    expect(hint()).toBe('Signs you out in 30 seconds');
+    await wait(1_000);
+    expect(sent).toHaveLength(1);
+    expect(hint()).toBeNull();
+    await answer(recorded);
+    expect(hint()).toBeNull();
+  });
+
+  it('comes back when the sale is refused', async () => {
+    show();
+    click(tile('Cola'));
+    press('Checkout');
+    await wait(3_000);
+    await answer(refusedFor('insufficient-balance'));
+    expect(hint()).toBe('Signs you out in 30 seconds');
   });
 });
 

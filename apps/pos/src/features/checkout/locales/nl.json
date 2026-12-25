@@ -128,6 +128,8 @@
   "countdown": "Annuleren ({{seconds}})",
   "chargeSomeone": "Kies een koper",
   "signOut": "Uitloggen",
+  "signsOutIn_one": "Je wordt over {{count}} seconde uitgelogd",
+  "signsOutIn_other": "Je wordt over {{count}} seconden uitgelogd",
   "settings": "Instellingen",
   "linkCard": "Kaart koppelen"
 }

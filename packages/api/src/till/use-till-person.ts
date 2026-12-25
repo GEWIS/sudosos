@@ -37,6 +37,7 @@ export function useTillPerson({
   visitId: string | null;
   enter: (person: TillPerson) => void;
   leave: () => void;
+  idleMsLeft: () => number | null;
 } {
   const client = useQueryClient();
   const instanceId = useId();
@@ -85,7 +86,7 @@ export function useTillPerson({
     [leave],
   );
 
-  useIdleTimer({
+  const { msLeft: idleMsLeft } = useIdleTimer({
     enabled: visit !== null && lifetime === 'idle',
     idleMs: idleLockWaits ? Number.POSITIVE_INFINITY : TILL_IDLE_MS,
     visit: visitId,
@@ -133,5 +134,5 @@ export function useTillPerson({
     return () => window.removeEventListener('focus', renewWhenOld);
   }, [renewing, renewedAt, refetch]);
 
-  return { person: visit?.person ?? null, visitId: visit?.id ?? null, enter, leave };
+  return { person: visit?.person ?? null, visitId: visit?.id ?? null, enter, leave, idleMsLeft };
 }

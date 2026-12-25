@@ -100,7 +100,7 @@ tile   = 249 x 76
 | Member buys one product | Product, Checkout. A 3-second countdown runs in the Checkout button before the sale is recorded. |
 | Cashier charges a member | Product, buyer button, type a name, result, Checkout, own name. Picking the name records the sale at once, without a countdown, and resets the till to "no one". |
 
-**An idle till locks after 30 seconds** without any activity, such as tapping or scrolling (maintainer, 2026-12-24).
+**An idle till locks after 30 seconds** without any activity, such as tapping or scrolling (maintainer, 2026-12-24). On a self-service till the Sign out button counts the seconds down inside its fixed box ([flow](../../specs/pos/operator-unlock.md#idle-lock-and-its-timer)).
 
 **Tapping the Checkout button during the countdown** stops the countdown and returns to the order (settled in `pos/checkout` `N3`).
 

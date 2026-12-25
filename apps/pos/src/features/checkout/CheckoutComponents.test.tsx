@@ -521,6 +521,7 @@ describe('OrderRail', () => {
       missingCents: 0,
       mayChangeOrder: true,
       isSaleRunning: false,
+      idleMsLeft: () => null,
       add: vi.fn(),
       remove: vi.fn(),
     };
@@ -588,6 +589,7 @@ describe('CheckoutView', () => {
       stop: vi.fn(),
       close: vi.fn(),
       stopChecking: vi.fn(),
+      idleMsLeft: () => null,
       cardPayment: {
         state: { at: 'idle' },
         readers: [],

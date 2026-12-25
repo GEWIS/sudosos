@@ -29,7 +29,7 @@ A paired till is a shared screen. On a self-service till, a member signs in, buy
 - [x] Someone without a member number unlocks it with `E`, their number and PIN (`S2`).
 - [x] A wrong number or PIN says so and lets them try again at once (`S3`).
 - [x] A member unlocks the till by tapping their card (`S4`), and links a card there (`S5`).
-- [x] A till that nobody touches for 30 seconds locks itself (`S6`).
+- [x] A till that nobody touches for 30 seconds locks itself, and shows how long is left (`S6`).
 - [x] Someone whose account is inactive, or who has not accepted the terms, is told why they cannot buy and what to do (`S7`).
 - [x] An organ member switches the till to another till of their organs (`S8`), or unpairs it (`S9`).
 - [x] A cashier opens a staffed till once with a PIN, and it stays open for the whole shift (`S10`).
@@ -119,14 +119,43 @@ A self-service till is locked whenever nobody is signed in. A staffed till shows
 
 ### Signed in
 
-- **The till locks after 30 seconds without activity** (maintainer, 2026-12-24). Activity is any touch, tap, scroll, mouse movement, key or card. There is no warning. The 30 seconds start when a sign-in succeeds.
-- The bottom-right button signs out at once.
+- **The till locks after 30 seconds without activity** (maintainer, 2026-12-24). Activity is any touch, tap, scroll, mouse movement, key or card. The 30 seconds start when a sign-in succeeds. See [Idle lock and its timer](#idle-lock-and-its-timer).
+- The bottom-right button signs out at once, and shows the seconds left.
 - **Locking forgets the person:** their token and every cached answer fetched for them. Open dialogs close.
 - The token lives in memory only, so a reload also locks the till. It is never written to storage.
 - The token lasts as long as the server setting `jwtExpiryDefault`, one hour by default. If it is rejected earlier or runs out, the till locks. The till keeps its own pairing.
 - `pos/checkout` may hold the lock while a sale is being recorded or a card payment runs. Nothing in this slice does.
 
 This section is about self-service tills.
+
+### Idle lock and its timer
+
+Only a self-service till has this lock. The countdown is on the "Sign out" button, because that is what happens at zero.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Locked
+  Locked --> Counting: sign-in succeeds, 30 s
+  Counting --> Counting: any activity, back to 30 s
+  Counting --> LastSeconds: 10 s left
+  LastSeconds --> Counting: any activity, back to 30 s
+  LastSeconds --> Locked: 0 s
+  Counting --> Locked: Sign out
+  LastSeconds --> Locked: Sign out
+  Counting --> SaleRunning: sale is sent
+  LastSeconds --> SaleRunning: sale is sent
+  SaleRunning --> Counting: sale is refused
+  SaleRunning --> Locked: sale is recorded, after 2 s
+```
+
+- **The button shows the whole seconds left and a bar that gets shorter.** Both are always there, so nobody is surprised by the lock. Any activity puts them back to 30.
+- **The last 10 seconds use the warning color.** There is no dialog and no sound: touching the screen anywhere is enough to stay signed in.
+- **The timer never moves or resizes the button.** Its box is in the [layout contract](../../docs/design/pos-layout.md#checkout).
+- **While a sale is recorded the timer is hidden,** because the lock waits for the answer. The last touch still counts, so after a refusal the till can lock at once if nobody touched it for 30 seconds. After a recorded sale it stays hidden, because the till locks by itself after 2 seconds.
+- **The 3-second checkout countdown does not stop the idle timer.** They are two timers: one sends the sale, the other signs out.
+- **If the person's token ends sooner than the idle time, the timer counts to that moment.**
+- A screen reader hears "Signs you out in 12 seconds" as the description of the button. It is not announced every second.
+- The timer only shows the lock. `useIdleTimer` decides when the till locks.
 
 ### Staffed till
 
@@ -201,7 +230,7 @@ Tests live in `e2e/specs/pos/operator-unlock.spec.ts` and run in both POS profil
 ### Story S6: a till that nobody touches locks itself
 - **Actor:** signed-in member who walks away
 - **Action:** Anna scrolls after 29 seconds, then stops.
-- **Visible outcome:** The till is still unlocked 29 seconds after the scroll, and locked at 30. Nothing of Anna's is on the screen, and going back in the browser does not bring it back.
+- **Visible outcome:** The "Sign out" button counts down, and goes back to 30 when she scrolls. The till is still unlocked 29 seconds after the scroll, and locked at 30. Nothing of Anna's is on the screen, and going back in the browser does not bring it back.
 - **Backend side effect:** No request is sent with Anna's token after the lock.
 
 ### Story S7: someone who cannot buy is told why
@@ -268,6 +297,7 @@ This slice needs no backend change.
 - **Sign-in calls** use `gcTime: 0` and are reset when they end, because the mutation cache would otherwise keep the PIN and the token for five minutes. They use `networkMode: 'always'`, so a sign-in made offline fails instead of running after the person left. An answer that arrives after a lock or cancel is dropped.
 - **`pos-session.ts`** learns the difference between unpairing on purpose and losing the pairing. Today every missing token shows the "no longer paired" text.
 - **`apps/pos/src/features/operator-unlock/`:** screens and pure logic. `keypad.pure.ts` turns keys into number, PIN and submit. `card-reader.pure.ts` tells a card from typing. `may-open-till.pure.ts` decides who may open a staffed till. `banners.pure.ts` filters and picks active banners. `idle.pure.ts` lives in `packages/api/src/till/` alongside `TillProvider` and `useTillPerson`.
+- **The visible timer:** `useIdleTimer` answers `msLeft()`, which `useTill()` passes on as `idleMsLeft()`. `SignOutButton` in `features/checkout` asks for it four times a second through `useIdleSeconds`.
 - **Timers and listeners** live in hooks in `packages/api` or `packages/ui` (`useIdleTimer`, `useWindowKeys`, `useMediaQuery`, `useRotationTimer`), because `apps/` may not use `setTimeout` or `useEffect`. The lock compares clock times, so a browser that slows down its timers still locks on the next tick or touch.
 - **`apps/pos/src/layouts/`** composes pairing and unlock via `TillLayout` and `features/till-pairing/gate.tsx`, because features may not import each other. `PairedScreen` goes away.
 - **Switching** stores the new till token through the session, like a finished pairing, and then clears every cached query.
@@ -277,7 +307,7 @@ This slice needs no backend change.
 
 | ID | Nuance / edge case | Proposed behavior | Maintainer call |
 |---|---|---|---|
-| `N1` | When an idle till locks. | After 30 seconds without any activity: tapping, scrolling and so on. | Approved (2026-12-24). |
+| `N1` | When an idle till locks. | After 30 seconds without any activity: tapping, scrolling and so on. | Approved (2026-12-24). A visible timer was requested on 2026-12-25 and replaces "no warning". |
 | `N2` | Switching hands out a till token that renews itself, for a four-digit PIN. | Allow it for tills of the person's own organs. | Approved (2026-12-24). |
 | `N3` | How the card readers on the tills work. | Answered by the legacy code (2026-12-24): they type `nfc`, the code and Enter. Keep that. The code cannot tell what a real reader sends, so tap one linked card on a real till before go-live. | Approved (2026-12-24): follow the old till. |
 | `N4` | The roadmap lists EAN sign-in, but nothing can save an EAN code. | Leave EAN out of the new POS. | Approved (2026-12-24). |
