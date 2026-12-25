@@ -448,7 +448,7 @@ describe('self-service charging someone else', () => {
     expect(firstRow!.textContent).not.toContain('Cola Zero');
     expect(firstRow!.textContent).not.toContain('Alice Jansen');
     expect(firstRow!.textContent).not.toContain('min ago');
-    expect(firstRow!.className).not.toContain('border-l-primary');
+    expect(firstRow!.className).not.toContain('border-primary/35');
     expect(picker()!.querySelectorAll('[aria-label="Under 18"]')).toHaveLength(0);
 
     click(firstRow!);

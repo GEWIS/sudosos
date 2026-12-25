@@ -60,9 +60,7 @@ function BuyerRow({
       aria-disabled={!isAllowed}
       className={cn(
         'flex min-h-[72px] w-full cursor-pointer touch-manipulation items-center gap-4 rounded-xl border border-border bg-card px-[18px] py-3 text-left transition-transform duration-100 select-none hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] motion-reduce:active:scale-100',
-        isAllowed &&
-          tier === 'hot' &&
-          'border-primary/35 border-l-4 border-l-primary bg-primary/5 hover:bg-primary/10',
+        isAllowed && tier === 'hot' && 'border-primary/35 bg-primary/5 hover:bg-primary/10',
         !isAllowed &&
           'cursor-not-allowed bg-muted text-muted-foreground hover:bg-muted active:scale-100',
       )}
