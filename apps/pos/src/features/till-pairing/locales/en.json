@@ -7,7 +7,7 @@
     "stepChoose": "Choose this till.",
     "stepCode": "Type this code:",
     "codeLoading": "Getting a new code",
-    "address": "No camera? Open {{address}}"
+    "address": "No camera? Open <pair>{{address}}</pair>"
   },
   "notice": {
     "checking": { "title": "Connecting", "body": "One moment." },

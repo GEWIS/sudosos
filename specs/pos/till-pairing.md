@@ -77,6 +77,7 @@ A till is a shared screen that must keep working for months without anyone signi
 ```
 
 - The QR code opens `/pair?session=<id>` in the wallet. The code itself is **never** in the QR code, the link or an API response to the phone, so a forwarded link alone pairs nothing.
+- The address below the QR code is a link. It opens the same page as the QR code, including the session, in a new tab. The till page stays open and keeps polling.
 - **The code does not stop every trick.** Anyone can start a session on their own device and send a member both the link and the code. `/pair` therefore says "Only enter a code from a till in front of you" above the code field, and every pairing is in the audit log (`N4`). It cannot show when the session started, because no endpoint tells the phone.
 - The code has six characters without look-alikes (no `0`, `O`, `1`, `I`, `L`), in two groups of three. Input ignores case and the dash.
 - A session lasts 10 minutes. The till then asks for a new one by itself. A short outage keeps the same code, because someone may already have approved it.

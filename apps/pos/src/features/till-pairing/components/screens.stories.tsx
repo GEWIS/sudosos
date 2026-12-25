@@ -37,7 +37,9 @@ export const Unpaired: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('pairing-code')).toHaveTextContent('K7M-4PX');
     await expect(canvas.getByRole('img', { name: 'QR code to pair this till' })).toBeVisible();
-    await expect(canvas.getByText('No camera? Open sudosos.gewis.nl/pair')).toBeVisible();
+    const link = canvas.getByRole('link', { name: 'sudosos.gewis.nl/pair' });
+    await expect(link).toBeVisible();
+    await expect(link.parentElement).toHaveTextContent('No camera? Open sudosos.gewis.nl/pair');
   },
 };
 
