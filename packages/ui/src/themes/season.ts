@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useToday } from '../lib/use-today';
 
 export const SEASONS = [
+  'newyear',
   'christmas',
   'carnaval',
   'valentine',
@@ -79,6 +80,9 @@ function isInPeriod(date: Date, periods: Period[]): boolean {
 }
 
 const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
+  newyear: (date) =>
+    (date.getMonth() === 11 && date.getDate() === 31) ||
+    (date.getMonth() === 0 && date.getDate() === 1),
   christmas: (date) =>
     (date.getMonth() === 11 && date.getDate() >= 6) ||
     (date.getMonth() === 0 && date.getDate() <= 6),

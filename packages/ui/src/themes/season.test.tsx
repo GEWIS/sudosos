@@ -33,6 +33,8 @@ describe('seasonOn', () => {
     [new Date(2026, 11, 5, 23, 59), 'sinterklaas'],
     [new Date(2026, 11, 6), 'christmas'],
     [new Date(2026, 11, 30, 23, 59), 'christmas'],
+    [new Date(2026, 11, 31), 'newyear'],
+    [new Date(2027, 0, 1, 23, 59), 'newyear'],
     [new Date(2027, 0, 2), 'christmas'],
     [new Date(2027, 0, 6, 23, 59), 'christmas'],
     [new Date(2027, 0, 7), null],

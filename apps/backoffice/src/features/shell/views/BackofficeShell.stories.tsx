@@ -561,6 +561,16 @@ export const ExamWeeksDark: Story = {
   globals: { season: 'exams', mode: 'dark' },
 };
 
+export const NewYear: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'newyear' },
+};
+
+export const NewYearDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'newyear', mode: 'dark' },
+};
+
 export const ShortPageWithFullMenu: Story = {
   render: () => (
     <BackofficeShellFrame

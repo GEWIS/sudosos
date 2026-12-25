@@ -249,6 +249,26 @@ const MEADOW_DAISIES = [
   { x: 1164, y: 158, scale: 1.1 },
 ];
 
+const FOAM = 'q5-10 10 0 8-17 16 0 6-11 12 0 11-17 22 0';
+const FOAM_BANK_PATH = `M0 20V15${FOAM.repeat(20)}V20Z`;
+const FOAM_CAP_PATH = `M0 20${FOAM.repeat(20)}Z`;
+
+const FIREWORK_RAYS = Array.from({ length: 12 }, (_, index) => index * 30);
+const FIREWORKS = [
+  { x: 76, y: 84, scale: 1.25, color: 'text-season-accent', delay: '[animation-delay:-1s]' },
+  { x: 190, y: 56, scale: 0.9, color: 'text-[#E0507A]', delay: '[animation-delay:-3s]' },
+  { x: 182, y: 180, scale: 1.05, color: 'text-[#4F8FD9]', delay: '[animation-delay:-5s]' },
+];
+
+const OLIEBOLLEN = [
+  { x: 16, y: -14 },
+  { x: 38, y: -14 },
+  { x: 60, y: -14 },
+  { x: 27, y: -30 },
+  { x: 49, y: -30 },
+  { x: 38, y: -45 },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -1040,6 +1060,151 @@ function CalvaryScene({ className }: DecorProps) {
   );
 }
 
+function Firework({ x, y, scale, color, delay }: (typeof FIREWORKS)[number]) {
+  return (
+    <g className={color} transform={`translate(${x} ${y}) scale(${scale})`}>
+      <g className={cn('sudosos-firework', delay)} fill="currentColor" stroke="currentColor">
+        {FIREWORK_RAYS.map((angle) => (
+          <g key={angle} transform={`rotate(${angle})`}>
+            <path d="M0-14V-34" strokeLinecap="round" strokeWidth="2.6" />
+            <circle cy="-44" r="1.8" stroke="none" />
+          </g>
+        ))}
+      </g>
+    </g>
+  );
+}
+
+function FireworkCorner({ className }: DecorProps) {
+  return (
+    <svg
+      className={cn('absolute bottom-36 hidden w-64 max-sm:block max-sm:w-36 lg:block', className)}
+      viewBox="0 0 260 250"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {FIREWORKS.map((firework) => (
+        <Firework key={firework.x} {...firework} />
+      ))}
+    </svg>
+  );
+}
+
+function Evoluon() {
+  return (
+    <g transform="translate(130 152)">
+      <path
+        className="stroke-season-scene"
+        d="M-44-48-24 0M44-48 24 0M-22-44-12 0M22-44 12 0"
+        fill="none"
+        strokeWidth="4"
+      />
+      <path className="fill-season-scene" d="M-96-60A135 135 0 0 1 96-60 220 220 0 0 1-96-60Z" />
+      <path className="fill-season-scene" d="M-14-98H14L10-108H-10Z" />
+      <path
+        className="stroke-season-glow"
+        d="M-81.5-62H81.5"
+        fill="none"
+        strokeDasharray="7 6"
+        strokeWidth="5"
+      />
+    </g>
+  );
+}
+
+function LightTower() {
+  return (
+    <g transform="translate(318 152)">
+      <path className="fill-season-scene" d="M-22 0V-104H22V0ZM22 0V-46H86V0ZM-26-104H26V-98H-26Z" />
+      <path className="fill-season-glow" d="M-16-122H16V-104H-16Z" />
+      <path className="fill-season-scene" d="M-20-127H20V-121H-20ZM-1.5-140H1.5V-127H-1.5Z" />
+      <path
+        className="stroke-season-glow"
+        d="M-11-90V-10M0-90V-10M11-90V-10M32-36H78M32-20H78"
+        fill="none"
+        strokeDasharray="7 9"
+        strokeWidth="5"
+      />
+    </g>
+  );
+}
+
+function SaintCatherineChurch() {
+  return (
+    <g transform="translate(858 152)">
+      <path
+        className="fill-season-scene"
+        d="M-40 0V-78L-27-122-14-78V-52L0-68 14-52V-78L27-122 40-78V0ZM40 0V-40H104L116-20V0Z"
+      />
+      <g className="fill-season-glow">
+        <circle cy="-40" r="8" />
+        <path d="M-30-68Q-27-76-24-68V-52H-30ZM24-68Q27-76 30-68V-52H24ZM-5 0V-14Q0-22 5-14V0Z" />
+        <path d="M52-26Q55-32 58-26V-10H52ZM70-26Q73-32 76-26V-10H70ZM88-26Q91-32 94-26V-10H88Z" />
+      </g>
+    </g>
+  );
+}
+
+function ChampagneGlass({ x, tilt }: { x: number; tilt: number }) {
+  return (
+    <g transform={`translate(${x} 152) rotate(${tilt})`}>
+      <path d="M0-20V-2M-9-1H9" stroke="#9AA6C4" strokeLinecap="round" strokeWidth="2.4" />
+      <path d="M-8-56H8L6-28Q0-14-6-28Z" fill="#DCE4F5" />
+      <path d="M-7.3-46H7.3L6-28Q0-14-6-28Z" fill="#F2C24A" />
+      <g fill="#FFF3CC">
+        <circle cx="-2" cy="-30" r="1.3" />
+        <circle cx="2.5" cy="-36" r="1.3" />
+        <circle cx="-1" cy="-42" r="1.3" />
+      </g>
+    </g>
+  );
+}
+
+function NewYearTreats() {
+  return (
+    <>
+      <g transform="translate(1020 152)">
+        {OLIEBOLLEN.map(({ x, y }) => (
+          <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+            <circle fill="#A8652A" r="12" />
+            <path d="M-10-6Q-7-12 0-12T10-6Q6-1 3-4T-3-3-10-6Z" fill="#FFFFFF" />
+          </g>
+        ))}
+        <path d="M-6-6H82L74 0H2Z" fill="#8894A3" />
+      </g>
+      <ChampagneGlass tilt={-4} x={1122} />
+      <ChampagneGlass tilt={4} x={1146} />
+    </>
+  );
+}
+
+function NewYearScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <FireworkCorner className="left-6" />
+      <FireworkCorner className="right-6 -scale-x-100" />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          className="fill-season-scene-far"
+          d="M0 170V112H34V96H70V120H214V88H252V108H284V126H372V98H410V116H460V130H520V118H566V134H640V122H690V132H752V110H790V94H822V118H960V100H1000V84H1036V108H1090V92H1130V114H1170V102H1200V170Z"
+        />
+        <Evoluon />
+        <LightTower />
+        <SaintCatherineChurch />
+        <path className="fill-season-scene" d="M0 151H1200V170H0Z" />
+        <NewYearTreats />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -1302,7 +1467,32 @@ function SantaHat({ className }: DecorProps) {
   );
 }
 
+function FoamBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={FOAM_BANK_PATH} />;
+}
+
+function FoamCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={FOAM_CAP_PATH} />;
+}
+
+function TopHat({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M6 0 4.5-18Q14-20.5 23.5-18L22 0Z" fill="#46528A" />
+      <path d="M5.6-6Q14-4 22.4-6L22-1H6Z" fill="#F2B632" />
+      <ellipse cx="14" fill="#38427A" rx="17" ry="2.8" />
+    </g>
+  );
+}
+
 const SEASON_DECOR = {
+  newyear: {
+    weather: Drift,
+    scene: NewYearScene,
+    bank: FoamBank,
+    cap: FoamCap,
+    hat: TopHat,
+  },
   christmas: {
     weather: Drift,
     scene: WinterScene,

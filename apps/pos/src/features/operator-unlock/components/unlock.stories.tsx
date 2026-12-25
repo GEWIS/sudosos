@@ -323,6 +323,21 @@ export const ExamWeeksOnTablet: Story = {
   globals: { season: 'exams', viewport: { value: 'tillTablet' } },
 };
 
+export const NewYear: Story = {
+  ...Empty,
+  globals: { season: 'newyear' },
+};
+
+export const NewYearDark: Story = {
+  ...Empty,
+  globals: { season: 'newyear', mode: 'dark' },
+};
+
+export const NewYearOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'newyear', viewport: { value: 'tillTablet' } },
+};
+
 export const EveryStateKeepsTheKeysInPlace: Story = {
   parameters: {
     a11y: {

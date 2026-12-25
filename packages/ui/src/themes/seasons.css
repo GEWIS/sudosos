@@ -314,7 +314,41 @@
   --season-glow: #5c4742;
 }
 
+:root[data-season='newyear'] {
+  --surface-background: #f3f4fb;
+  --surface-muted: #eff0f9;
+  --surface-border: #d5d8ea;
+
+  --season-drift: #c5cdec;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #f3dd8a;
+  --season-scene: #56628f;
+  --season-scene-far: #bcc4e2;
+  --season-accent: #e0a21b;
+  --season-glow: #ffe08a;
+}
+
+:root.dark[data-season='newyear'] {
+  --surface-background: #080a18;
+  --surface-card: #111428;
+  --surface-muted: #1d2140;
+  --surface-muted-foreground: #b2b8d8;
+  --surface-border: #2a3058;
+
+  --season-drift: #3a4270;
+  --season-drift-far: #544815;
+  --season-drift-middle: #544815;
+  --season-scene: #303a70;
+  --season-scene-far: #1d2448;
+  --season-accent: #f2b632;
+  --season-glow: #ffe08a;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
+  :root.dark[data-season='newyear'] {
+    --surface-glass: rgba(17, 20, 40, 0.82);
+  }
+
   :root.dark[data-season='christmas'] {
     --surface-glass: rgba(19, 27, 42, 0.82);
   }
@@ -403,6 +437,28 @@
 
 .sudosos-ghosts {
   animation: sudosos-ghosts-float 4s ease-in-out infinite alternate;
+}
+
+@keyframes sudosos-firework-burst {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+  30%,
+  65% {
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    scale: 1.08;
+    opacity: 0;
+  }
+}
+
+.sudosos-firework {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sudosos-firework-burst 6s ease-out infinite;
 }
 
 .sudosos-drift {
@@ -625,4 +681,23 @@
 :root[data-season='goodfriday'] .sudosos-drift[data-depth='near'] {
   --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Ccircle cx='104' cy='126' r='2.6'/%3E%3Ccircle cx='318' cy='287' r='2.3'/%3E%3C/svg%3E");
   --drift-duration: 51s;
+}
+
+:root[data-season='newyear'] header {
+  --season-drift-far: #fff0b3;
+  --season-drift-middle: #ffe9a8;
+}
+
+:root[data-season='newyear'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='newyear'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cg transform='translate(41 52) rotate(9) scale(0.75)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(17) scale(0.6)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-12) scale(0.8)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(21) scale(0.65)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-19) scale(0.6)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-6) scale(0.75)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='newyear'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3C/svg%3E");
 }
