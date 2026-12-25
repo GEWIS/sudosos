@@ -210,6 +210,11 @@ const tap = (target: HTMLElement) =>
   });
 const lines = () => host.querySelectorAll('[data-testid="order-line"]').length;
 const text = () => host.textContent ?? '';
+const finishClosingMessage = () => {
+  const closing = host.querySelector('[role="status"] p[data-state="closed"]');
+  expect(closing?.getAttribute('aria-hidden')).toBe('true');
+  act(() => closing?.dispatchEvent(new Event('transitionend', { bubbles: true })));
+};
 
 async function pushUpdate(payment: TerminalPayment) {
   await act(async () => {
@@ -333,6 +338,7 @@ describe('S14 guest card payment flow', () => {
     await flush(4_999);
     expect(text()).toContain('Card payment received: \u20ac5.35');
     await flush(1);
+    finishClosingMessage();
     expect(text()).not.toContain('Card payment received');
   });
 
@@ -350,6 +356,7 @@ describe('S14 guest card payment flow', () => {
 
     click(tile('Bitterballen'));
     expect(lines()).toBe(1);
+    finishClosingMessage();
     expect(text()).not.toContain('Card payment received');
     expect(api.setWork).toHaveBeenLastCalledWith('order');
     expect(button('Pay by card').disabled).toBe(false);

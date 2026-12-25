@@ -360,6 +360,36 @@ export const PaidByCardInDutch = message({ paidByCard: { paymentId: 55, totalCen
 export const CheckStopped = message({ stopped: { buyer: longName, totalCents: 330 } });
 export const CheckStoppedInDutch = message({ stopped: { buyer: longName, totalCents: 330 } }, 'nl');
 
+function SaleRecordedTransitionDemo() {
+  const [recorded, setRecorded] = useState(false);
+  return (
+    <div className="relative">
+      <div className="absolute top-3 left-3 z-30">
+        <button
+          className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-semibold shadow-xs"
+          onClick={() => setRecorded((shown) => !shown)}
+          type="button"
+        >
+          {recorded ? 'Hide transaction complete' : 'Show transaction complete'}
+        </button>
+      </div>
+      {screen({ sale: recorded ? { at: 'recorded', sale: sales[0]! } : { at: 'ordering' } })}
+    </div>
+  );
+}
+
+export const SaleRecordedTransition: Story = {
+  render: () => <SaleRecordedTransitionDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText(/Transaction complete/)).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Show transaction complete' }));
+    await waitFor(() => expect(canvas.getByText(/Transaction complete/)).toBeVisible());
+    await userEvent.click(canvas.getByRole('button', { name: 'Hide transaction complete' }));
+    await waitFor(() => expect(canvas.queryByText(/Transaction complete/)).toBeNull());
+  },
+};
+
 function missingBalance(language: SupportedLocale): Story {
   return {
     render: () =>

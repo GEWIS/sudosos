@@ -111,6 +111,11 @@ const click = (target: HTMLElement) => act(() => target.click());
 const press = (name: string) => click(button(name));
 const tile = (name: string) => host.querySelector<HTMLButtonElement>(`[data-product="${name}"]`)!;
 const text = () => host.textContent ?? '';
+const finishClosingMessage = () => {
+  const closing = host.querySelector('[role="status"] p[data-state="closed"]');
+  expect(closing?.getAttribute('aria-hidden')).toBe('true');
+  act(() => closing?.dispatchEvent(new Event('transitionend', { bubbles: true })));
+};
 const alertText = () => host.querySelector('[role="alert"]')?.textContent;
 const lines = () =>
   [...host.querySelectorAll('[data-testid="order-line"]')].map((line) => line.textContent);
@@ -329,9 +334,10 @@ describe('a recorded sale', () => {
     expect(buyer()).toBe('No one');
     expect(isPickingCashier()).toBe(false);
     expect(lastWork()).toBe('none');
-    expect(text()).toContain('Sale recorded: Elias de Wit, €1.10');
+    expect(text()).toContain('Transaction complete: Elias de Wit, €1.10');
     await wait(5_000);
-    expect(text()).not.toContain('Sale recorded');
+    finishClosingMessage();
+    expect(text()).not.toContain('Transaction complete');
   });
 
   it('keeps a locked buyer, with a new balance', async () => {
@@ -391,9 +397,10 @@ describe('a recorded sale', () => {
     click(tile('Blond'));
     expect(text()).toContain('€0.90 left, Blond costs €2.25');
     chargeAs('Alice Jansen');
+    finishClosingMessage();
     expect(text()).not.toContain('Blond costs');
     await answer(recorded);
-    expect(text()).toContain('Sale recorded: Elias de Wit, €1.10');
+    expect(text()).toContain('Transaction complete: Elias de Wit, €1.10');
   });
 
   it('gives the same order a new key the next time', async () => {
@@ -419,7 +426,7 @@ describe('a recorded sale', () => {
     sellCola();
     await answer(recorded);
     expect(lines()).toHaveLength(0);
-    expect(text()).toContain('Sale recorded');
+    expect(text()).toContain('Transaction complete');
     sellCola();
     await answer(refusedFor('insufficient-balance'));
     expect(alertText()).toContain('does not have enough balance');
@@ -691,6 +698,7 @@ describe('a sale without an answer', () => {
     expect(sent).toHaveLength(2);
     sellCola();
     expect(sent[2]!.attempt.key).not.toBe(sent[0]!.attempt.key);
+    finishClosingMessage();
     expect(text()).not.toContain('Look in the recent sales first');
 
     await answer(recorded, 1);

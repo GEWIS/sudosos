@@ -274,7 +274,7 @@ describe('self-service countdown and sale', () => {
 
     await answer(recorded);
     expect(sounds).toEqual(['sale-recorded.wav']);
-    expect(text()).toContain('Sale recorded: Mila Visser, €2.20');
+    expect(text()).toContain('Transaction complete: Mila Visser, €2.20');
     expect(text()).not.toContain('New balance');
 
     act(() => resolveBalance(780));
@@ -463,7 +463,7 @@ describe('self-service charging someone else', () => {
     });
     expect(sounds).toEqual(['sale-recorded.wav']);
     expect(api.reloadBuyer).not.toHaveBeenCalled();
-    expect(text()).toContain('Sale recorded: Elias de Wit, €2.20');
+    expect(text()).toContain('Transaction complete: Elias de Wit, €2.20');
     expect(text()).not.toContain('New balance');
 
     await wait(2_000);
