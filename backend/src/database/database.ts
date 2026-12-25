@@ -206,6 +206,7 @@ import { LinkWriteOffTransfers1798900000017 } from '../migrations/1798900000017-
 import {
   FineHandoutCreatedByNotNull1798900000018,
 } from '../migrations/1798900000018-fine-handout-created-by-not-null';
+import { PointOfSaleThemeOverride1798900000019 } from '../migrations/1798900000019-point-of-sale-theme-override';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -305,6 +306,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PayoutRequestCloseAccount1798900000016,
       LinkWriteOffTransfers1798900000017,
       FineHandoutCreatedByNotNull1798900000018,
+      PointOfSaleThemeOverride1798900000019,
     ],
     extra: {
       authPlugins: {

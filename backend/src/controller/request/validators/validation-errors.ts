@@ -23,6 +23,7 @@
  */
 
 import { ValidationError } from '../../../helpers/specification-validation';
+import { THEME_KEY_MAX_LENGTH } from '../../../entity/organ-setting';
 
 export const INVALID_PRODUCT_ID = (id: number) => new ValidationError(`ID (${id}) is not a valid product id.`);
 
@@ -31,6 +32,8 @@ export const INVALID_PRODUCT_PRICE = () => new ValidationError('Price must be no
 export const INVALID_CONTAINER_ID = (id: number | null) => new ValidationError(`ID (${id}) is not a valid container id.`);
 
 export const CONTAINER_NOT_PUBLIC = (id: number) => new ValidationError(`Container (${id}) is not public and not owned by the owner of the point of sale.`);
+
+export const INVALID_THEME_KEY = () => new ValidationError(`must be a lowercase slug of at most ${THEME_KEY_MAX_LENGTH} characters, like grolsch-green.`);
 
 export const CONTAINER_VALIDATION_FAIL = () => new ValidationError('Container validation failed:');
 
