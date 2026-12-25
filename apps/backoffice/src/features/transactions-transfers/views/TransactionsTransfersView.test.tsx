@@ -333,6 +333,7 @@ describe('transactions-transfers views', () => {
     expect(container.textContent).toContain('Correct');
     expect(container.textContent).not.toContain('Delete');
     expect(container.textContent).toContain('Invoice #7');
+    expect(container.querySelector('a[href="/invoices/7"]')?.textContent).toBe('Invoice #7');
     expect(container.textContent).not.toContain('rows on an invoice');
   });
 
@@ -718,6 +719,53 @@ describe('transactions-transfers views', () => {
     expect(container.textContent).toContain('Inactive administrative cost');
     expect(container.textContent).toContain('Card terminal payment');
     expect(container.textContent).toContain('paid transaction #101');
+  });
+
+  it('links every transfer source to its own page and leads back to the transfer', async () => {
+    mocks.useSession.mockReturnValue(sessionFor([{ action: 'get', resource: 'Transfer' }]));
+    mocks.useTransfer.mockReturnValue(
+      loaded({
+        ...SAMPLE_TRANSFERS[4]!,
+        id: 201,
+        reversesId: 199,
+        paymentRequest: { uuid: 'req-uuid', description: 'Request' },
+        payoutRequest: { id: 4 },
+        sellerPayout: { id: 5, reference: 'SP' },
+        invoice: { id: 6, reference: 'INV' },
+        creditInvoice: { id: 7, reference: 'CR' },
+        writeOff: { id: 10 },
+        inactiveAdministrativeCost: { id: 11 },
+        terminalPayment: { id: 12, transactionId: 101 },
+      }),
+    );
+    const router = await renderAt('/transactions-transfers/transfers/201');
+    const links = Array.from(
+      container.querySelectorAll<HTMLAnchorElement>('[data-testid="transfer-source-card"] a'),
+    );
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/transactions-transfers/transfers/199',
+      '/payment-requests/req-uuid',
+      '/member-payouts/4',
+      '/seller-settlements/5',
+      '/invoices/6',
+      '/invoices/7',
+      '/write-offs/10',
+      '/administrative-costs',
+      '/transactions-transfers/transactions/101',
+    ]);
+
+    await act(async () => {
+      links[2]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(router.state.location.pathname).toBe('/member-payouts/4');
+    expect(router.state.location.state.breadcrumbTrail).toEqual([
+      { label: 'Transactions & transfers', to: '/transactions-transfers', search: { tab: 'transfers' } },
+      {
+        label: 'Transfer #201',
+        to: '/transactions-transfers/transfers/$transferId',
+        params: { transferId: '201' },
+      },
+    ]);
   });
 
   it('downloads and deletes a manual transfer from its detail view', async () => {

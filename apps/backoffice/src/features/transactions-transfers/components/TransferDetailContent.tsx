@@ -16,6 +16,11 @@ import { Link } from '@tanstack/react-router';
 import { Download, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
+import {
+  breadcrumbLinkState,
+  extendBreadcrumbTrail,
+  type BreadcrumbCrumb,
+} from '../../../layouts/breadcrumb.pure';
 import { formatDateOnly, formatDateTime, userFullName } from '../../../lib/format.pure';
 import {
   canDeleteTransfer,
@@ -31,6 +36,7 @@ export type TransferDetailState = 'loading' | 'notFound' | 'failed' | 'loaded';
 export interface TransferDetailContentProps {
   state: TransferDetailState;
   transfer?: TransferResponse;
+  trail: readonly BreadcrumbCrumb[];
   auditState: HistoryState;
   auditEntries: readonly AuditLogEntryResponse[];
   historyNames: HistoryNames;
@@ -75,26 +81,39 @@ function DetailSkeleton({ canDownloadPdf }: { canDownloadPdf: boolean }) {
   );
 }
 
-function TransferLink({ id }: { id: number }) {
-  return (
+function SourceDetails({
+  transfer,
+  trail,
+}: {
+  transfer: TransferResponse;
+  trail: readonly BreadcrumbCrumb[];
+}) {
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
+  const linkProps = {
+    className: 'text-accent-text underline-offset-4 hover:underline',
+    state: breadcrumbLinkState(
+      extendBreadcrumbTrail(trail, {
+        label: t('transferDetail.heading', { id: transfer.id }),
+        to: '/transactions-transfers/transfers/$transferId',
+        params: { transferId: String(transfer.id) },
+      }),
+    ),
+  };
+  const transferLink = (id: number) => (
     <Link
-      className="text-accent-text underline-offset-4 hover:underline"
+      {...linkProps}
       params={{ transferId: String(id) }}
       to="/transactions-transfers/transfers/$transferId"
     >
       <span data-proof-mask="compact">#{id}</span>
     </Link>
   );
-}
-
-function SourceDetails({ transfer }: { transfer: TransferResponse }) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
   const rows: Array<{ label: string; value: ReactNode }> = [];
   if (transfer.reversesId != null) {
-    rows.push({ label: t('transferDetail.sourceReverses'), value: <TransferLink id={transfer.reversesId} /> });
+    rows.push({ label: t('transferDetail.sourceReverses'), value: transferLink(transfer.reversesId) });
   }
   if (transfer.reversedById != null) {
-    rows.push({ label: t('transferDetail.sourceReversedBy'), value: <TransferLink id={transfer.reversedById} /> });
+    rows.push({ label: t('transferDetail.sourceReversedBy'), value: transferLink(transfer.reversedById) });
   }
   if (transfer.deposit) {
     rows.push({
@@ -110,14 +129,15 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourcePaymentRequest'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/payment-requests/${transfer.paymentRequest.uuid}`}
+        <Link
+          {...linkProps}
+          params={{ uuid: transfer.paymentRequest.uuid }}
+          to="/payment-requests/$uuid"
         >
           <span data-proof-mask={transfer.paymentRequest.description ? undefined : ''}>
             {transfer.paymentRequest.description || transfer.paymentRequest.uuid}
           </span>
-        </a>
+        </Link>
       ),
     });
   }
@@ -125,12 +145,13 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourcePayoutRequest'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/member-payouts?payoutRequest=${transfer.payoutRequest.id}`}
+        <Link
+          {...linkProps}
+          params={{ payoutId: String(transfer.payoutRequest.id) }}
+          to="/member-payouts/$payoutId"
         >
           <span data-proof-mask="compact">#{transfer.payoutRequest.id}</span>
-        </a>
+        </Link>
       ),
     });
   }
@@ -138,13 +159,14 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceSellerPayout'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/seller-settlements?sellerPayout=${transfer.sellerPayout.id}`}
+        <Link
+          {...linkProps}
+          params={{ settlementId: String(transfer.sellerPayout.id) }}
+          to="/seller-settlements/$settlementId"
         >
           <span data-proof-mask="compact">#{transfer.sellerPayout.id}</span>{' '}
           {transfer.sellerPayout.reference}
-        </a>
+        </Link>
       ),
     });
   }
@@ -152,12 +174,13 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceInvoice'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/invoices/${transfer.invoice.id}`}
+        <Link
+          {...linkProps}
+          params={{ invoiceId: String(transfer.invoice.id) }}
+          to="/invoices/$invoiceId"
         >
           <span data-proof-mask="compact">#{transfer.invoice.id}</span> {transfer.invoice.reference}
-        </a>
+        </Link>
       ),
     });
   }
@@ -165,13 +188,14 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceCreditInvoice'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/invoices/${transfer.creditInvoice.id}`}
+        <Link
+          {...linkProps}
+          params={{ invoiceId: String(transfer.creditInvoice.id) }}
+          to="/invoices/$invoiceId"
         >
           <span data-proof-mask="compact">#{transfer.creditInvoice.id}</span>{' '}
           {transfer.creditInvoice.reference}
-        </a>
+        </Link>
       ),
     });
   }
@@ -211,12 +235,13 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceWriteOff'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/write-offs/${transfer.writeOff.id}`}
+        <Link
+          {...linkProps}
+          params={{ writeOffId: String(transfer.writeOff.id) }}
+          to="/write-offs/$writeOffId"
         >
           <span data-proof-mask="compact">#{transfer.writeOff.id}</span>
-        </a>
+        </Link>
       ),
     });
   }
@@ -224,12 +249,9 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceInactiveCost'),
       value: (
-        <a
-          className="text-accent-text underline-offset-4 hover:underline"
-          href="/backoffice/administrative-costs"
-        >
+        <Link {...linkProps} to="/administrative-costs">
           <span data-proof-mask="compact">#{transfer.inactiveAdministrativeCost.id}</span>
-        </a>
+        </Link>
       ),
     });
   }
@@ -238,7 +260,7 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
       label: t('transferDetail.sourceTerminalPayment'),
       value: transfer.terminalPayment.transactionId ? (
         <Link
-          className="text-accent-text underline-offset-4 hover:underline"
+          {...linkProps}
           params={{ transactionId: String(transfer.terminalPayment.transactionId) }}
           to="/transactions-transfers/transactions/$transactionId"
         >
@@ -279,6 +301,7 @@ function categoryLabelKey(category: TransferCategoryKey): string {
 export function TransferDetailContent({
   state,
   transfer,
+  trail,
   auditState,
   auditEntries,
   historyNames,
@@ -394,7 +417,7 @@ export function TransferDetailContent({
         </CardContent>
       </Card>
 
-      <SourceDetails transfer={transfer} />
+      <SourceDetails trail={trail} transfer={transfer} />
 
       {canListAudit ? (
         <HistoryCard entries={auditEntries} names={historyNames} onRetry={onRetryAudit} state={auditState} />

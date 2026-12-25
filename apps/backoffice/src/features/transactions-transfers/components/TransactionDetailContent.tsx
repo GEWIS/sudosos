@@ -18,9 +18,15 @@ import {
   PageHeader,
   Skeleton,
 } from '@sudosos/ui';
+import { Link } from '@tanstack/react-router';
 import { Download, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  breadcrumbLinkState,
+  extendBreadcrumbTrail,
+  type BreadcrumbCrumb,
+} from '../../../layouts/breadcrumb.pure';
 import { formatDateTime, formatEurosFromCents, userFullName } from '../../../lib/format.pure';
 import { hasInvoicedRows } from '../hooks/correction.pure';
 import type { HistoryNames } from '../hooks/history.pure';
@@ -34,6 +40,7 @@ export type PosRevisionState = 'idle' | 'loading' | 'notFound' | 'failed' | 'loa
 export interface TransactionDetailContentProps {
   state: TransactionDetailState;
   transaction?: TransactionResponse;
+  trail: readonly BreadcrumbCrumb[];
   posRevisionState: PosRevisionState;
   posRevision?: PointOfSaleWithContainersResponse;
   invoicesState: QueryState;
@@ -177,6 +184,7 @@ function DetailSkeleton({
 export function TransactionDetailContent({
   state,
   transaction,
+  trail,
   posRevisionState,
   invoicesState,
   invoices,
@@ -241,6 +249,13 @@ export function TransactionDetailContent({
     canUpdate && !transaction.paidByTerminal && (revisionLoading || posRevisionState === 'loaded');
   const showDelete = canDelete && !transaction.paidByTerminal && !invoiced;
   const hasRelated = canListInvoices || canListAudit;
+  const linkState = breadcrumbLinkState(
+    extendBreadcrumbTrail(trail, {
+      label: t('transactionDetail.heading', { id: transaction.id }),
+      to: '/transactions-transfers/transactions/$transactionId',
+      params: { transactionId: String(transaction.id) },
+    }),
+  );
 
   const sellerCards = transaction.subTransactions.map((sub) => (
     <Card key={sub.id} data-testid={`seller-card-${sub.container.id}`}>
@@ -325,16 +340,18 @@ export function TransactionDetailContent({
               <ul className="flex flex-col gap-2">
                 {invoices.map((invoice) => (
                   <li className="flex flex-wrap items-center justify-between gap-2 text-sm" key={invoice.id}>
-                    <a
+                    <Link
                       className="font-medium text-accent-text underline-offset-4 hover:underline"
-                      href={`/backoffice/invoices/${invoice.id}`}
+                      params={{ invoiceId: String(invoice.id) }}
+                      state={linkState}
+                      to="/invoices/$invoiceId"
                     >
                       <span data-proof-mask="compact">
                         {t('transactionDetail.invoiceLink', {
                           id: invoice.id,
                         })}
                       </span>
-                    </a>
+                    </Link>
                     <span className="text-muted-foreground">{invoice.reference}</span>
                     <Badge variant="outline">{invoice.currentState.state}</Badge>
                     <Money cents={invoice.totalInclVat.amount} locale={i18n.language} />
@@ -406,12 +423,14 @@ export function TransactionDetailContent({
               <dt className="text-xs font-medium text-muted-foreground">{t('transactionDetail.buyer')}</dt>
               <dd>
                 {canOpenUsers ? (
-                  <a
+                  <Link
                     className="font-medium text-accent-text underline-offset-4 hover:underline"
-                    href={`/backoffice/users/${transaction.from.id}`}
+                    params={{ userId: String(transaction.from.id) }}
+                    state={linkState}
+                    to="/users/$userId"
                   >
                     {userFullName(transaction.from)}
-                  </a>
+                  </Link>
                 ) : (
                   userFullName(transaction.from)
                 )}
