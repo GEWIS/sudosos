@@ -9,6 +9,7 @@ import type { AuthenticationResponse } from '../generated/types.gen';
 import {
   createSudososQueryClient,
   getTokenFromStorage,
+  saveHomeTill,
   SudososApiProvider,
   tillPersonFrom,
   TillProvider,
@@ -763,4 +764,375 @@ it('needs a TillProvider', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   expect(() => act(() => root.render(<Lost />))).toThrow('TillProvider');
   vi.unstubAllGlobals();
+});
+
+describe('home till', () => {
+  const EVENING_CET = new Date('2026-12-24T23:00:00+01:00');
+  let host: HTMLElement;
+  let root: Root;
+  let client: QueryClient;
+  let replies: Record<string, Reply>;
+  let till: TillContextValue;
+  let session: SessionContextValue;
+  let setWork: ReturnType<typeof useTillWork>;
+  let tokenIssue: number;
+
+  function makeTillToken(posId: number, lifetimeHours = 48): string {
+    tokenIssue += 1;
+    const iat = Math.floor(Date.now() / 1000);
+    return jwt({
+      iat,
+      exp: iat + lifetimeHours * HOUR_SECONDS,
+      user: { id: 50 + posId, type: 'POINT_OF_SALE', pointOfSale: { id: posId } },
+      acceptedToS: 'NOT_REQUIRED',
+      issue: tokenIssue,
+    });
+  }
+
+  function tillAuth(token: string, posId: number): AuthenticationResponse {
+    return {
+      token,
+      user: {
+        id: 50 + posId,
+        firstName: posId === 5 ? 'Bar' : 'Borrel',
+        lastName: '',
+        type: 'POINT_OF_SALE',
+        active: true,
+        deleted: false,
+        canGoIntoDebt: false,
+      },
+      organs: [],
+      organBranding: [],
+      acceptedToS: 'NOT_REQUIRED',
+      rolesWithPermissions: [],
+    };
+  }
+
+  function storeActiveToken(token: string): void {
+    const payload = JSON.parse(atob(token.split('.')[1]!)) as { exp: number };
+    localStorage.setItem('pos_jwt_token', JSON.stringify({ token, expires: String(payload.exp) }));
+  }
+
+  function Probe() {
+    client = useQueryClient();
+    session = useSession();
+    till = useTill();
+    setWork = useTillWork();
+    return null;
+  }
+
+  async function advance(milliseconds: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  }
+
+  async function mount(initialPosId: number, initialToken: string): Promise<void> {
+    storeActiveToken(initialToken);
+    act(() => {
+      root.render(
+        <StrictMode>
+          <SudososApiProvider
+            baseUrl="http://api.test"
+            initialSession={tillAuth(initialToken, initialPosId)}
+            queryClient={createSudososQueryClient()}
+            tokenKey="pos_jwt_token"
+          >
+            <TillProvider>
+              <Probe />
+            </TillProvider>
+          </SudososApiProvider>
+        </StrictMode>,
+      );
+    });
+    await advance(100);
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers({ now: EVENING_CET });
+    tokenIssue = 0;
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    replies = {
+      '/ping': () => Response.json({ maintenanceMode: false }),
+      '/points-of-sale/5': () => Response.json({ id: 5, name: 'Bar', useAuthentication: true }),
+      '/points-of-sale/7': () => Response.json({ id: 7, name: 'Borrel', useAuthentication: false }),
+      [RENEWAL]: (request) => {
+        const bearer = request.headers.get('Authorization')?.slice('Bearer '.length) ?? '';
+        const payload = JSON.parse(atob(bearer.split('.')[1]!)) as {
+          user?: { id?: number; pointOfSale?: { id?: number } };
+        };
+        const posId = payload.user?.pointOfSale?.id;
+        if (posId !== undefined) {
+          return Response.json(tillAuth(makeTillToken(posId), posId));
+        }
+        return Response.json(personLogin());
+      },
+    };
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const reply = replies[pathname];
+      return reply ? reply(request) : Response.json({}, { status: 404 });
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('sets, clears, and returns to the home till while signing out an open staffed cashier', async () => {
+    const barToken = makeTillToken(5);
+    await mount(5, barToken);
+    expect(till.pointOfSale?.name).toBe('Bar');
+    expect(till.homeTill).toBeNull();
+
+    let saved = false;
+    act(() => {
+      saved = till.setCurrentAsHomeTill();
+    });
+    expect(saved).toBe(true);
+    expect(till.homeTill).toMatchObject({
+      id: 5,
+      name: 'Bar',
+      isActive: true,
+      nextResetAtMs: null,
+    });
+
+    const borrelToken = makeTillToken(7);
+    act(() => {
+      session.setSession(tillAuth(borrelToken, 7));
+    });
+    await advance(100);
+    expect(till.pointOfSale?.name).toBe('Borrel');
+    expect(till.homeTill?.isActive).toBe(false);
+    expect(till.homeTill?.nextResetAtMs).toBe(Date.parse('2026-12-25T05:00:00+01:00'));
+
+    const cashier = newPerson();
+    act(() => till.enter(cashier));
+    await advance(0);
+    expect(till.person).toEqual(cashier);
+
+    let returned = false;
+    await act(async () => {
+      returned = await till.returnToHomeTill();
+    });
+    await advance(100);
+
+    expect(returned).toBe(true);
+    expect(till.person).toBeNull();
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(till.homeTill).toMatchObject({
+      id: 5,
+      name: 'Bar',
+      isActive: true,
+      nextResetAtMs: null,
+    });
+    const refreshedToken = getTokenFromStorage('pos_jwt_token')?.token;
+    expect(refreshedToken).toBeDefined();
+    expect(refreshedToken).not.toBe(barToken);
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(refreshedToken);
+
+    act(() => till.clearHomeTill());
+    expect(till.homeTill).toBeNull();
+    expect(getTokenFromStorage('pos_home_jwt_token')).toBeNull();
+  });
+
+  it('falls back to the stored home token when refresh fails with a 500 error', async () => {
+    const barToken = makeTillToken(5);
+    await mount(5, barToken);
+    act(() => {
+      till.setCurrentAsHomeTill();
+      session.setSession(tillAuth(makeTillToken(7), 7));
+    });
+    await advance(100);
+    expect(till.pointOfSale?.id).toBe(7);
+
+    replies[RENEWAL] = () => Response.json({ message: 'Server error' }, { status: 500 });
+    let returned = false;
+    await act(async () => {
+      returned = await till.returnToHomeTill();
+    });
+    await advance(100);
+
+    expect(returned).toBe(true);
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(getTokenFromStorage('pos_jwt_token')?.token).toBe(barToken);
+    expect(till.homeTill?.isActive).toBe(true);
+  });
+
+  it('returns automatically at 05:00 Europe/Amsterdam and signs out the open cashier', async () => {
+    vi.setSystemTime(new Date('2026-12-25T03:58:00Z'));
+    await mount(5, makeTillToken(5));
+    act(() => {
+      till.setCurrentAsHomeTill();
+      session.setSession(tillAuth(makeTillToken(7), 7));
+    });
+    await advance(100);
+    act(() => till.enter(newPerson()));
+    await advance(0);
+    expect(till.pointOfSale?.id).toBe(7);
+    expect(till.person).not.toBeNull();
+    expect(till.homeTill?.nextResetAtMs).toBe(Date.parse('2026-12-25T05:00:00+01:00'));
+
+    await advance(MINUTE);
+    expect(till.pointOfSale?.id).toBe(7);
+    expect(till.person).not.toBeNull();
+
+    await advance(MINUTE + 200);
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(till.person).toBeNull();
+    expect(till.homeTill?.isActive).toBe(true);
+  });
+
+  it('waits until a sale finishes before returning at 05:00 Europe/Amsterdam', async () => {
+    vi.setSystemTime(new Date('2026-12-25T03:58:00Z'));
+    await mount(5, makeTillToken(5));
+    act(() => {
+      till.setCurrentAsHomeTill();
+      session.setSession(tillAuth(makeTillToken(7), 7));
+    });
+    await advance(100);
+    act(() => {
+      till.enter(newPerson());
+      setWork('sale');
+    });
+    await advance(0);
+
+    await advance(2 * MINUTE + 500);
+    expect(till.pointOfSale?.id).toBe(7);
+    expect(till.person).not.toBeNull();
+    expect(till.homeTill?.isActive).toBe(false);
+
+    await act(async () => {
+      setWork('none');
+    });
+    await advance(100);
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(till.person).toBeNull();
+    expect(till.homeTill?.isActive).toBe(true);
+  });
+
+  it('does not cut off a sale that starts while the 05:00 return is still loading', async () => {
+    vi.setSystemTime(new Date('2026-12-25T03:58:00Z'));
+    await mount(5, makeTillToken(5));
+    act(() => {
+      till.setCurrentAsHomeTill();
+      session.setSession(tillAuth(makeTillToken(7), 7));
+    });
+    await advance(100);
+    act(() => till.enter(newPerson()));
+    await advance(0);
+
+    const answers: (() => void)[] = [];
+    replies[RENEWAL] = () =>
+      new Promise<Response>((resolve) => {
+        answers.push(() => resolve(Response.json(tillAuth(makeTillToken(5), 5))));
+      });
+    await advance(2 * MINUTE + 200);
+    expect(answers).not.toHaveLength(0);
+    act(() => setWork('sale'));
+    answers.forEach((answer) => answer());
+    await advance(100);
+    expect(till.pointOfSale?.id).toBe(7);
+    expect(till.person).not.toBeNull();
+
+    replies[RENEWAL] = () => Response.json(tillAuth(makeTillToken(5), 5));
+    await act(async () => {
+      setWork('none');
+    });
+    await advance(100);
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(till.person).toBeNull();
+  });
+
+  it('returns automatically on startup when ?home=1 is present and scrubs it from the URL', async () => {
+    const barToken = makeTillToken(5);
+    const borrelToken = makeTillToken(7);
+    saveHomeTill(barToken, 'Bar');
+    window.history.replaceState(null, '', '/checkout?tab=drinks&home=1#top');
+
+    await mount(7, borrelToken);
+
+    expect(window.location.pathname).toBe('/checkout');
+    expect(window.location.search).toBe('?tab=drinks');
+    expect(window.location.hash).toBe('#top');
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(till.homeTill?.isActive).toBe(true);
+  });
+
+  it('clears the home till on explicit unpair()', async () => {
+    await mount(5, makeTillToken(5));
+    act(() => {
+      till.setCurrentAsHomeTill();
+    });
+    expect(till.homeTill?.id).toBe(5);
+
+    act(() => till.unpair());
+    expect(till.homeTill).toBeNull();
+    expect(getTokenFromStorage('pos_home_jwt_token')).toBeNull();
+    expect(till.posSession).toEqual({ state: 'unpaired', lostPairing: false });
+  });
+
+  it('clears a revoked home till on 401 and keeps the active till intact', async () => {
+    const barToken = makeTillToken(5);
+    const borrelToken = makeTillToken(7);
+    await mount(5, barToken);
+    act(() => {
+      till.setCurrentAsHomeTill();
+      session.setSession(tillAuth(borrelToken, 7));
+    });
+    await advance(100);
+    const cashier = newPerson();
+    act(() => till.enter(cashier));
+    await advance(0);
+
+    replies[RENEWAL] = invalidToken;
+    let returned = true;
+    await act(async () => {
+      returned = await till.returnToHomeTill();
+    });
+    await advance(100);
+
+    expect(returned).toBe(false);
+    expect(till.homeTill).toBeNull();
+    expect(getTokenFromStorage('pos_home_jwt_token')).toBeNull();
+    expect(till.pointOfSale?.id).toBe(7);
+    expect(till.posSession.state).toBe('paired');
+    expect(till.person).toEqual(cashier);
+    expect(getTokenFromStorage('pos_jwt_token')?.token).toBe(borrelToken);
+  });
+
+  it('syncs a renamed home till and renewed home till token', async () => {
+    const initial = makeTillToken(5, 48);
+    await mount(5, initial);
+    act(() => {
+      till.setCurrentAsHomeTill();
+    });
+    expect(till.homeTill?.name).toBe('Bar');
+
+    replies['/points-of-sale/5'] = () =>
+      Response.json({ id: 5, name: 'GEWIS Bar', useAuthentication: true });
+    act(() => {
+      void client.invalidateQueries({ queryKey: getSinglePointOfSaleQueryKey({ path: { id: 5 } }) });
+    });
+    await advance(100);
+    expect(till.homeTill?.name).toBe('GEWIS Bar');
+
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['pos-session', 'renew'] });
+    });
+    await advance(100);
+    const renewed = getTokenFromStorage('pos_jwt_token')?.token;
+    expect(renewed).not.toBe(initial);
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(renewed);
+  });
 });

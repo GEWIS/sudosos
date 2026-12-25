@@ -1,4 +1,4 @@
-import type { LiveStatus } from '@sudosos/api';
+import type { HomeTillInfo, LiveStatus } from '@sudosos/api';
 import {
   Badge,
   Button,
@@ -10,7 +10,7 @@ import {
   useNow,
   type ColorMode,
 } from '@sudosos/ui';
-import { Check, KeyRound, LoaderCircle, Moon, RotateCw, Sun, Wifi } from 'lucide-react';
+import { Check, Home, KeyRound, LoaderCircle, Moon, RotateCw, Sun, Wifi } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   formatTokenExpiry,
@@ -20,6 +20,7 @@ import {
 
 export type DiagnosticsRefreshState = 'idle' | 'pending' | 'done' | 'failed';
 export type DiagnosticsReloadState = 'idle' | 'pending' | 'done';
+export type DiagnosticsHomeReturnState = 'idle' | 'pending' | 'failed';
 
 export interface DiagnosticsDialogProps {
   open: boolean;
@@ -44,6 +45,11 @@ export interface DiagnosticsDialogProps {
   refreshState: DiagnosticsRefreshState;
   reloadState: DiagnosticsReloadState;
   reconnected: boolean;
+  homeTill: HomeTillInfo | null;
+  homeReturnState: DiagnosticsHomeReturnState;
+  onSetHomeTill: () => void;
+  onClearHomeTill: () => void;
+  onReturnToHomeTill: () => void;
 }
 
 const liveDotClass: Record<LiveStatus, string> = {
@@ -75,6 +81,11 @@ export function DiagnosticsDialog({
   refreshState,
   reloadState,
   reconnected,
+  homeTill,
+  homeReturnState,
+  onSetHomeTill,
+  onClearHomeTill,
+  onReturnToHomeTill,
 }: DiagnosticsDialogProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -88,7 +99,7 @@ export function DiagnosticsDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[500px] max-w-[calc(100vw-2rem)] gap-5 rounded-[20px] p-6 shadow-2xl outline-none"
+        className="max-h-[90dvh] w-[500px] max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto rounded-[20px] p-6 shadow-2xl outline-none"
         closeLabel={t('operator-unlock.diagnostics.close')}
       >
         <DialogHeader className="gap-1">
@@ -166,6 +177,100 @@ export function DiagnosticsDialog({
             )}
           </dd>
         </dl>
+
+        <div
+          className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted p-4"
+          data-testid="diagnostics-home-till"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+              <Home aria-hidden="true" className="size-4 text-muted-foreground" />
+              {t('operator-unlock.diagnostics.home.title')}
+            </span>
+            {homeTill === null ? (
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('operator-unlock.diagnostics.home.notSet')}
+              </span>
+            ) : homeTill.isActive ? (
+              <Badge variant="success">{t('operator-unlock.diagnostics.home.thisTill')}</Badge>
+            ) : (
+              <Badge className="tabular-nums" variant="warning">
+                {t('operator-unlock.diagnostics.home.otherTill', {
+                  name: homeTill.name,
+                  id: homeTill.id,
+                })}
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {homeTill === null
+              ? t('operator-unlock.diagnostics.home.helperNotSet')
+              : homeTill.isActive
+                ? t('operator-unlock.diagnostics.home.helperActive')
+                : t('operator-unlock.diagnostics.home.helperOverridden', {
+                    name: homeTill.name,
+                  })}
+          </p>
+          {homeTill !== null && !homeTill.isActive && homeReturnState === 'failed' ? (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              {t('operator-unlock.diagnostics.home.returnFailed')}
+            </p>
+          ) : null}
+          {homeTill === null ? (
+            <Button
+              className="h-10 w-full rounded-lg text-sm font-medium"
+              onClick={onSetHomeTill}
+              variant="outline"
+            >
+              {t('operator-unlock.diagnostics.home.setAsHome', { posName })}
+            </Button>
+          ) : homeTill.isActive ? (
+            <Button
+              className="h-10 w-full rounded-lg text-sm font-medium"
+              onClick={onClearHomeTill}
+              variant="outline"
+            >
+              {t('operator-unlock.diagnostics.home.clear')}
+            </Button>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Button
+                className="h-10 w-full rounded-lg text-sm font-medium"
+                disabled={homeReturnState === 'pending'}
+                onClick={onReturnToHomeTill}
+                variant="primary"
+              >
+                {homeReturnState === 'pending' ? (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-4 motion-safe:animate-spin"
+                  />
+                ) : null}
+                {t('operator-unlock.diagnostics.home.returnTo', { homeName: homeTill.name })}
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  className="h-10 rounded-lg px-3 text-sm font-medium"
+                  disabled={homeReturnState === 'pending'}
+                  onClick={onSetHomeTill}
+                  variant="outline"
+                >
+                  <span className="truncate">
+                    {t('operator-unlock.diagnostics.home.setAsHomeShort', { posName })}
+                  </span>
+                </Button>
+                <Button
+                  className="h-10 rounded-lg px-3 text-sm font-medium"
+                  disabled={homeReturnState === 'pending'}
+                  onClick={onClearHomeTill}
+                  variant="outline"
+                >
+                  {t('operator-unlock.diagnostics.home.clearShort')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted px-4 py-3">
           <span className="text-sm font-medium text-foreground">

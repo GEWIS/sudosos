@@ -2,6 +2,7 @@
 import {
   ApiError,
   type CardReader,
+  type HomeTillInfo,
   type PointOfSaleResponse,
   type PointOfSaleWithContainersResponse,
   type PosSession,
@@ -45,6 +46,8 @@ const hooks = vi.hoisted(() => ({
   cardReaders: vi.fn<() => CardReader[]>(),
   savedReader: vi.fn<() => string | null>(),
   saveReader: vi.fn<(id: string) => void>(),
+  homeTill: vi.fn<() => HomeTillInfo | null>(),
+  returnToHomeTill: vi.fn<() => Promise<boolean>>(),
 }));
 
 vi.mock('@sudosos/api', async (original) => {
@@ -68,6 +71,10 @@ vi.mock('@sudosos/api', async (original) => {
         enter: hooks.enter,
         leave: hooks.leave,
         work: hooks.work(),
+        homeTill: hooks.homeTill(),
+        setCurrentAsHomeTill: vi.fn(() => true),
+        clearHomeTill: vi.fn(),
+        returnToHomeTill: hooks.returnToHomeTill,
       };
     },
     useTillSignIn: (posId: number) => ({
@@ -236,6 +243,8 @@ beforeEach(() => {
   hooks.linkCard.mockResolvedValue(undefined);
   hooks.cardReaders.mockReturnValue([]);
   hooks.savedReader.mockReturnValue(null);
+  hooks.homeTill.mockReturnValue(null);
+  hooks.returnToHomeTill.mockResolvedValue(true);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -692,5 +701,82 @@ describe('Settings and linking a card', () => {
       buttonByText('Terrace reader')!.click();
     });
     expect(hooks.saveReader).toHaveBeenCalledWith('tmr_terrace');
+  });
+
+  it('shows the Return to home till banner only when overridden and handles success, failure, and double taps', async () => {
+    hooks.homeTill.mockReturnValue(null);
+    render(makePos(true), makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    expect(document.querySelector('[data-testid="settings-home-till"]')).toBeNull();
+
+    hooks.homeTill.mockReturnValue({
+      id: 5,
+      name: 'Bar',
+      expiresAtSeconds: Math.floor(NOW.getTime() / 1000) + 86_400,
+      isActive: true,
+      nextResetAtMs: null,
+    });
+    render(makePos(true), makePerson());
+    expect(document.querySelector('[data-testid="settings-home-till"]')).toBeNull();
+
+    let finishReturn!: (ok: boolean) => void;
+    hooks.returnToHomeTill
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          finishReturn = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('network'));
+
+    hooks.homeTill.mockReturnValue({
+      id: 9,
+      name: 'Main Bar',
+      expiresAtSeconds: Math.floor(NOW.getTime() / 1000) + 86_400,
+      isActive: false,
+      nextResetAtMs: NOW.getTime() + 12 * 3_600_000,
+    });
+    render(makePos(true), makePerson());
+
+    const banner = document.querySelector('[data-testid="settings-home-till"]')!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain('Home till: Main Bar');
+    expect(banner.textContent).toContain('Returns at 05:00');
+
+    const returnBtn = buttonByText('Return to Main Bar')!;
+    expect(returnBtn.disabled).toBe(false);
+    act(() => {
+      returnBtn.click();
+      returnBtn.click();
+    });
+    expect(returnBtn.disabled).toBe(true);
+    expect(hooks.returnToHomeTill).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishReturn(true);
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    act(() => {
+      buttonByText('Return to Main Bar')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="settings-home-till"]')!.textContent).toContain(
+      'Home till pairing expired',
+    );
+
+    act(() => {
+      buttonByText('Return to Main Bar')!.click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="settings-home-till"]')!.textContent).toContain(
+      'Home till pairing expired',
+    );
   });
 });

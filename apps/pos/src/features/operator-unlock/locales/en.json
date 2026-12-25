@@ -46,7 +46,13 @@
     "unpair": "Unpair this till",
     "unpairConfirmTitle": "Unpair this till?",
     "unpairConfirmBody": "This till stops working until someone pairs it again with a phone.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "home": {
+      "label": "Home till: {{name}}",
+      "returnsAt": "Returns at 05:00",
+      "expired": "Home till pairing expired",
+      "returnTo": "Return to {{name}}"
+    }
   },
   "linkCard": {
     "title": "Link card",
@@ -89,6 +95,21 @@
     "refreshed": "Refreshed",
     "refreshFailed": "Failed",
     "reloadCatalog": "Reload products",
-    "reloaded": "Reloaded"
+    "reloaded": "Reloaded",
+    "home": {
+      "title": "Home till",
+      "notSet": "Not set",
+      "thisTill": "This till",
+      "otherTill": "{{name}} (#{{id}})",
+      "helperNotSet": "Temporary till switches return to the home till at 05:00 (Amsterdam) or with ?home=1.",
+      "helperActive": "Temporary switches return here at 05:00 (Amsterdam) or on startup with ?home=1.",
+      "helperOverridden": "Returns to {{name}} automatically at 05:00 (Amsterdam), or open ?home=1.",
+      "returnFailed": "Home till pairing expired or was removed.",
+      "setAsHome": "Set {{posName}} as home till",
+      "setAsHomeShort": "Set {{posName}} as home",
+      "clear": "Clear home till",
+      "clearShort": "Clear",
+      "returnTo": "Return to {{homeName}}"
+    }
   }
 }

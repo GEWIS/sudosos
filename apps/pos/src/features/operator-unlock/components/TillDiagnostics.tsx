@@ -12,6 +12,7 @@ import { useCallback, useRef, useState } from 'react';
 import { formatOwnerName, readTokenExpiry } from '../hooks/diagnostics.pure';
 import {
   DiagnosticsDialog,
+  type DiagnosticsHomeReturnState,
   type DiagnosticsRefreshState,
   type DiagnosticsReloadState,
 } from './DiagnosticsDialog';
@@ -26,6 +27,7 @@ function ActiveDiagnostics({
   onOpenChange: (open: boolean) => void;
 }) {
   const { token } = useSession();
+  const { homeTill, setCurrentAsHomeTill, clearHomeTill, returnToHomeTill } = useTill();
   const live = useLiveRoom(`pos:${pointOfSale.id}:transactions`, {});
   const reconnectLive = useLiveReconnect();
   const refreshTillToken = useRefreshTillToken();
@@ -36,8 +38,10 @@ function ActiveDiagnostics({
   const [reconnected, setReconnected] = useState(false);
   const [refreshState, setRefreshState] = useState<DiagnosticsRefreshState>('idle');
   const [reloadState, setReloadState] = useState<DiagnosticsReloadState>('idle');
+  const [homeReturnState, setHomeReturnState] = useState<DiagnosticsHomeReturnState>('idle');
   const refreshPendingRef = useRef(false);
   const reloadPendingRef = useRef(false);
+  const homeReturnPendingRef = useRef(false);
 
   const handleReconnectLive = useCallback(() => {
     reconnectLive();
@@ -66,16 +70,50 @@ function ActiveDiagnostics({
     });
   }, [reloadPointOfSale]);
 
+  const handleSetHomeTill = useCallback(() => {
+    setCurrentAsHomeTill();
+    setHomeReturnState('idle');
+  }, [setCurrentAsHomeTill]);
+
+  const handleClearHomeTill = useCallback(() => {
+    clearHomeTill();
+    setHomeReturnState('idle');
+  }, [clearHomeTill]);
+
+  const handleReturnToHomeTill = useCallback(() => {
+    if (homeReturnPendingRef.current) return;
+    homeReturnPendingRef.current = true;
+    setHomeReturnState('pending');
+    void returnToHomeTill()
+      .then((ok) => {
+        if (ok) {
+          setHomeReturnState('idle');
+          onOpenChange(false);
+        } else {
+          setHomeReturnState('failed');
+        }
+      })
+      .catch(() => setHomeReturnState('failed'))
+      .finally(() => {
+        homeReturnPendingRef.current = false;
+      });
+  }, [returnToHomeTill, onOpenChange]);
+
   return (
     <DiagnosticsDialog
       colorMode={colorMode}
+      homeReturnState={homeReturnState}
+      homeTill={homeTill}
       liveJoins={live.joins}
       liveStatus={live.status}
+      onClearHomeTill={handleClearHomeTill}
       onColorModeChange={setColorMode}
       onOpenChange={onOpenChange}
       onReconnectLive={handleReconnectLive}
       onRefreshToken={handleRefreshToken}
       onReloadCatalog={handleReloadCatalog}
+      onReturnToHomeTill={handleReturnToHomeTill}
+      onSetHomeTill={handleSetHomeTill}
       online={online}
       open
       ownerName={formatOwnerName(pointOfSale.owner)}

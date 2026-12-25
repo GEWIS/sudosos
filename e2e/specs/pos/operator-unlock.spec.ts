@@ -673,4 +673,78 @@ test.describe('pos/operator-unlock', () => {
       await scenario.cleanupBanners(prefix);
     }
   });
+
+  test('Home till: long-press developer options sets home till and ?home=1 returns after a borrel switch', async ({
+    page,
+  }) => {
+    const bar = await arrangeOrganAndTill('Home', {
+      organName: 'Home Borrelcommissie',
+      tillName: 'Bar',
+      selfService: true,
+    });
+    const { pos: borrel } = await scenario.arrangePos({
+      name: 'Borrel',
+      organName: bar.owner,
+      useAuthentication: false,
+    });
+    const anna = await arrangeMemberWithPin('Home', {
+      memberId: 12359,
+      organName: bar.owner,
+    });
+    const { driver } = await openPairedTill(page, bar.id);
+
+    const longPressSettings = async () => {
+      const settingsBtn = page.getByRole('button', { name: 'Settings' });
+      await expect(settingsBtn).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.getAnimations().length))
+        .toBe(0);
+      await settingsBtn.hover();
+      await page.mouse.down();
+      await expect(driver.dialog()).toBeVisible();
+      await page.mouse.up();
+      await expect(driver.dialog()).toBeVisible();
+    };
+
+    await driver.open();
+    await driver.expectLocked(bar.name);
+    await driver.tap('123592468');
+    await driver.expectSignedIn(anna.fullName);
+
+    await longPressSettings();
+    await expect(
+      driver.dialog().getByRole('heading', { name: 'Developer options', exact: true }),
+    ).toBeVisible();
+    await driver.dialog().getByRole('button', { name: 'Set Bar as home till' }).click();
+    await expect(driver.dialog().getByText('This till', { exact: true })).toBeVisible();
+    await driver.dialog().getByRole('button', { name: 'Close' }).click();
+    await expect(driver.dialog()).toHaveCount(0);
+
+    await driver.openSettings();
+    await Promise.all([
+      page.waitForResponse((res) =>
+        res.url().endsWith(`/api/v1/authentication/points-of-sale/${borrel.id}`),
+      ),
+      driver.dialog().getByRole('button', { name: 'Borrel' }).click(),
+    ]);
+    await driver.expectLocked(borrel.name);
+
+    await driver.tap('123592468');
+    await driver.expectStaffedOpen(borrel.name);
+
+    await longPressSettings();
+    await expect(
+      driver.dialog().getByRole('heading', { name: 'Developer options', exact: true }),
+    ).toBeVisible();
+    const homeCard = driver.dialog().getByTestId('diagnostics-home-till');
+    await expect(homeCard).toContainText('Home till');
+    await expect(homeCard).toContainText(`Bar (#${bar.id})`);
+    await expect(homeCard).toContainText('05:00');
+
+    await page.goto(new URL('/?home=1', getVerifyEnv().posUrl).toString());
+    await driver.expectLocked(bar.name);
+    await expect(driver.heading('Recent sales')).toHaveCount(0);
+    await expect(driver.text(anna.fullName)).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).searchParams.has('home')).toBe(false);
+  });
 });
