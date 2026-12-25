@@ -38,7 +38,11 @@ function SaleRow({
     >
       <div className="rounded-[10px] border border-border bg-card px-3 py-2.5">
         <p className="flex items-baseline gap-2 text-sm">
-          <time className="shrink-0 tabular-nums text-muted-foreground" dateTime={sale.createdAt}>
+          <time
+            className="shrink-0 tabular-nums text-muted-foreground"
+            data-proof-mask="compact"
+            dateTime={sale.createdAt}
+          >
             {saleTime(sale.createdAt, today, i18n.language)}
           </time>{' '}
           {shows === 'till-sales' ? (
@@ -144,7 +148,11 @@ export function SalesHistory({
         <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
           {t(shows === 'buyer-sales' ? 'checkout.sales.buyer' : 'checkout.sales.till')}
         </h2>
-        <p className="text-xs leading-5 font-semibold text-warning tabular-nums" role="status">
+        <p
+          className="text-xs leading-5 font-semibold text-warning tabular-nums"
+          data-proof-mask={sales && !live ? '' : undefined}
+          role="status"
+        >
           {sales && !live
             ? t('checkout.sales.notLive', {
                 time: saleTime(new Date(updatedAt).toISOString(), today, i18n.language),

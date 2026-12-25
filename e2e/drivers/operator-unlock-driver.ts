@@ -118,6 +118,10 @@ export class UnlockDriver extends TillDriver {
   }
 
   public override async saveProof(name: string): Promise<void> {
-    await saveProof(this.unlockPage, name, { fullPage: false, scale: 'css' });
+    await saveProof(this.unlockPage, name, {
+      fullPage: false,
+      scale: 'css',
+      maskTimestamps: true,
+    });
   }
 }

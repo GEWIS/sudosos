@@ -107,7 +107,9 @@ function BuyerRow({
       </span>{' '}
       {latestTransaction && tier ? (
         <span className={cn('shrink-0 whitespace-nowrap', RECENCY_PILL[tier])}>
-          {saleAge(latestTransaction.createdAt, now, i18n.language)}
+          <span data-proof-mask="compact">
+            {saleAge(latestTransaction.createdAt, now, i18n.language)}
+          </span>
         </span>
       ) : null}
     </button>

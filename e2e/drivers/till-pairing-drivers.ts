@@ -185,10 +185,10 @@ export class TillDriver {
     await saveProof(this.page, name, {
       fullPage: false,
       scale: 'css',
+      maskTimestamps: true,
       maskSelectors: [
         '[data-testid="pairing-code"]',
         '[data-testid="pairing-qr"]',
-        '[data-proof-mask]',
       ],
     });
   }
