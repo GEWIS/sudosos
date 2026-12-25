@@ -12,13 +12,18 @@ Stripe.resources.PaymentIntents.prototype.create = async function ({ amount, cur
   return { id, amount, currency, metadata, client_secret: `${id}_secret_verify` };
 };
 const cancelled = new Set();
-const processing = (id) => {
+// Each line of the file is "<id>" for a processing intent, or "<id> <status>".
+const arrangedStatus = (id) => {
   const file = process.env.VERIFY_STRIPE_PROCESSING_FILE;
-  return Boolean(file) && existsSync(file) && readFileSync(file, 'utf8').split('\n').includes(id);
+  if (!file || !existsSync(file)) return undefined;
+  const line = readFileSync(file, 'utf8')
+    .split('\n')
+    .findLast((candidate) => candidate.split(' ')[0] === id);
+  return line && (line.split(' ')[1] ?? 'processing');
 };
 Stripe.resources.PaymentIntents.prototype.retrieve = async function (id) {
-  if (processing(id)) return { id, status: 'processing' };
-  return { id, status: cancelled.has(id) ? 'canceled' : 'requires_payment_method' };
+  const status = cancelled.has(id) ? 'canceled' : (arrangedStatus(id) ?? 'requires_payment_method');
+  return { id, status, client_secret: `${id}_secret_verify` };
 };
 Stripe.resources.PaymentIntents.prototype.cancel = async function (id) {
   cancelled.add(id);
