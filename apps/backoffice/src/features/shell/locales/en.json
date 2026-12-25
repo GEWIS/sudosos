@@ -22,7 +22,8 @@
     "title": "Seasonal theme",
     "auto": "Automatic",
     "off": "Off",
-    "christmas": "Christmas"
+    "christmas": "Christmas",
+    "valentine": "Valentine"
   },
   "login": {
     "title": "Sign in to Backoffice",

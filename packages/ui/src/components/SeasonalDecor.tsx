@@ -19,6 +19,18 @@ const NEAR_HILLS_PATH =
   'M0 160V134C180 98 340 116 520 136S860 122 1000 130 1140 114 1200 120V160Z';
 const PINE_PATH = 'M0 0 13 22H7L19 42H10L24 64H3V74H-3V64H-24L-10 42H-19L-7 22H-13Z';
 
+const HEART_PATH = 'M0 6C-8 0-7-6-3.5-6-1.5-6 0-4.5 0-3 0-4.5 1.5-6 3.5-6 7-6 8 0 0 6Z';
+const LACE_BANK_PATH = `M0 20V10${'q15-14 30 0'.repeat(40)}V20Z`;
+const LACE_CAP_PATH = `M0 20${'q15-32 30 0'.repeat(40)}Z`;
+
+const BALLOONS = [
+  { x: 60, y: 130, scale: 6.5, tilt: -12, color: 'fill-season-scene', string: 'M68 168Q92 300 130 420' },
+  { x: 200, y: 140, scale: 7, tilt: 12, color: 'fill-season-scene-far', string: 'M191 181Q176 310 130 420' },
+  { x: 130, y: 60, scale: 8, tilt: 0, color: 'fill-season-accent', string: 'M130 108Q122 260 130 420' },
+  { x: 176, y: 245, scale: 4.5, tilt: 8, color: 'fill-season-accent', string: 'M172 272Q164 350 130 420' },
+  { x: 106, y: 215, scale: 5.5, tilt: -4, color: 'fill-season-scene-far', string: 'M108 248Q108 340 130 420' },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -86,12 +98,73 @@ function EdgeLine({ className, path }: DecorProps & { path: string }) {
   );
 }
 
+function HeartBalloons({ className }: DecorProps) {
+  return (
+    <svg
+      className={cn('sudosos-balloons absolute bottom-0 hidden w-64 max-sm:block max-sm:w-20 lg:block', className)}
+      viewBox="0 0 260 420"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {BALLOONS.map(({ x, y, scale, tilt, color, string }) => (
+        <g key={string}>
+          <path className="stroke-season-scene" d={string} fill="none" strokeWidth="1.5" />
+          <g transform={`translate(${x} ${y}) rotate(${tilt}) scale(${scale})`}>
+            <path className={color} d={HEART_PATH} />
+            <path
+              d="M-4.9-2.4C-4.9-3.8-4.2-4.5-3-4.6"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeLinecap="round"
+              strokeOpacity="0.3"
+              strokeWidth="0.8"
+            />
+          </g>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function BalloonScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <HeartBalloons className="left-4" />
+      <HeartBalloons className="right-4 -scale-x-100 [animation-delay:-4s]" />
+    </div>
+  );
+}
+
 function SnowBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={SNOW_BANK_PATH} />;
 }
 
 function SnowCap({ className }: DecorProps) {
   return <EdgeLine className={className} path={SNOW_CAP_PATH} />;
+}
+
+function LaceBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={LACE_BANK_PATH} />;
+}
+
+function LaceCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={LACE_CAP_PATH} />;
+}
+
+function HeartHeadband({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <g fill="none" stroke="#A3174A" strokeLinecap="round" strokeWidth="1.2">
+        <path d="M9 0C9-4 8-6 6-8M19 0C19-4 20-6 22-8" />
+        <path d="M4 1.2Q14-2 24 1.2" strokeWidth="2.4" />
+      </g>
+      <path d={HEART_PATH} fill="#E0245E" transform="translate(5 -11) rotate(-14) scale(.8)" />
+      <path d={HEART_PATH} fill="#E0245E" transform="translate(23 -11) rotate(14) scale(.8)" />
+    </g>
+  );
 }
 
 function SantaHat({ className }: DecorProps) {
@@ -112,6 +185,13 @@ const SEASON_DECOR = {
     bank: SnowBank,
     cap: SnowCap,
     hat: SantaHat,
+  },
+  valentine: {
+    weather: Drift,
+    scene: BalloonScene,
+    bank: LaceBank,
+    cap: LaceCap,
+    hat: HeartHeadband,
   },
 } satisfies Record<Season, Record<string, ComponentType<DecorProps>>>;
 

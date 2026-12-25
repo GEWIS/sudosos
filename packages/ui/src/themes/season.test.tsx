@@ -31,6 +31,12 @@ describe('seasonOn', () => {
     [new Date(2027, 0, 2), 'christmas'],
     [new Date(2027, 0, 6, 23, 59), 'christmas'],
     [new Date(2027, 0, 7), null],
+    [new Date(2027, 1, 10), 'valentine'],
+    [new Date(2026, 1, 12), 'valentine'],
+    [new Date(2028, 1, 6), null],
+    [new Date(2028, 1, 7), 'valentine'],
+    [new Date(2027, 1, 14, 23, 59), 'valentine'],
+    [new Date(2027, 1, 15), null],
   ])('on %s is %s', (date, season) => {
     expect(seasonOn(date)).toBe(season);
   });

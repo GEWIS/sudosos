@@ -104,7 +104,8 @@
       "title": "Seasonal theme",
       "auto": "Automatic",
       "off": "Off",
-      "christmas": "Christmas"
+      "christmas": "Christmas",
+      "valentine": "Valentine"
     },
     "reconnect": "Reconnect WebSocket",
     "reconnecting": "Reconnecting",

@@ -22,7 +22,8 @@
     "title": "Seizoensthema",
     "auto": "Automatisch",
     "off": "Uit",
-    "christmas": "Kerst"
+    "christmas": "Kerst",
+    "valentine": "Valentijn"
   },
   "login": {
     "title": "Inloggen bij Backoffice",

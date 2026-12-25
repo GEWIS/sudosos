@@ -4,6 +4,7 @@ import { useToday } from '../lib/use-today';
 
 export const SEASONS = [
   'christmas',
+  'valentine',
 ] as const;
 
 export type Season = (typeof SEASONS)[number];
@@ -16,6 +17,7 @@ const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   christmas: (date) =>
     (date.getMonth() === 11 && date.getDate() >= 6) ||
     (date.getMonth() === 0 && date.getDate() <= 6),
+  valentine: (date) => date.getMonth() === 1 && date.getDate() >= 7 && date.getDate() <= 14,
 };
 
 const CHOICE_STORAGE_KEY = 'sudosos_season';

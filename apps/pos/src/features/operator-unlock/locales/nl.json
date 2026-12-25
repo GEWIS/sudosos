@@ -104,7 +104,8 @@
       "title": "Seizoensthema",
       "auto": "Automatisch",
       "off": "Uit",
-      "christmas": "Kerst"
+      "christmas": "Kerst",
+      "valentine": "Valentijn"
     },
     "reconnect": "WebSocket opnieuw verbinden",
     "reconnecting": "Opnieuw verbinden",
