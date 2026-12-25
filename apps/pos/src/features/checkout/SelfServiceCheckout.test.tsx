@@ -379,7 +379,7 @@ describe('self-service countdown and sale', () => {
     press('Checkout');
     await wait(3_000);
     await answer(noAnswer);
-    expect(text()).toContain('Checking whether the sale was saved');
+    expect(text()).toContain('Checking whether the transaction was completed');
     expect(queryButton('Stop checking')).toBeUndefined();
 
     await wait(14_500);

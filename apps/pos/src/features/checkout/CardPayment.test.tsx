@@ -691,7 +691,7 @@ describe('S14 guest card payment flow', () => {
     press('Alice Jansen');
     await flush();
 
-    expect(text()).toContain('Sign in again to record this sale.');
+    expect(text()).toContain('Sign in again to complete this transaction.');
     expect(sounds).toEqual(['/sounds/sale-failed.wav']);
 
     press('Sign in');

@@ -143,9 +143,9 @@ describe('CashierPicker', () => {
 
   it('shows which name was tapped while the sale is recorded', () => {
     show({ recordingAs: 41 });
-    expect(host.querySelector('[role="status"]')!.textContent).toBe('Recording the sale');
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('Completing transaction');
     expect(cashier('Bob Smit').getAttribute('aria-busy')).toBe('true');
-    expect(cashier('Bob Smit').textContent).toContain('Recording the sale');
+    expect(cashier('Bob Smit').textContent).toContain('Completing transaction');
     expect(cashier('Alice Jansen').getAttribute('aria-disabled')).toBe('true');
     expect(button('Back').disabled).toBe(true);
   });

@@ -320,7 +320,7 @@ test.describe('pos/checkout', () => {
       { times: 1 },
     );
     await driver.chargeAs(till.cashiers.alice);
-    await expect(page.getByText('Checking whether the sale was saved')).toBeVisible();
+    await expect(page.getByText('Checking whether the transaction was completed')).toBeVisible();
     expect(savedAtTheFirstRequest).toEqual([201]);
     expect(await driver.sounds()).toEqual([]);
     await expect(driver.lines()).toHaveCount(2);
@@ -361,7 +361,7 @@ test.describe('pos/checkout', () => {
     await driver.chargeAs(bob);
     await driver.expectLocked();
     await driver.unlockAs(alice);
-    await expect(page.getByText('Checking whether the sale was saved')).toBeVisible();
+    await expect(page.getByText('Checking whether the transaction was completed')).toBeVisible();
     await expect(page.getByText(`Transaction complete: ${elias.name}, €1.10`)).toBeVisible();
 
     const signedInAs = driver
@@ -628,7 +628,7 @@ test.describe('pos/checkout', () => {
     await first.order(cola);
     await first.pickBuyer(elias);
     await first.chargeAs(till.cashiers.alice);
-    await expect(page.getByText('Recording the sale')).toBeVisible();
+    await expect(page.getByText('Completing transaction')).toBeVisible();
     expect(await first.sounds()).toEqual([]);
     release();
     await first.expectReadyForNextOrder();

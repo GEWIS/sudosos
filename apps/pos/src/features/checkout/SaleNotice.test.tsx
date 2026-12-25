@@ -237,7 +237,7 @@ describe('sending a sale', () => {
       totalPriceInclVat: { amount: 110 },
     });
     expect(lastWork()).toBe('sale');
-    expect(text()).toContain('Recording the sale');
+    expect(text()).toContain('Completing transaction');
     expect(sounds).toEqual([]);
   });
 
@@ -438,7 +438,7 @@ describe('a refused sale', () => {
   const kept = [
     ['insufficient-balance', 'Elias de Wit does not have enough balance.'],
     ['terms', 'Accept the terms of service on the website first. Then sign in here again.'],
-    ['sign-in', 'Sign in again to record this sale.'],
+    ['sign-in', 'Sign in again to complete this transaction.'],
     ['maintenance', 'SudoSOS is in maintenance. Try again later.'],
   ] as const;
 
@@ -601,7 +601,7 @@ describe('a refused sale', () => {
     show();
     sellCola();
     await answer(refusedFor('deleted'));
-    expect(alertText()).toContain('This sale was recorded and deleted since');
+    expect(alertText()).toContain('This transaction was completed and deleted since');
     expect(sounds).toEqual(['sale-failed.wav']);
     expect(lines()).toHaveLength(0);
     expect(lastWork()).toBe('none');
@@ -620,7 +620,7 @@ describe('a sale without an answer', () => {
 
   it('is sent again every 3 seconds after the last answer, one at a time', async () => {
     await loseAnswer();
-    expect(text()).toContain('Checking whether the sale was saved');
+    expect(text()).toContain('Checking whether the transaction was completed');
     expect(sounds).toEqual([]);
     expect(lastWork()).toBe('sale');
     await wait(2_999);
@@ -648,7 +648,7 @@ describe('a sale without an answer', () => {
     await loseAnswer();
     await wait(3_000);
     await answer(refusedFor('maintenance'));
-    expect(text()).toContain('Checking whether the sale was saved');
+    expect(text()).toContain('Checking whether the transaction was completed');
     expect(sounds).toEqual([]);
     await wait(3_000);
     await answer(refusedFor('insufficient-balance'));

@@ -27,7 +27,7 @@
     "unconfirmed": "We could not confirm your purchase. Look on the website before you try again.",
     "terms": "Accept the terms of service on the website first. Then sign in here again.",
     "maintenance": "SudoSOS is in maintenance. Try again later.",
-    "sign-in": "Sign in again to record this sale.",
+    "sign-in": "Sign in again to complete this transaction.",
     "close": "Close"
   },
   "settings": {
