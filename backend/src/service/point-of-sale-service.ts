@@ -293,6 +293,26 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * Returns the current revisions of the points of sale that the given users authenticate for, in
+   * one query. Includes soft-deleted points of sale, so that history can still name them.
+   * @param userIds - The users to look up. Users that are not of a point of sale are left out.
+   * @returns The revisions by the id of the user, with only the ids of `pointOfSale` and its `user` loaded.
+   */
+  public async getCurrentRevisionsByUserIds(userIds: number[]): Promise<Map<number, PointOfSaleRevision>> {
+    if (userIds.length === 0) return new Map();
+    // Compares with the joined point of sale: revisionSubQuery finds no revision of a deleted one.
+    const revisions = await this.manager.createQueryBuilder(PointOfSaleRevision, 'revision')
+      .withDeleted()
+      .innerJoin('revision.pointOfSale', 'pointOfSale')
+      .innerJoin('pointOfSale.user', 'user')
+      .addSelect(['pointOfSale.id', 'user.id'])
+      .where('user.id IN (:...userIds)', { userIds })
+      .andWhere('revision.revision = pointOfSale.currentRevision')
+      .getMany();
+    return new Map(revisions.map((r) => [r.pointOfSale.user.id, r]));
+  }
+
+  /**
    * Resolves the point of sale that applies to a token: the one named by `posId` for a
    * lesser token, or the one a `POINT_OF_SALE` user authenticates for. Includes
    * soft-deleted points of sale, so deleting one after unpairing cannot revive its tokens.

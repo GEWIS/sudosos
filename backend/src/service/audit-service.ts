@@ -29,7 +29,9 @@ import {
 } from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
+import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import PointOfSaleService from './point-of-sale-service';
 import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
 import { PaginationParameters } from '../helpers/pagination';
@@ -108,7 +110,15 @@ export default class AuditService extends WithManager {
     applyConfiguredLogLevel(this.logger);
   }
 
-  public static asAuditLogEntryResponse(entry: AuditLogEntry): AuditLogEntryResponse {
+  /**
+   * Transforms an audit log entry into a response.
+   * @param entry - The entry to convert, with its actor loaded.
+   * @param pointOfSale - The current revision of the point of sale whose account is the actor. See
+   * {@link getActorPointsOfSale} to load them for a list of entries.
+   */
+  public static asAuditLogEntryResponse(
+    entry: AuditLogEntry, pointOfSale?: PointOfSaleRevision,
+  ): AuditLogEntryResponse {
     return {
       id: entry.id,
       createdAt: entry.createdAt.toISOString(),
@@ -116,6 +126,7 @@ export default class AuditService extends WithManager {
       version: entry.version,
       actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
       actorName: entry.actorName,
+      pointOfSale: pointOfSale ? PointOfSaleService.asBasePointOfSaleResponse(pointOfSale) : undefined,
       systemActor: entry.systemActor ?? undefined,
       action: entry.action,
       entityType: entry.entityType,
@@ -236,5 +247,18 @@ export default class AuditService extends WithManager {
       take,
       skip,
     });
+  }
+
+  /**
+   * Loads the points of sale whose accounts performed the given mutations, with one query for all
+   * entries. Includes soft-deleted points of sale.
+   * @param entries - The entries to look up, with their actors loaded.
+   * @returns The current revisions by the id of the actor. Other actors are left out.
+   */
+  public async getActorPointsOfSale(entries: AuditLogEntry[]): Promise<Map<number, PointOfSaleRevision>> {
+    const actorIds = new Set(entries
+      .filter((e) => e.actor?.type === UserType.POINT_OF_SALE)
+      .map((e) => e.actor.id));
+    return new PointOfSaleService(this.manager).getCurrentRevisionsByUserIds([...actorIds]);
   }
 }

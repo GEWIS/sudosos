@@ -178,11 +178,17 @@ export interface AuditLogEntryResponse {
      */
     'actor'?: BaseUserResponse;
     /**
-     * The name the actor had at the time
+     * The name the actor had at the time. Accounts of points of sale share one name, so use pointOfSale to tell them apart
      * @type {string}
      * @memberof AuditLogEntryResponse
      */
     'actorName': string;
+    /**
+     * 
+     * @type {BasePointOfSaleResponse}
+     * @memberof AuditLogEntryResponse
+     */
+    'pointOfSale'?: BasePointOfSaleResponse;
     /**
      * The part of the system that performed the mutation, absent when a user did
      * @type {string}
