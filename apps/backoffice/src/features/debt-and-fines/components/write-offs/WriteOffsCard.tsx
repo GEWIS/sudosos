@@ -2,9 +2,10 @@ import type { WriteOffResponse } from '@sudosos/api';
 import { Button, formatMoney } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
-import { Download, X } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../../lib/ClearFiltersButton';
 import { formatDate, formatUserName, moneyLocale, sumCents } from '../../hooks/debt.pure';
 import { Amount } from '../shared/Amount';
 import { DayInput } from '../shared/DayInput';
@@ -130,17 +131,13 @@ export function WriteOffsCard({
             onCommit={(till) => onSearchChange({ till })}
             value={search.till}
           />
-          <Button
-            className="whitespace-nowrap"
+          <ClearFiltersButton
+            className="ml-auto"
             disabled={!filtered}
             onClick={() => onSearchChange({ name: '', from: '', till: '' })}
-            size="sm"
-            type="button"
-            variant="outline"
           >
-            <X aria-hidden="true" className="size-3.5" />
             {t('common.clearFilters')}
-          </Button>
+          </ClearFiltersButton>
         </div>
       }
       defaultSort="-date"

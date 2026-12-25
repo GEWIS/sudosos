@@ -28,6 +28,7 @@ import { ChevronRight, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import {
   buildCategoryTree,
   CATALOG_PAGE_SIZE_OPTIONS,
@@ -357,20 +358,9 @@ export function ProductsTabContent({
             </div>
 
             <div className="flex h-10 items-center justify-end sm:col-span-2 lg:col-span-1">
-              <Button
-                className={
-                  showClear
-                    ? 'shrink-0 whitespace-nowrap'
-                    : 'shrink-0 whitespace-nowrap border border-transparent'
-                }
-                disabled={!showClear}
-                onClick={onClearFilters}
-                size="sm"
-                type="button"
-                variant={showClear ? 'outline' : 'ghost'}
-              >
+              <ClearFiltersButton disabled={!showClear} onClick={onClearFilters}>
                 {t('catalog.actions.clearFilters')}
-              </Button>
+              </ClearFiltersButton>
             </div>
           </div>
         </CardContent>
@@ -456,9 +446,9 @@ export function ProductsTabContent({
                 <EmptyState
                   action={
                     showClear ? (
-                      <Button onClick={onClearFilters} size="sm" type="button" variant="outline">
+                      <ClearFiltersButton onClick={onClearFilters}>
                         {t('catalog.actions.clearFilters')}
-                      </Button>
+                      </ClearFiltersButton>
                     ) : undefined
                   }
                   description={t('catalog.products.emptyDescription')}

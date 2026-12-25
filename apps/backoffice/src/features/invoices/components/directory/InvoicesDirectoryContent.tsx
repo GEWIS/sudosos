@@ -28,6 +28,7 @@ import { Plus, Search } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../../lib/ClearFiltersButton';
 import { DayInput } from '../../../../lib/DayInput';
 import { PaginationFooter } from '../../../../lib/PaginationFooter';
 import { formatDate } from '../../hooks/days.pure';
@@ -261,23 +262,15 @@ export function InvoicesDirectoryContent({
             />
 
             <div className="flex h-10 items-center justify-end">
-              <Button
-                className={
-                  showClear
-                    ? 'whitespace-nowrap'
-                    : 'whitespace-nowrap border border-transparent'
-                }
+              <ClearFiltersButton
                 disabled={!showClear}
                 onClick={() => {
                   setClearCount((count) => count + 1);
                   onClearFilters();
                 }}
-                size="sm"
-                type="button"
-                variant={showClear ? 'outline' : 'ghost'}
               >
                 {t('invoices.actions.clearFilters')}
-              </Button>
+              </ClearFiltersButton>
             </div>
           </div>
         </CardContent>

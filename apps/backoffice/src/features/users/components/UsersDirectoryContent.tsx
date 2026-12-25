@@ -25,6 +25,7 @@ import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { PaginationFooter } from '../../../lib/PaginationFooter';
 import {
   formatUserFullName,
@@ -370,20 +371,9 @@ export function UsersDirectoryContent({
                       {t('users.filters.deletedOnly')}
                     </Label>
                   </div>
-                  <Button
-                    className={
-                      showClear
-                        ? 'shrink-0 whitespace-nowrap'
-                        : 'shrink-0 whitespace-nowrap border border-transparent'
-                    }
-                    disabled={!showClear}
-                    onClick={onClearFilters}
-                    size="sm"
-                    type="button"
-                    variant={showClear ? 'outline' : 'ghost'}
-                  >
+                  <ClearFiltersButton disabled={!showClear} onClick={onClearFilters}>
                     {t('users.actions.clearFilters')}
-                  </Button>
+                  </ClearFiltersButton>
                 </div>
               </div>
             </CardContent>

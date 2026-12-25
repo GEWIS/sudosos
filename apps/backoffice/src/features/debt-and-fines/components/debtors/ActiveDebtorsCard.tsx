@@ -12,8 +12,9 @@ import {
   Switch,
 } from '@sudosos/ui';
 import { useId } from 'react';
-import { Mail, X } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ClearFiltersButton } from '../../../../lib/ClearFiltersButton';
 import { formatUserName, moneyLocale, sumCents } from '../../hooks/debt.pure';
 import { DebtListCard, type DebtColumn, type DebtListState } from '../shared/DebtListCard';
 import { NameSearch } from '../shared/NameSearch';
@@ -158,18 +159,15 @@ export function ActiveDebtorsCard({
               <SelectItem value="LOCAL_USER">{t('debtors.filters.localUsers')}</SelectItem>
             </SelectContent>
           </Select>
-          <Button
+          <ClearFiltersButton
+            className="ml-auto"
             disabled={!filtered}
             onClick={() =>
               onSearchChange({ type: undefined, hasFine: false, hideSmall: false, name: '' })
             }
-            size="sm"
-            type="button"
-            variant="outline"
           >
-            <X aria-hidden="true" className="size-3.5" />
             {t('common.clearFilters')}
-          </Button>
+          </ClearFiltersButton>
         </div>
       }
       columns={canRemind ? [selection, ...columns] : columns}
