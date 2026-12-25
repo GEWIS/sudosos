@@ -433,8 +433,12 @@ export function CreateProductDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent
+        bodyClassName="flex flex-col gap-4 sm:p-6"
+        closeLabel={t('catalog.actions.close')}
+        layout="sheet"
+      >
+        <DialogHeader className="pr-10">
           <DialogTitle>{t('catalog.products.createDialog.title')}</DialogTitle>
           <DialogDescription>{t('catalog.products.createDialog.description')}</DialogDescription>
         </DialogHeader>
