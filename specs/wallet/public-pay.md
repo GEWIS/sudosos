@@ -3,7 +3,7 @@
 - **App:** `wallet`
 - **Domain:** `Wallet`
 - **Wave:** `1`
-- **Status:** `Implemented` (Stage B; `e2e/specs/wallet/public-pay.spec.ts`)
+- **Status:** `Implemented` (Stage B, 2026-12-25, PR #817; `S1`-`S10` in `e2e/specs/wallet/public-pay.spec.ts`)
 - **Backend controllers:** `backend/src/controller/payment-request-public-controller.ts`, `backend/src/controller/stripe-webhook-controller.ts` (`GET /v1/stripe/public`)
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Payment requests"), `backend/docs/content/general/2-key-workflows.md` ("Payment request (shareable payment link)")
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`; fresh-context Nuance Auditor run, findings folded in
@@ -155,7 +155,7 @@ Every scenario runs signed out unless it says otherwise.
 - [x] Every data state has a story and the loading state keeps the loaded size.
 - [x] `pnpm check` passes cleanly.
 - [x] `pnpm verify wallet/public-pay` passes with proof in `e2e/proof/public-pay/`.
-- [x] GitHub Project Draft card moved to `In Review`.
+- [x] GitHub Project Draft card moved to `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
