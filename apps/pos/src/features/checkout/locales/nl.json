@@ -78,7 +78,7 @@
     "product": "{{amount}}x {{name}}"
   },
   "sale": {
-    "recorded": "Verkoop opgeslagen: {{buyer}}, {{amount}}",
+    "recorded": "Transactie voltooid: {{buyer}}, {{amount}}",
     "newBalance": "Nieuw saldo: {{balance}}",
     "insufficientBalance": "{{buyer}} heeft niet genoeg saldo.",
     "notCashier": "Deze verkoop is niet toegestaan voor {{cashier}} of voor wie de kassa opende.",

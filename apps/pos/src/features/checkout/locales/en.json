@@ -78,7 +78,7 @@
     "product": "{{amount}}x {{name}}"
   },
   "sale": {
-    "recorded": "Sale recorded: {{buyer}}, {{amount}}",
+    "recorded": "Transaction complete: {{buyer}}, {{amount}}",
     "newBalance": "New balance: {{balance}}",
     "insufficientBalance": "{{buyer}} does not have enough balance.",
     "notCashier": "This sale was not allowed for {{cashier}} or for who opened the till.",

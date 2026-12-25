@@ -217,6 +217,9 @@ describe('the order', () => {
     act(() => {
       vi.advanceTimersByTime(5_000);
     });
+    const closing = host.querySelector('[role="status"] p[data-state="closed"]');
+    expect(closing?.getAttribute('aria-hidden')).toBe('true');
+    act(() => closing?.dispatchEvent(new Event('transitionend', { bubbles: true })));
     expect(text()).not.toContain('€0.40 left');
     click(button('Remove one Cola'));
     expect(tile('Cola').getAttribute('aria-disabled')).toBe('false');

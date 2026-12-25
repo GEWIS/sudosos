@@ -15,6 +15,7 @@ import { ProductGrid, type ProductGridProps } from './components/ProductGrid';
 import { ProductImage } from './components/ProductImage';
 import { ProductSearch, type ProductSearchProps } from './components/ProductSearch';
 import { SalesHistory, type SalesHistoryProps } from './components/SalesHistory';
+import { TillMessage, type TillMessageProps } from './components/TillMessage';
 import type { ProductFilter, Tile } from './hooks/products.pure';
 import type { Checkout } from './hooks/useCheckout';
 import en from './locales/en.json';
@@ -651,5 +652,113 @@ describe('CheckoutView', () => {
     const tileButton = host.querySelector<HTMLButtonElement>('[data-product="Cola"]')!;
     click(tileButton);
     expect(checkout.add).toHaveBeenCalledWith(colaTile);
+  });
+});
+
+describe('TillMessage', () => {
+  const pos = pointOfSale([container(1, 900, [product(10, 'Cola', 110)])]);
+  const baseProps = (overrides: Partial<TillMessageProps> = {}): TillMessageProps => ({
+    pointOfSale: pos,
+    tooExpensive: null,
+    sale: { at: 'ordering' },
+    stopped: null,
+    paidByCard: null,
+    ...overrides,
+  });
+  const pill = () => host.querySelector<HTMLParagraphElement>('[role="status"] p');
+
+  it('transitions in from the bottom after an empty mount and unmounts when its exit transition finishes', () => {
+    render(<TillMessage {...baseProps()} />);
+    expect(pill()).toBeNull();
+
+    render(<TillMessage {...baseProps({ sale: { at: 'recorded', sale: sampleSale(1) } })} />);
+    const entered = pill()!;
+    expect(entered.textContent).toBe('Transaction complete: Elias de Wit, €2.20');
+    expect(entered.getAttribute('data-state')).toBe('open');
+    expect(entered.getAttribute('aria-hidden')).toBeNull();
+    expect(entered.className).toContain('starting:opacity-0');
+    expect(entered.className).toContain('motion-safe:starting:translate-y-2');
+    expect(entered.className).toContain('ease-spring');
+
+    render(<TillMessage {...baseProps()} />);
+    const closing = pill()!;
+    expect(closing.textContent).toBe('Transaction complete: Elias de Wit, €2.20');
+    expect(closing.getAttribute('data-state')).toBe('closed');
+    expect(closing.getAttribute('aria-hidden')).toBe('true');
+    expect(closing.className).toContain('opacity-0');
+    expect(closing.className).toContain('motion-safe:translate-y-2');
+    expect(closing.className).toContain('ease-exit');
+
+    act(() => {
+      closing.dispatchEvent(new Event('transitionend', { bubbles: true }));
+    });
+    expect(pill()).toBeNull();
+  });
+
+  it('appears without entry motion when already showing on first render', () => {
+    render(<TillMessage {...baseProps({ sale: { at: 'recorded', sale: sampleSale(2) } })} />);
+    const mounted = pill()!;
+    expect(mounted.getAttribute('data-state')).toBe('open');
+    expect(mounted.className).not.toContain('starting:opacity-0');
+
+    render(<TillMessage {...baseProps()} />);
+    act(() => {
+      pill()!.dispatchEvent(new Event('transitioncancel', { bubbles: true }));
+    });
+    expect(pill()).toBeNull();
+
+    render(<TillMessage {...baseProps({ sale: { at: 'recorded', sale: sampleSale(3) } })} />);
+    expect(pill()!.className).toContain('starting:opacity-0');
+  });
+
+  it('reverses smoothly back to open if another message arrives before the exit finishes', () => {
+    render(<TillMessage {...baseProps()} />);
+    render(<TillMessage {...baseProps({ sale: { at: 'recorded', sale: sampleSale(4) } })} />);
+    render(<TillMessage {...baseProps()} />);
+    expect(pill()!.getAttribute('data-state')).toBe('closed');
+
+    render(<TillMessage {...baseProps({ paidByCard: { paymentId: 12, totalCents: 330 } })} />);
+    const reopened = pill()!;
+    expect(reopened.textContent).toBe('Card payment received: €3.30');
+    expect(reopened.getAttribute('data-state')).toBe('open');
+    act(() => {
+      reopened.dispatchEvent(new Event('transitionend', { bubbles: true }));
+    });
+    expect(pill()).not.toBeNull();
+  });
+
+  it('unmounts immediately when covered and falls back on a timer if transitionend never fires', () => {
+    render(
+      <Coverable covered={false}>
+        <TillMessage {...baseProps()} />
+      </Coverable>,
+    );
+    render(
+      <Coverable covered={false}>
+        <TillMessage {...baseProps({ sale: { at: 'recorded', sale: sampleSale(5) } })} />
+      </Coverable>,
+    );
+    render(
+      <Coverable covered>
+        <TillMessage {...baseProps()} />
+      </Coverable>,
+    );
+    expect(pill()).toBeNull();
+
+    render(
+      <Coverable covered={false}>
+        <TillMessage {...baseProps({ sale: { at: 'recorded', sale: sampleSale(6) } })} />
+      </Coverable>,
+    );
+    render(
+      <Coverable covered={false}>
+        <TillMessage {...baseProps()} />
+      </Coverable>,
+    );
+    expect(pill()!.getAttribute('data-state')).toBe('closed');
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(pill()).toBeNull();
   });
 });

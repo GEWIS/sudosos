@@ -1,6 +1,10 @@
-import { formatMoney } from '@sudosos/ui';
+import { cn, formatMoney, useRotationTimer } from '@sudosos/ui';
+import { useState, type TransitionEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useIsCovered } from '../../../layouts/covered';
 import type { Checkout } from '../hooks/useCheckout';
+
+const EXIT_FALLBACK_MS = 250;
 
 export type TillMessageProps = Pick<
   Checkout,
@@ -38,14 +42,42 @@ function useMessage({
 
 export function TillMessage(props: TillMessageProps) {
   const message = useMessage(props);
+  const covered = useIsCovered();
+  const open = message !== null;
+  const [shown, setShown] = useState<string | null>(message);
+  const [shownOnMount, setShownOnMount] = useState(open);
+
+  if (message !== null && message !== shown) setShown(message);
+  if (!open && shownOnMount) setShownOnMount(false);
+  if (covered && !open && shown !== null) setShown(null);
+
+  useRotationTimer(!open && shown !== null ? EXIT_FALLBACK_MS : null, () => setShown(null));
+
+  function unmountWhenClosed(event: TransitionEvent<HTMLParagraphElement>) {
+    if (event.target === event.currentTarget && !open) setShown(null);
+  }
+
   return (
     <div
       className="pointer-events-none absolute inset-x-6 bottom-5 z-20 flex justify-center [@media(min-height:900px)]:inset-x-[26px]"
       role="status"
     >
-      {message ? (
-        <p className="rounded-xl bg-foreground px-6 py-3 text-xl font-semibold text-background shadow-lg">
-          {message}
+      {shown ? (
+        <p
+          aria-hidden={!open || undefined}
+          className={cn(
+            'rounded-xl bg-foreground px-6 py-3 text-xl font-semibold text-background shadow-lg transition-[opacity,translate]',
+            !shownOnMount && 'starting:opacity-0 motion-safe:starting:translate-y-2',
+            open
+              ? 'translate-y-0 opacity-100 duration-(--duration-spring) ease-spring'
+              : 'opacity-0 duration-(--duration-exit) ease-exit motion-safe:translate-y-2',
+            'motion-reduce:duration-[1ms]',
+          )}
+          data-state={open ? 'open' : 'closed'}
+          onTransitionCancel={unmountWhenClosed}
+          onTransitionEnd={unmountWhenClosed}
+        >
+          {shown}
         </p>
       ) : null}
     </div>

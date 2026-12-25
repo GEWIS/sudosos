@@ -77,7 +77,7 @@ test.describe('pos/checkout', () => {
     await expect(driver.checkoutButton()).toHaveText('Cancel (3)');
     await driver.saveProof(`checkout-s1-countdown-${testInfo.project.name}`);
 
-    await expect(page.getByText(`Sale recorded: ${mila.name}, €2.20`)).toBeVisible({
+    await expect(page.getByText(`Transaction complete: ${mila.name}, €2.20`)).toBeVisible({
       timeout: 10_000,
     });
     await expect(page.getByText('New balance: €7.80')).toBeVisible();
@@ -129,7 +129,7 @@ test.describe('pos/checkout', () => {
     await expect(driver.sales()).toContainText(elias.name, PUSHED);
     await expect(driver.sales()).toContainText(`by ${alice.name}`);
     await driver.expectReadyForNextOrder();
-    await expect(page.getByText(`Sale recorded: ${elias.name}, €5.35`)).toBeVisible();
+    await expect(page.getByText(`Transaction complete: ${elias.name}, €5.35`)).toBeVisible();
 
     expect(driver.sent()).toHaveLength(1);
     const token = driver.sent()[0]!.authorization!.replace('Bearer ', '');
@@ -327,7 +327,7 @@ test.describe('pos/checkout', () => {
     await expect(driver.checkoutButton()).toBeDisabled();
     await driver.saveProof(`checkout-s10-checking-${testInfo.project.name}`);
 
-    await expect(page.getByText(`Sale recorded: ${elias.name}, €5.00`)).toBeVisible();
+    await expect(page.getByText(`Transaction complete: ${elias.name}, €5.00`)).toBeVisible();
     await driver.expectReadyForNextOrder();
     await expect(driver.sales()).toHaveCount(1);
     expect(await driver.sounds()).toEqual([RECORDED]);
@@ -362,7 +362,7 @@ test.describe('pos/checkout', () => {
     await driver.expectLocked();
     await driver.unlockAs(alice);
     await expect(page.getByText('Checking whether the sale was saved')).toBeVisible();
-    await expect(page.getByText(`Sale recorded: ${elias.name}, €1.10`)).toBeVisible();
+    await expect(page.getByText(`Transaction complete: ${elias.name}, €1.10`)).toBeVisible();
 
     const signedInAs = driver
       .sent()
@@ -505,7 +505,7 @@ test.describe('pos/checkout', () => {
 
     await driver.checkoutButton().click();
     await expect(driver.checkoutButton()).toHaveText('Cancel (3)');
-    await expect(page.getByText(`Sale recorded: ${nora.name}, €1.10`)).toBeVisible({
+    await expect(page.getByText(`Transaction complete: ${nora.name}, €1.10`)).toBeVisible({
       timeout: 8_000,
     });
     await expect(page.getByText('New balance')).toHaveCount(0);
