@@ -269,6 +269,24 @@ const OLIEBOLLEN = [
   { x: 38, y: -45 },
 ];
 
+const PI_DIGIT_BARS = [...'3141592653589793238462643383279502884197']
+  .map((digit) => `h4v-${2 + Number(digit)}h22v${2 + Number(digit)}h4`)
+  .join('');
+const PI_BANK_PATH = `M0 20V16${PI_DIGIT_BARS}V20Z`;
+const PI_CAP_PATH = `M0 20${PI_DIGIT_BARS}Z`;
+
+const WHEEL_DIAMETER = 88;
+const NUMBER_LINE_START = 62;
+const NUMBER_LINE_MARKS = [
+  { value: 0, label: '0' },
+  { value: 1, label: '1' },
+  { value: 2, label: '2' },
+  { value: 3, label: '3' },
+  { value: Math.PI, label: 'π' },
+  { value: 4, label: '4' },
+].map(({ value, label }) => ({ x: NUMBER_LINE_START + value * WHEEL_DIAMETER, label }));
+const PI_IN_DIGITS = '3.14159265358979323846264338327950288419716939937510';
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -1205,6 +1223,117 @@ function NewYearScene({ className }: DecorProps) {
   );
 }
 
+function RollingWheel() {
+  const radius = WHEEL_DIAMETER / 2;
+  const end = NUMBER_LINE_START + Math.PI * WHEEL_DIAMETER;
+  return (
+    <g fill="none">
+      {[NUMBER_LINE_START, (NUMBER_LINE_START + end) / 2].map((x) => (
+        <circle
+          className="stroke-muted-foreground"
+          cx={x}
+          cy={150 - radius}
+          key={x}
+          r={radius - 2}
+          strokeDasharray="5 6"
+          strokeOpacity="0.5"
+          strokeWidth="2"
+        />
+      ))}
+      <circle
+        className="fill-season-glow stroke-season-accent"
+        cx={end}
+        cy={150 - radius}
+        r={radius - 2.5}
+        strokeWidth="5"
+      />
+      <path className="stroke-season-scene" d={`M${end} ${150 - WHEEL_DIAMETER + 5}V145`} strokeWidth="3" />
+      <circle className="fill-season-scene" cx={end} cy={150 - radius} r="4" />
+      <path
+        className="stroke-season-accent"
+        d={`M${NUMBER_LINE_START} 148H${end}`}
+        strokeLinecap="round"
+        strokeWidth="5"
+      />
+    </g>
+  );
+}
+
+function PiPie() {
+  return (
+    <g transform="translate(900 150)">
+      <g fill="none" stroke="#A9B4C1" strokeLinecap="round" strokeOpacity="0.7" strokeWidth="3">
+        <path d="M-34-96q-7-8 0-15t0-15M0-102q-7-8 0-15t0-15M34-96q-7-8 0-15t0-15" />
+      </g>
+      <path className="fill-season-scene" d="M-80-42C-66-104 66-104 80-42Z" />
+      <path
+        d={PI_PATH}
+        fill="none"
+        stroke="#FFE9C4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.6"
+        transform="translate(0 -64) scale(2)"
+      />
+      <path d="M-82-40H82L64-8H-64Z" fill="#8FA3BD" />
+      <path d="M-73-24H73L68-16H-68Z" fill="#FFFFFF" fillOpacity="0.45" />
+      <path
+        className="stroke-season-scene"
+        d={`M-80-41${'q8-9 16 0'.repeat(10)}`}
+        fill="#D9A05C"
+        strokeWidth="2"
+      />
+      <path d="M-86-42H86V-37H-86Z" fill="#D9A05C" />
+      <path d="M-46-8H46L52 0H-52Z" fill="#6D7F96" />
+    </g>
+  );
+}
+
+function PieSlice() {
+  return (
+    <g transform="translate(1086 150)">
+      <path className="fill-season-accent" d="M-52-10V-34L48-14V-10Z" />
+      <path d="M-52-34Q-40-52-24-48L48-14Z" fill="#D9A05C" />
+      <path className="fill-season-scene" d="M-58-8V-40Q-52-48-46-40V-10H48V-6H-58Z" />
+      <path d="M-74-6H74Q68 0 56 0H-56Q-68 0-74-6Z" fill="#8FA3BD" />
+    </g>
+  );
+}
+
+function PiScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 176"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path className="fill-season-scene-far" d="M0 150H1200V176H0Z" />
+        <RollingWheel />
+        <PiPie />
+        <PieSlice />
+        <g className="fill-foreground font-mono font-semibold" fontSize="13">
+          {NUMBER_LINE_MARKS.map(({ x, label }) => (
+            <g key={label}>
+              <path className="stroke-foreground" d={`M${x} 151V157`} strokeWidth="2" />
+              <text textAnchor="middle" x={x} y="170">
+                {label}
+              </text>
+            </g>
+          ))}
+          <text letterSpacing="5.2" x="470" y="168">
+            {PI_IN_DIGITS}
+          </text>
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -1485,6 +1614,33 @@ function TopHat({ className }: DecorProps) {
   );
 }
 
+function PiBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={PI_BANK_PATH} />;
+}
+
+function PiCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={PI_CAP_PATH} />;
+}
+
+function PieHat({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M0-4C4-19 24-19 28-4Z" fill="#C98A47" />
+      <path
+        d={PI_PATH}
+        fill="none"
+        stroke="#FFF1D6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.8"
+        transform="translate(14 -9.5) scale(.52)"
+      />
+      <path d="M-1-3.5H29L25 2H3Z" fill="#8FA3BD" />
+      <rect fill="#E0AC6B" height="3" rx="1.5" width="32" x="-2" y="-5" />
+    </g>
+  );
+}
+
 const SEASON_DECOR = {
   newyear: {
     weather: Drift,
@@ -1513,6 +1669,13 @@ const SEASON_DECOR = {
     bank: LaceBank,
     cap: LaceCap,
     hat: HeartHeadband,
+  },
+  piday: {
+    weather: Drift,
+    scene: PiScene,
+    bank: PiBank,
+    cap: PiCap,
+    hat: PieHat,
   },
   goodfriday: {
     weather: Drift,

@@ -253,6 +253,11 @@ export const StaffedTillSalesAtNewYear: Story = {
   globals: { season: 'newyear' },
 };
 
+export const StaffedTillSalesOnPiDay: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'piday' },
+};
+
 export const StaffedOrder: Story = {
   render: () => screen({ ...withOrder, buyer: elias }),
   play: async ({ canvasElement }) => {

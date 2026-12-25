@@ -105,6 +105,9 @@ describe('seasonOn', () => {
     [new Date(2028, 3, 10), 'easter'],
     [new Date(2028, 3, 18), 'exams'],
     [new Date(2027, 2, 13, 23, 59), null],
+    [new Date(2027, 2, 14), 'piday'],
+    [new Date(2027, 2, 14, 23, 59), 'piday'],
+    [new Date(2027, 2, 15), null],
     [new Date(2027, 5, 27, 23, 59), 'exams'],
     [new Date(2027, 5, 29), 'exams'],
   ])('on %s is %s', (date, season) => {

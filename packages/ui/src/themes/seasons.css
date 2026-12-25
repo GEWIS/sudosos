@@ -344,9 +344,39 @@
   --season-glow: #ffe08a;
 }
 
+:root[data-season='piday'] {
+  --surface-background: #fdf6ec;
+  --surface-muted: #faf0e2;
+  --surface-border: #ecd9bd;
+
+  --season-drift: #ecd0a6;
+  --season-scene: #b5773a;
+  --season-scene-far: #d9b48a;
+  --season-accent: #c8443c;
+  --season-glow: #ffd98a;
+}
+
+:root.dark[data-season='piday'] {
+  --surface-background: #140d08;
+  --surface-card: #1f1610;
+  --surface-muted: #30231a;
+  --surface-muted-foreground: #d0bca6;
+  --surface-border: #443324;
+
+  --season-drift: #57401f;
+  --season-scene: #a86c33;
+  --season-scene-far: #6b4e37;
+  --season-accent: #c9564f;
+  --season-glow: #ffd98a;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
   :root.dark[data-season='newyear'] {
     --surface-glass: rgba(17, 20, 40, 0.82);
+  }
+
+  :root.dark[data-season='piday'] {
+    --surface-glass: rgba(31, 22, 16, 0.82);
   }
 
   :root.dark[data-season='christmas'] {
@@ -700,4 +730,16 @@
 
 :root[data-season='newyear'] .sudosos-drift[data-depth='near'] {
   --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='piday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='piday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(41 52) rotate(30) scale(0.75)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(55) scale(0.6)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-40) scale(0.8)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(70) scale(0.65)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-65) scale(0.6)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-20) scale(0.75)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='piday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3C/svg%3E");
 }
