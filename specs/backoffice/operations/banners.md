@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Operations
 - **Wave:** `3`
-- **Status:** `Approved`
+- **Status:** `Implemented` (Stage B; `e2e/specs/backoffice/operations.spec.ts`)
 - **Backend controllers:** `backend/src/controller/banner-controller.ts` (active now), `backend/src/controller/root-controller.ts` (`GET /open/banners` read-only reference), `backend/src/controller/server-settings-controller.ts` (sibling slice: [`specs/backoffice/operations/server-settings.md`](./server-settings.md)), `backend/src/controller/sync-controller.ts` (sibling slice: [`specs/backoffice/operations/user-sync.md`](./user-sync.md))
 - **Domain docs:** `backend/src/entity/banner.ts:22-81`, `backend/src/controller/request/banner-request.ts:25-40`, `backend/src/controller/request/validators/banner-request-spec.ts:34-73`, `backend/src/helpers/image-validation.ts:55-131`, `backend/docs/content/general/3-system-architecture.md`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` plus fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on this draft

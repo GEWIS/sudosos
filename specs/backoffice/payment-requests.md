@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Money In
 - **Wave:** `3`
-- **Status:** `Approved`
+- **Status:** `Implemented` (Stage B, 2026-12-23, PR #680; `e2e/specs/backoffice/payment-requests.spec.ts`)
 - **Backend controllers:** `backend/src/controller/payment-request-controller.ts` (`/v1/payment-requests`), `backend/src/controller/user-controller.ts:127-136,504` (`GET /v1/users`, beneficiary picker). Not used: `GET /v1/users/:id/payment-requests` (`user-controller.ts:388,1780`) and the public `backend/src/controller/payment-request-public-controller.ts`.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Payment requests"), `backend/docs/content/general/2-key-workflows.md` ("Payment request (shareable payment link)"), `backend/docs/content/general/3-system-architecture.md` ("Audit log"), `backend/src/entity/payment-request/payment-request.ts`, `backend/src/service/payment-request-service.ts`, `backend/src/service/payment-request-checkout-service.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` plus fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on this draft

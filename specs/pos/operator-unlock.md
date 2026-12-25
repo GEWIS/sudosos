@@ -299,7 +299,7 @@ This slice needs no backend change.
 - [x] Unit tests cover the keypad, the card reader, the idle rule, banner eligibility and who may open a staffed till.
 - [x] Stories cover every state: empty, typing, checking, wrong, refused, banner, signed in, settings loading, empty and failed.
 - [x] `pnpm check` and `pnpm verify pos/operator-unlock` pass, with proof screenshots.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] GitHub Project Draft card moved to `Verified`.
 
 **Before the new POS goes live:** `N3` is checked on a real till with a real card.
 

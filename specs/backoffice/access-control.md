@@ -1,6 +1,6 @@
 # Slice Spec: `backoffice/access-control`
 
-- **App:** `backoffice` | **Domain:** People & Access | **Wave:** `3` | **Status:** `Draft` (Stage A)
+- **App:** `backoffice` | **Domain:** People & Access | **Wave:** `3` | **Status:** `Implemented` (Stage B, PRs #556 and #563; `e2e/specs/backoffice/access-control.spec.ts`)
 - **Baseline:** `next` (`11619b92`). Backend citations below are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/rbac-controller.ts` (`/v1/rbac/roles/**`), `controller/user-controller.ts` (`/v1/users/:id/roles/**`, and `/v1/users` for the people list and picker). Read-only context: `rbac/role-manager.ts`, `rbac/default-roles.ts`, `service/rbac-service.ts`, `service/user-service.ts`, `service/sync/user/ldap-sync-service.ts`, `service/ad-service.ts`, `service/authentication-service.ts`, `service/websocket-service.ts`, `middleware/token-middleware.ts`, `entity/rbac/*`, `cron.ts`, `index.ts`.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (RBAC), `3-system-architecture.md` (Authorisation), `4-external-integrations.md` (LDAP/AD roles), module JSDoc in `entity/rbac/permission.ts:21-52` and `controller/rbac-controller.ts:41-47`.

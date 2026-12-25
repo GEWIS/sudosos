@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Money Out
 - **Wave:** `3`
-- **Status:** `Approved`
+- **Status:** `Implemented` (Stage B, 2026-12-23, PR #633; `e2e/specs/backoffice/member-payouts.spec.ts`)
 - **Backend controllers:** `backend/src/controller/payout-request-controller.ts` (`/v1/payout-requests`), `backend/src/controller/user-controller.ts` (`GET /v1/users`, `GET /v1/users/:id` for requester/approver pickers and account status), `backend/src/controller/balance-controller.ts` (`GET /v1/balances/:id` for the balance in the Create dialog).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Permissions"), `backend/docs/content/general/2-key-workflows.md` ("Payout request (withdraw balance)"), `backend/docs/content/general/3-system-architecture.md` ("Audit log"), `backend/src/entity/transactions/payout/payout-request.ts`, `backend/src/entity/transactions/payout/payout-request-status.ts`, `backend/src/service/payout-request-service.ts`, `backend/src/service/pdf/payout-request-pdf-service.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` + fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on this draft (`N1`-`N5` resolved)

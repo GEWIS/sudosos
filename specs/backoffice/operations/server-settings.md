@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Operations (`operations`, second iteration of the Operations domain after banners)
 - **Wave:** `3`
-- **Status:** `Approved`
+- **Status:** `Implemented` (Stage B, 2026-12-21, PR #494; `e2e/specs/backoffice/server-settings.spec.ts`)
 - **Baseline:** `next` (`04575881`). Backend citations below are relative to `backend/` unless noted.
 - **Backend controllers:** `src/controller/server-settings-controller.ts` (`PUT /server-settings/maintenance-mode`, `GET/PUT /server-settings/wrapped-enabled`), `src/controller/root-controller.ts` (`GET /ping` for maintenance state). Read-only context: `src/middleware/restriction-middleware.ts`, `src/middleware/token-middleware.ts`, `src/service/websocket-service.ts`, `src/server-settings/server-settings-store.ts`.
 - **Domain docs:** `src/entity/server-setting.ts:22-46`, `src/server-settings/setting-defaults.ts:29-38`, `src/entity/wrapped.ts:60-66`, `src/controller/response/server-status-response.ts:27-33`, `backend/docs/content/general/3-system-architecture.md:162-172`, `docs/backend-nuance-audit.md`, `specs/backoffice/shell.md`, `specs/backoffice/operations/banners.md`.

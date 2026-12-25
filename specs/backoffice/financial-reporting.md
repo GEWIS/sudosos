@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Ledger & Accounting (`ledger`, order 5 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Draft`
+- **Status:** `Approved`
 - **Baseline:** `next` (`4ba1ebfd`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/balance-controller.ts` (`GET /v1/balances/summary`), `controller/transfer-controller.ts` (`GET /v1/transfers/summary`, `/aggregate`, `/`), `controller/vat-group-controller.ts` (`/v1/vat-groups/**`), `controller/product-controller.ts` (`GET /v1/products?vatGroupId=`).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Money and VAT, Balance, Seller payouts, Fine reports, Inactive administrative cost reports), module JSDoc in `entity/transactions/balance.ts`, `entity/transactions/transfer.ts`, `entity/transactions/write-off.ts`, `entity/vat-group.ts`.

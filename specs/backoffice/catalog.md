@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Catalog & Tills (`catalog`, order 2 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Draft` (Stage A follow-up after #409 and #421 sync; awaiting final review)
+- **Status:** `Implemented` (Stage B; `e2e/specs/backoffice/catalog.spec.ts`)
 - **Baseline:** `next` (`6f6dc2c6`, PR #444). Backend citations below are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/product-controller.ts` (`/v1/products/**`, including `POST` and `DELETE /v1/products/:id/image`), `controller/product-category-controller.ts` (`/v1/product-categories/**`), `controller/container-controller.ts` (`/v1/containers/**`), `controller/vat-group-controller.ts` (`GET /v1/vat-groups/**`, read-only), `controller/user-controller.ts` (`GET /v1/users?type=ORGAN` for organ/seller pickers and live `productSelfService` state). Note: `controller/simple-file-controller.ts` (`/v1/files`) is dev-only (`index.ts:344-347`) and granted to no default role; product images use `POST`/`DELETE /v1/products/:id/image` and static `/static/products/<filename>`.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Money and VAT, Seller vs Owner, Revisions, Deletion), `2-key-workflows.md` (Purchase), `3-system-architecture.md` (Request lifecycle, Audit log, Revisions), module JSDoc in `entity/product/product.ts`, `entity/product/product-revision.ts`, `entity/product/product-category.ts`, `entity/container/container.ts`, `entity/container/container-revision.ts`, `entity/organ/organ-membership.ts`, plus `docs/frontend-architecture.md`, `docs/backend-nuance-audit.md`, `specs/backoffice/shell.md`, and `specs/BACKEND_ISSUES.md`.

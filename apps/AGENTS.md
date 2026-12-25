@@ -7,7 +7,6 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 - **Never read, copy, or import from `frontend/`.** Author specs and code from `backend/docs/content/general/`, entity/service JSDoc & validators, `docs/backend-nuance-audit.md`, and `specs/`.
 - **Keep `backend/src/` off `next` and never mask Tier 1 backend defects in UI:** Log every discovered backend bug, wrong Swagger type, or missing server-side check in [specs/BACKEND_ISSUES.md](../specs/BACKEND_ISSUES.md) and as an `App: backend` Draft card on [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14). Fix Tier 1 blockers in a separate PR targeting `develop` (then merge `develop -> next` and run `pnpm generate:api`) instead of adding casts or workaround slop in `apps/` or `packages/`. Only Scenario CLI helpers belong directly on `next`: add a slice's fixtures as `backend/cli/scenario/<app>-<slice>.ts` exporting `register(program)`.
 - **Two-agent Stage A:** Before opening any Stage A spec PR, run a fresh read-only Nuance Auditor on the draft spec with the prompt in [docs/nuance-auditor-prompt.md](../docs/nuance-auditor-prompt.md). The [`nuance-audit` skill](../.agents/skills/nuance-audit/SKILL.md) has the steps.
-- **Watch for `NODE_ENV=development` RBAC bypass:** Backend `RoleManager.can()` returns `true` unconditionally in `development` (`backend/src/rbac/role-manager.ts:82`); never assume local dev proves RBAC or POS `email` redaction.
 - **Permission rows are field allowlists:** `permission.attributes` is a JSON field array or `["*"]` and `can()` checks one field at a time (`packages/api/src/rbac.ts`); actions include non-CRUD verbs (`acceptToS`, `authenticate`, `override`, `notify`, `approve`) and the `SudoSOS - *` roles are DB-only rows, some with zero permissions. See [docs/backend-nuance-audit.md §4](../docs/backend-nuance-audit.md#4-production-role--permission-shape).
 
 ## Repo map
@@ -17,6 +16,7 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 - `apps/backoffice` (`@sudosos/backoffice`, `/backoffice`): `organ` + `all`-scoped management (port 5275).
 - `packages/api` (`@sudosos/api`): single HTTP client, session/RBAC (`useSession`, `can`), TanStack Query domain hooks (`staleTime: 0` on money/POS).
 - `packages/auth` (`@sudosos/auth`): GEWISWeb/local login, password reset, ToS, QR confirm.
+- `packages/ledger` (`@sudosos/ledger`): account history logic and detail views shared by wallet and backoffice.
 - `packages/ui` (`@sudosos/ui`): Tailwind v4 semantic tokens (8 GEWIS themes), `shadcn/ui` + Radix + TanStack Table primitives, Storybook + Vitest + a11y.
 - `packages/i18n` (`@sudosos/i18n`): shared EN/NL `i18next` setup and locale parity checks.
 - `packages/eslint-config` (`@sudosos/eslint-config`): deslop ESLint rules enforced identically locally and in CI.

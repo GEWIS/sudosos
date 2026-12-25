@@ -3,7 +3,7 @@
 - **App:** `wallet`
 - **Domain:** `Wallet`
 - **Wave:** `1`
-- **Status:** `Draft`
+- **Status:** `Approved` (Stage A, 2026-12-23, PR #696; ready for Stage B)
 - **Backend controllers:** `backend/src/controller/payment-request-public-controller.ts`, `backend/src/controller/stripe-webhook-controller.ts` (`GET /v1/stripe/public`)
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Payment requests"), `backend/docs/content/general/2-key-workflows.md` ("Payment request (shareable payment link)")
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`; fresh-context Nuance Auditor run, findings folded in

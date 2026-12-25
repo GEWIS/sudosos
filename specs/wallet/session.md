@@ -3,7 +3,7 @@
 - **App:** `wallet`
 - **Domain:** Wallet
 - **Wave:** `1`
-- **Status:** `In Review`
+- **Status:** `Implemented` (Stage B; `e2e/specs/wallet/session.spec.ts`)
 - **Backend controllers:** `backend/src/controller/root-controller.ts`, `backend/src/controller/authentication-controller.ts`, `backend/src/gewis/controller/gewis-authentication-controller.ts`, `backend/src/controller/authentication-secure-controller.ts` (`/refreshToken`, `/qr/:sessionId/confirm` only), `backend/src/controller/authentication-qr-controller.ts` (`/:sessionId/status` only), `backend/src/controller/user-controller.ts` (`/acceptTos`, `/:id/tos` only), `backend/src/controller/terms-of-service-controller.ts` (deliberately **not** used, see Section 1b)
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Accounts and user types, RBAC), module JSDoc in `backend/src/entity/user/user.ts:20-64` (user types, closing an account, terms of service), `backend/src/authentication/json-web-token.ts:21-41`, `backend/src/entity/authenticator/qr-authenticator.ts` (QR flow). The general docs say almost nothing about login, ToS, or maintenance; see the Section 6 backport item.
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` + fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on 2026-12-09 against `origin/next@672e49e0`. Every finding was re-verified and folded into Section 1, Section 3, Section 4, Section 5 and Section 7.

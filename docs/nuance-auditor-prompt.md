@@ -29,7 +29,7 @@ Inspect all 6 backend layers for every controller and entity touched by this sli
 3. Async request validators (`backend/src/controller/request/validators/**`):
    - Hidden preconditions such as `ownerIsOrgan`, `userMustExist` (rejects unaccepted ToS!), `rolesCannotBeSystemDefault`, or state locks?
 4. RBAC defaults (`backend/src/rbac/default-roles.ts`, `role-manager.ts`):
-   - Exact roles and `UserType`s granted each permission (remember `NODE_ENV=development` bypasses RBAC!)?
+   - Exact roles and `UserType`s granted each permission (RBAC is enforced in every environment since `3ed64dcd0`, so test against real roles)?
    - `permission.attributes` is a field allowlist (JSON array or `["*"]`): check every field a handler reads or writes against the granted list (`Point of Sale` `get all User` has no `email`). GEWIS-managed roles (`systemDefault = 0`, `SudoSOS - *`) live only in the database; take their shape from backend-nuance-audit §4, because `default-roles.ts` is not the full picture. Actions include non-CRUD verbs (`acceptToS`, `authenticate`, `override`, `notify`, `approve`, `cancel`).
    - Any mismatch between RBAC grants and service runtime validation?
 5. Services, entities, and git history (`backend/src/service/**`, `backend/src/entity/**`, `git log -n 15`):
