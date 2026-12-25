@@ -1261,10 +1261,10 @@ export interface BasePaymentRequestResponse {
     'version'?: number;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {PaymentRequestBeneficiaryResponse}
      * @memberof BasePaymentRequestResponse
      */
-    'for': BaseUserResponse;
+    'for': PaymentRequestBeneficiaryResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -2529,10 +2529,10 @@ export interface CreatedPaymentRequestResponse {
     'version'?: number;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {PaymentRequestBeneficiaryResponse}
      * @memberof CreatedPaymentRequestResponse
      */
-    'for': BaseUserResponse;
+    'for': PaymentRequestBeneficiaryResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -5019,6 +5019,67 @@ export interface PatchUserTypeRequest {
      * @memberof PatchUserTypeRequest
      */
     'userType': string;
+}
+/**
+ * 
+ * @export
+ * @interface PaymentRequestBeneficiaryResponse
+ */
+export interface PaymentRequestBeneficiaryResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'nickname'?: string;
+    /**
+     * Whether the account is active. An inactive account can only pay off its exact debt.
+     * @type {boolean}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'active': boolean;
+    /**
+     * Whether the account is soft-deleted. A request for a deleted account cannot be paid or marked as paid.
+     * @type {boolean}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'deleted': boolean;
 }
 /**
  * 
