@@ -57,7 +57,7 @@ async function wide(page: Page) {
 }
 
 test.describe('backoffice/payment-requests', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

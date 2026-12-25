@@ -42,7 +42,7 @@ test.describe('backoffice/shell', () => {
     maintenanceActive = enabled;
   }
 
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

@@ -41,11 +41,8 @@ function expectNoForbidden(calls: readonly PosApiCall[]): void {
 }
 
 test.describe('backoffice/points-of-sale', () => {
-  test.beforeAll(async () => {
-    await scenario.reset();
-  });
-
   test.beforeEach(async ({ page }) => {
+    await scenario.reset();
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 

@@ -75,7 +75,7 @@ function nowSeconds(): number {
 test.describe('pos/till-pairing', () => {
   test.describe.configure({ timeout: 90_000 });
 
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 
