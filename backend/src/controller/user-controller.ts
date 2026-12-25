@@ -1764,7 +1764,8 @@ export default class UserController extends BaseController {
     const { filters, pagination } = query;
 
     try {
-      const user = await this.findUserOrRespond(parseInt(id, 10), res);
+      // Include deleted users so admins can audit closed accounts.
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
       if (!user) return;
 
       const service = new PaymentRequestService();

@@ -29,6 +29,19 @@ import { PaginationResult } from '../../helpers/pagination';
 import { PaymentRequestStatus } from '../../entity/payment-request/payment-request-status';
 
 /**
+ * The beneficiary of a payment request, with the state of their account. That state can block
+ * a payment, but an active account does not guarantee that one can start.
+ *
+ * @typedef {allOf|BaseUserResponse} PaymentRequestBeneficiaryResponse
+ * @property {boolean} active.required - Whether the account is active. An inactive account can only pay off its exact debt.
+ * @property {boolean} deleted.required - Whether the account is soft-deleted. A request for a deleted account cannot be paid or marked as paid.
+ */
+export interface PaymentRequestBeneficiaryResponse extends BaseUserResponse {
+  active: boolean;
+  deleted: boolean;
+}
+
+/**
  * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on
  * other responses is the numeric DB id), the UUID is exposed under a
  * semantically named field, mirroring how `QRAuthenticator` exposes its UUID
@@ -40,7 +53,7 @@ import { PaymentRequestStatus } from '../../entity/payment-request/payment-reque
  * @property {string} createdAt - ISO-8601 creation timestamp.
  * @property {string} updatedAt - ISO-8601 last update timestamp.
  * @property {integer} version - Optimistic-locking version.
- * @property {BaseUserResponse} for.required - The user whose balance will be credited on payment.
+ * @property {PaymentRequestBeneficiaryResponse} for.required - The user whose balance will be credited on payment.
  * @property {BaseUserResponse} createdBy.required - The user that issued this request.
  * @property {DineroObject} amount.required - Fixed, immutable amount.
  * @property {string} expiresAt.required - ISO-8601 timestamp after which payments stop being accepted.
@@ -53,7 +66,7 @@ import { PaymentRequestStatus } from '../../entity/payment-request/payment-reque
  */
 export interface BasePaymentRequestResponse extends BaseResponseWithoutId {
   uuid: string;
-  for: BaseUserResponse;
+  for: PaymentRequestBeneficiaryResponse;
   createdBy: BaseUserResponse;
   amount: DineroObject;
   expiresAt: string;

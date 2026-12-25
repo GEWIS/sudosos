@@ -211,7 +211,11 @@ export default class PaymentRequestService extends WithManager {
       createdAt: request.createdAt.toISOString(),
       updatedAt: request.updatedAt.toISOString(),
       version: request.version,
-      for: UserService.asBaseUserResponse(request.for, false),
+      for: {
+        ...UserService.asBaseUserResponse(request.for, false),
+        active: request.for.active,
+        deleted: request.for.deleted,
+      },
       createdBy: UserService.asBaseUserResponse(request.createdBy, false),
       amount: request.amount.toObject(),
       expiresAt: request.expiresAt.toISOString(),

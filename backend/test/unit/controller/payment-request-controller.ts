@@ -264,6 +264,24 @@ describe('PaymentRequestController', (): void => {
       expect(records.length).to.equal(ctx.paymentRequests.length);
     });
 
+    it('should allow an admin to list the requests of a soft-deleted user', async () => {
+      const deletedUser = await User.save({
+        firstName: 'Deleted', type: UserType.MEMBER, active: false, deleted: true,
+      } as User);
+      const [paymentRequest] = await new PaymentRequestSeeder().seed([deletedUser], ctx.adminUser, 1);
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${deletedUser.id}/payment-requests`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const records = res.body.records as BasePaymentRequestResponse[];
+        expect(records.map((r) => r.uuid)).to.deep.equal([paymentRequest.id]);
+      } finally {
+        // Other tests count every request.
+        await PaymentRequest.remove(paymentRequest);
+      }
+    });
+
     it('should return an empty list when the user has no requests', async () => {
       const res = await request(ctx.app)
         .get(`/users/${ctx.otherUser.id}/payment-requests`)
@@ -280,6 +298,60 @@ describe('PaymentRequestController', (): void => {
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('USER_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
+    });
+  });
+
+  describe('beneficiary account state', () => {
+    const states = [
+      { name: 'active', active: true, deleted: false },
+      { name: 'inactive', active: false, deleted: false },
+      { name: 'soft-deleted', active: false, deleted: true },
+    ];
+    let requests: PaymentRequest[];
+
+    beforeAll(async () => {
+      requests = [];
+      for (const { name, active, deleted } of states) {
+        const beneficiary = await User.save({
+          firstName: name, email: 'beneficiary@example.com', type: UserType.MEMBER, active, deleted,
+        } as User);
+        requests.push(await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+          for: beneficiary,
+          createdBy: ctx.adminUser,
+          amount: DineroTransformer.Instance.from(1000),
+          expiresAt: new Date(Date.now() + 86400000),
+        })));
+      }
+    });
+
+    afterAll(async () => {
+      // Other tests count every request.
+      await PaymentRequest.remove(requests);
+    });
+
+    states.forEach(({ name, active, deleted }, i) => {
+      it(`should return the account state in the lists and the single response (${name})`, async () => {
+        const { id: uuid, for: beneficiary } = requests[i];
+        const get = async (path: string) => {
+          const res = await request(ctx.app).get(path).set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status).to.equal(200);
+          return res.body;
+        };
+        const single = await get(`/payment-requests/${uuid}`);
+        const all = await get('/payment-requests');
+        const ofUser = await get(`/users/${beneficiary.id}/payment-requests`);
+
+        const responses = ([single, ...all.records, ...ofUser.records] as BasePaymentRequestResponse[])
+          .filter((r) => r.uuid === uuid);
+        expect(responses).to.have.length(3);
+        for (const response of responses) {
+          expect(response.for).to.deep.equal({
+            id: beneficiary.id, firstName: name, lastName: '', nickname: null, active, deleted,
+          });
+          expect(response.createdBy).to.not.have.any.keys('active', 'deleted');
+        }
+        expect(ctx.specification.validateModel('BasePaymentRequestResponse', single, false, true).valid).to.be.true;
+      });
     });
   });
 
