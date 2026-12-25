@@ -3,7 +3,7 @@ import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { I18nextProvider } from 'react-i18next';
 import { useState } from 'react';
-import { expect, fn, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { emptyKeypad } from '../hooks/keypad.pure';
 import type { Unlock } from '../hooks/useUnlock';
 import en from '../locales/en.json';
@@ -22,10 +22,21 @@ const i18n = createSudososI18n({
 });
 
 const noop = fn();
+const borrel = { id: 1, firstName: 'Borrelcommissie', lastName: '' };
+const activities = { id: 2, firstName: 'Activiteitencommissie', lastName: '' };
 const tills = [
-  { id: 5, name: 'Bar' },
-  { id: 7, name: 'Terrace' },
-  { id: 9, name: 'Boardroom' },
+  { id: 5, name: 'Bar', useAuthentication: true, owner: borrel },
+  { id: 7, name: 'Terrace', useAuthentication: false, owner: borrel },
+  { id: 9, name: 'Boardroom', useAuthentication: true, owner: activities },
+] as PointOfSaleResponse[];
+const manyTills = [
+  ...tills,
+  { id: 11, name: 'Borrel by the pond with a long name', useAuthentication: false, owner: borrel },
+  { id: 12, name: 'Kiosk', useAuthentication: true, owner: borrel },
+  { id: 13, name: 'Lunch', useAuthentication: false, owner: activities },
+  { id: 14, name: 'Trip', useAuthentication: false, owner: activities },
+  { id: 15, name: 'Gala', useAuthentication: false, owner: activities },
+  { id: 16, name: 'Barbecue', useAuthentication: false, owner: activities },
 ] as PointOfSaleResponse[];
 
 const baseSettings: SettingsDialogProps = {
@@ -117,6 +128,42 @@ export const SettingsLoaded: Story = {
   },
 };
 
+export const SettingsManyTills: Story = {
+  render: () => <SettingsDialog {...baseSettings} tills={manyTills} />,
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    for (const tile of within(dialog).getAllByRole('button', { name: /Bar|Terrace|Kiosk/ })) {
+      await expect(tile.offsetHeight).toBeGreaterThanOrEqual(80);
+    }
+    await expect(
+      within(dialog).getByRole('group', { name: 'Activiteitencommissie' }),
+    ).toBeInTheDocument();
+  },
+};
+
+export const SettingsSearchTills: Story = {
+  render: () => <SettingsDialog {...baseSettings} tills={manyTills} />,
+  play: async () => {
+    const element = within(document.body).getByRole('dialog');
+    await Promise.all(element.getAnimations().map(({ finished }) => finished));
+    const dialog = within(element);
+    const search = dialog.getByRole('searchbox', { name: 'Search tills' });
+    await expect(search).not.toHaveFocus();
+    await userEvent.type(search, 'kiosk');
+    await expect(dialog.getByRole('button', { name: 'Kiosk' })).toBeEnabled();
+    await expect(dialog.queryByRole('button', { name: 'Terrace' })).toBeNull();
+    await userEvent.type(search, 'x');
+    await expect(dialog.getByText('No tills match "kioskx".')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Clear search' }));
+    await expect(dialog.getByRole('button', { name: 'Terrace' })).toBeEnabled();
+  },
+};
+
+export const SettingsSwitching: Story = {
+  render: () => <SettingsDialog {...baseSettings} switchingId={7} />,
+};
+
 export const SettingsWithCardReaders: Story = {
   render: () => (
     <SettingsDialog
@@ -150,20 +197,20 @@ export const SettingsWithCardReaders: Story = {
   },
 };
 
-function SizeCheckDialog() {
+function SizeCheckDialog({ loadedTills }: { loadedTills: PointOfSaleResponse[] }) {
   const [loaded, setLoaded] = useState(false);
   return (
     <>
       <button data-testid="finish-loading" onClick={() => setLoaded(true)} type="button">
         Finish loading
       </button>
-      <SettingsDialog {...baseSettings} tills={loaded ? tills : undefined} />
+      <SettingsDialog {...baseSettings} tills={loaded ? loadedTills : undefined} />
     </>
   );
 }
 
 export const SettingsLoadingAndLoadedKeepSameSize: Story = {
-  render: () => <SizeCheckDialog />,
+  render: () => <SizeCheckDialog loadedTills={manyTills} />,
   play: async () => {
     const body = within(document.body);
     const dialog = body.getByRole('dialog');

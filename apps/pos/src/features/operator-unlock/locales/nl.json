@@ -35,7 +35,18 @@
     "signInTitle": "Log in voor instellingen",
     "close": "Sluiten",
     "switchHeading": "Kassa wisselen",
-    "current": "Huidig",
+    "searchLabel": "Zoek kassa's",
+    "searchPlaceholder": "Zoek kassa of commissie...",
+    "clearSearch": "Zoekopdracht wissen",
+    "noMatches": "Geen kassa's voor \"{{query}}\".",
+    "mode": {
+      "members": "Leden loggen zelf in",
+      "cashier": "Een kassier slaat aan"
+    },
+    "modeShort": {
+      "members": "Zelfbediening",
+      "cashier": "Kassier"
+    },
     "cardReaderHeading": "Pinapparaat",
     "selected": "Geselecteerd",
     "loading": "Kassa's laden",

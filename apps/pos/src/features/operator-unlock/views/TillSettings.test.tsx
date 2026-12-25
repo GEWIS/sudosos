@@ -156,8 +156,18 @@ function makePos(useAuthentication: boolean, ownerId = 1): PosSession {
   } as PosSession;
 }
 
-const barTill = { id: 5, name: 'Bar' } as PointOfSaleResponse;
-const terraceTill = { id: 7, name: 'Terrace' } as PointOfSaleResponse;
+const barTill = {
+  id: 5,
+  name: 'Bar',
+  useAuthentication: true,
+  owner: { id: 1, firstName: 'Borrelcommissie', lastName: '' },
+} as PointOfSaleResponse;
+const terraceTill = {
+  id: 7,
+  name: 'Terrace',
+  useAuthentication: false,
+  owner: { id: 1, firstName: 'Borrelcommissie', lastName: '' },
+} as PointOfSaleResponse;
 
 function DialogButtons({ openSettings, openLinkCard, requestSignIn }: TillWorkspaceProps) {
   const covered = useIsCovered();
@@ -273,7 +283,7 @@ describe('Settings and linking a card', () => {
 
     const currentBtn = buttonByText('Bar')!;
     expect(currentBtn.disabled).toBe(true);
-    expect(currentBtn.textContent).toContain('Current');
+    expect(currentBtn.getAttribute('aria-current')).toBe('true');
 
     const terraceBtn = buttonByText('Terrace')!;
     expect(terraceBtn.disabled).toBe(false);
