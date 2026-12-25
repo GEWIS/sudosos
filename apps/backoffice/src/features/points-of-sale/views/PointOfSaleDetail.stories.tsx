@@ -181,7 +181,7 @@ export const Failed: Story = {
 
 export const Loaded: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Grolsch green')).toBeVisible();
+    await expect(await canvas.findByText('Follows the owner, now Grolsch green.')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Add container' }));
     const dialog = await openedDialog();
     await userEvent.click(await dialog.findByRole('checkbox', { name: 'Soft drinks' }));
@@ -242,6 +242,38 @@ export const SelfService: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/only apply in cashier mode/)).toBeVisible();
     await expect(canvas.queryByRole('checkbox', { name: 'Bartender' })).toBeNull();
+    await expect(canvas.getByText('Self-service tills show SudoSOS red.')).toBeVisible();
+  },
+};
+
+export const OwnTheme: Story = {
+  args: overview({
+    pointOfSale: {
+      ...POINT_OF_SALE,
+      useAuthentication: true,
+      theme: 'ivv-navy',
+      themeOverride: 'ivv-navy',
+    },
+  }),
+  play: async ({ canvas }) => {
+    const theme = await canvas.findByRole('combobox', { name: 'Theme' });
+    await expect(theme).toHaveTextContent('IVV navy');
+    await expect(canvas.getByText('Only applies to this till.')).toBeVisible();
+    await userEvent.click(theme);
+    await userEvent.click(
+      await within(document.body).findByRole('option', { name: 'Boom mango' }),
+    );
+    await expect(theme).toHaveTextContent('Boom mango');
+    await userEvent.click(canvas.getByRole('button', { name: 'Save changes' }));
+    await expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ themeOverride: 'boom-mango' }),
+    );
+    await userEvent.click(theme);
+    await userEvent.click(await within(document.body).findByRole('option', { name: 'Automatic' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Save changes' }));
+    await expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ themeOverride: null }),
+    );
   },
 };
 
@@ -270,6 +302,8 @@ export const ReadOnly: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Beer and cider')).toBeVisible();
+    await expect(canvas.getByText('Grolsch green')).toBeVisible();
+    await expect(canvas.queryByRole('combobox')).toBeNull();
     await expect(canvas.queryByRole('button')).toBeNull();
   },
 };

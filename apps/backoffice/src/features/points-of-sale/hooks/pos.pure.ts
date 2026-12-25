@@ -12,6 +12,7 @@ import {
   type UpdatePointOfSaleRequest,
   type UserResponse,
 } from '@sudosos/api';
+import { isGewisTheme, type GewisTheme } from '@sudosos/ui';
 import { z } from 'zod';
 
 export type PosListState = 'loading' | 'error' | 'loaded';
@@ -55,6 +56,7 @@ export interface PosDraft {
   useAuthentication: boolean;
   containers: readonly AttachedContainer[];
   cashierRoleIds: readonly number[];
+  themeOverride: string | null;
 }
 
 export const POS_PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
@@ -217,6 +219,17 @@ export function attachableTo(
   return containers.filter((container) => container.public || container.owner.id === ownerId);
 }
 
+export function shownTheme({ theme }: Pick<PointOfSaleWithContainersResponse, 'theme'>): GewisTheme {
+  return isGewisTheme(theme) ? theme : 'sudosos-red';
+}
+
+export function automaticTheme(
+  saved: Pick<PointOfSaleWithContainersResponse, 'theme' | 'themeOverride' | 'useAuthentication'>,
+): GewisTheme | undefined {
+  const showsOwnerTheme = saved.themeOverride === null && !saved.useAuthentication;
+  return showsOwnerTheme ? shownTheme(saved) : undefined;
+}
+
 export function toPosDraft(pointOfSale: PointOfSaleWithContainersResponse): PosDraft {
   return {
     revision: pointOfSale.revision,
@@ -235,6 +248,7 @@ export function toPosDraft(pointOfSale: PointOfSaleWithContainersResponse): PosD
       })),
     })),
     cashierRoleIds: pointOfSale.cashierRoles.map((role) => role.id),
+    themeOverride: pointOfSale.themeOverride,
   };
 }
 
@@ -251,7 +265,8 @@ export function isPosDraftDirty(draft: PosDraft, saved: PosDraft): boolean {
     draft.name.trim() !== saved.name ||
     draft.useAuthentication !== saved.useAuthentication ||
     !sameIds(containerIds(draft), containerIds(saved)) ||
-    cashierRolesChanged(draft, saved)
+    cashierRolesChanged(draft, saved) ||
+    draft.themeOverride !== saved.themeOverride
   );
 }
 
@@ -262,6 +277,9 @@ export function toPosUpdate(draft: PosDraft, saved: PosDraft): UpdatePointOfSale
     useAuthentication: draft.useAuthentication,
     containers: containerIds(draft),
     ...(cashierRolesChanged(draft, saved) ? { cashierRoleIds: [...draft.cashierRoleIds] } : {}),
+    ...(draft.themeOverride !== saved.themeOverride
+      ? { themeOverride: draft.themeOverride }
+      : {}),
   };
 }
 

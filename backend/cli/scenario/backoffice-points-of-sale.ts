@@ -185,6 +185,7 @@ export function register(program: Command): void {
             id: pos.id,
             name: revision.name,
             useAuthentication: revision.useAuthentication,
+            themeOverride: pos.themeOverride,
             currentRevision: pos.currentRevision,
             deletedAt: pos.deletedAt?.toISOString() ?? null,
             ownerId: pos.owner.id,

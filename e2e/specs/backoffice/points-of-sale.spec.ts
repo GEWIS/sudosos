@@ -3,6 +3,8 @@ import {
   BackofficePointsOfSaleDriver,
   type PosApiCall,
 } from '../../drivers/backoffice-points-of-sale-driver';
+import { ProfileDriver } from '../../drivers/profile-driver';
+import { TillDriver } from '../../drivers/till-pairing-drivers';
 import {
   loginMockViaApi,
   mintPosLesserToken,
@@ -667,5 +669,59 @@ test.describe('backoffice/points-of-sale', () => {
     const { token: newTillToken } = (await pairing.json()) as { token: string };
     expect((await renew(newTillToken)).status).toBe(200);
     expect(calls.filter((call) => call.status >= 400)).toEqual([]);
+  });
+
+  test('S12: Admin gives one point of sale its own theme, and only that till changes colour', async ({
+    page,
+    browser,
+  }) => {
+    const admin = await arrangeAdmin('S12');
+    await scenario.arrangeCatalogOrgan({ name: 'S12 BAC' });
+    await new ProfileDriver(page).setOrganTheme('S12 BAC', 'grolsch-green');
+    const { pos } = await scenario.arrangePos({ name: 'S12 Bar', organName: 'S12 BAC' });
+    const { pos: other } = await scenario.arrangePos({ name: 'S12 Terrace', organName: 'S12 BAC' });
+
+    const tills = await browser.newContext();
+    const expectTillTheme = async (till: { id: number; name: string }, theme: string) => {
+      const device = await tills.newPage();
+      const tillDriver = new TillDriver(device);
+      const { token } = await scenario.arrangeTillToken({ posId: till.id });
+      await tillDriver.holdToken(token);
+      await tillDriver.open();
+      await expect(tillDriver.text(till.name).first()).toBeVisible();
+      await expect(device.locator('html')).toHaveAttribute('data-theme', theme);
+      await device.close();
+    };
+    await expectTillTheme(pos, 'grolsch-green');
+
+    const driver = new BackofficePointsOfSaleDriver(page);
+    const calls = driver.recordCalls();
+    const save = async () => {
+      await driver.button('Save changes').click();
+      await expect(driver.settings().getByText('Point of sale saved.')).toBeVisible();
+    };
+    await driver.signIn(admin, `${DIRECTORY}/${pos.id}`);
+    await expect(driver.settings().getByText('Follows the owner, now Grolsch green.')).toBeVisible();
+    await driver.choose('Theme', 'IVV navy');
+    await expect(driver.settings().getByText('Only applies to this till.')).toBeVisible();
+    await save();
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s12-theme.png');
+    expect((await scenario.inspectPos(pos.id)).pos.themeOverride).toBe('ivv-navy');
+    expect((await scenario.inspectPos(other.id)).pos.themeOverride).toBeNull();
+    await expectTillTheme(pos, 'ivv-navy');
+    await expectTillTheme(other, 'grolsch-green');
+
+    await driver.checkbox('Require buyer sign-in (self-service)').click();
+    await save();
+    await expectTillTheme(pos, 'ivv-navy');
+
+    await driver.choose('Theme', 'Automatic');
+    await expect(driver.settings().getByText('Self-service tills show SudoSOS red.')).toBeVisible();
+    await save();
+    expect((await scenario.inspectPos(pos.id)).pos.themeOverride).toBeNull();
+    await expectTillTheme(pos, 'sudosos-red');
+
+    await tills.close();
+    expectNoForbidden(calls);
   });
 });

@@ -352,6 +352,7 @@
       "organId": "Orgaan",
       "organName": "Naam van orgaan",
       "theme": "Thema",
+      "themeOverride": "Eigen thema",
       "themeTier": "Themaniveau",
       "duration": "Duur (seconden)",
       "startDate": "Begin",
