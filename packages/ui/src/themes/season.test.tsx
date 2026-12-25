@@ -109,7 +109,11 @@ describe('seasonOn', () => {
     [new Date(2027, 2, 14, 23, 59), 'piday'],
     [new Date(2027, 2, 15), null],
     [new Date(2027, 5, 27, 23, 59), 'exams'],
+    [new Date(2027, 5, 28), 'gewisbirthday'],
+    [new Date(2027, 5, 28, 23, 59), 'gewisbirthday'],
     [new Date(2027, 5, 29), 'exams'],
+    [new Date(2026, 5, 28), 'gewisbirthday'],
+    [new Date(2027, 7, 22, 23, 59), null],
   ])('on %s is %s', (date, season) => {
     expect(seasonOn(date)).toBe(season);
   });

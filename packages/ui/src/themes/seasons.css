@@ -370,6 +370,36 @@
   --season-glow: #ffd98a;
 }
 
+:root[data-season='gewisbirthday'] {
+  --surface-background: #fdf3f2;
+  --surface-muted: #fbeeed;
+  --surface-border: #efd2cf;
+
+  --season-drift: #f5c4be;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #f7c3bd;
+  --season-scene: #c8102e;
+  --season-scene-far: #f0c4be;
+  --season-accent: #f2b632;
+  --season-glow: #ffe08a;
+}
+
+:root.dark[data-season='gewisbirthday'] {
+  --surface-background: #140809;
+  --surface-card: #201113;
+  --surface-muted: #331e21;
+  --surface-muted-foreground: #d4b9b8;
+  --surface-border: #48292d;
+
+  --season-drift: #6a2a2c;
+  --season-drift-far: #544815;
+  --season-drift-middle: #573a20;
+  --season-scene: #b01c30;
+  --season-scene-far: #5a2227;
+  --season-accent: #dcae40;
+  --season-glow: #ffe08a;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
   :root.dark[data-season='newyear'] {
     --surface-glass: rgba(17, 20, 40, 0.82);
@@ -377,6 +407,10 @@
 
   :root.dark[data-season='piday'] {
     --surface-glass: rgba(31, 22, 16, 0.82);
+  }
+
+  :root.dark[data-season='gewisbirthday'] {
+    --surface-glass: rgba(32, 17, 19, 0.82);
   }
 
   :root.dark[data-season='christmas'] {
@@ -742,4 +776,24 @@
 
 :root[data-season='piday'] .sudosos-drift[data-depth='near'] {
   --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='gewisbirthday'] header {
+  --season-drift-far: #fff0b3;
+  --season-drift-middle: #ffd9b0;
+}
+
+:root[data-season='gewisbirthday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='gewisbirthday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cg transform='translate(41 52) rotate(30) scale(0.75)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(55) scale(0.6)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-40) scale(0.8)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(70) scale(0.65)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-65) scale(0.6)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-20) scale(0.75)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='gewisbirthday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E");
+  --drift-direction: reverse;
 }

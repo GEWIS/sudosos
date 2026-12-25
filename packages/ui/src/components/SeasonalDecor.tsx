@@ -1,6 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { useToday } from '../lib/use-today';
 import { useSeason, type Season } from '../themes/season';
+import { GEWIS_CREST_PATH } from './gewis-crest-path';
 
 interface DecorProps {
   className?: string;
@@ -286,6 +288,25 @@ const NUMBER_LINE_MARKS = [
   { value: 4, label: '4' },
 ].map(({ value, label }) => ({ x: NUMBER_LINE_START + value * WHEEL_DIAMETER, label }));
 const PI_IN_DIGITS = '3.14159265358979323846264338327950288419716939937510';
+
+const CANDLES = 'h13v-9q2-6 4 0v9h13';
+const CANDLE_BANK_PATH = `M0 20V18${CANDLES.repeat(40)}V20Z`;
+const CANDLE_CAP_PATH = `M0 20${CANDLES.repeat(40)}Z`;
+
+const GEWIS_FOUNDING_YEAR = 1982;
+const CAKE_PRESENTS = [
+  { x: 322, y: 150, width: 44, height: 38, color: '#3F6FB5' },
+  { x: 372, y: 150, width: 34, height: 52, color: '#2F7D4F' },
+  { x: 330, y: 112, width: 30, height: 24, color: '#8E5BB5' },
+  { x: 846, y: 150, width: 40, height: 46, color: '#8E5BB5' },
+  { x: 892, y: 150, width: 48, height: 32, color: '#3F6FB5' },
+];
+const PARTY_BALLOONS = [
+  { x: 976, y: 62, color: 'fill-season-scene' },
+  { x: 1016, y: 36, color: 'fill-season-accent' },
+  { x: 1058, y: 58, color: 'fill-[#3F6FB5]' },
+  { x: 1016, y: 88, color: 'fill-white' },
+];
 
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
@@ -1334,6 +1355,108 @@ function PiScene({ className }: DecorProps) {
   );
 }
 
+function AgeCandle({ x, digit }: { x: number; digit: string }) {
+  return (
+    <g transform={`translate(${x} -98)`}>
+      <path className="fill-season-accent" d="M0-46C7-38 6-30 0-30S-7-38 0-46Z" />
+      <path className="stroke-muted-foreground" d="M0-31V-25" strokeWidth="1.5" />
+      <text
+        className="fill-season-scene font-sans font-extrabold"
+        fontSize="36"
+        stroke="#FFFFFF"
+        strokeWidth="4"
+        paintOrder="stroke"
+        textAnchor="middle"
+      >
+        {digit}
+      </text>
+    </g>
+  );
+}
+
+function BirthdayCake() {
+  const age = new Date(useToday()).getFullYear() - GEWIS_FOUNDING_YEAR;
+  return (
+    <g transform="translate(176 150)">
+      {[...String(age)].map((digit, index, digits) => (
+        <AgeCandle digit={digit} key={index} x={(index - (digits.length - 1) / 2) * 27} />
+      ))}
+      <rect fill="#FBEBDD" height="44" rx="5" width="116" x="-58" y="-98" />
+      <path
+        className="fill-season-scene"
+        d="M-58-90Q-58-98-50-98H50Q58-98 58-90V-82Q51-72 44-82 37-92 30-80 22-68 15-82 8-92 0-80-8-68-15-82-22-92-30-80-37-70-44-82-51-90-58-80Z"
+      />
+      <rect fill="#F7DFCB" height="48" rx="5" width="172" x="-86" y="-54" />
+      <path
+        className="fill-season-scene"
+        d="M-86-46Q-86-54-78-54H78Q86-54 86-46V-38Q78-26 70-38 62-48 54-36 45-24 36-38 28-48 18-36 9-24 0-38-9-48-18-36-27-24-36-38-45-48-54-36-62-26-70-38-78-46-86-36Z"
+      />
+      <path d="M-80-16H80" stroke="#FFFFFF" strokeDasharray="1 9" strokeLinecap="round" strokeWidth="6" />
+      <path d="M-102-6H102L92 0H-92Z" fill="#8894A3" />
+    </g>
+  );
+}
+
+function CrestFlag() {
+  return (
+    <g transform="translate(1150 22)">
+      <path d="M0-6V128" stroke="#8894A3" strokeWidth="3" />
+      <circle cy="-8" fill="#F2B632" r="4" />
+      <path d="M0 0Q-18-7-36 0T-72 0V62Q-54 69-36 62T0 62Z" fill="#C8102E" />
+      <path d={GEWIS_CREST_PATH} fill="#FFFFFF" transform="translate(-74 -6) scale(.5)" />
+    </g>
+  );
+}
+
+function BirthdayScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 172"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <BirthdayCake />
+        {CAKE_PRESENTS.map((present) => (
+          <Present key={`${present.x}${present.y}`} {...present} />
+        ))}
+        {PARTY_BALLOONS.map(({ x, y, color }) => (
+          <g key={`${x}-${y}`}>
+            <path
+              className="stroke-muted-foreground"
+              d={`M${x} ${y + 28}Q${x} 126 1016 148`}
+              fill="none"
+              strokeWidth="1.2"
+            />
+            <g transform={`translate(${x} ${y})`}>
+              <path
+                className={color}
+                d="M0 24C-24 14-24-26 0-26S24 14 0 24L4 29H-4Z"
+                stroke="#A9B4C1"
+                strokeWidth="0.75"
+              />
+              <path d="M-10-12Q-9-19-3-20" fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeOpacity="0.6" strokeWidth="3" />
+            </g>
+          </g>
+        ))}
+        <path d="M1006 138H1026L1030 150H1002Z" fill="#8894A3" />
+        <CrestFlag />
+        <path className="fill-season-scene-far" d="M0 150H1200V172H0Z" />
+        <path
+          className="stroke-season-scene"
+          d={`M0 156${'q15 14 30 0'.repeat(40)}`}
+          fill="none"
+          strokeWidth="2.5"
+        />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -1641,6 +1764,24 @@ function PieHat({ className }: DecorProps) {
   );
 }
 
+function CandleBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={CANDLE_BANK_PATH} />;
+}
+
+function CandleCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={CANDLE_CAP_PATH} />;
+}
+
+function PartyHat({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M4 0 14-20 24 0Q14 3 4 0Z" fill="#C8102E" />
+      <path d="M11-14 17.8-12.4 19.6-8.8 8.6-9.2ZM6.4-4.8 21.8-4.4 23.4-1.2 4.6-1.2Z" fill="#FFFFFF" />
+      <circle cx="14" cy="-20" fill="#F2B632" r="2.8" />
+    </g>
+  );
+}
+
 const SEASON_DECOR = {
   newyear: {
     weather: Drift,
@@ -1711,6 +1852,13 @@ const SEASON_DECOR = {
     bank: CloudBank,
     cap: CloudCap,
     hat: DaisyCrown,
+  },
+  gewisbirthday: {
+    weather: Drift,
+    scene: BirthdayScene,
+    bank: CandleBank,
+    cap: CandleCap,
+    hat: PartyHat,
   },
   halloween: {
     weather: Drift,
