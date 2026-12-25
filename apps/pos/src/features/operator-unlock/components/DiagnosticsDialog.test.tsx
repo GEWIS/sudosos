@@ -147,6 +147,8 @@ function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): Diagnostics
     online: true,
     colorMode: 'light',
     onColorModeChange: vi.fn(),
+    seasonChoice: 'auto',
+    onSeasonChoiceChange: vi.fn(),
     onReconnectLive: vi.fn(),
     onRefreshToken: vi.fn(),
     onReloadCatalog: vi.fn(),
@@ -221,6 +223,23 @@ describe('DiagnosticsDialog', () => {
     expect(onColorModeChange).toHaveBeenCalledWith('dark');
     act(() => lightBtn.click());
     expect(onColorModeChange).toHaveBeenCalledWith('light');
+  });
+
+  it('shows the chosen seasonal theme and reports another choice', () => {
+    const onSeasonChoiceChange = vi.fn();
+    render(<DiagnosticsDialog {...baseProps({ onSeasonChoiceChange })} />);
+    const select = document.querySelector('[role="combobox"][aria-label="Seasonal theme"]')!;
+    expect(select.textContent).toBe('Automatic');
+    act(() => {
+      select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    const christmas = [...document.querySelectorAll('[role="option"]')].find(
+      (option) => option.textContent === 'Christmas',
+    )!;
+    act(() => {
+      christmas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onSeasonChoiceChange).toHaveBeenCalledWith('christmas');
   });
 
   it('highlights expiring and expired tokens, handles unknown tokens, and renders all socket states and offline mode', () => {

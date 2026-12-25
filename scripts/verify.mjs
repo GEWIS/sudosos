@@ -335,6 +335,9 @@ async function main() {
       outDir: path.join(scratchDir, 'dist', name),
     }));
 
+    // The seasonal theme follows the calendar, which would change every proof screenshot in December.
+    const baseBuildEnv = { ...process.env, VITE_SEASONAL_THEME: 'off' };
+
     // Let every build exit before cleanup can remove its output directory.
     const builds = await Promise.allSettled([
       execFileAsync(tscBin, ['-p', 'tsconfig.verify.json'], { cwd: backendDir }).then(() => {
@@ -348,7 +351,7 @@ async function main() {
         const buildEnv =
           name === 'wallet'
             ? {
-                ...process.env,
+                ...baseBuildEnv,
                 VITE_WALLET_TRIAL: 'true',
                 FINANCIAL_RESPONSIBLE: '',
                 VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test',
@@ -357,12 +360,12 @@ async function main() {
               }
             : name === 'backoffice'
               ? {
-                  ...process.env,
+                  ...baseBuildEnv,
                   VITE_WALLET_TRIAL: 'true',
                   FINANCIAL_RESPONSIBLE: '',
                   VITE_APP_TREASURER_EMAIL: 'treasurer+wallet@example.test',
                 }
-              : process.env;
+              : baseBuildEnv;
         return execFileAsync(
           path.join(dir, 'node_modules', '.bin', 'vite'),
           ['build', '--bypass-lock', '--outDir', outDir, '--logLevel', 'error'],

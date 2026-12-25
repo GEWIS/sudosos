@@ -1,8 +1,9 @@
 import type { BannerResponse } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { SEASONS } from '@sudosos/ui';
 import { I18nextProvider } from 'react-i18next';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { emptyKeypad } from '../hooks/keypad.pure';
@@ -211,6 +212,177 @@ export const WrongOnTablet: Story = {
   render: () => screen(states.wrong, { selfService: false }),
 };
 
+export const Christmas: Story = { ...Empty, globals: { season: 'christmas' } };
+
+export const ChristmasDark: Story = { ...Empty, globals: { season: 'christmas', mode: 'dark' } };
+
+export const ChristmasOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'christmas', viewport: { value: 'tillTablet' } },
+};
+
+export const Carnaval: Story = { ...Empty, globals: { season: 'carnaval' } };
+
+export const CarnavalDark: Story = { ...Empty, globals: { season: 'carnaval', mode: 'dark' } };
+
+export const CarnavalOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'carnaval', viewport: { value: 'tillTablet' } },
+};
+
+export const Valentine: Story = { ...Empty, globals: { season: 'valentine' } };
+
+export const ValentineDark: Story = { ...Empty, globals: { season: 'valentine', mode: 'dark' } };
+
+export const ValentineOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'valentine', viewport: { value: 'tillTablet' } },
+};
+
+export const GoodFriday: Story = { ...Empty, globals: { season: 'goodfriday' } };
+
+export const GoodFridayDark: Story = {
+  ...Empty,
+  globals: { season: 'goodfriday', mode: 'dark' },
+};
+
+export const GoodFridayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'goodfriday', viewport: { value: 'tillTablet' } },
+};
+
+export const Easter: Story = { ...Empty, globals: { season: 'easter' } };
+
+export const EasterDark: Story = { ...Empty, globals: { season: 'easter', mode: 'dark' } };
+
+export const EasterOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'easter', viewport: { value: 'tillTablet' } },
+};
+
+export const KingsDay: Story = { ...Empty, globals: { season: 'kingsday' } };
+
+export const KingsDayDark: Story = { ...Empty, globals: { season: 'kingsday', mode: 'dark' } };
+
+export const KingsDayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'kingsday', viewport: { value: 'tillTablet' } },
+};
+
+export const LiberationDay: Story = { ...Empty, globals: { season: 'liberationday' } };
+
+export const LiberationDayDark: Story = {
+  ...Empty,
+  globals: { season: 'liberationday', mode: 'dark' },
+};
+
+export const LiberationDayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'liberationday', viewport: { value: 'tillTablet' } },
+};
+
+export const AscensionDay: Story = { ...Empty, globals: { season: 'ascension' } };
+
+export const AscensionDayDark: Story = {
+  ...Empty,
+  globals: { season: 'ascension', mode: 'dark' },
+};
+
+export const AscensionDayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'ascension', viewport: { value: 'tillTablet' } },
+};
+
+export const Halloween: Story = { ...Empty, globals: { season: 'halloween' } };
+
+export const HalloweenDark: Story = { ...Empty, globals: { season: 'halloween', mode: 'dark' } };
+
+export const HalloweenOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'halloween', viewport: { value: 'tillTablet' } },
+};
+
+export const Sinterklaas: Story = { ...Empty, globals: { season: 'sinterklaas' } };
+
+export const SinterklaasDark: Story = {
+  ...Empty,
+  globals: { season: 'sinterklaas', mode: 'dark' },
+};
+
+export const SinterklaasOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'sinterklaas', viewport: { value: 'tillTablet' } },
+};
+
+export const ExamWeeks: Story = { ...Empty, globals: { season: 'exams' } };
+
+export const ExamWeeksDark: Story = { ...Empty, globals: { season: 'exams', mode: 'dark' } };
+
+export const ExamWeeksOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'exams', viewport: { value: 'tillTablet' } },
+};
+
+export const NewYear: Story = {
+  ...Empty,
+  globals: { season: 'newyear' },
+};
+
+export const NewYearDark: Story = {
+  ...Empty,
+  globals: { season: 'newyear', mode: 'dark' },
+};
+
+export const NewYearOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'newyear', viewport: { value: 'tillTablet' } },
+};
+
+export const PiDay: Story = {
+  ...Empty,
+  globals: { season: 'piday' },
+};
+
+export const PiDayDark: Story = {
+  ...Empty,
+  globals: { season: 'piday', mode: 'dark' },
+};
+
+export const PiDayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'piday', viewport: { value: 'tillTablet' } },
+};
+
+export const GewisBirthday: Story = {
+  ...Empty,
+  globals: { season: 'gewisbirthday' },
+};
+
+export const GewisBirthdayDark: Story = {
+  ...Empty,
+  globals: { season: 'gewisbirthday', mode: 'dark' },
+};
+
+export const GewisBirthdayOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'gewisbirthday', viewport: { value: 'tillTablet' } },
+};
+
+export const IntroWeek: Story = {
+  ...Empty,
+  globals: { season: 'introweek' },
+};
+
+export const IntroWeekDark: Story = {
+  ...Empty,
+  globals: { season: 'introweek', mode: 'dark' },
+};
+
+export const IntroWeekOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'introweek', viewport: { value: 'tillTablet' } },
+};
+
 export const EveryStateKeepsTheKeysInPlace: Story = {
   parameters: {
     a11y: {
@@ -291,5 +463,24 @@ export const WithBanner: Story = {
     expect(Math.abs(strip.y - 849)).toBeLessThanOrEqual(8);
     expect(strip.width).toBe(1240);
     expect(strip.height).toBe(155);
+  },
+};
+
+export const SeasonStandsOnTheBanner: Story = {
+  ...WithBanner,
+  globals: { season: 'christmas' },
+  play: async ({ canvasElement }) => {
+    const main = canvasElement.querySelector('main')!;
+    const strip = within(canvasElement).getByTestId('banner-strip').getBoundingClientRect();
+    for (const season of SEASONS) {
+      document.documentElement.dataset.season = season;
+      await waitFor(async () => {
+        const drawing = [...main.querySelectorAll(':scope > [aria-hidden="true"] svg')].at(-1)!;
+        const { bottom } = drawing.closest('[aria-hidden="true"]')!.getBoundingClientRect();
+        await expect(bottom).toBe(strip.top);
+      });
+      await expect(keyBoxes(main)).toEqual(contract);
+    }
+    document.documentElement.dataset.season = 'christmas';
   },
 };

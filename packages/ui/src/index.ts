@@ -131,6 +131,7 @@ export {
   type StoryDeckProps,
 } from './components/StoryDeck';
 export { Switch, type SwitchProps } from './components/Switch';
+export { SeasonalDecor, SeasonalStage, type SeasonalDecorProps } from './components/SeasonalDecor';
 export { ThemeSwatchGroup, type ThemeSwatchGroupProps } from './components/ThemeSwatchGroup';
 export {
   Tabs,
@@ -182,6 +183,19 @@ export {
   type TillTransitionType,
   type ViewTransitionType,
 } from './lib/view-transitions';
+export {
+  applySeason,
+  getSeasonChoice,
+  isSeasonChoice,
+  SEASON_CHOICES,
+  SEASONS,
+  setSeasonChoice,
+  useApplySeason,
+  useSeason,
+  useSeasonChoice,
+  type Season,
+  type SeasonChoice,
+} from './themes/season';
 export {
   applyTheme,
   GEWIS_THEMES,

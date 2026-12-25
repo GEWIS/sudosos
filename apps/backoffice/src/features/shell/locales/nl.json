@@ -18,6 +18,26 @@
     "drawerDescription": "Navigeer tussen onderdelen van de backoffice.",
     "overview": "Overzicht"
   },
+  "season": {
+    "title": "Seizoensthema",
+    "auto": "Automatisch",
+    "off": "Uit",
+    "newyear": "Oud en nieuw",
+    "christmas": "Kerst",
+    "carnaval": "Carnaval",
+    "valentine": "Valentijn",
+    "piday": "Pi-dag",
+    "goodfriday": "Goede Vrijdag",
+    "easter": "Pasen",
+    "kingsday": "Koningsdag",
+    "liberationday": "Bevrijdingsdag",
+    "ascension": "Hemelvaartsdag",
+    "gewisbirthday": "Verjaardag van GEWIS",
+    "introweek": "Introweek",
+    "halloween": "Halloween",
+    "sinterklaas": "Sinterklaas",
+    "exams": "Tentamenweken"
+  },
   "login": {
     "title": "Inloggen bij Backoffice",
     "ldapToggle": "Inloggen met GEWIS LDAP"

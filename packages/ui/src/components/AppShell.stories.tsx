@@ -35,7 +35,7 @@ export const LinkedBrand: Story = {
           <a href="#home" />
         </BrandLockup>
       }
-      className="static"
+      className="relative"
     />
   ),
   play: async ({ canvasElement }) => {

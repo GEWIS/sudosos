@@ -1,0 +1,853 @@
+/*
+ * A season sits on top of the GEWIS theme: it changes surfaces and adds decoration, but leaves the
+ * brand and status colours alone. `:root[data-season]` outranks `:root` and `.dark` in tokens.css.
+ */
+@theme inline {
+  --color-season-drift: var(--season-drift);
+  --color-season-scene: var(--season-scene);
+  --color-season-scene-far: var(--season-scene-far);
+  --color-season-accent: var(--season-accent);
+  --color-season-glow: var(--season-glow);
+}
+
+:root[data-season='christmas'] {
+  --surface-background: #edf4fb;
+  --surface-muted: #edf3fa;
+  --surface-border: #d3e0ed;
+
+  --season-drift: #b4cee6;
+  --season-scene: #cfdfee;
+  --season-scene-far: #dfeaf5;
+  --season-accent: #a3c4b5;
+}
+
+:root.dark[data-season='christmas'] {
+  --surface-background: #0a101c;
+  --surface-card: #131b2a;
+  --surface-muted: #1e293b;
+  --surface-muted-foreground: #a9bace;
+  --surface-border: #28364b;
+
+  --season-drift: #34445b;
+  --season-scene: #24334a;
+  --season-scene-far: #1b273a;
+  --season-accent: #1f4238;
+}
+
+:root[data-season='valentine'] {
+  --surface-background: #fdf2f6;
+  --surface-muted: #fcf0f4;
+  --surface-border: #f0d3de;
+
+  --season-drift: #f4c0d0;
+  --season-scene: #efb7ca;
+  --season-scene-far: #f5cddb;
+  --season-accent: #e59ab3;
+}
+
+:root.dark[data-season='valentine'] {
+  --surface-background: #160b11;
+  --surface-card: #21131b;
+  --surface-muted: #33202a;
+  --surface-muted-foreground: #ccb2bd;
+  --surface-border: #452d39;
+
+  --season-drift: #5c2f42;
+  --season-scene: #5a2b3e;
+  --season-scene-far: #472333;
+  --season-accent: #75324b;
+}
+
+:root[data-season='carnaval'] {
+  --surface-background: #fff7ef;
+  --surface-muted: #fdf1e4;
+  --surface-border: #efd6bb;
+
+  --season-drift: #f9c9a0;
+  --season-drift-far: #f9c9a0;
+  --season-drift-middle: #b3cdf0;
+  --season-scene: #f07d1a;
+  --season-scene-far: #ffd45c;
+  --season-accent: #2b62b8;
+}
+
+:root.dark[data-season='carnaval'] {
+  --surface-background: #0b0f1a;
+  --surface-card: #141a28;
+  --surface-muted: #20293b;
+  --surface-muted-foreground: #adbbd0;
+  --surface-border: #2c384d;
+
+  --season-drift: #613b14;
+  --season-drift-far: #613b14;
+  --season-drift-middle: #24406e;
+  --season-scene: #d96f1a;
+  --season-scene-far: #f0c04a;
+  --season-accent: #3d6fc4;
+}
+
+:root[data-season='halloween'] {
+  --surface-background: #f8f4fc;
+  --surface-muted: #f4eefa;
+  --surface-border: #e0d3ec;
+
+  --season-drift: #d3c3ec;
+  --season-drift-far: #f9c9a0;
+  --season-scene: #f08a24;
+  --season-scene-far: #d9701a;
+  --season-accent: #d6c7ed;
+  --season-glow: #4a2208;
+}
+
+:root.dark[data-season='halloween'] {
+  --surface-background: #0f0a17;
+  --surface-card: #1a1326;
+  --surface-muted: #281e38;
+  --surface-muted-foreground: #bfb2d4;
+  --surface-border: #382b4d;
+
+  --season-drift: #473363;
+  --season-drift-far: #613b14;
+  --season-scene: #e07b1c;
+  --season-scene-far: #b85c12;
+  --season-accent: #a795c9;
+  --season-glow: #ffdf70;
+}
+
+:root[data-season='easter'] {
+  --surface-background: #f6faee;
+  --surface-muted: #f1f6e6;
+  --surface-border: #d8e5c1;
+
+  --season-drift: #f7c6d4;
+  --season-drift-far: #f3dd8a;
+  --season-scene: #86bd5b;
+  --season-scene-far: #b5da97;
+  --season-accent: #ee7fa0;
+  --season-glow: #ffd45c;
+}
+
+:root.dark[data-season='easter'] {
+  --surface-background: #0b120c;
+  --surface-card: #141d15;
+  --surface-muted: #212c21;
+  --surface-muted-foreground: #b3c4b2;
+  --surface-border: #2f3e2f;
+
+  --season-drift: #5c2f42;
+  --season-drift-far: #544815;
+  --season-scene: #3d6e36;
+  --season-scene-far: #294a26;
+  --season-accent: #c0587a;
+  --season-glow: #dcae40;
+}
+
+:root[data-season='kingsday'] {
+  --surface-background: #fff4e5;
+  --surface-muted: #fff0de;
+  --surface-border: #f4d5ae;
+
+  --season-drift: #fbc893;
+  --season-drift-far: #b3cdf0;
+  --season-drift-middle: #f7c3bd;
+  --season-scene: #f08a24;
+  --season-scene-far: #f7b063;
+  --season-accent: #d9671c;
+  --season-glow: #fff1dc;
+}
+
+:root.dark[data-season='kingsday'] {
+  --surface-background: #150e07;
+  --surface-card: #20160c;
+  --surface-muted: #322312;
+  --surface-muted-foreground: #d2bd9e;
+  --surface-border: #46321b;
+
+  --season-drift: #6b3f10;
+  --season-drift-far: #24406e;
+  --season-drift-middle: #6a2a26;
+  --season-scene: #b5651a;
+  --season-scene-far: #8f5016;
+  --season-accent: #743d13;
+  --season-glow: #ffdc8c;
+}
+
+:root[data-season='sinterklaas'] {
+  --surface-background: #fbf4f0;
+  --surface-muted: #f9efea;
+  --surface-border: #e8d0c7;
+
+  --season-drift: #f5c4be;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #e4cbb0;
+  --season-scene: #6fa3cf;
+  --season-scene-far: #abcce6;
+  --season-accent: #d8d0d3;
+  --season-glow: #ffd45c;
+}
+
+:root.dark[data-season='sinterklaas'] {
+  --surface-background: #140a0c;
+  --surface-card: #1f1215;
+  --surface-muted: #302024;
+  --surface-muted-foreground: #d0b9b7;
+  --surface-border: #44292e;
+
+  --season-drift: #6a2a2c;
+  --season-drift-far: #544815;
+  --season-drift-middle: #573a20;
+  --season-scene: #2b5273;
+  --season-scene-far: #1f3d57;
+  --season-accent: #50444a;
+  --season-glow: #ffd45c;
+}
+
+:root[data-season='liberationday'] {
+  --surface-background: #f1f6fd;
+  --surface-muted: #edf3fc;
+  --surface-border: #cfdcef;
+
+  --season-drift: #bdd0ec;
+  --season-drift-far: #f7c3bd;
+  --season-drift-middle: #b3cdf0;
+  --season-scene: #2b62b8;
+  --season-scene-far: #8cc063;
+  --season-accent: #d02a3a;
+  --season-glow: #ffd45c;
+}
+
+:root.dark[data-season='liberationday'] {
+  --surface-background: #090e1a;
+  --surface-card: #121a2b;
+  --surface-muted: #1d283e;
+  --surface-muted-foreground: #abbbd4;
+  --surface-border: #283652;
+
+  --season-drift: #2f4466;
+  --season-drift-far: #63302c;
+  --season-drift-middle: #24406e;
+  --season-scene: #2f5fae;
+  --season-scene-far: #3d6e36;
+  --season-accent: #b02c39;
+  --season-glow: #ffd45c;
+}
+
+:root[data-season='exams'] {
+  --surface-background: #f4f7fb;
+  --surface-muted: #eff3f9;
+  --surface-border: #d4dce9;
+
+  --season-drift: #c3d1e6;
+  --season-scene: #4a6fa5;
+  --season-scene-far: #d9b48a;
+  --season-accent: #d0605e;
+  --season-glow: #ffd45c;
+}
+
+:root.dark[data-season='exams'] {
+  --surface-background: #0c1411;
+  --surface-card: #14211c;
+  --surface-muted: #20302a;
+  --surface-muted-foreground: #b2c5bb;
+  --surface-border: #2d4239;
+
+  --season-drift: #344a42;
+  --season-scene: #4a6fa5;
+  --season-scene-far: #6b4e37;
+  --season-accent: #b9514f;
+  --season-glow: #ffd45c;
+}
+
+:root[data-season='ascension'] {
+  --surface-background: #fbf8ec;
+  --surface-muted: #f8f4e4;
+  --surface-border: #e6dfc0;
+
+  --season-drift: #d3d6e8;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #b9d6ec;
+  --season-scene: #7fb56a;
+  --season-scene-far: #bcdaa4;
+  --season-accent: #ffe9b8;
+  --season-glow: #ffc64d;
+}
+
+:root.dark[data-season='ascension'] {
+  --surface-background: #0e0f1f;
+  --surface-card: #17192e;
+  --surface-muted: #252844;
+  --surface-muted-foreground: #b8bbd8;
+  --surface-border: #33375a;
+
+  --season-drift: #3e4268;
+  --season-drift-far: #544815;
+  --season-drift-middle: #2b4a66;
+  --season-scene: #2f5a3a;
+  --season-scene-far: #24452f;
+  --season-accent: #4a3a4e;
+  --season-glow: #f2a94a;
+}
+
+:root[data-season='goodfriday'] {
+  --surface-background: #f5f3f8;
+  --surface-muted: #f2eff6;
+  --surface-border: #dbd5e4;
+
+  --season-drift: #d6cfe2;
+  --season-scene: #a599b8;
+  --season-scene-far: #c9c0d7;
+  --season-accent: #64577a;
+  --season-glow: #f1dcc4;
+}
+
+:root.dark[data-season='goodfriday'] {
+  --surface-background: #0e0c13;
+  --surface-card: #18151f;
+  --surface-muted: #26222f;
+  --surface-muted-foreground: #bbb4c8;
+  --surface-border: #352f42;
+
+  --season-drift: #3f384f;
+  --season-scene: #332c42;
+  --season-scene-far: #292336;
+  --season-accent: #8d80a5;
+  --season-glow: #5c4742;
+}
+
+:root[data-season='newyear'] {
+  --surface-background: #f3f4fb;
+  --surface-muted: #eff0f9;
+  --surface-border: #d5d8ea;
+
+  --season-drift: #c5cdec;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #f3dd8a;
+  --season-scene: #56628f;
+  --season-scene-far: #bcc4e2;
+  --season-accent: #e0a21b;
+  --season-glow: #ffe08a;
+}
+
+:root.dark[data-season='newyear'] {
+  --surface-background: #080a18;
+  --surface-card: #111428;
+  --surface-muted: #1d2140;
+  --surface-muted-foreground: #b2b8d8;
+  --surface-border: #2a3058;
+
+  --season-drift: #3a4270;
+  --season-drift-far: #544815;
+  --season-drift-middle: #544815;
+  --season-scene: #303a70;
+  --season-scene-far: #1d2448;
+  --season-accent: #f2b632;
+  --season-glow: #ffe08a;
+}
+
+:root[data-season='piday'] {
+  --surface-background: #fdf6ec;
+  --surface-muted: #faf0e2;
+  --surface-border: #ecd9bd;
+
+  --season-drift: #ecd0a6;
+  --season-scene: #b5773a;
+  --season-scene-far: #d9b48a;
+  --season-accent: #c8443c;
+  --season-glow: #ffd98a;
+}
+
+:root.dark[data-season='piday'] {
+  --surface-background: #140d08;
+  --surface-card: #1f1610;
+  --surface-muted: #30231a;
+  --surface-muted-foreground: #d0bca6;
+  --surface-border: #443324;
+
+  --season-drift: #57401f;
+  --season-scene: #a86c33;
+  --season-scene-far: #6b4e37;
+  --season-accent: #c9564f;
+  --season-glow: #ffd98a;
+}
+
+:root[data-season='gewisbirthday'] {
+  --surface-background: #fdf3f2;
+  --surface-muted: #fbeeed;
+  --surface-border: #efd2cf;
+
+  --season-drift: #f5c4be;
+  --season-drift-far: #f3dd8a;
+  --season-drift-middle: #f7c3bd;
+  --season-scene: #c8102e;
+  --season-scene-far: #f0c4be;
+  --season-accent: #f2b632;
+  --season-glow: #ffe08a;
+}
+
+:root.dark[data-season='gewisbirthday'] {
+  --surface-background: #140809;
+  --surface-card: #201113;
+  --surface-muted: #331e21;
+  --surface-muted-foreground: #d4b9b8;
+  --surface-border: #48292d;
+
+  --season-drift: #6a2a2c;
+  --season-drift-far: #544815;
+  --season-drift-middle: #573a20;
+  --season-scene: #b01c30;
+  --season-scene-far: #5a2227;
+  --season-accent: #dcae40;
+  --season-glow: #ffe08a;
+}
+
+:root[data-season='introweek'] {
+  --surface-background: #eefaf8;
+  --surface-muted: #e8f6f3;
+  --surface-border: #c8e3dd;
+
+  --season-drift: #a9dccf;
+  --season-drift-far: #f9c9a0;
+  --season-drift-middle: #b3cdf0;
+  --season-scene: #6fb55f;
+  --season-scene-far: #aeda98;
+  --season-accent: #1f9e8f;
+  --season-glow: #ffd45c;
+}
+
+:root.dark[data-season='introweek'] {
+  --surface-background: #07130f;
+  --surface-card: #10201b;
+  --surface-muted: #1c302a;
+  --surface-muted-foreground: #adc8be;
+  --surface-border: #29443b;
+
+  --season-drift: #24504a;
+  --season-drift-far: #613b14;
+  --season-drift-middle: #24406e;
+  --season-scene: #2f6a38;
+  --season-scene-far: #214a2b;
+  --season-accent: #1f8376;
+  --season-glow: #ffd45c;
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  :root.dark[data-season='newyear'] {
+    --surface-glass: rgba(17, 20, 40, 0.82);
+  }
+
+  :root.dark[data-season='piday'] {
+    --surface-glass: rgba(31, 22, 16, 0.82);
+  }
+
+  :root.dark[data-season='gewisbirthday'] {
+    --surface-glass: rgba(32, 17, 19, 0.82);
+  }
+
+  :root.dark[data-season='introweek'] {
+    --surface-glass: rgba(16, 32, 27, 0.82);
+  }
+
+  :root.dark[data-season='christmas'] {
+    --surface-glass: rgba(19, 27, 42, 0.82);
+  }
+
+  :root.dark[data-season='carnaval'] {
+    --surface-glass: rgba(20, 26, 40, 0.82);
+  }
+
+  :root.dark[data-season='easter'] {
+    --surface-glass: rgba(20, 29, 21, 0.82);
+  }
+
+  :root.dark[data-season='kingsday'] {
+    --surface-glass: rgba(32, 22, 12, 0.82);
+  }
+
+  :root.dark[data-season='sinterklaas'] {
+    --surface-glass: rgba(31, 18, 21, 0.82);
+  }
+
+  :root.dark[data-season='liberationday'] {
+    --surface-glass: rgba(18, 26, 43, 0.82);
+  }
+
+  :root.dark[data-season='exams'] {
+    --surface-glass: rgba(20, 33, 28, 0.82);
+  }
+
+  :root.dark[data-season='ascension'] {
+    --surface-glass: rgba(23, 25, 46, 0.82);
+  }
+
+  :root.dark[data-season='goodfriday'] {
+    --surface-glass: rgba(24, 21, 31, 0.82);
+  }
+
+  :root.dark[data-season='halloween'] {
+    --surface-glass: rgba(26, 19, 38, 0.82);
+  }
+
+  :root.dark[data-season='valentine'] {
+    --surface-glass: rgba(33, 19, 27, 0.82);
+  }
+}
+
+/*
+ * Each layer of snow or hearts is one element with a repeating mask, so the browser moves three textures
+ * instead of one element per piece. A layer moves exactly one tile, so the loop has no seam, and
+ * it starts that far above its box and wider than it, so no edge shows.
+ * A season sets the masks, and `--drift-direction: reverse` makes them rise.
+ */
+@keyframes sudosos-drift-fall {
+  to {
+    transform: translate3d(0, var(--drift-tile), 0);
+  }
+}
+
+@keyframes sudosos-drift-sway {
+  from {
+    translate: -14px 0;
+  }
+  to {
+    translate: 14px 0;
+  }
+}
+
+@keyframes sudosos-balloons-sway {
+  from {
+    rotate: -2deg;
+  }
+  to {
+    rotate: 2deg;
+  }
+}
+
+.sudosos-balloons {
+  transform-origin: bottom;
+  animation: sudosos-balloons-sway 7s ease-in-out infinite alternate;
+}
+
+@keyframes sudosos-ghosts-float {
+  to {
+    translate: 0 -14px;
+  }
+}
+
+.sudosos-ghosts {
+  animation: sudosos-ghosts-float 4s ease-in-out infinite alternate;
+}
+
+@keyframes sudosos-firework-burst {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+  30%,
+  65% {
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    scale: 1.08;
+    opacity: 0;
+  }
+}
+
+.sudosos-firework {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sudosos-firework-burst 6s ease-out infinite;
+}
+
+.sudosos-drift {
+  position: absolute;
+  inset: calc(var(--drift-tile) * -1) -20px 0;
+  background-color: currentColor;
+  mask-image: var(--drift-mask);
+  mask-size: var(--drift-tile) var(--drift-tile);
+  animation:
+    sudosos-drift-fall var(--drift-duration) linear infinite var(--drift-direction, normal),
+    sudosos-drift-sway var(--drift-sway) ease-in-out infinite alternate;
+}
+
+.sudosos-drift[data-depth='far'] {
+  --drift-tile: 180px;
+  --drift-duration: 15s;
+  --drift-sway: 9s;
+  opacity: 0.6;
+}
+
+.sudosos-drift[data-depth='middle'] {
+  --drift-tile: 290px;
+  --drift-duration: 16s;
+  --drift-sway: 7s;
+  opacity: 0.75;
+}
+
+.sudosos-drift[data-depth='near'] {
+  --drift-tile: 430px;
+  --drift-duration: 17s;
+  --drift-sway: 5s;
+}
+
+:root[data-season='christmas'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.4'/%3E%3Ccircle cx='97' cy='14' r='1.1'/%3E%3Ccircle cx='151' cy='58' r='1.5'/%3E%3Ccircle cx='64' cy='83' r='1.2'/%3E%3Ccircle cx='119' cy='112' r='1.4'/%3E%3Ccircle cx='31' cy='139' r='1.1'/%3E%3Ccircle cx='164' cy='158' r='1.3'/%3E%3C/svg%3E");
+}
+
+:root[data-season='christmas'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Ccircle cx='41' cy='52' r='2.4'/%3E%3Ccircle cx='203' cy='27' r='2'/%3E%3Ccircle cx='132' cy='121' r='2.6'/%3E%3Ccircle cx='262' cy='168' r='2.2'/%3E%3Ccircle cx='66' cy='207' r='2'/%3E%3Ccircle cx='179' cy='251' r='2.5'/%3E%3C/svg%3E");
+}
+
+:root[data-season='christmas'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='1.3' stroke-linecap='round'%3E%3Cdefs%3E%3Cg id='a'%3E%3Cpath d='M0 0V-9M-2.6-7.6 0-5.2 2.6-7.6'/%3E%3C/g%3E%3Cg id='f'%3E%3Cuse href='%23a'/%3E%3Cuse href='%23a' transform='rotate(60)'/%3E%3Cuse href='%23a' transform='rotate(120)'/%3E%3Cuse href='%23a' transform='rotate(180)'/%3E%3Cuse href='%23a' transform='rotate(240)'/%3E%3Cuse href='%23a' transform='rotate(300)'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' transform='translate(84 96) rotate(12)'/%3E%3Cuse href='%23f' transform='translate(318 187) rotate(38) scale(.8)'/%3E%3Cuse href='%23f' transform='translate(171 344) rotate(24) scale(1.15)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='valentine'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3Cpath id='h' d='M0 6C-8 0-7-6-3.5-6-1.5-6 0-4.5 0-3 0-4.5 1.5-6 3.5-6 7-6 8 0 0 6Z'/%3E%3C/defs%3E%3Cuse href='%23h' transform='translate(22 31) rotate(-12) scale(0.35)'/%3E%3Cuse href='%23h' transform='translate(97 14) rotate(8) scale(0.3)'/%3E%3Cuse href='%23h' transform='translate(151 58) rotate(16) scale(0.4)'/%3E%3Cuse href='%23h' transform='translate(64 83) rotate(-8) scale(0.3)'/%3E%3Cuse href='%23h' transform='translate(119 112) rotate(12) scale(0.38)'/%3E%3Cuse href='%23h' transform='translate(31 139) rotate(-16) scale(0.3)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='valentine'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cdefs%3E%3Cpath id='h' d='M0 6C-8 0-7-6-3.5-6-1.5-6 0-4.5 0-3 0-4.5 1.5-6 3.5-6 7-6 8 0 0 6Z'/%3E%3C/defs%3E%3Cuse href='%23h' transform='translate(41 52) rotate(14) scale(0.7)'/%3E%3Cuse href='%23h' transform='translate(203 27) rotate(-12) scale(0.6)'/%3E%3Cuse href='%23h' transform='translate(132 121) rotate(-18) scale(0.75)'/%3E%3Cuse href='%23h' transform='translate(262 168) rotate(10) scale(0.65)'/%3E%3Cuse href='%23h' transform='translate(66 207) rotate(-8) scale(0.6)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='valentine'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cdefs%3E%3Cpath id='h' d='M0 6C-8 0-7-6-3.5-6-1.5-6 0-4.5 0-3 0-4.5 1.5-6 3.5-6 7-6 8 0 0 6Z'/%3E%3C/defs%3E%3Cuse href='%23h' transform='translate(84 96) rotate(-14) scale(1.4)'/%3E%3Cuse href='%23h' transform='translate(318 187) rotate(16) scale(1.15)'/%3E%3Cuse href='%23h' transform='translate(171 344) rotate(-6) scale(1.6)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+/* The top bar keeps its brand colour in dark mode, so its confetti stays bright there too. */
+:root[data-season='carnaval'] header {
+  --season-drift-far: #ffd9a8;
+  --season-drift-middle: #bcd6ff;
+}
+
+:root[data-season='carnaval'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect x='-1.5' y='-2.5' width='3' height='5' rx='.6' transform='translate(22 31) rotate(20)'/%3E%3Crect x='-1.5' y='-2.5' width='3' height='5' rx='.6' transform='translate(151 58) rotate(65)'/%3E%3Crect x='-1.5' y='-2.5' width='3' height='5' rx='.6' transform='translate(64 83) rotate(-35)'/%3E%3Crect x='-1.5' y='-2.5' width='3' height='5' rx='.6' transform='translate(31 139) rotate(50)'/%3E%3Crect x='-1.5' y='-2.5' width='3' height='5' rx='.6' transform='translate(164 158) rotate(-15)'/%3E%3Ccircle cx='97' cy='14' r='1.8'/%3E%3Ccircle cx='119' cy='112' r='1.8'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='carnaval'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Crect x='-2.5' y='-4' width='5' height='8' rx='.6' transform='translate(41 52) rotate(30)'/%3E%3Crect x='-2.5' y='-4' width='5' height='8' rx='.6' transform='translate(132 121) rotate(-40)'/%3E%3Crect x='-2.5' y='-4' width='5' height='8' rx='.6' transform='translate(262 168) rotate(70)'/%3E%3Crect x='-2.5' y='-4' width='5' height='8' rx='.6' transform='translate(179 251) rotate(-20)'/%3E%3Ccircle cx='203' cy='27' r='3'/%3E%3Ccircle cx='66' cy='207' r='3'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='carnaval'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Crect x='-3.5' y='-5.5' width='7' height='11' rx='.6' transform='translate(84 96) rotate(-25)'/%3E%3Crect x='-3.5' y='-5.5' width='7' height='11' rx='.6' transform='translate(318 187) rotate(40)'/%3E%3Cg fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M165 330q9-7 6 4t6 4 6 4 6 4'/%3E%3Cpath d='M362 62q-9-7-6 4t-6 4-6 4-6 4'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='halloween'] header {
+  --season-drift-far: #ffd9a8;
+}
+
+:root[data-season='halloween'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.4'/%3E%3Ccircle cx='97' cy='14' r='1.1'/%3E%3Ccircle cx='151' cy='58' r='1.5'/%3E%3Ccircle cx='64' cy='83' r='1.2'/%3E%3Ccircle cx='119' cy='112' r='1.4'/%3E%3Ccircle cx='31' cy='139' r='1.1'/%3E%3Ccircle cx='164' cy='158' r='1.3'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='halloween'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cdefs%3E%3Cpath id='b' d='M0 5L-3 2Q-6 1-7 4-9 0-14 2-11-5-4-3L-2.5-6-1-4H1L2.5-6 4-3Q11-5 14 2 9 0 7 4 6 1 3 2Z'/%3E%3C/defs%3E%3Cuse href='%23b' transform='translate(41 52) rotate(-12) scale(0.5)'/%3E%3Cuse href='%23b' transform='translate(132 121) rotate(14) scale(0.6)'/%3E%3Cuse href='%23b' transform='translate(262 168) rotate(-8) scale(0.5)'/%3E%3Cuse href='%23b' transform='translate(66 207) rotate(10) scale(0.45)'/%3E%3Cuse href='%23b' transform='translate(179 251) rotate(-16) scale(0.55)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='halloween'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cdefs%3E%3Cpath id='b' d='M0 5L-3 2Q-6 1-7 4-9 0-14 2-11-5-4-3L-2.5-6-1-4H1L2.5-6 4-3Q11-5 14 2 9 0 7 4 6 1 3 2Z'/%3E%3C/defs%3E%3Cuse href='%23b' transform='translate(84 96) rotate(-10) scale(1.2)'/%3E%3Cuse href='%23b' transform='translate(318 187) rotate(12) scale(1)'/%3E%3Cuse href='%23b' transform='translate(171 344) rotate(-6) scale(1.35)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='easter'] header {
+  --season-drift-far: #fff0b3;
+}
+
+:root[data-season='easter'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.6'/%3E%3Ccircle cx='97' cy='14' r='1.2'/%3E%3Ccircle cx='151' cy='58' r='1.7'/%3E%3Ccircle cx='64' cy='83' r='1.3'/%3E%3Ccircle cx='119' cy='112' r='1.6'/%3E%3Ccircle cx='31' cy='139' r='1.2'/%3E%3Ccircle cx='164' cy='158' r='1.5'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='easter'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cdefs%3E%3Cpath id='p' d='M0 6C-5 2-5-4 0-7 5-4 5 2 0 6Z'/%3E%3C/defs%3E%3Cuse href='%23p' transform='translate(41 52) rotate(30) scale(0.6)'/%3E%3Cuse href='%23p' transform='translate(203 27) rotate(-50) scale(0.5)'/%3E%3Cuse href='%23p' transform='translate(132 121) rotate(70) scale(0.65)'/%3E%3Cuse href='%23p' transform='translate(262 168) rotate(-20) scale(0.55)'/%3E%3Cuse href='%23p' transform='translate(66 207) rotate(110) scale(0.5)'/%3E%3Cuse href='%23p' transform='translate(179 251) rotate(-80) scale(0.6)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='easter'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cdefs%3E%3Cg id='f'%3E%3Cpath d='M0-1.6C-5-5-4-11-1.2-11.5L0-10 1.2-11.5C4-11 5-5 0-1.6Z' transform='rotate(0)'/%3E%3Cpath d='M0-1.6C-5-5-4-11-1.2-11.5L0-10 1.2-11.5C4-11 5-5 0-1.6Z' transform='rotate(72)'/%3E%3Cpath d='M0-1.6C-5-5-4-11-1.2-11.5L0-10 1.2-11.5C4-11 5-5 0-1.6Z' transform='rotate(144)'/%3E%3Cpath d='M0-1.6C-5-5-4-11-1.2-11.5L0-10 1.2-11.5C4-11 5-5 0-1.6Z' transform='rotate(216)'/%3E%3Cpath d='M0-1.6C-5-5-4-11-1.2-11.5L0-10 1.2-11.5C4-11 5-5 0-1.6Z' transform='rotate(288)'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' transform='translate(84 96) rotate(10) scale(0.85)'/%3E%3Cuse href='%23f' transform='translate(318 187) rotate(40) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(171 344) rotate(-15) scale(1)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='kingsday'] header {
+  --season-drift-far: #bcd6ff;
+  --season-drift-middle: #ffd9a8;
+}
+
+:root[data-season='kingsday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(22 31) rotate(20)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(151 58) rotate(65)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(64 83) rotate(-35)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(31 139) rotate(50)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(164 158) rotate(-15)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(97 14) rotate(80)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(119 112) rotate(-60)'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='kingsday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Crect x='-2.25' y='-3.5' width='4.5' height='7' rx='.6' transform='translate(41 52) rotate(30)'/%3E%3Crect x='-2.25' y='-3.5' width='4.5' height='7' rx='.6' transform='translate(132 121) rotate(-40)'/%3E%3Crect x='-2.25' y='-3.5' width='4.5' height='7' rx='.6' transform='translate(262 168) rotate(70)'/%3E%3Crect x='-2.25' y='-3.5' width='4.5' height='7' rx='.6' transform='translate(179 251) rotate(-20)'/%3E%3Crect x='-2.25' y='-3.5' width='4.5' height='7' rx='.6' transform='translate(203 27) rotate(55)'/%3E%3Crect x='-2.25' y='-3.5' width='4.5' height='7' rx='.6' transform='translate(66 207) rotate(-65)'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='kingsday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cdefs%3E%3Cpath id='c' d='M-9 7L-11-5-5 0 0-8 5 0 11-5 9 7Z'/%3E%3C/defs%3E%3Cuse href='%23c' transform='translate(84 96) rotate(-14) scale(0.95)'/%3E%3Cuse href='%23c' transform='translate(318 187) rotate(12) scale(0.8)'/%3E%3Cuse href='%23c' transform='translate(171 344) rotate(-6) scale(1.15)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='sinterklaas'] header {
+  --season-drift-far: #ffe9a8;
+  --season-drift-middle: #ffd9b0;
+}
+
+:root[data-season='sinterklaas'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.6'/%3E%3Ccircle cx='97' cy='14' r='1.2'/%3E%3Ccircle cx='151' cy='58' r='1.7'/%3E%3Ccircle cx='64' cy='83' r='1.3'/%3E%3Ccircle cx='119' cy='112' r='1.6'/%3E%3Ccircle cx='31' cy='139' r='1.2'/%3E%3Ccircle cx='164' cy='158' r='1.5'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='sinterklaas'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cellipse rx='4.6' ry='3.8' transform='translate(41 52) rotate(20)'/%3E%3Cellipse rx='4.6' ry='3.8' transform='translate(203 27) rotate(-10)'/%3E%3Cellipse rx='4.6' ry='3.8' transform='translate(132 121) rotate(40)'/%3E%3Cellipse rx='4.6' ry='3.8' transform='translate(262 168) rotate(-30)'/%3E%3Cellipse rx='4.6' ry='3.8' transform='translate(66 207) rotate(15)'/%3E%3Cellipse rx='4.6' ry='3.8' transform='translate(179 251) rotate(-25)'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='sinterklaas'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cdefs%3E%3Cpath id='m' fill-rule='evenodd' d='M-6 9-7.2 0C-7-7-3-11 0-14 3-11 7-7 7.2 0L6 9ZM-1.2-6V-2.5H-4.5V-.2H-1.2V5H1.2V-.2H4.5V-2.5H1.2V-6Z'/%3E%3C/defs%3E%3Cuse href='%23m' transform='translate(84 96) rotate(-14) scale(0.9)'/%3E%3Cuse href='%23m' transform='translate(318 187) rotate(12) scale(0.75)'/%3E%3Cuse href='%23m' transform='translate(171 344) rotate(-6) scale(1.05)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='liberationday'] header {
+  --season-drift-far: #ffffff;
+  --season-drift-middle: #bcd6ff;
+}
+
+:root[data-season='liberationday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(22 31) rotate(20)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(151 58) rotate(65)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(64 83) rotate(-35)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(31 139) rotate(50)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(164 158) rotate(-15)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(97 14) rotate(80)'/%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6' transform='translate(119 112) rotate(-60)'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='liberationday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Crect x='-2' y='-3.25' width='4' height='6.5' rx='.6' transform='translate(41 52) rotate(30)'/%3E%3Crect x='-2' y='-3.25' width='4' height='6.5' rx='.6' transform='translate(132 121) rotate(-40)'/%3E%3Crect x='-2' y='-3.25' width='4' height='6.5' rx='.6' transform='translate(262 168) rotate(70)'/%3E%3Crect x='-2' y='-3.25' width='4' height='6.5' rx='.6' transform='translate(179 251) rotate(-20)'/%3E%3Crect x='-2' y='-3.25' width='4' height='6.5' rx='.6' transform='translate(203 27) rotate(55)'/%3E%3Crect x='-2' y='-3.25' width='4' height='6.5' rx='.6' transform='translate(66 207) rotate(-65)'/%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='liberationday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cdefs%3E%3Cpath id='d' d='M-15 3L-6 1C-9-4-9-10-6-15-1-13 3-9 4-4 7-7 11-7 13-4L17-3 13-1C12 4 6 7 0 6-4 6-7 5-9 4Z'/%3E%3C/defs%3E%3Cuse href='%23d' transform='translate(84 96) rotate(-12) scale(0.95)'/%3E%3Cuse href='%23d' transform='translate(318 187) rotate(6) scale(0.8)'/%3E%3Cuse href='%23d' transform='translate(171 344) rotate(-18) scale(1.15)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='exams'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M0-3V3' transform='translate(22 31) rotate(0) scale(0.8)'/%3E%3Cpath d='M0-3A2 3 0 1 0 0 3 2 3 0 1 0 0-3' transform='translate(97 14) rotate(0) scale(0.7)'/%3E%3Cpath d='M0-3A2 3 0 1 0 0 3 2 3 0 1 0 0-3' transform='translate(151 58) rotate(0) scale(0.8)'/%3E%3Cpath d='M0-3V3' transform='translate(64 83) rotate(0) scale(0.7)'/%3E%3Cpath d='M0-3A2 3 0 1 0 0 3 2 3 0 1 0 0-3' transform='translate(119 112) rotate(0) scale(0.8)'/%3E%3Cpath d='M0-3V3' transform='translate(31 139) rotate(0) scale(0.7)'/%3E%3Cpath d='M0-3V3' transform='translate(164 158) rotate(0) scale(0.8)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='exams'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M-6-8Q-3-9-1-4L6 8M0-1-6 8' transform='translate(41 52) rotate(-8) scale(0.55)'/%3E%3Cpath d='M-7-8 0 8 7-8M-4.5-2H4.5' transform='translate(203 27) rotate(10) scale(0.5)'/%3E%3Cpath d='M-9 1H-6L-2 8 3-8H10' transform='translate(132 121) rotate(-6) scale(0.55)'/%3E%3Cpath d='M-5-8H5V8H-5M5 0H-4' transform='translate(262 168) rotate(8) scale(0.5)'/%3E%3Cpath d='M5-9Q0-11 0-5V5Q0 11-5 9' transform='translate(66 207) rotate(6) scale(0.6)'/%3E%3Cpath d='M0 0C-4-6-10-4-10 0S-4 6 0 0 10-4 10 0 4 6 0 0' transform='translate(179 251) rotate(-10) scale(0.55)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='exams'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7' transform='translate(84 96) rotate(-10) scale(1.05)'/%3E%3Cpath d='M-3-9Q-7-9-7-4T-10 0Q-7 0-7 4T-3 9M3-9Q7-9 7-4T10 0Q7 0 7 4T3 9' transform='translate(318 60) rotate(6) scale(0.9)'/%3E%3Cpath d='M7-8H-7L1 0-7 8H7' transform='translate(318 205) rotate(8) scale(0.95)'/%3E%3Cpath d='M-5-6-11 0-5 6M5-6 11 0 5 6M2-8-2 8' transform='translate(171 344) rotate(-6) scale(1.05)'/%3E%3Cpath d='M5-9Q0-11 0-5V5Q0 11-5 9' transform='translate(60 260) rotate(8) scale(1)'/%3E%3C/svg%3E");
+}
+
+:root[data-season='ascension'] header {
+  --season-drift-far: #fff0b3;
+  --season-drift-middle: #d3e6ff;
+}
+
+:root[data-season='ascension'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.5'/%3E%3Ccircle cx='97' cy='14' r='1.1'/%3E%3Ccircle cx='151' cy='58' r='1.6'/%3E%3Ccircle cx='64' cy='83' r='1.2'/%3E%3Ccircle cx='119' cy='112' r='1.5'/%3E%3Ccircle cx='31' cy='139' r='1.1'/%3E%3Ccircle cx='164' cy='158' r='1.4'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='ascension'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(41 52) scale(0.7)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(203 27) scale(0.55)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(132 121) scale(0.75)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(262 168) scale(0.6)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(66 207) scale(0.55)'/%3E%3Cpath d='M0-6C3-2 4 0 4 2.5A4 4 0 0 1-4 2.5C-4 0-3-2 0-6Z' transform='translate(179 251) scale(0.7)'/%3E%3C/svg%3E");
+  --drift-direction: reverse;
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='ascension'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Cg transform='translate(84 96) rotate(-18) scale(1)'%3E%3Cpath d='M0 11V-1M0-1-9-7M0-1-5.5-10M0-1V-12M0-1 5.5-10M0-1 9-7'/%3E%3Cpath d='M0 9V12' stroke-width='3'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(22) scale(0.85)'%3E%3Cpath d='M0 11V-1M0-1-9-7M0-1-5.5-10M0-1V-12M0-1 5.5-10M0-1 9-7'/%3E%3Cpath d='M0 9V12' stroke-width='3'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-8) scale(1.15)'%3E%3Cpath d='M0 11V-1M0-1-9-7M0-1-5.5-10M0-1V-12M0-1 5.5-10M0-1 9-7'/%3E%3Cpath d='M0 9V12' stroke-width='3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='goodfriday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Ccircle cx='22' cy='31' r='1.2'/%3E%3Ccircle cx='151' cy='58' r='1.3'/%3E%3Ccircle cx='64' cy='103' r='1'/%3E%3Ccircle cx='119' cy='152' r='1.2'/%3E%3C/svg%3E");
+  --drift-duration: 45s;
+}
+
+:root[data-season='goodfriday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Ccircle cx='61' cy='72' r='1.9'/%3E%3Ccircle cx='212' cy='141' r='1.6'/%3E%3Ccircle cx='108' cy='238' r='2'/%3E%3C/svg%3E");
+  --drift-duration: 48s;
+}
+
+:root[data-season='goodfriday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Ccircle cx='104' cy='126' r='2.6'/%3E%3Ccircle cx='318' cy='287' r='2.3'/%3E%3C/svg%3E");
+  --drift-duration: 51s;
+}
+
+:root[data-season='newyear'] header {
+  --season-drift-far: #fff0b3;
+  --season-drift-middle: #ffe9a8;
+}
+
+:root[data-season='newyear'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='newyear'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cg transform='translate(41 52) rotate(9) scale(0.75)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(17) scale(0.6)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-12) scale(0.8)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(21) scale(0.65)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-19) scale(0.6)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-6) scale(0.75)'%3E%3Cpath d='M0-7Q.9-.9 7 0 .9.9 0 7-.9.9-7 0-.9-.9 0-7Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='newyear'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M0-5V-11M3.5-3.5 7.8-7.8M5 0H11M3.5 3.5 7.8 7.8M0 5V11M-3.5 3.5-7.8 7.8M-5 0H-11M-3.5-3.5-7.8-7.8'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='piday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Ccircle r='1.4'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='piday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(41 52) rotate(30) scale(0.75)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(55) scale(0.6)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-40) scale(0.8)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(70) scale(0.65)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-65) scale(0.6)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-20) scale(0.75)'%3E%3Ccircle r='7'/%3E%3Cpath d='M0 0H7'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='piday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M-8-6H8M-4-6V7M4-6V4Q4 7 7 7'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+:root[data-season='gewisbirthday'] header {
+  --season-drift-far: #fff0b3;
+  --season-drift-middle: #ffd9b0;
+}
+
+:root[data-season='gewisbirthday'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='gewisbirthday'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cg transform='translate(41 52) rotate(30) scale(0.75)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(55) scale(0.6)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-40) scale(0.8)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(70) scale(0.65)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-65) scale(0.6)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-20) scale(0.75)'%3E%3Crect x='-2.5' y='-3.75' width='5' height='7.5' rx='.6'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='gewisbirthday'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='introweek'] header {
+  --season-drift-far: #ffd9a8;
+  --season-drift-middle: #bcd6ff;
+}
+
+:root[data-season='introweek'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='introweek'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cg transform='translate(41 52) rotate(30) scale(0.75)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(55) scale(0.6)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-40) scale(0.8)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(70) scale(0.65)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-65) scale(0.6)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-20) scale(0.75)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='introweek'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M-13-1 13-9-3 3.2ZM-1 4.4 13-9 4 10Z'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M-13-1 13-9-3 3.2ZM-1 4.4 13-9 4 10Z'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M-13-1 13-9-3 3.2ZM-1 4.4 13-9 4 10Z'/%3E%3C/g%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}

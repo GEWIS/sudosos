@@ -21,7 +21,7 @@ export function DropdownMenuContent({
       <RadixDropdownMenu.Content
         align={align}
         className={cn(
-          'sudosos-popover z-50 min-w-[12rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-xl border border-border bg-card p-1 text-card-foreground shadow-lg',
+          'sudosos-popover z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[12rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border border-border bg-card p-1 text-card-foreground shadow-lg',
           className,
         )}
         sideOffset={sideOffset}

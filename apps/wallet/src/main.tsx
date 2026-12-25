@@ -13,7 +13,7 @@ import {
 import { authLocales } from '@sudosos/auth';
 import { ledgerLocales } from '@sudosos/ledger';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
-import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
+import { applySeason, applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
 import { rememberCheckoutSecret } from './lib/checkout-secret';
 import { cleanPaymentReturn, isGewiswebCallbackPath, publicPaymentReturn } from './layouts/route-access.pure';
 import walletEn from './locales/en.json';
@@ -27,6 +27,7 @@ const clean = cleanPaymentReturn(landing);
 if (clean) window.history.replaceState(null, '', clean);
 
 applyTheme(getStoredTheme(), getStoredColorMode());
+applySeason();
 
 const localeModules = import.meta.glob<{ default: LocaleTree }>('./features/*/locales/*.json', {
   eager: true,

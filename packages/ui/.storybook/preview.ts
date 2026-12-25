@@ -1,4 +1,5 @@
 import type { Preview } from '@storybook/react-vite';
+import { SEASONS } from '../src/themes/season';
 import './stories.css';
 
 const preview: Preview = {
@@ -39,6 +40,13 @@ const preview: Preview = {
         ],
       },
     },
+    season: {
+      description: 'Seasonal theme',
+      toolbar: {
+        title: 'Season',
+        items: ['off', ...SEASONS],
+      },
+    },
     mode: {
       description: 'Color mode',
       toolbar: {
@@ -49,13 +57,17 @@ const preview: Preview = {
   },
   initialGlobals: {
     theme: 'sudosos-red',
+    season: 'off',
     mode: 'light',
   },
   decorators: [
     (Story, context) => {
       const theme = String(context.globals.theme ?? 'sudosos-red');
       const mode = String(context.globals.mode ?? 'light');
+      const season = String(context.globals.season ?? 'off');
       document.documentElement.dataset.theme = theme;
+      if (season === 'off') delete document.documentElement.dataset.season;
+      else document.documentElement.dataset.season = season;
       document.documentElement.classList.toggle('dark', mode === 'dark');
       return Story();
     },

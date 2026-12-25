@@ -475,6 +475,132 @@ export const LoadedSuperAdmin: Story = {
   },
 };
 
+export const Christmas: Story = { ...LoadedSuperAdmin, globals: { season: 'christmas' } };
+
+export const ChristmasDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'christmas', mode: 'dark' },
+};
+
+export const Carnaval: Story = { ...LoadedSuperAdmin, globals: { season: 'carnaval' } };
+
+export const CarnavalDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'carnaval', mode: 'dark' },
+};
+
+export const Valentine: Story = { ...LoadedSuperAdmin, globals: { season: 'valentine' } };
+
+export const ValentineDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'valentine', mode: 'dark' },
+};
+
+export const GoodFriday: Story = { ...LoadedSuperAdmin, globals: { season: 'goodfriday' } };
+
+export const GoodFridayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'goodfriday', mode: 'dark' },
+};
+
+export const Easter: Story = { ...LoadedSuperAdmin, globals: { season: 'easter' } };
+
+export const EasterDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'easter', mode: 'dark' },
+};
+
+export const KingsDay: Story = { ...LoadedSuperAdmin, globals: { season: 'kingsday' } };
+
+export const KingsDayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'kingsday', mode: 'dark' },
+};
+
+export const LiberationDay: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'liberationday' },
+};
+
+export const LiberationDayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'liberationday', mode: 'dark' },
+};
+
+export const AscensionDay: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'ascension' },
+};
+
+export const AscensionDayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'ascension', mode: 'dark' },
+};
+
+export const Halloween: Story = { ...LoadedSuperAdmin, globals: { season: 'halloween' } };
+
+export const HalloweenDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'halloween', mode: 'dark' },
+};
+
+export const Sinterklaas: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'sinterklaas' },
+};
+
+export const SinterklaasDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'sinterklaas', mode: 'dark' },
+};
+
+export const ExamWeeks: Story = { ...LoadedSuperAdmin, globals: { season: 'exams' } };
+
+export const ExamWeeksDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'exams', mode: 'dark' },
+};
+
+export const NewYear: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'newyear' },
+};
+
+export const NewYearDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'newyear', mode: 'dark' },
+};
+
+export const PiDay: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'piday' },
+};
+
+export const PiDayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'piday', mode: 'dark' },
+};
+
+export const GewisBirthday: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'gewisbirthday' },
+};
+
+export const GewisBirthdayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'gewisbirthday', mode: 'dark' },
+};
+
+export const IntroWeek: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'introweek' },
+};
+
+export const IntroWeekDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'introweek', mode: 'dark' },
+};
+
 export const ShortPageWithFullMenu: Story = {
   render: () => (
     <BackofficeShellFrame

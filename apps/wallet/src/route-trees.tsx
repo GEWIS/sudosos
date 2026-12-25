@@ -1,6 +1,6 @@
 import { useSessionTheme, type QueryClient, type SessionContextValue } from '@sudosos/api';
 import type { CredentialHandoff } from '@sudosos/auth';
-import { isGewisTheme, useApplyTheme } from '@sudosos/ui';
+import { isGewisTheme, useApplySeason, useApplyTheme } from '@sudosos/ui';
 import {
   createRootRouteWithContext,
   createRoute,
@@ -26,6 +26,7 @@ export interface WalletRouterContext {
 function RootLayout() {
   const { resolvedTheme } = useSessionTheme('sudosos-red', isGewisTheme);
   useApplyTheme(resolvedTheme);
+  useApplySeason();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Outlet />

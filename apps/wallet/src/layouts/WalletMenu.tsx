@@ -1,6 +1,15 @@
 import { canOpenBackoffice, useLogout, useSession, type SessionUser } from '@sudosos/api';
 import { changeLocale, isSupportedLocale, LOCALE_OPTIONS } from '@sudosos/i18n';
-import { AppMenu, DropdownMenuItem } from '@sudosos/ui';
+import {
+  AppMenu,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  setSeasonChoice,
+  useSeasonChoice,
+} from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { Gift, History, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +26,7 @@ export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
   const { t, i18n } = useTranslation();
   const logout = useLogout();
   const { can, hydrated, token } = useSession();
+  const seasonChoice = useSeasonChoice();
   const showActivity =
     showProfile && canOpenActivity({ user, token, can });
   const showBackoffice =
@@ -61,6 +71,16 @@ export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
               </a>
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t('app.season.title')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            onValueChange={(value) => setSeasonChoice(value === 'off' ? 'off' : 'auto')}
+            value={seasonChoice === 'off' ? 'off' : 'auto'}
+          >
+            <DropdownMenuRadioItem value="auto">{t('app.season.auto')}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="off">{t('app.season.off')}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={logout}>
             <LogOut aria-hidden="true" />
             {t('app.signOut')}

@@ -1,6 +1,11 @@
 {
   "app": {
     "backoffice": "Backoffice",
+    "season": {
+      "title": "Seizoensthema",
+      "auto": "Automatisch",
+      "off": "Uit"
+    },
     "notFound": {
       "title": "Pagina niet gevonden",
       "body": "De pagina die je zoekt bestaat niet.",

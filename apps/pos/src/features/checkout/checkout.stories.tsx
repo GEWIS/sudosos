@@ -193,6 +193,81 @@ export const StaffedTillSales: Story = { render: () => screen() };
 
 export const StaffedTillSalesDark: Story = { ...StaffedTillSales, globals: { mode: 'dark' } };
 
+export const StaffedTillSalesAtChristmas: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'christmas' },
+};
+
+export const StaffedTillSalesAtCarnaval: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'carnaval' },
+};
+
+export const StaffedTillSalesAtValentine: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'valentine' },
+};
+
+export const StaffedTillSalesOnGoodFriday: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'goodfriday' },
+};
+
+export const StaffedTillSalesAtEaster: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'easter' },
+};
+
+export const StaffedTillSalesAtKingsDay: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'kingsday' },
+};
+
+export const StaffedTillSalesAtLiberationDay: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'liberationday' },
+};
+
+export const StaffedTillSalesAtAscensionDay: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'ascension' },
+};
+
+export const StaffedTillSalesAtHalloween: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'halloween' },
+};
+
+export const StaffedTillSalesAtSinterklaas: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'sinterklaas' },
+};
+
+export const StaffedTillSalesInExamWeeks: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'exams' },
+};
+
+export const StaffedTillSalesAtNewYear: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'newyear' },
+};
+
+export const StaffedTillSalesOnPiDay: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'piday' },
+};
+
+export const StaffedTillSalesOnGewisBirthday: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'gewisbirthday' },
+};
+
+export const StaffedTillSalesInIntroWeek: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'introweek' },
+};
+
 export const StaffedOrder: Story = {
   render: () => screen({ ...withOrder, buyer: elias }),
   play: async ({ canvasElement }) => {
