@@ -12,7 +12,7 @@ async function api(pathname: string, token: string): Promise<Response> {
 }
 
 test.describe('backoffice/user-sync', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

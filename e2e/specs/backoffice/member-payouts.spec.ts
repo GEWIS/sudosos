@@ -51,7 +51,7 @@ async function apiProbe(
 }
 
 test.describe('backoffice/member-payouts', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

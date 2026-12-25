@@ -143,7 +143,7 @@ async function arrangeCatalogFixture(
 }
 
 test.describe('backoffice/catalog', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

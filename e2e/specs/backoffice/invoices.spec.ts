@@ -11,7 +11,7 @@ function hasRawTranslationKey(text: string): boolean {
 }
 
 test.describe('backoffice/invoices', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

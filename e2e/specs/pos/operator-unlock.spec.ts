@@ -102,7 +102,7 @@ function recordDetailedTraffic(page: Page) {
 test.describe('pos/operator-unlock', () => {
   test.describe.configure({ timeout: 90_000 });
 
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 

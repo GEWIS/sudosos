@@ -45,7 +45,7 @@ async function setLocalPasswordViaApi(
 }
 
 test.describe('backoffice/users', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     await scenario.reset();
   });
 
