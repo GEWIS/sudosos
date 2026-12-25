@@ -552,8 +552,8 @@ test.describe('wallet/session', () => {
     await expect(driver.signedInAs('Old Name')).toBeVisible();
 
     await scenario.updateUser({ email: arranged.user.email, firstName: 'New' });
-    await page.waitForLoadState('networkidle');
     const recorder = driver.recordApiRequests();
+    page.once('framenavigated', () => recorder.requests.splice(0));
     await page.reload();
     await expect(driver.signedInAs('New Name')).toBeVisible();
     recorder.stop();
