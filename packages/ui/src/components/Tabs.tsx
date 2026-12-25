@@ -319,10 +319,10 @@ export function TabsTrigger({ className, value, ...props }: TabsTriggerProps) {
   return (
     <RadixTabs.Trigger
       className={cn(
-        'relative z-10 inline-flex cursor-pointer items-center justify-center gap-2 text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-100 active:scale-[0.97] motion-reduce:active:scale-100 hover:text-foreground disabled:pointer-events-none disabled:opacity-50',
+        'relative inline-flex cursor-pointer items-center justify-center gap-2 text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-100 active:scale-[0.97] motion-reduce:active:scale-100 hover:text-foreground disabled:pointer-events-none disabled:opacity-50',
         variant === 'segmented'
           ? cn(
-              'rounded-lg px-3.5 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=active]:text-foreground',
+              'z-10 rounded-lg px-3.5 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=active]:text-foreground',
               !indicatorReady && 'data-[state=active]:bg-card data-[state=active]:shadow-xs',
             )
           : cn(
