@@ -496,6 +496,13 @@ export const ValentineDark: Story = {
   globals: { season: 'valentine', mode: 'dark' },
 };
 
+export const GoodFriday: Story = { ...LoadedSuperAdmin, globals: { season: 'goodfriday' } };
+
+export const GoodFridayDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'goodfriday', mode: 'dark' },
+};
+
 export const Easter: Story = { ...LoadedSuperAdmin, globals: { season: 'easter' } };
 
 export const EasterDark: Story = {

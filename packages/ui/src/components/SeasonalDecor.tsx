@@ -1008,6 +1008,38 @@ function DawnScene({ className }: DecorProps) {
   );
 }
 
+function CalvaryScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={cn(LANDSCAPE_CLASS, 'max-sm:right-0 max-sm:left-auto')}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle className="fill-season-glow" cx="930" cy="102" r="62" />
+        <path
+          className="stroke-season-accent"
+          d="M930 120V30M910 52H950M868 126V56M853 72H883M992 126V56M977 72H1007"
+          fill="none"
+          strokeWidth="5"
+        />
+        <path
+          className="fill-season-scene-far"
+          d="M0 170V142C220 124 420 132 620 140S820 98 930 98 1080 124 1200 134V170Z"
+        />
+        <path
+          className="fill-season-scene"
+          d="M0 170V154C240 142 480 152 720 154S1050 144 1200 150V170Z"
+        />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -1236,6 +1268,10 @@ function DaisyCrown({ className }: DecorProps) {
   );
 }
 
+function BareHead() {
+  return null;
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -1287,6 +1323,13 @@ const SEASON_DECOR = {
     bank: LaceBank,
     cap: LaceCap,
     hat: HeartHeadband,
+  },
+  goodfriday: {
+    weather: Drift,
+    scene: CalvaryScene,
+    bank: SnowBank,
+    cap: SnowCap,
+    hat: BareHead,
   },
   easter: {
     weather: Drift,

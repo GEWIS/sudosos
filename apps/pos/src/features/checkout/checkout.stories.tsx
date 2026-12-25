@@ -208,6 +208,11 @@ export const StaffedTillSalesAtValentine: Story = {
   globals: { season: 'valentine' },
 };
 
+export const StaffedTillSalesOnGoodFriday: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'goodfriday' },
+};
+
 export const StaffedTillSalesAtEaster: Story = {
   ...StaffedTillSales,
   globals: { season: 'easter' },
