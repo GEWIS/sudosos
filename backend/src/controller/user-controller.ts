@@ -1194,7 +1194,7 @@ export default class UserController extends BaseController {
         sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', error.message);
         return;
       }
-      this.logger.error('user.reopen.failed', error);
+      this.logger.error('user.reopen.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

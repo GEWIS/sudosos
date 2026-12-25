@@ -285,7 +285,12 @@ export default class PaymentRequestService extends WithManager {
     request.description = params.description ?? null;
 
     return runInTransactionWithLockedUsers(this.manager, [params.for.id], async (manager) => {
-      await new PaymentStartService(manager).assertMayStart(params.for.id, params.amount);
+      const beneficiary = await manager.findOne(User, UserService.getOptions({
+        id: params.for.id, allowDeleted: true, allowPos: true,
+      }));
+      PaymentRequestService.validatePayable(beneficiary);
+      request.for = beneficiary;
+      await new PaymentStartService(manager).assertMayStart(beneficiary.id, params.amount);
       const created = await manager.save(PaymentRequest, request);
       await new AuditService(manager).log(params.createdBy, {
         action: AuditAction.PAYMENT_REQUEST_CREATE,
@@ -461,6 +466,11 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Payment intents of every payment request for the user that the payer may still
    * complete, whatever the request status: a late payment on an expired request settles.
+   *
+   * Unlike {@link stripe!StripeService.getOpenStripeDeposits | StripeService.getOpenStripeDeposits},
+   * this leaves out every succeeded intent. A payment link settles in the same transaction as that
+   * status, so one without a transfer was refused, for example because the account was deleted, and
+   * is refunded by hand. Counting it as open would block the account for good after reopening.
    * @param userId - The user that is the beneficiary of the requests.
    */
   public async getOpenPaymentIntentsOfUser(userId: number): Promise<StripePaymentIntent[]> {
@@ -557,7 +567,13 @@ export default class PaymentRequestService extends WithManager {
     if (pending.length === 0) return;
     const intentIds = (await this.getOpenPaymentIntentsOfUser(userId)).map((intent) => intent.id);
     for (const request of pending) {
-      await this.cancelPaymentRequest(request, cancelledBy, intentIds);
+      try {
+        await this.cancelPaymentRequest(request, cancelledBy, intentIds);
+      } catch (error) {
+        // A link can expire between the listing query and the locking read.
+        if (error instanceof IllegalPaymentRequestTransitionError) continue;
+        throw error;
+      }
     }
   }
 

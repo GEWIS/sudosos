@@ -75,6 +75,7 @@ import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../sr
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import PaymentRequestService from '../../../src/service/payment-request-service';
 import type BalanceResponse from '../../../src/controller/response/balance-response';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 
@@ -1579,6 +1580,55 @@ describe('UserService', async (): Promise<void> => {
       const cancelled = entries.filter(({ entityId }) => [pending, withIntent, paid, expired].some(({ id }) => id === entityId));
       expect(cancelled.map(({ entityId }) => entityId)).to.have.members([pending.id, withIntent.id]);
       expect(cancelled.every(({ actor }) => actor.id === ctx.users[0].id)).to.be.true;
+    });
+
+    it('should clear canGoIntoDebt even when the closed account still had it set', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Legacy',
+        lastName: 'Debt',
+        type: UserType.MEMBER,
+        deleted: true,
+        active: false,
+        canGoIntoDebt: true,
+        tosRequired: false,
+      } as User));
+      try {
+        const reopened = await new UserService().reopenUser(target.id, ctx.users[0]);
+        expect(reopened.canGoIntoDebt).to.be.false;
+        expect((await User.findOneByOrFail({ id: target.id })).canGoIntoDebt).to.be.false;
+      } finally {
+        await User.delete(target.id);
+      }
+    });
+
+    it('should skip a payment link that expires between listing and locking', async () => {
+      const target = await createDeletedMember();
+      const day = 86400000;
+      const expired = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: target,
+        createdBy: ctx.users[0],
+        amount: DineroTransformer.Instance.from(1000),
+        expiresAt: new Date(Date.now() - day),
+      }));
+      const stillPending = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: target,
+        createdBy: ctx.users[0],
+        amount: DineroTransformer.Instance.from(1000),
+        expiresAt: new Date(Date.now() + day),
+      }));
+
+      // The listing still saw the first link as pending; the locking read finds it expired.
+      sinon.stub(PaymentRequestService.prototype, 'getPaymentRequests').resolves([[expired, stillPending], 2]);
+
+      const reopened = await new UserService().reopenUser(target.id, ctx.users[0]);
+      expect(reopened.deleted).to.be.false;
+      expect((await PaymentRequest.findOneByOrFail({ id: stillPending.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
+      expect((await PaymentRequest.findOneByOrFail({ id: expired.id })).cancelledAt).to.be.null;
+      const cancelEntries = (id: string) => AuditLogEntry.countBy({
+        action: AuditAction.PAYMENT_REQUEST_CANCEL, entityType: AuditEntityType.PAYMENT_REQUEST, entityId: id,
+      });
+      expect(await cancelEntries(expired.id)).to.equal(0);
+      expect(await cancelEntries(stillPending.id)).to.equal(1);
     });
 
     it('should keep the account closed when the audit entry cannot be saved', async () => {

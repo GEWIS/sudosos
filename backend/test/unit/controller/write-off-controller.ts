@@ -222,6 +222,20 @@ describe('WriteOffController', () => {
       const writeOff = res.body as WriteOffResponse;
       expect(writeOff.id).to.equal(1);
     });
+    it('should return null for a missing transfer', async () => {
+      const [{ id }] = await WriteOff.save([{ to: ctx.admin, amount: DineroTransformer.Instance.from(1000) } as WriteOff]);
+      try {
+        const res = await request(ctx.app)
+          .get(`/write-offs/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body.transfer).to.be.null;
+        const validation = ctx.specification.validateModel('WriteOffResponse', res.body, false, true);
+        expect(validation.valid).to.be.true;
+      } finally {
+        await WriteOff.delete(id);
+      }
+    });
     it('should return 404 if write-off does not exist', async () => {
       const res = await request(ctx.app)
         .get('/write-offs/999999')
@@ -436,9 +450,8 @@ describe('WriteOffController', () => {
       }
     });
     it('should return HTTP 404 if write off does not exist', async () => {
-      const id = (await WriteOff.count()) + 1;
       const res = await request(ctx.app)
-        .get(`/write-offs/${id}/pdf/download`)
+        .get('/write-offs/999999/pdf/download')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body).to.deep.equal({
@@ -452,6 +465,19 @@ describe('WriteOffController', () => {
         .get(`/write-offs/${writeOff.id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 409 if the write-off has no transfer', async () => {
+      const [{ id }] = await WriteOff.save([{ to: ctx.admin, amount: DineroTransformer.Instance.from(1000) } as WriteOff]);
+      try {
+        const res = await request(ctx.app)
+          .get(`/write-offs/${id}/pdf/download`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('WRITE_OFF_WITHOUT_TRANSFER');
+        expect(compileStub).to.not.have.been.called;
+      } finally {
+        await WriteOff.delete(id);
+      }
     });
     it('should return HTTP 502 if pdf generation fails', async () => {
       compileStub.rejects(new PdfError('Failed to generate PDF'));

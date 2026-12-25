@@ -213,6 +213,7 @@ export default class WriteOffController extends BaseController {
    * @param {integer} id.path.required - The ID of the write-off to download
    * @returns {string} 200 - The requested write-off PDF - application/pdf
    * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
+   * @return {WriteOffErrorResponse} 409 - The write-off has no transfer with a VAT group (`WRITE_OFF_WITHOUT_TRANSFER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    * @return {WriteOffErrorResponse} 502 - PDF generation failed
    */
@@ -231,6 +232,10 @@ export default class WriteOffController extends BaseController {
       const data = await new WriteOffPdfService().download(writeOff);
       sendPdfOrHtml(res, data, `write-off-${writeOff.id}`, ReturnFileType.PDF);
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<WriteOffErrorResponse>(res, 409, 'WRITE_OFF_WITHOUT_TRANSFER', error.message);
+        return;
+      }
       this.logger.error('write_off.download_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<WriteOffErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');

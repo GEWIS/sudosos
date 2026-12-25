@@ -40,10 +40,10 @@ export interface BaseWriteOffResponse extends BaseResponse {
 
 /**
  * @typedef {allOf|BaseWriteOffResponse} WriteOffResponse
- * @property {TransferResponse} transfer.required - The transfer linked to the write-off
+ * @property {TransferResponse} transfer - The transfer that credits the debt, or null for an old write-off that failed halfway - json:{"nullable":true}
  */
 export interface WriteOffResponse extends BaseWriteOffResponse {
-  transfer: TransferResponse
+  transfer: TransferResponse | null
 }
 
 /**
