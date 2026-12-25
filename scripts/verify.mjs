@@ -72,6 +72,13 @@ export function resolveWorkerCount({ doctorOnly, pwArgs, env = process.env, cpuC
   return Math.min(4, Math.max(1, Math.floor(cpuCount / 2)));
 }
 
+const slicesWithoutStripe = ['balance-and-topup', 'payment-requests', 'public-pay'];
+
+export function needsBackendWithoutStripe({ doctorOnly, targetArgs }) {
+  if (doctorOnly) return false;
+  return !targetArgs.length || targetArgs.some((arg) => slicesWithoutStripe.some((slice) => arg.includes(slice)));
+}
+
 function getFreePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -388,10 +395,7 @@ async function main() {
       env: { ...seedEnv, SCENARIO_CHECKPOINT_WAL: '1' },
     });
 
-    const needNoStripe =
-      !doctorOnly &&
-      (!targetArgs.length ||
-        targetArgs.some((arg) => arg.includes('balance-and-topup') || arg.includes('payment-requests')));
+    const needNoStripe = needsBackendWithoutStripe({ doctorOnly, targetArgs });
 
     process.stdout.write(
       `[verify] launching ${workerCount} isolated worker environment${workerCount === 1 ? '' : 's'}...\n`,

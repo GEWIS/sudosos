@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveWorkerCount } from './verify.mjs';
+import { needsBackendWithoutStripe, resolveWorkerCount } from './verify.mjs';
 
 test('resolveWorkerCount respects doctor mode, CLI flags, env var, CI, and CPU defaults', () => {
   assert.equal(resolveWorkerCount({ doctorOnly: true, pwArgs: ['--workers=4'], env: {}, cpuCount: 16 }), 1);
@@ -18,4 +18,14 @@ test('resolveWorkerCount respects doctor mode, CLI flags, env var, CI, and CPU d
   );
   assert.equal(resolveWorkerCount({ doctorOnly: false, pwArgs: [], env: {}, cpuCount: 16 }), 4);
   assert.equal(resolveWorkerCount({ doctorOnly: false, pwArgs: [], env: {}, cpuCount: 2 }), 1);
+});
+
+test('needsBackendWithoutStripe starts the extra backend only for slices that prove it', () => {
+  const needs = (targetArgs, doctorOnly = false) => needsBackendWithoutStripe({ doctorOnly, targetArgs });
+  assert.equal(needs([]), true);
+  assert.equal(needs([], true), false);
+  assert.equal(needs(['e2e/specs/wallet/public-pay.spec.ts']), true);
+  assert.equal(needs(['wallet/balance-and-topup']), true);
+  assert.equal(needs(['backoffice/payment-requests']), true);
+  assert.equal(needs(['wallet/profile']), false);
 });
