@@ -441,16 +441,20 @@ export function TransfersTabContent({
             {state === 'loading' ? (
               <TransfersTableSkeleton />
             ) : state === 'error' ? (
-              <Alert variant="destructive">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span>{t('transfers.loadError')}</span>
-                  <Button onClick={onRetry} size="sm" variant="outline">
-                    {t('actions.retry')}
-                  </Button>
-                </div>
-              </Alert>
+              <div className="p-6">
+                <Alert variant="destructive">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span>{t('transfers.loadError')}</span>
+                    <Button onClick={onRetry} size="sm" variant="outline">
+                      {t('actions.retry')}
+                    </Button>
+                  </div>
+                </Alert>
+              </div>
             ) : transfers.length === 0 ? (
-              <EmptyState description={t('transfers.emptyDescription')} title={t('transfers.emptyTitle')} />
+              <div className="flex h-full min-h-56 items-center justify-center p-6">
+                <EmptyState description={t('transfers.emptyDescription')} title={t('transfers.emptyTitle')} />
+              </div>
             ) : (
               <DataTable
                 className="overflow-visible rounded-none border-0"
