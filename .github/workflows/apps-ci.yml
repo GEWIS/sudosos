@@ -104,6 +104,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vitest-blob-${{ github.run_id }}-${{ matrix.shard }}
+          # A rerun keeps the run id. Without this, coverage can merge the failed attempt's blob.
+          overwrite: true
           path: .vitest/blob/
           if-no-files-found: ignore
           retention-days: 1
