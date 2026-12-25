@@ -96,9 +96,9 @@ export function ProductSearch({ categories, filter, onFilter }: ProductSearchPro
         aria-hidden={searching || undefined}
         aria-label={t('checkout.products.categories')}
         className={cn(
-          'flex h-12 min-w-0 items-center gap-1 rounded-[10px] border bg-muted p-1 transition-[opacity,transform,max-width,padding,border-color] duration-(--duration-spring) ease-spring [scrollbar-width:none] motion-reduce:transition-none',
+          'flex h-12 min-w-0 items-center gap-1 rounded-[10px] border bg-muted p-1 transition-[opacity,transform,max-width,border-color] duration-(--duration-spring) ease-spring [scrollbar-width:none] motion-reduce:transition-none',
           searching
-            ? 'pointer-events-none max-w-0 translate-x-4 overflow-hidden border-transparent px-0 opacity-0'
+            ? 'pointer-events-none max-w-0 translate-x-4 overflow-hidden border-transparent opacity-0'
             : 'max-w-full translate-x-0 overflow-x-auto border-border opacity-100',
         )}
         pillClassName={cn(
