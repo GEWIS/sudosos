@@ -202,8 +202,10 @@ describe('DebtorController', () => {
 
       expect(events.length).to.equal(ctx.fineHandoutEvents.length);
       events.forEach((event) => {
-        const validation = ctx.specification.validateModel('BaseFineHandoutResponse', event, false, true);
+        const validation = ctx.specification.validateModel('BaseFineHandoutEventResponse', event, false, true);
         expect(validation.valid).to.be.true;
+        const stored = ctx.fineHandoutEvents.find(({ id }) => id === event.id);
+        expect(event.createdBy.id).to.equal(stored.createdBy.id);
       });
 
       expect(pagination.take).to.equal(defaultPagination());
@@ -242,8 +244,9 @@ describe('DebtorController', () => {
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
 
-      const validation = ctx.specification.validateModel('FineHandoutResponse', fineHandoutEventResponse, false, true);
+      const validation = ctx.specification.validateModel('FineHandoutEventResponse', fineHandoutEventResponse, false, true);
       expect(validation.valid).to.be.true;
+      expect(fineHandoutEventResponse.createdBy.id).to.equal(fineHandoutEvent.createdBy.id);
     });
     it('should include all fines', async () => {
       const fineHandoutEvent = ctx.fineHandoutEvents[0];
@@ -652,7 +655,7 @@ describe('DebtorController', () => {
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
 
-      const validation = ctx.specification.validateModel('FineHandoutResponse', fineHandoutEventResponse, false, true);
+      const validation = ctx.specification.validateModel('FineHandoutEventResponse', fineHandoutEventResponse, false, true);
       expect(validation.valid).to.be.true;
       expect(fineHandoutEventResponse.createdBy.id).to.equal(ctx.adminUser.id);
       const total = fineHandoutEventResponse.fines.reduce((sum, fine) => sum + fine.amount.amount, 0);
@@ -1906,7 +1909,7 @@ describe('DebtorController', () => {
         .get(`/fines/handouts/${event.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(single.status).to.equal(200);
-      expect(ctx.specification.validateModel('FineHandoutResponse', single.body, false, true).valid).to.be.true;
+      expect(ctx.specification.validateModel('FineHandoutEventResponse', single.body, false, true).valid).to.be.true;
       expect(single.body.reported).to.be.true;
       expect(single.body.fines).to.have.lengthOf(1);
       expect(single.body.fines[0].reported).to.be.true;
