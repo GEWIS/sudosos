@@ -27,7 +27,7 @@ import WithManager from '../database/with-manager';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import User from '../entity/user/user';
 import { UserInactiveError } from '../errors';
-import { isPaymentIntentProcessing } from '../helpers/payment-intent-state';
+import { isPaymentIntentPayable, isPaymentIntentProcessing } from '../helpers/payment-intent-state';
 import BalanceService from './balance-service';
 import PayoutRequestService from './payout-request-service';
 import { DEPOSIT_RESERVATION_WINDOW_MS } from './stripe-service';
@@ -39,9 +39,10 @@ import UserService from './user-service';
  */
 export default class PaymentStartService extends WithManager {
   /**
-   * Check that a payment to the account may start. No payment can start while a payout request
-   * of the account waits for a decision. An inactive account can only pay off its exact debt, and
-   * only while it has no other open payment, so two payments cannot together add money to it.
+   * Check that a payment to the account may start. No payment can start for a deleted account, or
+   * while a payout request of the account waits for a decision. An inactive account can only pay
+   * off its exact debt, and only while it has no other open payment, so two payments cannot
+   * together add money to it.
    *
    * An unpaid checkout stops blocking after {@link DEPOSIT_RESERVATION_WINDOW_MS}. Otherwise one
    * that the payer abandoned would keep the account from ever paying its debt. It can still be paid
@@ -67,6 +68,7 @@ export default class PaymentStartService extends WithManager {
     const user = await this.manager.findOne(User, UserService.getOptions({
       id: userId, allowDeleted: true, allowPos: true,
     }));
+    if (user?.deleted) throw new UserInactiveError();
     if (user?.active) return [];
 
     const balance = await new BalanceService(this.manager).getBalance(userId);
@@ -85,10 +87,13 @@ export default class PaymentStartService extends WithManager {
 
   /**
    * Whether the payer left the checkout of an open intent, going by its age. Money may be on its
-   * way for an intent that is processing or that could not be booked, so those never count.
+   * way for an intent that is processing, already paid without its transfer yet, or that could not
+   * be booked, so those never count.
    */
   private static isAbandoned(intent: StripePaymentIntent): boolean {
-    return !isPaymentIntentProcessing(intent) && !intent.settlementFailedAt
+    return isPaymentIntentPayable(intent)
+      && !isPaymentIntentProcessing(intent)
+      && !intent.settlementFailedAt
       && intent.createdAt.getTime() < Date.now() - DEPOSIT_RESERVATION_WINDOW_MS;
   }
 }
