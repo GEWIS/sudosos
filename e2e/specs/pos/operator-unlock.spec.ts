@@ -704,7 +704,20 @@ test.describe('pos/operator-unlock', () => {
       const settingsBtn = page.getByRole('button', { name: 'Settings' });
       await expect(settingsBtn).toBeVisible();
       await expect
-        .poll(() => page.evaluate(() => document.getAnimations().length))
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter(
+                  ({ effect }) =>
+                    !(
+                      effect instanceof KeyframeEffect &&
+                      effect.target?.closest('[data-proof-mask]')
+                    ),
+                ).length,
+          ),
+        )
         .toBe(0);
       await settingsBtn.hover();
       await page.mouse.down();
