@@ -368,6 +368,21 @@ export const GewisBirthdayOnTablet: Story = {
   globals: { season: 'gewisbirthday', viewport: { value: 'tillTablet' } },
 };
 
+export const IntroWeek: Story = {
+  ...Empty,
+  globals: { season: 'introweek' },
+};
+
+export const IntroWeekDark: Story = {
+  ...Empty,
+  globals: { season: 'introweek', mode: 'dark' },
+};
+
+export const IntroWeekOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'introweek', viewport: { value: 'tillTablet' } },
+};
+
 export const EveryStateKeepsTheKeysInPlace: Story = {
   parameters: {
     a11y: {

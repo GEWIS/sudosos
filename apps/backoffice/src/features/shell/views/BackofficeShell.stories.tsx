@@ -591,6 +591,16 @@ export const GewisBirthdayDark: Story = {
   globals: { season: 'gewisbirthday', mode: 'dark' },
 };
 
+export const IntroWeek: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'introweek' },
+};
+
+export const IntroWeekDark: Story = {
+  ...LoadedSuperAdmin,
+  globals: { season: 'introweek', mode: 'dark' },
+};
+
 export const ShortPageWithFullMenu: Story = {
   render: () => (
     <BackofficeShellFrame

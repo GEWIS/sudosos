@@ -400,6 +400,36 @@
   --season-glow: #ffe08a;
 }
 
+:root[data-season='introweek'] {
+  --surface-background: #eefaf8;
+  --surface-muted: #e8f6f3;
+  --surface-border: #c8e3dd;
+
+  --season-drift: #a9dccf;
+  --season-drift-far: #f9c9a0;
+  --season-drift-middle: #b3cdf0;
+  --season-scene: #6fb55f;
+  --season-scene-far: #aeda98;
+  --season-accent: #1f9e8f;
+  --season-glow: #ffd45c;
+}
+
+:root.dark[data-season='introweek'] {
+  --surface-background: #07130f;
+  --surface-card: #10201b;
+  --surface-muted: #1c302a;
+  --surface-muted-foreground: #adc8be;
+  --surface-border: #29443b;
+
+  --season-drift: #24504a;
+  --season-drift-far: #613b14;
+  --season-drift-middle: #24406e;
+  --season-scene: #2f6a38;
+  --season-scene-far: #214a2b;
+  --season-accent: #1f8376;
+  --season-glow: #ffd45c;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
   :root.dark[data-season='newyear'] {
     --surface-glass: rgba(17, 20, 40, 0.82);
@@ -411,6 +441,10 @@
 
   :root.dark[data-season='gewisbirthday'] {
     --surface-glass: rgba(32, 17, 19, 0.82);
+  }
+
+  :root.dark[data-season='introweek'] {
+    --surface-glass: rgba(16, 32, 27, 0.82);
   }
 
   :root.dark[data-season='christmas'] {
@@ -795,5 +829,25 @@
 
 :root[data-season='gewisbirthday'] .sudosos-drift[data-depth='near'] {
   --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M0 7C-10 3-9-11 0-11S10 3 0 7L2.4 10H-2.4Z'/%3E%3Cpath d='M0 10q4 4 0 8t0 7' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E");
+  --drift-direction: reverse;
+}
+
+:root[data-season='introweek'] header {
+  --season-drift-far: #ffd9a8;
+  --season-drift-middle: #bcd6ff;
+}
+
+:root[data-season='introweek'] .sudosos-drift[data-depth='far'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cg transform='translate(22 31) rotate(20) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(97 14) rotate(80) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(151 58) rotate(65) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(64 83) rotate(-35) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(119 112) rotate(-60) scale(1)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(31 139) rotate(50) scale(0.8)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3Cg transform='translate(164 158) rotate(-15) scale(0.9)'%3E%3Crect x='-1.5' y='-2.25' width='3' height='4.5' rx='.6'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-far);
+}
+
+:root[data-season='introweek'] .sudosos-drift[data-depth='middle'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 290 290'%3E%3Cg transform='translate(41 52) rotate(30) scale(0.75)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(203 27) rotate(55) scale(0.6)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(132 121) rotate(-40) scale(0.8)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(262 168) rotate(70) scale(0.65)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(66 207) rotate(-65) scale(0.6)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3Cg transform='translate(179 251) rotate(-20) scale(0.75)'%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: var(--season-drift-middle);
+}
+
+:root[data-season='introweek'] .sudosos-drift[data-depth='near'] {
+  --drift-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 430'%3E%3Cg transform='translate(84 96) rotate(-14) scale(1)'%3E%3Cpath d='M-13-1 13-9-3 3.2ZM-1 4.4 13-9 4 10Z'/%3E%3C/g%3E%3Cg transform='translate(318 187) rotate(12) scale(0.85)'%3E%3Cpath d='M-13-1 13-9-3 3.2ZM-1 4.4 13-9 4 10Z'/%3E%3C/g%3E%3Cg transform='translate(171 344) rotate(-6) scale(1.15)'%3E%3Cpath d='M-13-1 13-9-3 3.2ZM-1 4.4 13-9 4 10Z'/%3E%3C/g%3E%3C/svg%3E");
   --drift-direction: reverse;
 }

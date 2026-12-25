@@ -14,6 +14,7 @@ export const SEASONS = [
   'liberationday',
   'ascension',
   'gewisbirthday',
+  'introweek',
   'halloween',
   'sinterklaas',
   'exams',
@@ -63,6 +64,11 @@ interface Period {
   last: string;
 }
 
+const INTRO_WEEKS: Period[] = [
+  { first: '2027-08-23', last: '2027-08-27' },
+  { first: '2028-08-21', last: '2028-08-25' },
+];
+
 const EXAM_PERIODS: Period[] = [
   { first: '2026-10-26', last: '2026-11-07' },
   { first: '2027-01-18', last: '2027-01-30' },
@@ -97,6 +103,7 @@ const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   liberationday: (date) => date.getMonth() === 4 && date.getDate() === 5,
   ascension: (date) => daysAfterEaster(date) >= 36 && daysAfterEaster(date) <= 40,
   gewisbirthday: (date) => date.getMonth() === 5 && date.getDate() === 28,
+  introweek: (date) => isInPeriod(date, INTRO_WEEKS),
   halloween: (date) => date.getMonth() === 9 && date.getDate() >= 25,
   sinterklaas: isSinterklaas,
   exams: (date) => isInPeriod(date, EXAM_PERIODS),

@@ -308,6 +308,15 @@ const PARTY_BALLOONS = [
   { x: 1016, y: 88, color: 'fill-white' },
 ];
 
+const INTRO_STUDENTS = [
+  { x: 266, height: 58, shirt: '#F07D1A', hair: '#4A2F20', skin: '#E8B48C' },
+  { x: 302, height: 64, shirt: '#2B62B8', hair: '#D9A441', skin: '#F0C7A4' },
+  { x: 338, height: 55, shirt: '#F07D1A', hair: '#22262B', skin: '#A8704A' },
+  { x: 374, height: 61, shirt: '#C8443C', hair: '#8A4B2A', skin: '#E8B48C' },
+];
+const TENT_STRIPES = [-75, -25, 25, 75];
+const ATLAS_FLOORS = [0, 1, 2, 3, 4, 5, 6];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -1457,6 +1466,120 @@ function BirthdayScene({ className }: DecorProps) {
   );
 }
 
+function PartyTent() {
+  return (
+    <g transform="translate(128 150)">
+      <path d="M-92-58V0M92-58V0" stroke="#8894A3" strokeWidth="4" />
+      <path d="M-100-58Q-30-74 0-116 30-74 100-58Z" fill="#DDE5EC" />
+      <path
+        className="fill-season-accent"
+        d="M-100-58Q-30-74 0-116-22-74-50-58ZM0-58V-116Q10-78 50-58Z"
+      />
+      {TENT_STRIPES.map((x, index) => (
+        <path
+          className={index % 2 === 0 ? 'fill-season-accent' : 'fill-[#DDE5EC]'}
+          d="M-25-58H25V-50Q12-36 0-50-12-36-25-50Z"
+          key={x}
+          transform={`translate(${x} 0)`}
+        />
+      ))}
+      <path d="M0-116V-136" stroke="#8894A3" strokeWidth="2" />
+      <path d="M0-136 24-129 0-122Z" fill="#F07D1A" />
+      <path d="M-58-24H58V-18H-58Z" fill="#A0764F" />
+      <path d="M-50-18V0M50-18V0" stroke="#A0764F" strokeWidth="4" />
+      {[-38, -20, 16, 36].map((x) => (
+        <g key={x} transform={`translate(${x} -24)`}>
+          <path d="M5-10H9V-3H5" fill="none" stroke="#E0A21B" strokeWidth="1.8" />
+          <path d="M-5-13H5V0H-5Z" fill="#F2B632" />
+          <path d="M-6-16H6V-11H-6Z" fill="#FFFFFF" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function IntroStudent({ x, height, shirt, hair, skin }: (typeof INTRO_STUDENTS)[number]) {
+  return (
+    <g transform={`translate(${x} 152)`}>
+      <path d="M-5 0V-24M5 0V-24" stroke="#33415C" strokeWidth="7" />
+      <path
+        d={`M-10-22V${18 - height}Q-10 ${10 - height} 0 ${10 - height}T10 ${18 - height}V-22Z`}
+        fill={shirt}
+      />
+      <path
+        d={`M-9 ${18 - height}-17 ${2 - height}M9 ${18 - height} 17 ${2 - height}`}
+        stroke={skin}
+        strokeLinecap="round"
+        strokeWidth="5"
+      />
+      <circle cy={1 - height} fill={skin} r="8.5" />
+      <path
+        d="M-9 1C-10-11 10-11 9 1 5-3-3-4-9 1Z"
+        fill={hair}
+        transform={`translate(0 ${-height})`}
+      />
+    </g>
+  );
+}
+
+function GroupFlag() {
+  return (
+    <g transform="translate(410 28)">
+      <path d="M0-4V124" stroke="#8894A3" strokeWidth="3" />
+      <path d="M0 0Q-14-6-28 0T-56 0V34Q-42 40-28 34T0 34Z" fill="#F07D1A" />
+      <path d="M-28 7-24.7 14.4-16.6 15.3-22.6 20.8-21 28.7-28 24.7-35 28.7-33.4 20.8-39.4 15.3-31.3 14.4Z" fill="#FFFFFF" />
+    </g>
+  );
+}
+
+function AtlasBuilding() {
+  return (
+    <g transform="translate(1036 150)">
+      <path d="M-118-112H118V-10H-118Z" fill="#4B6478" />
+      <path d="M-118-112H118V-106H-118Z" fill="#33485A" />
+      {ATLAS_FLOORS.map((floor) => (
+        <path
+          className="stroke-season-glow"
+          d={`M-108 ${-97 + floor * 13}H108`}
+          key={floor}
+          strokeDasharray={floor % 2 === 0 ? '14 4 14 22' : '14 22 14 4'}
+          strokeDashoffset={floor * 18}
+          strokeWidth="7"
+        />
+      ))}
+      <path d="M-104-10V0M-64-10V0M-24-10V0M24-10V0M64-10V0M104-10V0" stroke="#33485A" strokeWidth="5" />
+      <path d="M-18-14H18V0H-18Z" fill="#33485A" />
+    </g>
+  );
+}
+
+function IntroScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path className="fill-season-scene-far" d="M0 170V138Q300 126 600 140T1200 134V170Z" />
+        <AtlasBuilding />
+        <PartyTent />
+        <GroupFlag />
+        {INTRO_STUDENTS.map((student) => (
+          <IntroStudent key={student.x} {...student} />
+        ))}
+        <Bicycle color="#2B62B8" x={800} />
+        <Bicycle color="#C8443C" x={868} />
+        <path className="fill-season-scene" d={`M0 170V152${GRASS.repeat(40)}V170Z`} />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -1782,6 +1905,19 @@ function PartyHat({ className }: DecorProps) {
   );
 }
 
+function PropellerCap({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M3 1C3-15 25-15 25 1Z" fill="#1F9E8F" />
+      <path d="M9 1C9-9 12-11 14-11S19-9 19 1Z" fill="#F07D1A" />
+      <path d="M2-1Q-7 0-8 3 2 4 12 1.5Z" fill="#17786D" />
+      <path d="M14-11V-15" stroke="#5B6676" strokeWidth="1.6" />
+      <path d="M14-15.5C8-19.5 4-18 3-15.5 7-13.5 11-13.5 14-15.5Z" fill="#C8443C" />
+      <path d="M14-15.5C20-19.5 24-18 25-15.5 21-13.5 17-13.5 14-15.5Z" fill="#2B62B8" />
+    </g>
+  );
+}
+
 const SEASON_DECOR = {
   newyear: {
     weather: Drift,
@@ -1859,6 +1995,13 @@ const SEASON_DECOR = {
     bank: CandleBank,
     cap: CandleCap,
     hat: PartyHat,
+  },
+  introweek: {
+    weather: Drift,
+    scene: IntroScene,
+    bank: GrassBank,
+    cap: GrassCap,
+    hat: PropellerCap,
   },
   halloween: {
     weather: Drift,
