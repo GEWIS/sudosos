@@ -1527,12 +1527,13 @@ test.describe('backoffice/debt-and-fines', () => {
     await driver.signInMock(treasurer.id, '/backoffice/debt-and-fines/fine-rounds/new');
     const field = page.getByRole('textbox', { name: 'Measurement date', exact: true });
     await expect(field).toHaveValue(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
-    const opened = await field.inputValue();
     await field.fill(await localInput(page, daysAgo(-1)));
     await driver.button('Continue').click();
     await expect(page.getByText('The measurement date cannot be in the future.')).toBeVisible();
+    const minuteBeforeClick = await dateFieldText(page, daysAgo(0));
     await driver.button('Use now').click();
-    await expect(field).toHaveValue(opened);
+    const minuteAfterClick = await dateFieldText(page, daysAgo(0));
+    await expect(field).toHaveValue(new RegExp(`^(${minuteBeforeClick}|${minuteAfterClick})$`));
     await field.fill(await localInput(page, daysAgo(2)));
     await driver.button('Open calendar for Measurement date').click();
     await expect(page.getByRole('dialog', { name: 'Choose a date' })).toBeVisible();
