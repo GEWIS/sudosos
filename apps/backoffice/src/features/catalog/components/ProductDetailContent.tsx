@@ -200,7 +200,7 @@ export function ProductDetailSkeleton() {
           </CardContent>
         </Card>
 
-        <aside className="lg:sticky lg:top-6">
+        <aside className="lg:sticky lg:top-20">
           <Card>
             <CardHeader className="pb-3">
               <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
@@ -760,7 +760,7 @@ export function ProductDetailContent({
               vatGroups={vatGroups}
             />
 
-            <aside className="lg:sticky lg:top-6">
+            <aside className="lg:sticky lg:top-20">
               <ProductImageCard
                 canManageImage={canEdit}
                 footer={

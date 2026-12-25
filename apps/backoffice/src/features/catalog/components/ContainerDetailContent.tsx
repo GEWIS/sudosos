@@ -113,7 +113,7 @@ export function ContainerDetailSkeleton() {
           </CardContent>
         </Card>
 
-        <aside className="lg:sticky lg:top-6">
+        <aside className="lg:sticky lg:top-20">
           <Card>
             <CardHeader className="pb-3">
               <CardTitle>{t('catalog.containers.form.cardTitle')}</CardTitle>
@@ -484,7 +484,7 @@ function ContainerEditWorkspace({
           </CardContent>
         </Card>
 
-        <aside className="lg:sticky lg:top-6">
+        <aside className="lg:sticky lg:top-20">
           <Card>
             <CardHeader className="pb-3">
               <CardTitle>{t('catalog.containers.form.cardTitle')}</CardTitle>

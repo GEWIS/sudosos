@@ -126,7 +126,7 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
             </Card>
           </div>
           {showBalance ? (
-            <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
+            <aside className="lg:sticky lg:top-20" data-testid="user-detail-balance">
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle>{t('users.balance.title')}</CardTitle>
@@ -393,7 +393,7 @@ export function UserDetailFrame({
               </div>
 
               {showBalanceSidebar ? (
-                <aside className="lg:sticky lg:top-6" data-testid="user-detail-balance">
+                <aside className="lg:sticky lg:top-20" data-testid="user-detail-balance">
                   {balanceSlot}
                 </aside>
               ) : null}
