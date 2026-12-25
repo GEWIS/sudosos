@@ -632,7 +632,7 @@ describe('list filters', () => {
     await vi.waitFor(() => expect(listCalls()).not.toHaveLength(0));
     await type(field('Created from'), '0002-03-01');
     await blur(field('Created from'));
-    expect(field('Created from').value).toBe('2026-03-01');
+    expect(field('Created from').value).toBe('01/03/2026');
     expect(lastQuery('fromDate')).toBe(new Date(2026, 2, 1).toISOString());
   });
 
@@ -718,7 +718,7 @@ describe('list filters', () => {
     await type(field('Created from'), '1800-01-01');
     expect(router.state.location.search).toEqual({ from: '2026-03-01' });
     await blur(field('Created from'));
-    expect(field('Created from').value).toBe('2026-03-01');
+    expect(field('Created from').value).toBe('01/03/2026');
     await type(field('Created from'), '');
     await blur(field('Created from'));
     await vi.waitFor(() => expect(router.state.location.search).toEqual({}));
@@ -976,7 +976,7 @@ describe('the create dialog', () => {
     await seen('255 characters or fewer');
     await click('14 days');
     await gone('Enter an expiry date and time.');
-    expect(field('Expires at').value).toMatch(/T23:59$/);
+    expect(field('Expires at').value).toMatch(/\d{4} 23:59$/);
     expect(posts()).toHaveLength(0);
   });
 

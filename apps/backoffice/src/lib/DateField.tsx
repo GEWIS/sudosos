@@ -1,16 +1,18 @@
 import { DatePicker, type DatePickerProps } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 
-export type DateFieldProps = Omit<DatePickerProps, 'labels' | 'locale'>;
+export interface DateFieldProps extends Omit<DatePickerProps, 'labels' | 'locale'> {
+  label: string;
+}
 
-export function DateField(props: DateFieldProps) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'debt-and-fines.common.datePicker' });
+export function DateField({ label, ...props }: DateFieldProps) {
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'datePicker' });
   return (
     <DatePicker
       {...props}
       labels={{
         placeholder: t(props.withTime ? 'dateTimePlaceholder' : 'datePlaceholder'),
-        open: t('open'),
+        open: t('open', { field: label }),
         calendar: t('calendar'),
         previousYear: t('previousYear'),
         previousMonth: t('previousMonth'),

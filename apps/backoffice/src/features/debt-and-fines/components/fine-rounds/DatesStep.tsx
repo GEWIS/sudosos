@@ -14,13 +14,13 @@ import {
 import { ArrowRight } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DateField } from '../../../../lib/DateField';
 import { formatDateTime, isoToAmsterdamLocal } from '../../hooks/debt.pure';
 import {
   previousDateText,
   type FineRoundDatesDraft,
   type FineRoundDatesErrors,
 } from '../../hooks/fine-round.pure';
-import { DateField } from '../shared/DateField';
 
 export interface DatesStepProps {
   state: 'loading' | 'error' | 'loaded';
@@ -110,6 +110,7 @@ export function DatesStep({
                   >
                     <DateField
                       data-proof-mask=""
+                      label={t('fineRounds.fields.referenceDate')}
                       max={isoToAmsterdamLocal(openedAt)}
                       onValueChange={(previousDate) => onChange({ ...draft, previousDate })}
                       required
@@ -146,6 +147,7 @@ export function DatesStep({
                 >
                   <DateField
                     data-proof-mask=""
+                    label={t('fineRounds.fields.measurementDate')}
                     max={isoToAmsterdamLocal(openedAt)}
                     onValueChange={(measurementDate) => onChange({ ...draft, measurementDate })}
                     required

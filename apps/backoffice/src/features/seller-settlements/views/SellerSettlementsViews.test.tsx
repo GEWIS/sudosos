@@ -304,7 +304,7 @@ describe('SellerSettlements views and components', () => {
     });
 
     const dateInputs = Array.from(
-      container.querySelectorAll('input[type="date"]'),
+      container.querySelectorAll('input[placeholder="dd/mm/yyyy"]'),
     ) as HTMLInputElement[];
     await act(async () => {
       setInputValue(dateInputs[0]!, '2026-05-01');
@@ -935,7 +935,7 @@ describe('SellerSettlements views and components', () => {
       findButton(createErr.container, '14 Oct')!.click();
     });
     const dates = Array.from(
-      createErr.container.querySelectorAll('input[type="date"]'),
+      createErr.container.querySelectorAll('input[placeholder="dd/mm/yyyy"]'),
     ) as HTMLInputElement[];
     await act(async () => {
       setInputValue(dates[0]!, '2026-10-12');

@@ -49,18 +49,7 @@
       "next": "Volgende",
       "goToPage": "Ga naar pagina {{page}}"
     },
-    "searchName": "Zoek op naam",
-    "datePicker": {
-      "datePlaceholder": "dd/mm/jjjj",
-      "dateTimePlaceholder": "dd/mm/jjjj uu:mm",
-      "open": "Kalender openen",
-      "calendar": "Kies een datum",
-      "previousYear": "Vorig jaar",
-      "previousMonth": "Vorige maand",
-      "nextMonth": "Volgende maand",
-      "nextYear": "Volgend jaar",
-      "time": "Tijd"
-    }
+    "searchName": "Zoek op naam"
   },
   "errors": {
     "INVALID_FILTER": "Deze filters zijn ongeldig. Pas ze aan en probeer het opnieuw.",

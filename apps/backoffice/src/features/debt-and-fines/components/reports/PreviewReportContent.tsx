@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 import { Archive, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { DateField } from '../../../../lib/DateField';
 import { formatDateTime, isoToAmsterdamLocal, type DebtErrorKey } from '../../hooks/debt.pure';
 import {
   referenceFormSchema,
@@ -14,7 +15,6 @@ import {
   type ReportPeriodProblem,
 } from '../../hooks/report-form.pure';
 import { ActionNotice } from '../shared/ActionNotice';
-import { DateField } from '../shared/DateField';
 import { ReferenceField } from './ReferenceField';
 import { ReportFigures } from './ReportFigures';
 
@@ -84,6 +84,7 @@ export function PreviewReportContent({
           >
             <DateField
               disabled={storing}
+              label={t('reports.preview.from')}
               max={isoToAmsterdamLocal(openedAt)}
               onValueChange={(from) => onDraftChange({ ...draft, from })}
               required
@@ -113,6 +114,7 @@ export function PreviewReportContent({
             <DateField
               data-proof-mask={draft.until === null ? '' : undefined}
               disabled={storing}
+              label={t('reports.preview.until')}
               max={isoToAmsterdamLocal(openedAt)}
               onValueChange={(until) => onDraftChange({ ...draft, until })}
               required

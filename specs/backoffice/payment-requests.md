@@ -87,7 +87,7 @@ Each account has one **billing mode**: *Manual* (default), *Monthly statement* (
 - **In scope:**
   - Route `/backoffice/payment-requests` (list) and `/backoffice/payment-requests/$uuid` (detail), under the Money In navigation entry (gate in `N4`).
   - List: beneficiary name (with an "Inactive" badge when `for.active` is false), amount, status badge, expiry, creator, created date. Filters `status` (one value on screen), beneficiary, creator, and a creation date range. Pagination `take`/`skip`. All in typed URL search params. Newest first; the backend order is fixed to `createdAt DESC, id DESC`.
-  - Create dialog: beneficiary picker, amount in euros (prefilled with the debt when the balance is negative), expiry date and time, optional description; on success the share link with a copy button.
+  - Create dialog: beneficiary picker, amount in euros (prefilled with the debt when the balance is negative), expiry date and time (the shared `DatePicker`, `dd/mm/yyyy hh:mm`), optional description; on success the share link with a copy button.
   - Automatic debt links: an "Automatic" badge and a Manual/Automatic filter, enabled once `BE-payment-request-automation` ships.
   - Detail: every field of `BasePaymentRequestResponse`, the share link while `PENDING`, how it was settled (online or marked paid, and by whom), who cancelled it, and the Cancel and Mark paid actions.
   - Cancel with confirmation. Mark paid with a required reason and a confirmation that names the euro amount and the beneficiary.

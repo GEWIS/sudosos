@@ -466,8 +466,8 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.datesPanel().getByRole('table')).toHaveCount(0);
     await expect(driver.itemsSummary()).toHaveText('0 items \u00B7 0 of 2 purchases included');
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(0));
-    await expect(driver.fromInput()).toHaveValue('2026-05-10');
-    await expect(driver.tillInput()).toHaveValue('2026-05-12');
+    await expect(driver.fromInput()).toHaveValue('10/05/2026');
+    await expect(driver.tillInput()).toHaveValue('12/05/2026');
 
     await expect(driver.purchaseHeatmap()).toBeVisible();
     const firstBucket = driver.heatmapBucket('2026-05-10');
@@ -1251,9 +1251,9 @@ test.describe('backoffice/invoices', () => {
     );
     await expect(driver.datesPanel()).toBeVisible();
     await expect(driver.datesPanel().getByRole('table')).toHaveCount(0);
-    await expect(driver.field('Vanaf')).not.toHaveValue('2000-01-01');
-    await expect(driver.field('Vanaf')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-    await expect(driver.field('Tot en met')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(driver.field('Vanaf')).not.toHaveValue('01/01/2000');
+    await expect(driver.field('Vanaf')).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
+    await expect(driver.field('Tot en met')).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
     await expect(driver.purchaseHeatmap()).toContainText(
       'Klik op een dag om die aankopen te selecteren',
     );

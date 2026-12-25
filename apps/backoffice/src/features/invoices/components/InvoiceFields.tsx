@@ -1,19 +1,20 @@
 import { FormField, Input } from '@sudosos/ui';
 import { useId } from 'react';
-import type { UseFormReturn } from 'react-hook-form';
+import { Controller, type UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { DateField } from '../../../lib/DateField';
 import type { EditInvoiceFormValues } from '../hooks/forms.pure';
 
 export const INVOICE_FIELDS = [
-  { name: 'reference', type: 'text', wide: false },
-  { name: 'date', type: 'date', wide: false },
-  { name: 'description', type: 'text', wide: true },
-  { name: 'addressee', type: 'text', wide: false },
-  { name: 'attention', type: 'text', wide: false },
-  { name: 'street', type: 'text', wide: false },
-  { name: 'postalCode', type: 'text', wide: false },
-  { name: 'city', type: 'text', wide: false },
-  { name: 'country', type: 'text', wide: false },
+  { name: 'reference', wide: false },
+  { name: 'date', wide: false },
+  { name: 'description', wide: true },
+  { name: 'addressee', wide: false },
+  { name: 'attention', wide: false },
+  { name: 'street', wide: false },
+  { name: 'postalCode', wide: false },
+  { name: 'city', wide: false },
+  { name: 'country', wide: false },
 ] as const;
 
 export interface InvoiceFieldsProps {
@@ -26,18 +27,34 @@ export function InvoiceFields({ form, referenceHint }: InvoiceFieldsProps) {
   const id = useId();
   const { errors } = form.formState;
 
-  return INVOICE_FIELDS.map(({ name, type, wide }) => {
+  return INVOICE_FIELDS.map(({ name, wide }) => {
     const code = errors[name]?.message;
+    const label = t(`invoices.detail.form.${name}`);
+    const error = code ? t(`invoices.validation.${code}`) : undefined;
+    if (name === 'date') {
+      return (
+        <Controller
+          control={form.control}
+          key={name}
+          name={name}
+          render={({ field: { onChange, ...field } }) => (
+            <FormField className="gap-1" error={error} id={`${id}-${name}`} label={label}>
+              <DateField {...field} className="h-9" label={label} onValueChange={onChange} />
+            </FormField>
+          )}
+        />
+      );
+    }
     return (
       <FormField
         className={wide ? 'gap-1 sm:col-span-2' : 'gap-1'}
         description={name === 'reference' && referenceHint ? referenceHint : undefined}
-        error={code ? t(`invoices.validation.${code}`) : undefined}
+        error={error}
         id={`${id}-${name}`}
         key={name}
-        label={t(`invoices.detail.form.${name}`)}
+        label={label}
       >
-        <Input className="h-9" maxLength={255} type={type} {...form.register(name)} />
+        <Input className="h-9" maxLength={255} {...form.register(name)} />
       </FormField>
     );
   });

@@ -610,7 +610,7 @@ describe('UserOverviewTab', () => {
 
     render(<UserOverviewTab {...makeOverviewProps({ user: organUser })} />);
 
-    expect(host.querySelector('input[type="date"]')).toBeNull();
+    expect(host.querySelector('input[placeholder="dd/mm/yyyy"]')).toBeNull();
 
     act(() => {
       findSwitchByLabel('Organ product self-service', host).click();
@@ -652,7 +652,7 @@ describe('UserOverviewTab', () => {
     });
     render(<UserOverviewTab {...makeOverviewProps({ user: memberWithoutEmail })} />);
 
-    expect(host.querySelector('input[type="date"]')).toBeNull();
+    expect(host.querySelector('input[placeholder="dd/mm/yyyy"]')).toBeNull();
     expect(findButton('Convert to Local user', host).disabled).toBe(true);
     expect(host.textContent).toContain('Add an email address before converting the account type.');
 

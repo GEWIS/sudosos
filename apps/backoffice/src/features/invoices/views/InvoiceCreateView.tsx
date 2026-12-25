@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb, useBackofficeBreadcrumbTrail } from '../../../layouts/BackofficeBreadcrumb';
 import { extendBreadcrumbTrail } from '../../../layouts/breadcrumb.pure';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
+import { DayInput } from '../../../lib/DayInput';
 import { BillingDetailsForm } from '../components/create/BillingDetailsForm';
 import {
   EligibleTransactionsCard,
@@ -33,7 +34,6 @@ import {
 import { InvoiceTotalsCard, type CreateProblem } from '../components/create/InvoiceTotalsCard';
 import { PdfPreviewDialog } from '../components/create/PdfPreviewDialog';
 import { RecipientPicker } from '../components/create/RecipientPicker';
-import { DayInput } from '../components/DayInput';
 import { createErrorKey, previewErrorKey, sortPurchases } from '../hooks/create.pure';
 import {
   amsterdamToday,
@@ -398,7 +398,7 @@ export function InvoiceCreateFrame({
                 id={`${id}-from`}
                 label={t('invoices.filters.fromLabel')}
                 onCommit={(from) => onPeriodChange({ from, till: displayedPeriod.till })}
-                required={displayedPeriod.from !== ''}
+                clearable={displayedPeriod.from === ''}
                 value={displayedPeriod.from}
               />
               <DayInput

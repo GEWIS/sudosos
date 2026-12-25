@@ -1534,7 +1534,7 @@ test.describe('backoffice/debt-and-fines', () => {
     await driver.button('Use now').click();
     await expect(field).toHaveValue(opened);
     await field.fill(await localInput(page, daysAgo(2)));
-    await driver.button('Open calendar').last().click();
+    await driver.button('Open calendar for Measurement date').click();
     await expect(page.getByRole('dialog', { name: 'Choose a date' })).toBeVisible();
     await driver.saveProofScreenshot('backoffice-debt-and-fines-s19-date.png', {
       maskSelectors: ['[role="dialog"][aria-label="Choose a date"] > *'],

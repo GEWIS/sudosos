@@ -18,10 +18,12 @@ const labels = {
 function Example({
   initial,
   withTime,
+  clearable,
   max,
 }: {
   initial: string;
   withTime?: boolean;
+  clearable?: boolean;
   max?: string;
 }) {
   const [value, setValue] = useState(initial);
@@ -29,6 +31,7 @@ function Example({
     <div className="grid w-64 gap-1.5 p-6">
       <Label htmlFor="date">Date</Label>
       <DatePicker
+        clearable={clearable}
         id="date"
         labels={labels}
         locale="en"
@@ -98,6 +101,22 @@ export const DayAndTime: Story = {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(body.queryByRole('dialog')).toBeNull());
     await expect(field).toHaveValue('01/02/2026 23:45');
+  },
+};
+
+export const NotClearable: Story = {
+  args: { initial: '2026-03-10', clearable: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const field = canvas.getByRole('textbox');
+    await userEvent.clear(field);
+    await expect(field).toHaveValue('');
+    await expect(canvas.getByText('2026-03-10')).toBeInTheDocument();
+    await userEvent.tab();
+    await expect(field).toHaveValue('10/03/2026');
+    await userEvent.clear(field);
+    await userEvent.type(field, '12/03/2026');
+    await expect(canvas.getByText('2026-03-12')).toBeInTheDocument();
   },
 };
 

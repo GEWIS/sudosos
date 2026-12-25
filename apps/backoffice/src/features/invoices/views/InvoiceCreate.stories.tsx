@@ -421,8 +421,8 @@ export const DatesExpanded: Story = {
     await expect(canvas.getByTestId('items-summary')).toHaveTextContent(
       '0 items \u00B7 0 of 4 purchases included',
     );
-    await expect(canvas.getByLabelText('From')).toHaveValue('2026-12-01');
-    await expect(canvas.getByLabelText('Till')).toHaveValue('2026-12-10');
+    await expect(canvas.getByLabelText('From')).toHaveValue('01/12/2026');
+    await expect(canvas.getByLabelText('Till')).toHaveValue('10/12/2026');
     await expect(canvas.queryByTestId('aggregated-lines-preview')).toBeNull();
     await expect(within(canvas.getByTestId('dates-panel')).queryByRole('table')).toBeNull();
 

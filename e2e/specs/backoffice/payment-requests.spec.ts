@@ -166,7 +166,7 @@ test.describe('backoffice/payment-requests', () => {
     await expect(driver.rows()).toHaveCount(1);
     await expect(driver.row('€25,00')).toBeVisible();
     expect(page.url()).toBe(filteredUrl);
-    await expectFilters({ from: '2026-03-01', till: '2026-03-12' });
+    await expectFilters({ from: '01/03/2026', till: '12/03/2026' });
 
     await page.goBack();
     await expect(driver.rows()).toHaveCount(2);
@@ -389,7 +389,7 @@ test.describe('backoffice/payment-requests', () => {
     await driver.createButton().click();
     await driver.pickUser('Beneficiary', 'PrFourAnna Alpha');
     const amount = dialog.getByLabel('Amount (EUR)');
-    const expiry = dialog.getByLabel('Expires at');
+    const expiry = dialog.getByLabel('Expires at', { exact: true });
     const description = dialog.getByLabel('Description (optional)');
     const submit = dialog.getByRole('button', { name: 'Create payment request' });
 

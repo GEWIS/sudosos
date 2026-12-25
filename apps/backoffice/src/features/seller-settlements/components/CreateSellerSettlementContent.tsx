@@ -22,6 +22,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
 import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
+import { DayInput } from '../../../lib/DayInput';
 import {
   formatDateTime,
   formatSellerPayoutNumber,
@@ -31,7 +32,6 @@ import {
 } from '../hooks/seller-settlements.pure';
 import { SalesActivityDayStrip } from './SalesActivityDayStrip';
 import { SalesReportBreakdown } from './SalesReportBreakdown';
-import { SettlementDayInput } from './SettlementDayInput';
 
 export type PeriodPreset = 'lastMonth' | 'month' | 'sinceLast' | 'custom';
 
@@ -226,13 +226,13 @@ export function CreateSellerSettlementContent({
                 </div>
               ) : (
                 <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
-                  <SettlementDayInput
+                  <DayInput
                     id={`${id}-from-day`}
                     label={t('create.fromDayLabel')}
                     onCommit={onFromDayChange}
                     value={fromDay}
                   />
-                  <SettlementDayInput
+                  <DayInput
                     id={`${id}-till-day`}
                     label={t('create.tillDayLabel')}
                     onCommit={onTillDayChange}

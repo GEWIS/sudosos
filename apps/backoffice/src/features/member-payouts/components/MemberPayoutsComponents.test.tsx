@@ -16,7 +16,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
-import { PayoutDayInput } from './PayoutDayInput';
 import { PayoutUserFilter } from './PayoutUserFilter';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -142,35 +141,6 @@ describe('MemberPayouts components', () => {
     clearTokenInStorage();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it('PayoutDayInput commits valid dates, reverts on blur, and clears on empty input', async () => {
-    const onCommit = vi.fn();
-    const container = mount(
-      <PayoutDayInput
-        id="day-test"
-        label="Created from"
-        onCommit={onCommit}
-        value="2026-03-05"
-      />,
-    );
-    const input = container.querySelector('input[type="date"]') as HTMLInputElement;
-    expect(input.value).toBe('2026-03-05');
-
-    await act(async () => {
-      setInputValue(input, '2026-03-12');
-    });
-    expect(onCommit).toHaveBeenCalledWith('2026-03-12');
-
-    await act(async () => {
-      input.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
-    });
-    expect(input.value).toBe('2026-03-12');
-
-    await act(async () => {
-      setInputValue(input, '');
-    });
-    expect(onCommit).toHaveBeenCalledWith('');
   });
 
   it('PayoutUserFilter searches, picks a user, handles error retry, and resolves a pre-selected user', async () => {

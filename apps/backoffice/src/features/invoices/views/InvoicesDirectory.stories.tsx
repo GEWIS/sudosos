@@ -410,7 +410,7 @@ function filterRow(width: 1280 | 1366, language: 'en' | 'nl'): Story {
         const box = control.getBoundingClientRect();
         return Math.round(box.top + box.height / 2);
       });
-      await expect(bottoms).toHaveLength(6);
+      await expect(bottoms).toHaveLength(8);
       await expect(new Set(bottoms).size).toBe(1);
       await expect(row.scrollWidth).toBe(row.clientWidth);
     },

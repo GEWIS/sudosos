@@ -14,9 +14,10 @@ import {
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
+import { DayInput } from '../../../lib/DayInput';
 import { PaginationFooter } from '../../../lib/PaginationFooter';
 import {
   effectiveStatus,
@@ -28,7 +29,6 @@ import {
   PAYMENT_REQUEST_STATUSES,
   type PaymentRequestsSearch,
 } from '../hooks/payment-requests.pure';
-import { DayFilter } from './DayFilter';
 import { PaymentRequestStatusBadge } from './PaymentRequestStatusBadge';
 import { RefreshFailed } from './RefreshFailed';
 
@@ -80,6 +80,7 @@ export function PaymentRequestsDirectoryContent({
   onSelect,
 }: PaymentRequestsDirectoryContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'payment-requests' });
+  const id = useId();
   const [clearCount, setClearCount] = useState(0);
   const locale = i18n.language === 'nl' ? 'nl-NL' : 'en-NL';
   const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
@@ -221,13 +222,15 @@ export function PaymentRequestsDirectoryContent({
             <div className="min-w-0" key={`creator-${clearCount}`}>
               {creatorFilter}
             </div>
-            <DayFilter
+            <DayInput
+              id={`${id}-from`}
               key={`from-${clearCount}`}
               label={t('filters.fromLabel')}
               onCommit={(from) => onSearchChange({ from, page: 1 })}
               value={search.from}
             />
-            <DayFilter
+            <DayInput
+              id={`${id}-till`}
               key={`till-${clearCount}`}
               label={t('filters.tillLabel')}
               onCommit={(till) => onSearchChange({ till, page: 1 })}
