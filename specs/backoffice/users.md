@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** People & Access (`people`, order 1 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Approved` (Stage A settled 2026-12-19)
+- **Status:** `Implemented` (Stage B; `e2e/specs/backoffice/users.spec.ts`)
 - **Baseline:** `next` (`50c4aacc`). Backend citations below are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/user-controller.ts` (`/v1/users/**`: directory, create/edit/delete, type conversion, organ members, ToS history, role summary, financial mutations, fine waiver, authenticators), `controller/balance-controller.ts` (`GET /v1/balances/:id`), `controller/transaction-controller.ts` (`GET /v1/transactions/:id` for ledger detail).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Accounts and user types, Balance, Transfers, RBAC, Deletion and audit trail), `2-key-workflows.md` (Fine round), `4-external-integrations.md` (GEWISDB, LDAP/AD), module JSDoc in `entity/user/user.ts:20-66`, `service/user-expiry-service.ts`, plus `docs/frontend-architecture.md`, `docs/backend-nuance-audit.md`, `specs/backoffice/shell.md`, and `specs/BACKEND_ISSUES.md`.

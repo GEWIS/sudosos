@@ -231,7 +231,7 @@ Wrap generated `@tanstack/react-query.gen.ts` factories with `staleTime: 0` and 
 - [x] Storybook stories cover loading, empty, error, loaded, and narrow-role states with a11y checks passing.
 - [x] `pnpm check`, `pnpm build:apps`, and `pnpm verify backoffice/points-of-sale` pass cleanly.
 - [x] "Unpair all devices" (`S11`) passes `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/points-of-sale`.
-- [ ] Project #14 card updated to `Verified` on merge.
+- [x] Project #14 card updated to `Verified` on merge.
 
 ---
 

@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Ledger & Accounting (`ledger`, order 5 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Draft`
+- **Status:** `Implemented` (Stage B, 2026-12-23, PR #572; `e2e/specs/backoffice/transactions-transfers.spec.ts`)
 - **Baseline:** `next` (`39e95471`), which includes the backend fixes from this spec (PRs #483-#487, synced in `fcecc9fc`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/transaction-controller.ts` (`/v1/transactions/**`), `controller/transfer-controller.ts` (`/v1/transfers/**`). Read-only lookups: `controller/point-of-sale-controller.ts` (`GET /v1/pointsofsale`, `GET /v1/pointsofsale/:id/:revision`), `controller/user-controller.ts` (`GET /v1/users`), `controller/product-controller.ts` (`GET /v1/products`), `controller/seller-payout-controller.ts` (`GET /v1/seller-payouts`), `controller/audit-controller.ts` (`GET /v1/audit-logs`).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Transactions, Transfers, Balance, Revisions, Invoices, Seller payouts), `2-key-workflows.md` (Purchase, Invoice), `3-system-architecture.md` (Audit log, Where correctness is enforced), module JSDoc in `entity/transactions/transaction.ts`, `entity/transactions/sub-transaction.ts`, `entity/transactions/transfer.ts`, `entity/transactions/payout/seller-payout.ts`, plus `docs/frontend-architecture.md`, `docs/backend-nuance-audit.md`, `specs/backoffice/shell.md`, `specs/backoffice/users.md` and `specs/BACKEND_ISSUES.md`.

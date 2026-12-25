@@ -1,6 +1,6 @@
 # Slice Spec: `wallet/activity`
 
-- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Draft` (Stage A)
+- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Implemented` (Stage B; `e2e/specs/wallet/activity.spec.ts`)
 - **Baseline:** `next` (`6abbc809`).
 - **Backend controllers:** `backend/src/controller/{user,transaction,transfer}-controller.ts`. Backend citations below are relative to `backend/src/` unless noted.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Transactions, Transfers, Balance, Invoices, Seller payouts), `2-key-workflows.md`.

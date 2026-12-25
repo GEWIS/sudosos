@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** `Money Out`
 - **Wave:** `3`
-- **Status:** `Approved` (Stage A decisions `N1`-`N5` resolved 2026-12-23; awaiting Tier 1 backend PRs before Stage B)
+- **Status:** `Implemented` (Stage B, 2026-12-23, PR #657; split into overview and sales tabs in PR #763; `e2e/specs/backoffice/seller-settlements.spec.ts`)
 - **Route(s):** `/backoffice/seller-settlements`, `/backoffice/seller-settlements/new`, `/backoffice/seller-settlements/$settlementId`
 - **Backend controllers:** `SellerPayoutController` (`/v1/seller-payouts`), `UserController` (`/v1/users` read for organ picker), `BalanceController` (`/v1/balances/:id` and `/v1/balances/all` for organ balances)
 - **Domain docs:** `backend/docs/content/general/0-overview.md`, `backend/docs/content/general/1-core-concepts.md`, `backend/docs/content/general/2-key-workflows.md`, `backend/src/entity/transactions/payout/seller-payout.ts` (module JSDoc)

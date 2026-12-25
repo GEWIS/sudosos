@@ -1,6 +1,6 @@
 # Slice Spec: `wallet/balance-and-topup`
 
-- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Approved` (local Stage A sign-off, 2026-12-14; ready for local Stage B trial only)
+- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Implemented` (Stage B; `e2e/specs/wallet/balance-and-topup.spec.ts`)
 - **Baseline:** `next` (`dd50ca4f`) plus develop 9de4355d, #259, #277, #278, #279, regenerated API and UI through 535aaac0. Keep its authenticated `/` route (`apps/wallet/src/features/balance-and-topup/routes.tsx:5-13`).
 - **Backend controllers:** `backend/src/controller/{balance,user,stripe,stripe-webhook}-controller.ts`. Backend citations below are relative to `backend/src/` unless noted.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md:29-73`, `2-key-workflows.md:70-88`, `4-external-integrations.md:41-53`. History: minimum #135 (`d095aee45`), cap #179 (`70fc29e86`), zero rejection #634 (`9237c5ba`), Swagger #263 (`1d9ccf57`).

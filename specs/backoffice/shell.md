@@ -3,7 +3,7 @@
 - **App:** `backoffice` (plus `"Backoffice"` in `apps/wallet/src/layouts/WalletMenu.tsx`, shared-origin `/backoffice` Vite proxy + callback/pre-ToS fixes in `apps/wallet`, LDAP copy prop in `packages/auth`, topbar/drawer support in `packages/ui`, and session/RBAC extensions in `packages/api`)
 - **Domain:** Shell (Wave 3 prerequisite for all 12 parallel backoffice slices)
 - **Wave:** `3`
-- **Status:** `Approved` (Stage A settled 2026-12-18)
+- **Status:** `Implemented` (Stage B; `e2e/specs/backoffice/shell.spec.ts`)
 - **Baseline:** `next` (`a1bd5616`) plus production RBAC notes from [PR #340](https://github.com/GEWIS/sudosos/pull/340). Backend citations below are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/root-controller.ts` (`/ping`, `/terms-of-service/latest`), `gewis/controller/gewis-authentication-controller.ts` (`/gewisweb`, `/GEWIS/LDAP`), `controller/authentication-secure-controller.ts` (`/refreshToken`), `controller/user-controller.ts` (`/acceptTos`, `/:id/tos`). Read-only RBAC mapping context across all 12 backoffice slice controllers (`rbac/default-roles.ts`, `rbac/role-manager.ts`, `controller/*-controller.ts`).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Accounts and user types, RBAC), `4-external-integrations.md` (GEWIS Web, LDAP/AD), module JSDoc in `entity/user/user.ts:20-66`, `entity/organ/organ-membership.ts:20-48`, `authentication/json-web-token.ts:21-41`, plus `docs/frontend-architecture.md`, `docs/admin-access-keycloak.md`, and `docs/backend-nuance-audit.md` (including PR #340 section 4, production role and permission shape).

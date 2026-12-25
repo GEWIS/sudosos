@@ -1,6 +1,6 @@
 # Slice Spec: `wallet/profile`
 
-- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Stage B` (partially shipped)
+- **App:** `wallet` | **Domain:** Wallet | **Wave:** `1` | **Status:** `Implemented` (Stage B, PR #333; `e2e/specs/wallet/profile.spec.ts`; self-service local email change `S12` remains unbuilt)
 - **Baseline:** `next` (`aca2842e`). Backend citations below are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/user-controller.ts` (`/users/:id`, `/authenticator/{pin,nfc,local}`, `/tos`, `/settings`), `controller/user-notification-preference-controller.ts`. Read-only context: `gewis/gewis.ts`, `gewis/service/gewisdb-sync-service.ts`, `service/sync/user/ldap-sync-service.ts`, `notifications/`, `service/user-expiry-service.ts`.
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Accounts and user types), `4-external-integrations.md` (GEWISDB, GEWIS Web, LDAP, Mail), module JSDoc in `entity/user/user.ts:21-66` and `entity/user-setting.ts:21-38`, Terms of Service `backend/static/terms-of-service/1.0.md` sections 2.2, 3.8 and 5.

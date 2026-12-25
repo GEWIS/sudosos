@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Operations (`operations`, order 6 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Approved`
+- **Status:** `Implemented` (Stage B, 2026-12-25, PR #748; `S1`-`S5` in `e2e/specs/backoffice/audit-log.spec.ts`)
 - **Baseline:** `next` (`4ba1ebfd`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/audit-controller.ts` (`GET /v1/audit-logs`), `controller/user-controller.ts` (`GET /v1/users`, `GET /v1/users/:id`, person filter only).
 - **Domain docs:** `backend/docs/content/general/3-system-architecture.md` (Audit log), module JSDoc in `entity/audit/audit-log-entry.ts`.
@@ -140,8 +140,8 @@ Proof screenshots: S1 with an open entry (light and dark, `1280x800`), S3, and S
 - [x] Playwright specs cover `S1`-`S5` with ARIA handles under `NODE_ENV=test`.
 - [x] Unit tests cover every `*.pure.ts` and the domain wrapper.
 - [x] The page has loading, empty, failed and loaded stories, and a test that loading and loaded have the same size.
-- [ ] `pnpm check` and `pnpm verify backoffice/audit-log` pass, with proof in `e2e/proof/`.
-- [ ] Project #14 Draft card moved to `In Review`.
+- [x] `pnpm check` and `pnpm verify backoffice/audit-log` pass, with proof in `e2e/proof/`.
+- [x] Project #14 Draft card moved to `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

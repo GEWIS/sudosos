@@ -12,7 +12,7 @@ This plan supersedes in-place frontend refactor Stops 7, 8, 11, and 12 from `ai-
 | Legacy quarantine | **Hard wall around `frontend/`.** Feature agents never read or import from `frontend/`. Specs and slices come from `backend/docs/`, OpenAPI, and product intent. | Agents copy whatever code they open. Keeping `frontend/` out of agent context stops legacy IA sprawl, stale-store workarounds, and CSS debt from bleeding into the new codebase. |
 | Trunk & ownership | Long-lived `next` trunk branch with additive top-level `apps/`, `packages/`, `specs/`, and `e2e/` directories; sync `develop -> next` via regular merge commits (never rebase `next`). Feature PRs rebase onto `next`. | New apps own canonical names from commit 1 (`@sudosos/*`, `apps/*`, `packages/*`), zero collisions with legacy names (`sudosos-dashboard`, `@sudosos/point-of-sale`, `@sudosos/sudosos-frontend-common`), conflict-free syncs from `develop`, and zero renames when `frontend/` is deleted. |
 | Framework & ecosystem | **React 19 + TypeScript + Vite**, native **TanStack Query / Table / Router**, **`react-hook-form` + `zod`**. | Peak AI-agent fluency across the entire stack, first-class TanStack types (no Vue-port reactivity footguns), and zero dependency on legacy Vue/OpenVue/Pinia patterns. |
-| Auth & public-surface topology | No separate `auth` app. Shared `@sudosos/auth` package; `wallet` (`/`) and `backoffice` (`/backoffice`) share one origin (`sudosos.gewis.nl`), while `pos` stays origin-isolated (`pos.sudosos.gewis.nl`). Inside `apps/wallet`, structurally split routes into explicit layout trees: **`public`** (zero JWT, zero ToS: `/pay/:id`, `/login`, `/passwordreset`, `/terms`, `/auth/gewisweb/callback`), **`pre-tos`** (`/tos`, forbidden from firing dashboard queries and mandatory `GET /v1/authentication/refreshToken` after accept), and **`authenticated`** (allows `active: false` alumni/inactive users for balance, top-up, and payment requests). During maintenance (`maintenanceMode: true`), `apps/wallet` disables login and shows a maintenance screen to everyone except an already-signed-in `overrideMaintenance: true` session; `apps/backoffice` owns `/backoffice/login` (GEWISWeb SSO, plus GEWIS LDAP as the maintenance sign-in) and provides a "Go to Wallet" nav link using the shared-origin `jwt_token`. | Backend uses `localStorage` Bearer JWTs, one GEWISWeb callback URL, one `FRONTEND_URL` for `/auth/qr/confirm`, unauthenticated `/v1/payment-requests-public/:id` + `/v1/stripe/public` for accounts that do not log in (alumni #139, `INVOICE` #197), strict pre-ToS 403 gating (`docs/backend-nuance-audit.md`), and maintenance-exempt admin login only on `/authentication/local` + `/authentication/GEWIS/LDAP`. |
+| Auth & public-surface topology | No separate `auth` app. Shared `@sudosos/auth` package; `wallet` (`/`) and `backoffice` (`/backoffice`) share one origin (`sudosos.gewis.nl`), while `pos` stays origin-isolated (`pos.sudosos.gewis.nl`). Inside `apps/wallet`, structurally split routes into explicit layout trees: **`public`** (zero JWT, zero ToS: `/pay/:id`, `/login`, `/passwordreset`, `/terms`, `/auth/gewisweb/callback`), **`pre-tos`** (`/tos`, forbidden from firing dashboard queries and mandatory `GET /v1/authentication/refresh-token` after accept), and **`authenticated`** (allows `active: false` alumni/inactive users for balance, exact-debt payoff, and payout requests). During maintenance (`maintenanceMode: true`), `apps/wallet` disables login and shows a maintenance screen to everyone except an already-signed-in `overrideMaintenance: true` session; `apps/backoffice` owns `/backoffice/login` (GEWISWeb SSO, plus GEWIS LDAP as the maintenance sign-in) and provides a "Go to Wallet" nav link using the shared-origin `jwt_token`. | Backend uses `localStorage` Bearer JWTs, one GEWISWeb callback URL, one `FRONTEND_URL` for `/auth/qr/confirm`, unauthenticated `/v1/public/payment-requests/:id` + `/v1/stripe/public` for accounts that do not log in (alumni #139, `INVOICE` #197), strict pre-ToS 403 gating (`docs/backend-nuance-audit.md`), and maintenance-exempt admin login only on `/authentication/local` + `/authentication/GEWIS/LDAP`. |
 | API client & codegen | Generate `@sudosos/api` directly from `backend/out/swagger.json` using **`@hey-api/openapi-ts`** (`@hey-api/client-fetch` + `@tanstack/react-query` + `zod`, zero Java). Leave `@gewis/sudosos-client` untouched for legacy `frontend/` and npm. | Removes Java from frontend development, drops Axios, auto-generates typed `queryOptions`/`mutationOptions`/`queryKey` factories and Zod schemas, and leaves only thin hand-written invalidation and `staleTime: 0` domain wrappers. |
 | Server & client state | **No Redux / Zustand / Pinia server caches.** TanStack Query (`@tanstack/react-query`) owns all server state via domain hooks in `@sudosos/api` (`staleTime: 0` on money/POS queries). Small React Context hooks own client state (session, POS till token, POS cart, terminal payment FSM). TanStack Router search params own filters and pagination. | Eliminates hand-written stale caches at the architecture level; makes backoffice tables shareable and refresh-safe via typed URL search params. |
 | Clean-room UI kit | Build `@sudosos/ui` on **Tailwind v4 semantic CSS tokens** (porting all 8 GEWIS color themes cleanly) + **`shadcn/ui` (Radix UI + Tailwind v4)** + **`@tanstack/react-table`**. Scope Storybook + `@storybook/addon-vitest` + `addon-a11y` to `packages/ui` and complex stateful widgets. | Completely severs legacy PrimeVue/OpenVue/Sass debt without hand-rolling 25 accessible primitives from scratch, while keeping CI fast. |
@@ -43,9 +43,9 @@ packages/
   eslint-config/                   # @sudosos/eslint-config: deslop boundary & guardrail rules
 specs/
   SLICE_TEMPLATE.md                # Standard template for every slice spec
-  wallet/                          # Approved user stories (4 files)
+  wallet/                          # Approved user stories (7 files)
   pos/                             # Approved user stories (3 files)
-  backoffice/                      # Approved user stories (13 files)
+  backoffice/                      # Approved user stories (16 files, incl. operations/)
 e2e/
   drivers/                         # Semantic Playwright drivers for apps/{wallet,pos,backoffice}
   fixtures/                        # Scenario CLI bridge + backend/balance invariant assertions
@@ -94,19 +94,21 @@ Following `deslop-repo`, enforce rules as high on the ladder as possible before 
   - Table filters, sorting, and pagination live in TanStack Router typed URL search params.
 
 ### Level 2: Static Analysis & Custom ESLint Rules
-Every package and app enables `strict: true` and `noUncheckedIndexedAccess: true`. `@sudosos/eslint-config` enforces 9 rules with fix-directing messages:
+Every package and app enables `strict: true` and `noUncheckedIndexedAccess: true`. `@sudosos/eslint-config` enforces 11 rules with fix-directing messages:
 
 1. **Quarantine boundary:** forbid any import resolving into `frontend/`, `vue`, `openvue`, `@openvue/*`, `@sudosos/sudosos-frontend-common`, or `@sudosos/themes`.
 2. **No ad-hoc state stores:** forbid importing `pinia`, `redux`, `@reduxjs/toolkit`, or `zustand`.
 3. **No direct API / query plumbing in apps:** forbid `axios`, `@gewis/sudosos-client`, raw `fetch(`, and raw `useQuery`/`useMutation` from `@tanstack/react-query` inside `apps/**` and `packages/auth/**` (message points to `@sudosos/api` domain hooks).
-4. **No raw Radix imports in apps:** forbid `@radix-ui/*` inside `apps/**` and `packages/auth/**` (message points to `@sudosos/ui`).
+4. **No raw Radix imports in apps:** forbid `radix-ui` / `@radix-ui/*` inside `apps/**` and `packages/auth/**` (message points to `@sudosos/ui`).
 5. **One styling system:** forbid raw hex color strings (`#rrggbb`) in `apps/**` TSX and forbid `.css`/`.scss`/`.sass` imports inside `apps/**/src/features/**` (message points to Tailwind v4 semantic tokens in `@sudosos/ui`).
-6. **Ban raw `useEffect`, reloads, and raw timers in apps:** forbid `useEffect`, `location.reload`, `window.location.reload`, `setTimeout`, and `setInterval` in `apps/**` (message points to render-time derivation, TanStack Query callbacks, or vetted helpers in `@sudosos/api` / `@sudosos/ui`).
-7. **Feature isolation:** forbid cross-feature imports (`features/A` importing `features/B`).
-8. **Hook hygiene:** files in `hooks/` must follow `use*.ts` or `*.pure.ts` naming.
-9. **Suppression gate:** `@eslint-community/eslint-comments/require-description` required; forbid `@ts-ignore` and `as any` (`@typescript-eslint/no-explicit-any`).
+6. **Ban raw `useEffect`, reloads, and raw timers in apps:** forbid `useEffect`, `location.reload`, `window.location.reload`, `setTimeout`, and `setInterval` in `apps/**` and `packages/auth/**` (message points to render-time derivation, TanStack Query callbacks, or vetted helpers in `@sudosos/api` / `@sudosos/ui`).
+7. **Feature isolation:** forbid cross-feature imports (`features/A` importing `features/B`) and static imports from app shells into `features/*`.
+8. **No module-level mutable state:** forbid top-level mutable `let`/`var` stores in `apps/**` and `packages/auth/**`.
+9. **Hook hygiene:** files in `hooks/` must follow `use*.ts` or `*.pure.ts` naming.
+10. **Suppression gate:** `@eslint-community/eslint-comments/require-description` required; forbid `@ts-ignore` and `as any` (`@typescript-eslint/no-explicit-any`).
+11. **No code comments:** `sudosos/no-comments` rejects every comment in `apps/`, `packages/`, and `e2e/` (only tool directives pass, and disabling the rule is forbidden).
 
-Every lint rule is proven to fail against a deliberate scratch break during Wave 0 before merging.
+Every lint rule is proven to fail against a deliberate scratch break in `packages/eslint-config/src/rules.test.ts`.
 
 ### Identical Local & CI Command
 
@@ -114,7 +116,7 @@ Every lint rule is proven to fail against a deliberate scratch break during Wave
 pnpm check
 ```
 
-Runs in order across all new workspaces (`packages/{api,auth,ui,i18n,eslint-config}` and `apps/{wallet,pos,backoffice}`): `tsc --noEmit` -> ESLint (all 9 deslop rules) -> Vitest unit/hook/i18n tests -> Storybook interaction + a11y tests (`packages/ui`).
+Runs in order across all new workspaces (`packages/{api,auth,ledger,ui,i18n,eslint-config}`, `apps/{wallet,pos,backoffice}`, and `e2e/`): `check:scripts` + `check:ledger` + `tsc --noEmit` + ESLint (all 11 deslop rules) -> Vitest unit/hook/i18n/Storybook a11y tests (`pnpm test:apps`).
 
 The tests run once from the root `vitest.config.mts` (`pnpm test:apps`), which writes one coverage report to `coverage/`. On PRs to `next`, Apps CI posts that coverage per package and per changed file, against the latest `next` run. `check-and-verify` fails when a package's line or branch coverage drops more than 0.5 points against that run (`scripts/coverage-ratchet.mjs`). Add the `allow-coverage-drop` label when a drop is intended, for example when deleting tested code.
 
@@ -137,7 +139,7 @@ pnpm verify <app>/<slice>
 ### Level 4: Slim `apps/AGENTS.md`
 Keep `apps/AGENTS.md` under 80 lines: quarantine rule ("never read `frontend/`"), folder map, `pnpm check` and `pnpm verify` commands, golden slice pointer, and a live Rule Ledger. Any repeated agent mistake graduates to Level 1 or Level 2 in the same PR.
 
-## 4. Domain-Driven Slice Map (Wave 0 + 21 Slices)
+## 4. Domain-Driven Slice Map (Wave 0 + 26 Slices)
 
 Derived directly from the 37 backend controllers (`backend/src/controller/*`) and domain docs (`backend/docs/content/general/1-core-concepts.md`, `2-key-workflows.md`). Backend-only controllers (`root`, `test`, `stripe-webhook`, `base`) have no UI slice.
 
@@ -168,8 +170,8 @@ First cutover target. Covers everything a member or external account holder does
 | `pos/operator-unlock` | Unlock till via PIN keypad or NFC card, rotating active banners on the full-size locked till, switch or unpair the till, link a card, deactivated/ToS feedback, maintenance/offline overlays. See [specs/pos/operator-unlock.md](../specs/pos/operator-unlock.md). | `authentication`, `server-settings`, `banner`, `root` |
 | `pos/checkout` | Products, order and checkout for self-service and staffed tills, ranked buyer picker, cashier picker, live sales history over WebSockets, "-18" mark, debt checks, guest card payments, sounds and banners. See [specs/pos/checkout.md](../specs/pos/checkout.md). | `point-of-sale`, `container`, `product`, `user`, `balance`, `transaction`, `terminal-payment`, `banner` |
 
-### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 13 parallel slices)
-Prerequisite micro-slice: `backoffice/shell` (RBAC-filtered navigation grouped by the 6 domains below, landing summary, `/backoffice/login` mounting `@sudosos/auth` with GEWISWeb SSO + GEWIS LDAP, where LDAP is the maintenance sign-in because admins are members and have no local password, and a "Go to Wallet" nav link using the shared-origin `jwt_token`). Once `backoffice/shell` merges, all 12 slices run cleanly in parallel.
+### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 16 slices: shell + 15 domain slices)
+Prerequisite micro-slice: `backoffice/shell` (RBAC-filtered navigation grouped by the 6 domains below, landing summary, `/backoffice/login` mounting `@sudosos/auth` with GEWISWeb SSO + GEWIS LDAP, where LDAP is the maintenance sign-in because admins are members and have no local password, and a "Go to Wallet" nav link using the shared-origin `jwt_token`). Once `backoffice/shell` merges, all 15 domain slices run cleanly in parallel.
 
 Later, outside these waves: putting all admin access behind Keycloak, see [admin-access-keycloak.md](./admin-access-keycloak.md).
 
@@ -194,9 +196,9 @@ Later, outside these waves: putting all admin access behind Keycloak, see [admin
 ## 5. Multi-Contributor & Multi-Agent Flow
 
 ### Coordination board (zero issue spam)
-Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
-- Create one **GitHub Project v2** ("SudoSOS Frontend") populated with **Draft items** (one card per Wave 0 step and per slice). Draft items never appear in `GEWIS/sudosos/issues`.
-- Fields: `Status`, `Wave` (0/1/2/3), `App` (`wallet`/`pos`/`backoffice`), `Domain`, `Owner`, `Spec Path`.
+Do **not** create 26+ GitHub Issues in `GEWIS/sudosos`. Instead:
+- Maintain one **GitHub Project v2** ("SudoSOS v2", Project #14) populated with **Draft items** (one card per Wave 0 step, slice, and backend work item). Draft items never appear in `GEWIS/sudosos/issues`.
+- Fields: `Status`, `Wave` (0/1/2/3), `App` (`foundation`/`wallet`/`pos`/`backoffice`/`backend`), `Domain`, `Kind` (`Slice`/`Story`/`Backend work`/`Foundation`), `Spec Path`.
 - Columns: `Backlog` -> `Spec in Review` -> `Ready` -> `In Progress` -> `In Review` -> `Verified`.
 - The board is the only status source; there is no checked-in copy. Read it with `gh project item-list 14 --owner GEWIS` and move cards with `gh project item-edit`.
 
@@ -212,7 +214,7 @@ Do **not** create 19+ GitHub Issues in `GEWIS/sudosos`. Instead:
 #### Stage B: Slice Implementation PR (independent, agent-driven)
 1. Contributor claims a `Ready` Draft card, assigns themselves, and moves it to `In Progress`.
 2. Branch off `next` (for example `feat/backoffice-payment-requests`).
-3. Agent reads `apps/AGENTS.md`, `specs/<app>/<slice>.md`, and the Golden Slice (`apps/wallet/src/features/balance-and-topup/`). It **never** opens `frontend/`.
+3. Agent reads `apps/AGENTS.md`, `specs/<app>/<slice>.md`, and the Golden Slice (`apps/wallet/src/features/session/`). It **never** opens `frontend/`.
 4. **Shared UI primitives first (when needed):** land missing generic primitives in `@sudosos/ui` in a small prep PR with Storybook + a11y tests so parallel slices reuse them immediately.
 5. **Build the slice TDD-first:**
    - Write `e2e/specs/<app>/<slice>.spec.ts` + any missing Scenario CLI helper from the approved user stories.

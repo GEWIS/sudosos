@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Money In
 - **Wave:** `3`
-- **Status:** `In Review`
+- **Status:** `Implemented` (Stage B, 2026-12-24, PR #734; split into three screens in PR #773; `e2e/specs/backoffice/debt-and-fines.spec.ts`)
 - **Backend controllers:** `backend/src/controller/debtor-controller.ts` (`/v1/fines`), `backend/src/controller/write-off-controller.ts` (`/v1/write-offs`), `backend/src/controller/inactive-administrative-cost-controller.ts` (`/v1/inactive-administrative-costs`), `backend/src/controller/balance-controller.ts` (`GET /v1/balances/all`, debtor list). Not used: `POST /v1/inactive-administrative-costs` (single charge) and `POST /v1/users/:id/fines/waive` (owned by `backoffice/users`).
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md` ("Fine round", "account closure"), `backend/docs/content/general/1-core-concepts.md` ("Transfers"), `backend/docs/content/general/3-system-architecture.md` ("Audit log"), module docs in `backend/src/service/debtor-service.ts:21-104` (including "Report") and `backend/src/entity/fine/userFineGroup.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` plus fresh-context Nuance Auditor run (`docs/nuance-auditor-prompt.md`) on this draft. Amended on 2026-12-23 for stored reports and several waivers per fine group (PRs #612 and #613), with a second Nuance Auditor run. Amended on 2026-12-24 to split the one workspace into three screens, with a third Nuance Auditor run; only the frontend changes, no backend rule. Backend citations point at `develop` at `a59df2e45`, synced to `next` on 2026-12-23.

@@ -1,6 +1,6 @@
 # SudoSOS — Claude Code Guidelines
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 **Monorepo layout:**
 - `backend/` — Express API, TypeORM, RBAC, TypeScript.
@@ -9,7 +9,7 @@
 - `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries.
 - `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`), published to npm.
 
-> **SudoSOS v2 (`next` trunk):** New React 19 frontend work lives in `apps/{wallet,pos,backoffice}`, `packages/{api,auth,ui,i18n,eslint-config}`, `specs/`, and `e2e/`.
+> **SudoSOS v2 (`next` trunk):** New React 19 frontend work lives in `apps/{wallet,pos,backoffice}`, `packages/{api,auth,ledger,ui,i18n,eslint-config}`, `specs/`, and `e2e/`.
 > - **Read [apps/AGENTS.md](./apps/AGENTS.md) and [docs/frontend-architecture.md](./docs/frontend-architecture.md) first.**
 > - **Hard quarantine:** Never read, copy, or import anything under legacy `frontend/` when working on `apps/`, `packages/`, or `specs/`.
 > - **Branching on `next`:** Branch feature work from `next` (not `develop`) and target PRs at `next`.
