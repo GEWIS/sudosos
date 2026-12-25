@@ -107,6 +107,7 @@
       "christmas": "Kerst",
       "carnaval": "Carnaval",
       "valentine": "Valentijn",
+      "easter": "Pasen",
       "halloween": "Halloween"
     },
     "reconnect": "WebSocket opnieuw verbinden",

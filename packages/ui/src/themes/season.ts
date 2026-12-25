@@ -6,6 +6,7 @@ export const SEASONS = [
   'christmas',
   'carnaval',
   'valentine',
+  'easter',
   'halloween',
 ] as const;
 
@@ -41,6 +42,7 @@ const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
     (date.getMonth() === 0 && date.getDate() <= 6),
   carnaval: (date) => daysAfterEaster(date) >= -51 && daysAfterEaster(date) <= -47,
   valentine: (date) => date.getMonth() === 1 && date.getDate() >= 7 && date.getDate() <= 14,
+  easter: (date) => daysAfterEaster(date) >= -6 && daysAfterEaster(date) <= 1,
   halloween: (date) => date.getMonth() === 9 && date.getDate() >= 25,
 };
 

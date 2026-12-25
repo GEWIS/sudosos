@@ -48,9 +48,20 @@ describe('seasonOn', () => {
     [new Date(2038, 2, 10), null],
     [new Date(2027, 1, 14, 23, 59), 'valentine'],
     [new Date(2027, 1, 15), null],
+    [new Date(2026, 2, 29, 23, 59), null],
+    [new Date(2026, 2, 30), 'easter'],
+    [new Date(2026, 3, 2, 23, 59), 'easter'],
+    [new Date(2026, 3, 4), 'easter'],
+    [new Date(2026, 3, 6, 23, 59), 'easter'],
+    [new Date(2027, 2, 21, 23, 59), null],
+    [new Date(2027, 2, 22), 'easter'],
+    [new Date(2027, 2, 29, 23, 59), 'easter'],
+    [new Date(2027, 2, 30), null],
+    [new Date(2025, 3, 21), 'easter'],
     [new Date(2026, 9, 24, 23, 59), null],
     [new Date(2026, 9, 25), 'halloween'],
     [new Date(2026, 9, 31, 23, 59), 'halloween'],
+    [new Date(2028, 3, 10), 'easter'],
   ])('on %s is %s', (date, season) => {
     expect(seasonOn(date)).toBe(season);
   });

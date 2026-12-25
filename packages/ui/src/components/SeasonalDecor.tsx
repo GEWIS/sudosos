@@ -82,6 +82,40 @@ const GHOSTS = [
   { x: 76, y: 46, scale: 0.75, tilt: -10 },
 ];
 
+const GRASS = 'l4-10 5 8 5-13 6 12 4-8 6 11';
+const GRASS_BANK_PATH = `M0 20V17${GRASS.repeat(40)}V20Z`;
+const GRASS_CAP_PATH = `M0 20${GRASS.repeat(40)}Z`;
+const BACK_LAWN_PATH = `M0 160V124${'l8-20 10 16 10-26 12 24 8-16 12 22'.repeat(20)}V160Z`;
+const FRONT_LAWN_PATH = `M0 160V146${GRASS.repeat(40)}V160Z`;
+const EGG_PATH =
+  'M0-26C12-26 20-6 20 6 20 18 11 26 0 26S-20 18-20 6C-20-6-12-26 0-26Z';
+const EGG_ZIGZAG_PATH = 'M-18 4-12-3-6 4 0-3 6 4 12-3 18 4M-16 12Q0 18 16 12';
+const EGG_STRIPES_PATH = 'M-13-10Q0-5 13-10M-18 2Q0 8 18 2M-17 13Q0 19 17 13';
+const EGG_SHELL_PATH = 'M-22 2-15-6-8 3 0-6 8 3 15-6 22 2C22 18 12 26 0 26S-22 18-22 2Z';
+const TULIP_HEAD_PATH = 'M-9-14-4-8 0-16 4-8 9-14V-3C9 4 4 7 0 7S-9 4-9-3Z';
+const RABBIT_EAR_PATH = 'M0 0C-9-10-10-34-3-38 6-37 9-12 6 0Z';
+const RABBIT_INNER_EAR_PATH = 'M0-6C-5-14-6-28-2-32 3-30 5-14 4-6Z';
+
+const EGGS = [
+  { x: 232, y: 128, tilt: -14, color: 'fill-season-accent', pattern: EGG_ZIGZAG_PATH },
+  { x: 292, y: 132, tilt: 12, color: 'fill-[#6AA5DC]', pattern: EGG_STRIPES_PATH },
+  { x: 540, y: 134, tilt: -8, color: 'fill-season-glow', pattern: EGG_ZIGZAG_PATH },
+  { x: 700, y: 135, tilt: 16, color: 'fill-[#A98BD6]', pattern: EGG_STRIPES_PATH },
+  { x: 890, y: 131, tilt: -12, color: 'fill-[#6AA5DC]', pattern: EGG_ZIGZAG_PATH },
+  { x: 950, y: 129, tilt: 10, color: 'fill-season-accent', pattern: EGG_STRIPES_PATH },
+];
+
+const TULIPS = [
+  { x: 40, y: 84, color: 'fill-season-accent' },
+  { x: 72, y: 98, color: 'fill-season-glow' },
+  { x: 372, y: 100, color: 'fill-season-accent' },
+  { x: 400, y: 90, color: 'fill-season-glow' },
+  { x: 800, y: 92, color: 'fill-season-glow' },
+  { x: 828, y: 102, color: 'fill-season-accent' },
+  { x: 1128, y: 96, color: 'fill-season-glow' },
+  { x: 1160, y: 82, color: 'fill-season-accent' },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -242,6 +276,94 @@ function HauntedScene({ className }: DecorProps) {
   );
 }
 
+function Rabbit() {
+  return (
+    <g transform="translate(150 92)">
+      <g fill="#C9AE94">
+        <path d={RABBIT_EAR_PATH} transform="translate(-9 -9) rotate(-10)" />
+        <path d={RABBIT_EAR_PATH} transform="translate(5 -9) rotate(16)" />
+        <ellipse cy="46" rx="25" ry="32" />
+        <ellipse rx="20" ry="17" />
+      </g>
+      <g fill="#F2B5C0">
+        <path d={RABBIT_INNER_EAR_PATH} transform="translate(-9 -9) rotate(-10)" />
+        <path d={RABBIT_INNER_EAR_PATH} transform="translate(5 -9) rotate(16)" />
+      </g>
+      <ellipse cy="46" fill="#EADBCB" rx="14" ry="22" />
+      <ellipse cy="7" fill="#EADBCB" rx="9" ry="6.5" />
+      <g fill="#3B2A20">
+        <circle cx="-8" cy="-3" r="2.4" />
+        <circle cx="8" cy="-3" r="2.4" />
+      </g>
+      <path d="M-3 3H3L0 6.5Z" fill="#D9708A" />
+    </g>
+  );
+}
+
+function HatchingChick() {
+  return (
+    <g transform="translate(1050 118)">
+      <circle cy="-14" fill="#FFD23F" r="19" />
+      <path d="M-3-33C-6-39-2-41 0-36 2-42 6-39 3-33Z" fill="#FFD23F" />
+      <g fill="#3B2A20">
+        <circle cx="-7" cy="-17" r="2.4" />
+        <circle cx="7" cy="-17" r="2.4" />
+      </g>
+      <path d="M-5-12H5L0-6Z" fill="#F08A24" />
+      <path className="fill-[#6AA5DC]" d={EGG_SHELL_PATH} />
+      <path
+        d="M-20 12Q0 19 20 12"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeOpacity="0.7"
+        strokeWidth="3"
+      />
+    </g>
+  );
+}
+
+function SpringScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 160"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path className="fill-season-scene-far" d={BACK_LAWN_PATH} />
+        {TULIPS.map(({ x, y, color }) => (
+          <g key={x} transform={`translate(${x} ${y})`}>
+            <path className="stroke-season-scene" d="M0 4V70" fill="none" strokeWidth="3.5" />
+            <path className="fill-season-scene" d="M0 52C-13 44-14 30-13 22-5 32-1 38 0 52Z" />
+            <path className={color} d={TULIP_HEAD_PATH} />
+          </g>
+        ))}
+        <Rabbit />
+        <HatchingChick />
+        {EGGS.map(({ x, y, tilt, color, pattern }) => (
+          <g key={x} transform={`translate(${x} ${y}) rotate(${tilt})`}>
+            <path className={color} d={EGG_PATH} />
+            <path
+              d={pattern}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeOpacity="0.8"
+              strokeWidth="2.5"
+            />
+          </g>
+        ))}
+        <path className="fill-season-scene" d={FRONT_LAWN_PATH} />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -349,6 +471,29 @@ function JesterHat({ className }: DecorProps) {
   );
 }
 
+function GrassBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={GRASS_BANK_PATH} />;
+}
+
+function GrassCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={GRASS_CAP_PATH} />;
+}
+
+function RabbitEars({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <g fill="#C9AE94">
+        <path d={RABBIT_EAR_PATH} transform="translate(8 2) rotate(-10) scale(.5)" />
+        <path d={RABBIT_EAR_PATH} transform="translate(17 2) rotate(14) scale(.5)" />
+      </g>
+      <g fill="#F2B5C0">
+        <path d={RABBIT_INNER_EAR_PATH} transform="translate(8 2) rotate(-10) scale(.5)" />
+        <path d={RABBIT_INNER_EAR_PATH} transform="translate(17 2) rotate(14) scale(.5)" />
+      </g>
+    </g>
+  );
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -400,6 +545,13 @@ const SEASON_DECOR = {
     bank: LaceBank,
     cap: LaceCap,
     hat: HeartHeadband,
+  },
+  easter: {
+    weather: Drift,
+    scene: SpringScene,
+    bank: GrassBank,
+    cap: GrassCap,
+    hat: RabbitEars,
   },
   halloween: {
     weather: Drift,
