@@ -904,6 +904,7 @@ export const zWriteOffErrorResponse = z.object({
         'INVALID_USER_TYPE',
         'USER_HAS_BALANCE',
         'VAT_GROUP_NOT_CONFIGURED',
+        'WRITE_OFF_WITHOUT_TRANSFER',
         'PDF_SERVICE_FAILED'
     ]),
     message: z.string()
@@ -2516,7 +2517,7 @@ export const zUserDataExportResponse = z.object({
 });
 
 export const zWriteOffResponse = zBaseWriteOffResponse.and(z.object({
-    transfer: zTransferResponse
+    transfer: zTransferResponse.optional()
 }));
 
 export const zPaginatedWriteOffResponse = z.object({
