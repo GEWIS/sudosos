@@ -176,6 +176,13 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
       indicator.style.width = `${width}px`;
     }
 
+    function setAnimating(animating: boolean) {
+      const indicator = indicatorRef.current;
+      if (!indicator) return;
+      if (animating) indicator.dataset.animating = 'true';
+      else delete indicator.dataset.animating;
+    }
+
     function stopLoop() {
       const state = springRef.current;
       if (state.rafId !== null) {
@@ -183,6 +190,7 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
         state.rafId = null;
       }
       state.lastTime = null;
+      setAnimating(false);
     }
 
     function tick(now: number) {
@@ -203,6 +211,7 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
         paint(state.targetX, state.targetW);
         state.rafId = null;
         state.lastTime = null;
+        setAnimating(false);
         return;
       }
 
@@ -236,6 +245,7 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
 
       if (state.rafId === null) {
         state.lastTime = null;
+        setAnimating(true);
         state.rafId = requestAnimationFrame(tick);
       }
     }

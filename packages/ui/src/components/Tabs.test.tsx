@@ -198,4 +198,71 @@ describe('Tabs directional panel transitions', () => {
       restore();
     }
   });
+
+  it('marks the indicator as animating until the spring settles', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
+
+    const { getAllByRole, getByTestId, rerender } = render(
+      <Tabs value="a">
+        <TabsList>
+          <TabsTrigger value="a">A</TabsTrigger>
+          <TabsTrigger value="b">B</TabsTrigger>
+        </TabsList>
+        <TabsContent value="a">Body A</TabsContent>
+        <TabsContent value="b">Body B</TabsContent>
+      </Tabs>,
+    );
+
+    const [tabA, tabB] = getAllByRole('tab') as [HTMLElement, HTMLElement];
+    Object.defineProperty(tabA, 'offsetLeft', { configurable: true, value: 0 });
+    Object.defineProperty(tabA, 'offsetWidth', { configurable: true, value: 40 });
+    Object.defineProperty(tabB, 'offsetLeft', { configurable: true, value: 48 });
+    Object.defineProperty(tabB, 'offsetWidth', { configurable: true, value: 60 });
+
+    const indicator = getByTestId('tabs-indicator');
+    expect(indicator.dataset.animating).toBeUndefined();
+
+    rerender(
+      <Tabs value="b">
+        <TabsList>
+          <TabsTrigger value="a">A</TabsTrigger>
+          <TabsTrigger value="b">B</TabsTrigger>
+        </TabsList>
+        <TabsContent value="a">Body A</TabsContent>
+        <TabsContent value="b">Body B</TabsContent>
+      </Tabs>,
+    );
+    await Promise.resolve();
+
+    expect(indicator.dataset.animating).toBeUndefined();
+
+    rerender(
+      <Tabs value="a">
+        <TabsList>
+          <TabsTrigger value="a">A</TabsTrigger>
+          <TabsTrigger value="b">B</TabsTrigger>
+        </TabsList>
+        <TabsContent value="a">Body A</TabsContent>
+        <TabsContent value="b">Body B</TabsContent>
+      </Tabs>,
+    );
+    await Promise.resolve();
+
+    expect(indicator.dataset.animating).toBe('true');
+
+    let now = 0;
+    while (frames.length > 0 && now < 5000) {
+      now += 16;
+      const next = frames.shift()!;
+      next(now);
+    }
+
+    expect(indicator.dataset.animating).toBeUndefined();
+  });
 });
