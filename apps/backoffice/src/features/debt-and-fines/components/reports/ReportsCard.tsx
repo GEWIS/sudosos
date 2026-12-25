@@ -52,7 +52,7 @@ export function ReportsCard({
             state={breadcrumbLinkState(trail)}
             to={REPORT_ROUTE[kind]}
           >
-            {formatReportNumber(kind, report.id)}
+            <span data-proof-mask="compact">{formatReportNumber(kind, report.id)}</span>
           </Link>
           {report.cancelledAt ? (
             <Badge className="leading-4" variant="neutral">

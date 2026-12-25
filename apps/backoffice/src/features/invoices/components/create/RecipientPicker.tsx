@@ -52,7 +52,20 @@ export function RecipientPicker({ recipient, onChange, disabled }: RecipientPick
         value={recipient ? String(recipient.id) : null}
       />
       <p className="min-h-4 text-xs text-muted-foreground">
-        {recipient ? describe(recipient) : null}
+        {recipient ? (
+          <>
+            <span data-proof-mask={typeof recipient.memberId === 'number' ? undefined : 'compact'}>
+              {recipientNumber(recipient)}
+            </span>
+            {[
+              tRoot(`invoices.recipient.types.${recipient.type}`, { defaultValue: '' }),
+              recipient.active ? '' : t('inactive'),
+            ]
+              .filter(Boolean)
+              .map((part) => ` · ${part}`)
+              .join('')}
+          </>
+        ) : null}
         <span role="status">{!recipient && truncated ? t('more') : null}</span>
       </p>
     </div>

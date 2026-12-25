@@ -306,10 +306,10 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
   return (
     <div className="grid gap-6" data-testid="member-payout-detail-ready">
       <div className="grid gap-2">
-        <BackofficeBreadcrumb current={reference} fallback={fallbackCrumb} />
+        <BackofficeBreadcrumb current={reference} fallback={fallbackCrumb} proofMask />
         <PageHeader
           badge={<PayoutStatusBadge state={payout.status} />}
-          title={reference}
+          title={<span data-proof-mask="fixed">{reference}</span>}
         />
       </div>
 
@@ -362,6 +362,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                   labels={copyLabels(t('detail.reference'))}
                   mono
                   onCopy={() => setCopiedField('reference')}
+                  proofMask
                   value={reference}
                 />
                 <CopyableField

@@ -63,6 +63,7 @@ export type ChangeValue =
   | { kind: 'moment'; iso: string }
   | { kind: 'boolean'; value: boolean }
   | { kind: 'option'; field: OptionField; option: string }
+  | { kind: 'reference'; text: string }
   | { kind: 'text'; text: string }
   | { kind: 'list'; items: readonly ChangeValue[] }
   | { kind: 'change'; before: ChangeValue; after: ChangeValue }
@@ -104,7 +105,9 @@ function describeText(field: string, text: string): ChangeValue {
 
 function describeNumber(field: string, value: number, inList: boolean): ChangeValue {
   const refersToObject = (inList || field.endsWith('Id')) && Number.isInteger(value) && value > 0;
-  return { kind: 'text', text: refersToObject ? `#${value}` : String(value) };
+  return refersToObject
+    ? { kind: 'reference', text: `#${value}` }
+    : { kind: 'text', text: String(value) };
 }
 
 function describeRecord(field: string, record: Record<string, unknown>): ChangeValue {

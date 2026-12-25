@@ -87,7 +87,7 @@ export function MemberPayoutsDirectoryContent({
             state={breadcrumbLinkState(trail)}
             to="/member-payouts/$payoutId"
           >
-            {reference}
+            <span data-proof-mask="compact">{reference}</span>
           </Link>
         );
       },

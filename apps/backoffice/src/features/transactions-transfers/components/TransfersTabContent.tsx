@@ -278,7 +278,7 @@ export function TransfersTabContent({
           state={rowLinkState}
           to="/transactions-transfers/transfers/$transferId"
         >
-          #{row.original.id}
+          <span data-proof-mask="compact">#{row.original.id}</span>
         </Link>
       ),
     },

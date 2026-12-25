@@ -87,7 +87,13 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
   function transferLink({ writeOff, trail, canOpenTransfer }: NonNullable<typeof ready>) {
     if (!writeOff.transfer) return <span className="text-muted-foreground">-</span>;
     const label = `#${writeOff.transfer.id}`;
-    if (!canOpenTransfer) return <span className="tabular-nums">{label}</span>;
+    if (!canOpenTransfer) {
+      return (
+        <span className="tabular-nums" data-proof-mask="compact">
+          {label}
+        </span>
+      );
+    }
     return (
       <Link
         className="font-medium tabular-nums text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -101,7 +107,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
         )}
         to="/transactions-transfers/transfers/$transferId"
       >
-        {label}
+        <span data-proof-mask="compact">{label}</span>
       </Link>
     );
   }
@@ -117,6 +123,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
           current={props.state === 'loading' ? undefined : title}
           fallback={fallback}
           isLoading={props.state === 'loading'}
+          proofMask={Boolean(number)}
         />
         <PageHeader
           actions={
@@ -132,7 +139,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
               </Button>
             )
           }
-          title={title}
+          title={number ? <span data-proof-mask="fixed">{number}</span> : title}
         />
       </div>
       {ready?.pdfError ? (

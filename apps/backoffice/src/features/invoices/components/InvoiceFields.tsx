@@ -20,9 +20,10 @@ export const INVOICE_FIELDS = [
 export interface InvoiceFieldsProps {
   form: UseFormReturn<EditInvoiceFormValues>;
   referenceHint?: string | null;
+  maskDate?: boolean;
 }
 
-export function InvoiceFields({ form, referenceHint }: InvoiceFieldsProps) {
+export function InvoiceFields({ form, referenceHint, maskDate = false }: InvoiceFieldsProps) {
   const { t } = useTranslation();
   const id = useId();
   const { errors } = form.formState;
@@ -39,7 +40,13 @@ export function InvoiceFields({ form, referenceHint }: InvoiceFieldsProps) {
           name={name}
           render={({ field: { onChange, ...field } }) => (
             <FormField className="gap-1" error={error} id={`${id}-${name}`} label={label}>
-              <DateField {...field} className="h-9" label={label} onValueChange={onChange} />
+              <DateField
+                {...field}
+                className="h-9"
+                data-proof-mask={maskDate ? '' : undefined}
+                label={label}
+                onValueChange={onChange}
+              />
             </FormField>
           )}
         />

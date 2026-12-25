@@ -202,7 +202,17 @@ function EntryRows({
             title={entityId === undefined ? kind : `${kind} ${entityId}`}
             trail={trail}
           >
-            {objectNumber ? `${kind} ${objectNumber}` : kind}
+            {objectNumber ? (
+              entityType === 'ServerSetting' ? (
+                `${kind} ${objectNumber}`
+              ) : (
+                <>
+                  {kind} <span data-proof-mask="compact">{objectNumber}</span>
+                </>
+              )
+            ) : (
+              kind
+            )}
           </PageAnchor>
         </td>
       </tr>

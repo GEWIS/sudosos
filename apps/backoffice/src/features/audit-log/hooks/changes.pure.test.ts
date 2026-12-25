@@ -34,7 +34,10 @@ describe('describeChanges', () => {
       { field: 'name', value: { kind: 'text', text: 'Cola' } },
       {
         field: 'products',
-        value: { kind: 'list', items: [{ kind: 'text', text: '#3' }, { kind: 'text', text: '#5' }] },
+        value: {
+          kind: 'list',
+          items: [{ kind: 'reference', text: '#3' }, { kind: 'reference', text: '#5' }],
+        },
       },
     ]);
   });
@@ -54,7 +57,7 @@ describe('describeChanges', () => {
   });
 
   it('marks numbers that point to an object, but not counts or settings', () => {
-    expect(valueOf('ownerId', 12)).toEqual({ kind: 'text', text: '#12' });
+    expect(valueOf('ownerId', 12)).toEqual({ kind: 'reference', text: '#12' });
     expect(valueOf('highVatGroupId', -1)).toEqual({ kind: 'text', text: '-1' });
     expect(valueOf('revision', 12)).toEqual({ kind: 'text', text: '12' });
   });
@@ -104,7 +107,7 @@ describe('describeChanges', () => {
         {
           kind: 'record',
           fields: [
-            { field: 'fineId', value: { kind: 'text', text: '#4' } },
+            { field: 'fineId', value: { kind: 'reference', text: '#4' } },
             { field: 'amount', value: { kind: 'money', cents: 500 } },
             {
               field: 'waivedAmount',

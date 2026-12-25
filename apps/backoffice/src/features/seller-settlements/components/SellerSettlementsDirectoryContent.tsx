@@ -145,7 +145,7 @@ export function SellerSettlementsDirectoryContent({
             state={breadcrumbLinkState(trail)}
             to="/seller-settlements/$settlementId"
           >
-            {number}
+            <span data-proof-mask="compact">{number}</span>
           </Link>
         );
       },

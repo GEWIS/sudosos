@@ -82,7 +82,7 @@ function TransferLink({ id }: { id: number }) {
       params={{ transferId: String(id) }}
       to="/transactions-transfers/transfers/$transferId"
     >
-      #{id}
+      <span data-proof-mask="compact">#{id}</span>
     </Link>
   );
 }
@@ -99,7 +99,11 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
   if (transfer.deposit) {
     rows.push({
       label: t('transferDetail.sourceDeposit'),
-      value: `#${transfer.deposit.id} (${transfer.deposit.stripeId})`,
+      value: (
+        <span data-proof-mask="">
+          #{transfer.deposit.id} ({transfer.deposit.stripeId})
+        </span>
+      ),
     });
   }
   if (transfer.paymentRequest) {
@@ -110,7 +114,9 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href={`/backoffice/payment-requests/${transfer.paymentRequest.uuid}`}
         >
-          {transfer.paymentRequest.description || transfer.paymentRequest.uuid}
+          <span data-proof-mask={transfer.paymentRequest.description ? undefined : ''}>
+            {transfer.paymentRequest.description || transfer.paymentRequest.uuid}
+          </span>
         </a>
       ),
     });
@@ -123,7 +129,7 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href={`/backoffice/member-payouts?payoutRequest=${transfer.payoutRequest.id}`}
         >
-          #{transfer.payoutRequest.id}
+          <span data-proof-mask="compact">#{transfer.payoutRequest.id}</span>
         </a>
       ),
     });
@@ -136,7 +142,8 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href={`/backoffice/seller-settlements?sellerPayout=${transfer.sellerPayout.id}`}
         >
-          #{transfer.sellerPayout.id} {transfer.sellerPayout.reference}
+          <span data-proof-mask="compact">#{transfer.sellerPayout.id}</span>{' '}
+          {transfer.sellerPayout.reference}
         </a>
       ),
     });
@@ -149,7 +156,7 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href={`/backoffice/invoices/${transfer.invoice.id}`}
         >
-          #{transfer.invoice.id} {transfer.invoice.reference}
+          <span data-proof-mask="compact">#{transfer.invoice.id}</span> {transfer.invoice.reference}
         </a>
       ),
     });
@@ -162,7 +169,8 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href={`/backoffice/invoices/${transfer.creditInvoice.id}`}
         >
-          #{transfer.creditInvoice.id} {transfer.creditInvoice.reference}
+          <span data-proof-mask="compact">#{transfer.creditInvoice.id}</span>{' '}
+          {transfer.creditInvoice.reference}
         </a>
       ),
     });
@@ -170,23 +178,33 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
   if (transfer.fine) {
     rows.push({
       label: t('transferDetail.sourceFine'),
-      value: `#${transfer.fine.id}`,
+      value: <span data-proof-mask="compact">#{transfer.fine.id}</span>,
     });
     if (transfer.fine.referenceDate) {
       rows.push({
         label: t('transferDetail.handoutDate'),
-        value: formatDateOnly(transfer.fine.referenceDate, i18n.language),
+        value: (
+          <time dateTime={transfer.fine.referenceDate}>
+            {formatDateOnly(transfer.fine.referenceDate, i18n.language)}
+          </time>
+        ),
       });
     }
   }
   if (transfer.waivedFines) {
     rows.push({
       label: t('transferDetail.sourceWaivedFines'),
-      value: transfer.waivedFines.fines
-        .map((fine) =>
-          fine.referenceDate ? `#${fine.id} (${formatDateOnly(fine.referenceDate, i18n.language)})` : `#${fine.id}`,
-        )
-        .join(', '),
+      value: (
+        <span data-proof-mask="">
+          {transfer.waivedFines.fines
+            .map((fine) =>
+              fine.referenceDate
+                ? `#${fine.id} (${formatDateOnly(fine.referenceDate, i18n.language)})`
+                : `#${fine.id}`,
+            )
+            .join(', ')}
+        </span>
+      ),
     });
   }
   if (transfer.writeOff) {
@@ -197,7 +215,7 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href={`/backoffice/write-offs/${transfer.writeOff.id}`}
         >
-          #{transfer.writeOff.id}
+          <span data-proof-mask="compact">#{transfer.writeOff.id}</span>
         </a>
       ),
     });
@@ -210,7 +228,7 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           className="text-accent-text underline-offset-4 hover:underline"
           href="/backoffice/administrative-costs"
         >
-          #{transfer.inactiveAdministrativeCost.id}
+          <span data-proof-mask="compact">#{transfer.inactiveAdministrativeCost.id}</span>
         </a>
       ),
     });
@@ -224,11 +242,13 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
           params={{ transactionId: String(transfer.terminalPayment.transactionId) }}
           to="/transactions-transfers/transactions/$transactionId"
         >
-          #{transfer.terminalPayment.id} →{' '}
-          {t('transferDetail.paidTransaction', { id: transfer.terminalPayment.transactionId })}
+          <span data-proof-mask="">
+            #{transfer.terminalPayment.id} →{' '}
+            {t('transferDetail.paidTransaction', { id: transfer.terminalPayment.transactionId })}
+          </span>
         </Link>
       ) : (
-        `#${transfer.terminalPayment.id}`
+        <span data-proof-mask="compact">#{transfer.terminalPayment.id}</span>
       ),
     });
   }
@@ -324,7 +344,9 @@ export function TransferDetailContent({
             </div>
           ) : null
         }
-        title={t('transferDetail.heading', { id: transfer.id })}
+        title={
+          <span data-proof-mask="fixed">{t('transferDetail.heading', { id: transfer.id })}</span>
+        }
       />
 
       {pdfFailed ? <Alert variant="destructive">{t('pdfFailed')}</Alert> : null}

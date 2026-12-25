@@ -51,7 +51,7 @@ export function WriteOffsCard({
           state={breadcrumbLinkState(trail)}
           to="/write-offs/$writeOffId"
         >
-          {formatWriteOffNumber(writeOff.id)}
+          <span data-proof-mask="compact">{formatWriteOffNumber(writeOff.id)}</span>
         </Link>
       ),
     },

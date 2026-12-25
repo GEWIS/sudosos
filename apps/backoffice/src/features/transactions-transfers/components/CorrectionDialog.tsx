@@ -233,7 +233,11 @@ export function CorrectionDialog({
     >
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t('correction.title', { id: transaction.id })}</DialogTitle>
+          <DialogTitle>
+            <span data-proof-mask="fixed">
+              {t('correction.title', { id: transaction.id })}
+            </span>
+          </DialogTitle>
           <DialogDescription>{t('correction.description')}</DialogDescription>
         </DialogHeader>
 

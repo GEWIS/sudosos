@@ -197,7 +197,7 @@ export function TransactionsTabContent({
           state={rowLinkState}
           to="/transactions-transfers/transactions/$transactionId"
         >
-          #{row.original.id}
+          <span data-proof-mask="compact">#{row.original.id}</span>
         </Link>
       ),
     },

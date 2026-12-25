@@ -329,9 +329,11 @@ export function TransactionDetailContent({
                       className="font-medium text-accent-text underline-offset-4 hover:underline"
                       href={`/backoffice/invoices/${invoice.id}`}
                     >
-                      {t('transactionDetail.invoiceLink', {
-                        id: invoice.id,
-                      })}
+                      <span data-proof-mask="compact">
+                        {t('transactionDetail.invoiceLink', {
+                          id: invoice.id,
+                        })}
+                      </span>
                     </a>
                     <span className="text-muted-foreground">{invoice.reference}</span>
                     <Badge variant="outline">{invoice.currentState.state}</Badge>
@@ -378,7 +380,11 @@ export function TransactionDetailContent({
           ) : undefined
         }
         className="shrink-0"
-        title={t('transactionDetail.heading', { id: transaction.id })}
+        title={
+          <span data-proof-mask="fixed">
+            {t('transactionDetail.heading', { id: transaction.id })}
+          </span>
+        }
       />
 
       {pdfFailed ? <Alert className="shrink-0" variant="destructive">{t('pdfFailed')}</Alert> : null}
