@@ -57,5 +57,38 @@
     "in-use": "This card is already in use.",
     "network": "No connection. Try again.",
     "unknown": "Something went wrong. Try again."
+  },
+  "diagnostics": {
+    "title": "Developer options",
+    "subtitle": "{{posName}} (#{{posId}})",
+    "close": "Close",
+    "posId": "POS ID",
+    "posIdValue": "#{{posId}} (rev {{posRevision}})",
+    "mode": "Mode",
+    "modeStaffed": "Staffed",
+    "modeSelfService": "Self-service",
+    "owner": "Owner",
+    "token": "POS token",
+    "websocket": "WebSocket",
+    "liveStatus": {
+      "live": "Live",
+      "joining": "Connecting",
+      "lost": "Not live"
+    },
+    "joins": "(joins: {{count}})",
+    "version": "POS version",
+    "themeAndScreen": "Theme & screen",
+    "themeAndScreenValue": "{{theme}}, {{viewport}}",
+    "offline": "Offline",
+    "appearance": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "reconnect": "Reconnect WebSocket",
+    "reconnecting": "Reconnecting",
+    "refreshToken": "Refresh POS token",
+    "refreshed": "Refreshed",
+    "refreshFailed": "Failed",
+    "reloadCatalog": "Reload products",
+    "reloaded": "Reloaded"
   }
 }

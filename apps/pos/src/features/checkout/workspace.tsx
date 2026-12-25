@@ -216,6 +216,7 @@ export function TillWorkspace(props: TillWorkspaceProps) {
         {...props}
         checkout={checkout}
         onCheckout={selfService ? selfServiceCheckout : staffedCheckout}
+        onOpenDiagnostics={props.openDiagnostics}
         onPayByCard={onPayByCard}
         onPickBuyer={mayPickBuyer ? pickBuyer : undefined}
         screen={screenOnTop()}

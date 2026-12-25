@@ -183,4 +183,47 @@ describe('a live room', () => {
     vi.advanceTimersByTime(60_000);
     expect(socket.rooms('subscribe')).toHaveLength(1);
   });
+
+  it('tears down and re-subscribes watched rooms on reconnect', () => {
+    const { client, socket: first, fakes, state } = joined();
+    const leavePayment = client.watch('terminal_payment:42:updates', {
+      onChange: () => {},
+      handlers: () => ({}),
+    });
+    first.answer({ ok: true }, ROOM);
+    first.answer({ ok: true }, 'terminal_payment:42:updates');
+    expect(state()).toEqual({ status: 'live', joins: 1 });
+    expect(client.state('terminal_payment:42:updates')).toEqual({ status: 'live', joins: 1 });
+
+    client.reconnect();
+
+    expect(first.closed).toBe(true);
+    expect(fakes.sockets).toHaveLength(2);
+    const reopened = fakes.latest();
+    expect(reopened.token).toBe('till');
+    expect(state()).toEqual({ status: 'joining', joins: 1 });
+    expect(client.state('terminal_payment:42:updates')).toEqual({ status: 'joining', joins: 1 });
+
+    reopened.receive('connect');
+    expect(reopened.rooms('subscribe')).toEqual([ROOM, 'terminal_payment:42:updates']);
+    reopened.answer({ ok: true }, ROOM);
+    reopened.answer({ ok: true }, 'terminal_payment:42:updates');
+    expect(state()).toEqual({ status: 'live', joins: 2 });
+    expect(client.state('terminal_payment:42:updates')).toEqual({ status: 'live', joins: 2 });
+    leavePayment();
+  });
+
+  it('does nothing on reconnect without a token', () => {
+    const fakes = fakeSockets();
+    const client = createLiveClient(fakes.createSocket);
+    client.watch(ROOM, { onChange: () => {}, handlers: () => ({}) });
+
+    client.reconnect();
+    expect(fakes.sockets).toHaveLength(0);
+
+    client.setToken(null);
+    client.reconnect();
+    expect(fakes.sockets).toHaveLength(0);
+    expect(client.state(ROOM).status).toBe('lost');
+  });
 });

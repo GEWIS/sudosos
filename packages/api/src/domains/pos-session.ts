@@ -70,6 +70,17 @@ export function tillRenewalOptions(session: Pick<SessionContextValue, 'updateSes
   });
 }
 
+export function useRefreshTillToken(): () => Promise<boolean> {
+  const { updateSessionClaims } = useSession();
+  return useCallback(async () => {
+    try {
+      return (await renewTillToken({ updateSessionClaims })) !== null;
+    } catch {
+      return false;
+    }
+  }, [updateSessionClaims]);
+}
+
 export function usePosSession(): { posSession: PosSession; unpair: () => void } {
   const session = useSession();
   const { logout } = session;

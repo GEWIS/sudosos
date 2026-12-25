@@ -89,6 +89,7 @@ const props = {
   leave: vi.fn(),
   openSettings: vi.fn(),
   openLinkCard: vi.fn(),
+  openDiagnostics: vi.fn(),
 };
 
 let host: HTMLDivElement;
@@ -98,13 +99,20 @@ function show({
   selfService = false,
   current = till(),
   covered = false,
-}: { selfService?: boolean; current?: ReturnType<typeof till>; covered?: boolean } = {}) {
+  withDiagnostics = true,
+}: {
+  selfService?: boolean;
+  current?: ReturnType<typeof till>;
+  covered?: boolean;
+  withDiagnostics?: boolean;
+} = {}) {
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
         <Coverable covered={covered}>
           <TillWorkspace
             {...props}
+            openDiagnostics={withDiagnostics ? props.openDiagnostics : undefined}
             person={covered ? null : mila}
             pointOfSale={{ ...current, useAuthentication: selfService }}
           />
@@ -371,6 +379,32 @@ describe('the buttons around the order', () => {
     click(tile('Cola'));
     expect(queryButton('Checkout')).toBeDefined();
     expect(queryButton('Mila')).toBeUndefined();
+  });
+
+  it('opens diagnostics on a 700 ms long-press on Settings without triggering Settings', () => {
+    show();
+    const settingsBtn = button('Settings');
+    act(() => {
+      settingsBtn.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
+      );
+      vi.advanceTimersByTime(700);
+      settingsBtn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      settingsBtn.click();
+    });
+    expect(props.openDiagnostics).toHaveBeenCalledTimes(1);
+    expect(props.openSettings).not.toHaveBeenCalled();
+
+    show({ withDiagnostics: false });
+    act(() => {
+      settingsBtn.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
+      );
+      vi.advanceTimersByTime(700);
+      settingsBtn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      settingsBtn.click();
+    });
+    expect(props.openSettings).not.toHaveBeenCalled();
   });
 });
 

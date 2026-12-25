@@ -57,5 +57,38 @@
     "in-use": "Deze kaart is al in gebruik.",
     "network": "Geen verbinding. Probeer het opnieuw.",
     "unknown": "Er ging iets mis. Probeer het opnieuw."
+  },
+  "diagnostics": {
+    "title": "Ontwikkelaarsopties",
+    "subtitle": "{{posName}} (#{{posId}})",
+    "close": "Sluiten",
+    "posId": "Kassa-ID",
+    "posIdValue": "#{{posId}} (rev {{posRevision}})",
+    "mode": "Modus",
+    "modeStaffed": "Bemand",
+    "modeSelfService": "Zelfbediening",
+    "owner": "Eigenaar",
+    "token": "Kassatoken",
+    "websocket": "WebSocket",
+    "liveStatus": {
+      "live": "Live",
+      "joining": "Verbinden",
+      "lost": "Niet live"
+    },
+    "joins": "(joins: {{count}})",
+    "version": "Kassaversie",
+    "themeAndScreen": "Thema & scherm",
+    "themeAndScreenValue": "{{theme}}, {{viewport}}",
+    "offline": "Offline",
+    "appearance": "Weergave",
+    "light": "Licht",
+    "dark": "Donker",
+    "reconnect": "WebSocket opnieuw verbinden",
+    "reconnecting": "Opnieuw verbinden",
+    "refreshToken": "Kassatoken vernieuwen",
+    "refreshed": "Vernieuwd",
+    "refreshFailed": "Mislukt",
+    "reloadCatalog": "Producten herladen",
+    "reloaded": "Herladen"
   }
 }

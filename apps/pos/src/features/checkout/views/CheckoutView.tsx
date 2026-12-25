@@ -1,4 +1,4 @@
-import { Button, cn, PosWaveBackdrop, useFlight } from '@sudosos/ui';
+import { Button, cn, PosWaveBackdrop, useFlight, useLongPress } from '@sudosos/ui';
 import { Settings } from 'lucide-react';
 import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,7 @@ export interface CheckoutViewProps
   onPickBuyer?: () => void;
   onCheckout?: () => void;
   onPayByCard?: () => void;
+  onOpenDiagnostics?: () => void;
 }
 
 export function CheckoutView({
@@ -27,6 +28,7 @@ export function CheckoutView({
   onPickBuyer,
   onCheckout,
   onPayByCard,
+  onOpenDiagnostics,
   leave,
   openSettings,
   openLinkCard,
@@ -40,6 +42,10 @@ export function CheckoutView({
     checkout.order.lines.map((line) => [`${line.containerId}:${line.productId}`, line.count]),
   );
   const { layer, fly } = useFlight();
+  const settingsPress = useLongPress({
+    onClick: openSettings,
+    onLongPress: () => onOpenDiagnostics?.(),
+  });
   const mainRef = useRef<HTMLElement>(null);
   const lastTapRef = useRef<{ tap: Tap; screen: unknown } | null>(null);
   const stopSecondTap = (event: MouseEvent) => {
@@ -92,8 +98,8 @@ export function CheckoutView({
             aria-label={t('checkout.settings')}
             className="absolute top-5 right-5 z-20 size-11 touch-manipulation rounded-xl border border-border bg-card p-0 text-muted-foreground transition-[transform,background-color] duration-100 hover:bg-muted active:scale-[0.98] motion-reduce:active:scale-100 [@media(min-height:900px)]:top-[26px] [@media(min-height:900px)]:right-6"
             disabled={isSaleRunning}
-            onClick={openSettings}
             variant="ghost"
+            {...settingsPress}
           >
             <Settings aria-hidden="true" className="size-[22px]" />
             <span

@@ -8,6 +8,7 @@ export interface TillWorkspaceProps {
   leave: (parting?: TillParting) => void;
   openSettings: () => void;
   openLinkCard: () => void;
+  openDiagnostics?: () => void;
 }
 
 interface FeatureWorkspaceModule {

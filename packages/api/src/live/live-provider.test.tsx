@@ -2,7 +2,13 @@
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveProvider, useLiveRoom, type LiveHandlers, type LiveRoom } from '../index';
+import {
+  LiveProvider,
+  useLiveReconnect,
+  useLiveRoom,
+  type LiveHandlers,
+  type LiveRoom,
+} from '../index';
 import { fakeSockets } from './fake-socket';
 
 describe('useLiveRoom', () => {
@@ -127,5 +133,57 @@ describe('useLiveRoom', () => {
 
     act(() => fakes.latest().receive('terminal_payment:updated', payment));
     expect(updated).toHaveBeenCalledExactlyOnceWith(payment);
+  });
+
+  it('reconnects through useLiveReconnect with a stable callback', () => {
+    const callbacks: (() => void)[] = [];
+    function Probe({ room }: { room: LiveRoom }) {
+      live = useLiveRoom(room, {});
+      callbacks.push(useLiveReconnect());
+      return null;
+    }
+
+    const mount = (token: string | null) =>
+      act(() => {
+        root.render(
+          <StrictMode>
+            <LiveProvider token={token} createSocket={fakes.createSocket}>
+              <Probe room="pos:5:transactions" />
+            </LiveProvider>
+          </StrictMode>,
+        );
+      });
+
+    mount('first');
+    confirmJoin();
+    const firstSocket = fakes.latest();
+    const firstCallback = callbacks[callbacks.length - 1]!;
+
+    mount('first');
+    const secondCallback = callbacks[callbacks.length - 1]!;
+    expect(secondCallback).toBe(firstCallback);
+
+    act(() => secondCallback());
+    expect(firstSocket.closed).toBe(true);
+    expect(fakes.latest()).not.toBe(firstSocket);
+    expect(live.status).toBe('joining');
+
+    confirmJoin();
+    expect(live).toEqual({ status: 'live', joins: 2 });
+  });
+
+  it('returns a no-op from useLiveReconnect outside LiveProvider', () => {
+    let reconnect: (() => void) | undefined;
+    function Standalone() {
+      reconnect = useLiveReconnect();
+      return null;
+    }
+
+    act(() => {
+      root.render(<Standalone />);
+    });
+
+    expect(reconnect).toBeTypeOf('function');
+    expect(() => reconnect?.()).not.toThrow();
   });
 });

@@ -7,11 +7,12 @@ import { useViewTransitionValue, type ViewTransitionType } from '@sudosos/ui';
 import { useMemo, useState, type ComponentType } from 'react';
 import { Coverable } from '../../../layouts/covered';
 import { FeatureWorkspace, type TillWorkspaceProps } from '../../../layouts/workspace';
+import { TillDiagnostics } from '../components/TillDiagnostics';
 import { TillLinkCard } from '../components/LinkCardDialog';
 import { LockedView } from './LockedView';
 import { TillSettings } from './TillSettings';
 
-type ActiveDialog = 'settings' | 'link-card' | null;
+type ActiveDialog = 'settings' | 'link-card' | 'diagnostics' | null;
 
 interface TillViewSnapshot {
   isLocked: boolean;
@@ -51,6 +52,7 @@ function ActiveTill({
     <>
       <Workspace
         leave={leave}
+        openDiagnostics={() => setDialog('diagnostics')}
         openLinkCard={() => setDialog('link-card')}
         openSettings={() => setDialog('settings')}
         person={person}
@@ -58,6 +60,7 @@ function ActiveTill({
         requestSignIn={() => leave()}
       />
       <TillSettings onOpenChange={closeDialog} open={dialog === 'settings'} />
+      <TillDiagnostics onOpenChange={closeDialog} open={dialog === 'diagnostics'} />
       {person !== null && pointOfSale.useAuthentication ? (
         <TillLinkCard
           onOpenChange={closeDialog}

@@ -146,6 +146,11 @@ export {
 export { cn } from './lib/cn';
 export { useCountdown, useLatest, useRepeat } from './lib/use-countdown';
 export { useFlight, type FlightTarget } from './lib/use-flight';
+export {
+  useLongPress,
+  type LongPressHandlers,
+  type UseLongPressOptions,
+} from './lib/use-long-press';
 export { useMediaQuery } from './lib/use-media-query';
 export { useRotationTimer } from './lib/use-rotation-timer';
 export { useSound } from './lib/use-sound';

@@ -76,7 +76,7 @@ export type {
   PosRoom,
   TerminalPaymentRoom,
 } from './live/live-client';
-export { LiveProvider, useLiveRoom } from './live/live-provider';
+export { LiveProvider, useLiveReconnect, useLiveRoom } from './live/live-provider';
 export { can, type PermissionEntry, type RbacAction, type RbacRelation } from './rbac';
 export { restoreSession, type RestoreSessionOptions } from './restore-session';
 export { isSessionScopedQuery } from './session-queries';
@@ -678,6 +678,7 @@ export {
   resolvePosSession,
   TILL_PING_INTERVAL_MS,
   usePosSession,
+  useRefreshTillToken,
   type PosSession,
 } from './domains/pos-session';
 export type {
