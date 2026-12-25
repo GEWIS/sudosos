@@ -31,6 +31,7 @@ export default defineConfig({
   ],
   use: {
     timezoneId: 'Europe/Amsterdam',
+    launchOptions: { args: ['--disable-lcd-text'] },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

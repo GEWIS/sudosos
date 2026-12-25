@@ -5,8 +5,14 @@ import { getVerifyEnv } from './scenario';
 export const PROOF_TIME = '2026-03-15T13:00:00.000Z';
 
 const TIMESTAMP_SELECTORS = ['time', '[data-proof-mask]'];
-const FIXED_WIDTH_SELECTORS = ['time', '[data-proof-mask="fixed"]'];
-const FIXED_WIDTH_STYLE = `${FIXED_WIDTH_SELECTORS.join(', ')} { display: inline-block !important; width: 11rem !important; min-width: 0 !important; max-width: 100% !important; overflow: hidden !important; white-space: nowrap !important; vertical-align: bottom !important; }`;
+const FIXED_WIDTH_SELECTORS = ['time:not([data-proof-mask])', '[data-proof-mask="fixed"]'];
+const COMPACT_WIDTH_SELECTORS = ['[data-proof-mask="compact"]'];
+const FIXED_BOX_RULES =
+  'display: inline-block !important; min-width: 0 !important; max-width: 100% !important; overflow: hidden !important; white-space: nowrap !important; vertical-align: bottom !important;';
+const FIXED_WIDTH_STYLE = [
+  `${FIXED_WIDTH_SELECTORS.join(', ')} { ${FIXED_BOX_RULES} width: 11rem !important; }`,
+  `${COMPACT_WIDTH_SELECTORS.join(', ')} { ${FIXED_BOX_RULES} width: 5.5rem !important; }`,
+].join('\n');
 
 export interface ProofOptions {
   fullPage?: boolean;
@@ -19,14 +25,16 @@ export interface ProofOptions {
 
 export async function settlePage(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (animation) =>
-          animation.playState !== 'running' ||
-          animation.effect?.getComputedTiming().iterations === Infinity,
-      ),
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll('[data-animating="true"]').length === 0 &&
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState !== 'running' ||
+            animation.effect?.getComputedTiming().iterations === Infinity,
+        ),
   );
   await page.evaluate(
     () =>
@@ -38,8 +46,15 @@ export async function settlePage(page: Page): Promise<void> {
   );
 }
 
-async function scrollToTop(page: Page): Promise<void> {
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+async function scrollToTop(page: Page, scrollWindow: boolean): Promise<void> {
+  await page.evaluate((shouldScrollWindow) => {
+    if (shouldScrollWindow) window.scrollTo({ top: 0, behavior: 'instant' });
+    for (const container of document.querySelectorAll<HTMLElement>(
+      '[role="dialog"], [role="dialog"] *',
+    )) {
+      if (container.scrollTop > 0) container.scrollTop = 0;
+    }
+  }, scrollWindow);
 }
 
 async function relayoutTableHeaders(page: Page): Promise<void> {
@@ -69,7 +84,7 @@ export async function saveProof(
   const target = path.join(screenshots, `${base}.png`);
   const viewport = page.viewportSize();
 
-  if (fullPage) await scrollToTop(page);
+  await scrollToTop(page, fullPage);
   await relayoutTableHeaders(page);
   await settlePage(page);
   const selectors = [
