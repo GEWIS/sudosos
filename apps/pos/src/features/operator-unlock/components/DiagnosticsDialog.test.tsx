@@ -129,6 +129,16 @@ function buttonByText(text: string): HTMLButtonElement {
   return found;
 }
 
+function finishFade(text: string) {
+  const label = [...document.querySelectorAll('button span')].find(
+    (span) => span.textContent === text,
+  );
+  if (!label) throw new Error(`No label with text "${text}"`);
+  act(() => {
+    label.dispatchEvent(new Event('animationend', { bubbles: true }));
+  });
+}
+
 function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): DiagnosticsDialogProps {
   return {
     open: true,
@@ -152,7 +162,8 @@ function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): Diagnostics
     onReloadCatalog: vi.fn(),
     refreshState: 'idle',
     reloadState: 'idle',
-    reconnected: false,
+    reconnectState: 'idle',
+    onActionDoneShown: vi.fn(),
     homeTill: null,
     homeReturnState: 'idle',
     onSetHomeTill: vi.fn(),
@@ -269,24 +280,26 @@ describe('DiagnosticsDialog', () => {
     render(
       <DiagnosticsDialog
         {...baseProps({
-          reconnected: true,
+          reconnectState: 'pending',
           refreshState: 'pending',
           reloadState: 'pending',
         })}
       />,
     );
-    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Reconnecting');
+    expect(buttonByText('Reconnect WebSocket').disabled).toBe(true);
     expect(buttonByText('Refresh POS token').disabled).toBe(true);
     expect(buttonByText('Reload products').disabled).toBe(true);
 
     render(
       <DiagnosticsDialog
         {...baseProps({
+          reconnectState: 'done',
           refreshState: 'done',
           reloadState: 'done',
         })}
       />,
     );
+    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Reconnected');
     expect(buttonByText('Refresh POS token').textContent).toContain('Refreshed');
     expect(buttonByText('Reload products').textContent).toContain('Reloaded');
 
@@ -462,7 +475,6 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
 
     act(() => buttonByText('Reconnect WebSocket').click());
     expect(mocks.reconnectLive).toHaveBeenCalledTimes(1);
-    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Reconnecting');
 
     const refreshBtn = buttonByText('Refresh POS token');
     act(() => {
@@ -502,6 +514,79 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
       document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
     });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('reports a reconnect only after the room is joined again, and clears it after the fade', () => {
+    const show = (live: LiveRoomState) => {
+      mocks.liveRoom.mockReturnValue(live);
+      render(<TillDiagnostics onOpenChange={vi.fn()} open />);
+    };
+    const reconnect = () => buttonByText('Reconnect WebSocket');
+    mocks.reconnectLive.mockImplementation(() => {
+      mocks.liveRoom.mockReturnValue({ status: 'joining', joins: 2 });
+    });
+
+    show({ status: 'live', joins: 2 });
+    act(() => reconnect().click());
+    expect(reconnect().disabled).toBe(true);
+    expect(reconnect().textContent).toBe('Reconnect WebSocket');
+
+    show({ status: 'live', joins: 3 });
+    expect(reconnect().disabled).toBe(false);
+    expect(reconnect().textContent).toContain('Reconnected');
+
+    finishFade('Reconnected');
+    expect(reconnect().textContent).toBe('Reconnect WebSocket');
+
+    show({ status: 'lost', joins: 3 });
+    expect(reconnect().textContent).toBe('Reconnect WebSocket');
+  });
+
+  it('shows a failed reconnect until the room is joined after all', () => {
+    const show = (live: LiveRoomState) => {
+      mocks.liveRoom.mockReturnValue(live);
+      render(<TillDiagnostics onOpenChange={vi.fn()} open />);
+    };
+    mocks.reconnectLive.mockImplementation(() => {
+      mocks.liveRoom.mockReturnValue({ status: 'joining', joins: 2 });
+    });
+
+    show({ status: 'live', joins: 2 });
+    act(() => buttonByText('Reconnect WebSocket').click());
+    show({ status: 'lost', joins: 2 });
+    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Failed');
+    expect(buttonByText('Reconnect WebSocket').disabled).toBe(false);
+
+    show({ status: 'live', joins: 3 });
+    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Reconnected');
+  });
+
+  it('clears "Refreshed" and "Reloaded" after the fade', async () => {
+    render(<TillDiagnostics onOpenChange={vi.fn()} open />);
+    await act(async () => {
+      buttonByText('Refresh POS token').click();
+      buttonByText('Reload products').click();
+    });
+
+    finishFade('Refreshed');
+    expect(buttonByText('Refresh POS token').textContent).toBe('Refresh POS token');
+    expect(buttonByText('Reload products').textContent).toContain('Reloaded');
+
+    finishFade('Reloaded');
+    expect(buttonByText('Reload products').textContent).toBe('Reload products');
+  });
+
+  it('shows a failed product reload until a retry succeeds', async () => {
+    mocks.reloadPos.mockResolvedValueOnce(null);
+    render(<TillDiagnostics onOpenChange={vi.fn()} open />);
+
+    await act(async () => buttonByText('Reload products').click());
+    expect(buttonByText('Reload products').textContent).toContain('Failed');
+    expect(buttonByText('Reload products').textContent).not.toContain('Reloaded');
+
+    await act(async () => buttonByText('Reload products').click());
+    expect(buttonByText('Reload products').textContent).toContain('Reloaded');
+    expect(buttonByText('Reload products').textContent).not.toContain('Failed');
   });
 
   it('prevents concurrent refresh and reload calls while a request is already in flight', async () => {

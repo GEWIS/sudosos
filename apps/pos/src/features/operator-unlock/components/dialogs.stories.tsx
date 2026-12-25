@@ -8,7 +8,11 @@ import { emptyKeypad } from '../hooks/keypad.pure';
 import type { Unlock } from '../hooks/useUnlock';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
-import { DiagnosticsDialog, type DiagnosticsDialogProps } from './DiagnosticsDialog';
+import {
+  DiagnosticsDialog,
+  type DiagnosticsAction,
+  type DiagnosticsDialogProps,
+} from './DiagnosticsDialog';
 import { LinkCardDialog } from './LinkCardDialog';
 import {
   SettingsDialog,
@@ -91,7 +95,8 @@ const baseDiagnostics: DiagnosticsDialogProps = {
   onReloadCatalog: noop,
   refreshState: 'idle',
   reloadState: 'idle',
-  reconnected: false,
+  reconnectState: 'idle',
+  onActionDoneShown: noop,
   homeTill: null,
   homeReturnState: 'idle',
   onSetHomeTill: noop,
@@ -343,6 +348,43 @@ export const DiagnosticsOpen: Story = {
   },
 };
 
+function DiagnosticsWithInstantActions() {
+  const [done, setDone] = useState<readonly DiagnosticsAction[]>([]);
+  const finish = (action: DiagnosticsAction) => () => setDone((now) => [...now, action]);
+  const stateOf = (action: DiagnosticsAction) => (done.includes(action) ? 'done' : 'idle');
+  return (
+    <DiagnosticsDialog
+      {...baseDiagnostics}
+      onActionDoneShown={(action) => setDone((now) => now.filter((other) => other !== action))}
+      onReconnectLive={finish('reconnect')}
+      onRefreshToken={finish('refresh')}
+      onReloadCatalog={finish('reload')}
+      reconnectState={stateOf('reconnect')}
+      refreshState={stateOf('refresh')}
+      reloadState={stateOf('reload')}
+    />
+  );
+}
+
+export const DiagnosticsActionResultFades: Story = {
+  render: () => <DiagnosticsWithInstantActions />,
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    for (const [button, result] of [
+      ['Reconnect WebSocket', 'Reconnected'],
+      ['Refresh POS token', 'Refreshed'],
+      ['Reload products', 'Reloaded'],
+    ] as const) {
+      await userEvent.click(within(dialog).getByRole('button', { name: button }));
+      await expect(within(dialog).getByText(result)).toBeVisible();
+      await waitFor(() => expect(within(dialog).queryByText(result)).toBeNull(), {
+        timeout: 5000,
+      });
+    }
+  },
+};
+
 export const DiagnosticsDark: Story = {
   globals: { mode: 'dark' },
   render: () => <DiagnosticsDialog {...baseDiagnostics} colorMode="dark" />,
@@ -355,7 +397,6 @@ export const DiagnosticsOfflineAndExpiring: Story = {
       liveJoins={2}
       liveStatus="lost"
       online={false}
-      reconnected
       refreshState="failed"
       selfService
       tokenExpSeconds={nowSeconds + 45 * 60}

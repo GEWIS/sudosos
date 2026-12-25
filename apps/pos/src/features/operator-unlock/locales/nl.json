@@ -101,10 +101,10 @@
     "light": "Licht",
     "dark": "Donker",
     "reconnect": "WebSocket opnieuw verbinden",
-    "reconnecting": "Opnieuw verbinden",
+    "reconnected": "Opnieuw verbonden",
+    "failed": "Mislukt",
     "refreshToken": "Kassatoken vernieuwen",
     "refreshed": "Vernieuwd",
-    "refreshFailed": "Mislukt",
     "reloadCatalog": "Producten herladen",
     "reloaded": "Herladen",
     "home": {

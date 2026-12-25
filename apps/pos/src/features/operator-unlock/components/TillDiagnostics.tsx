@@ -5,6 +5,7 @@ import {
   useReloadPointOfSale,
   useSession,
   useTill,
+  type LiveRoomState,
   type PointOfSaleWithContainersResponse,
 } from '@sudosos/api';
 import { setColorMode, useColorMode, useTheme } from '@sudosos/ui';
@@ -12,10 +13,19 @@ import { useCallback, useRef, useState } from 'react';
 import { formatOwnerName, readTokenExpiry } from '../hooks/diagnostics.pure';
 import {
   DiagnosticsDialog,
+  type DiagnosticsAction,
+  type DiagnosticsActionState,
   type DiagnosticsHomeReturnState,
-  type DiagnosticsRefreshState,
-  type DiagnosticsReloadState,
 } from './DiagnosticsDialog';
+
+function reconnectStateOf(
+  live: LiveRoomState,
+  joinsBefore: number | null,
+): DiagnosticsActionState {
+  if (joinsBefore === null) return 'idle';
+  if (live.joins > joinsBefore) return 'done';
+  return live.status === 'lost' ? 'failed' : 'pending';
+}
 
 function ActiveDiagnostics({
   pointOfSale,
@@ -35,9 +45,9 @@ function ActiveDiagnostics({
   const colorMode = useColorMode();
   const theme = useTheme();
 
-  const [reconnected, setReconnected] = useState(false);
-  const [refreshState, setRefreshState] = useState<DiagnosticsRefreshState>('idle');
-  const [reloadState, setReloadState] = useState<DiagnosticsReloadState>('idle');
+  const [joinsBeforeReconnect, setJoinsBeforeReconnect] = useState<number | null>(null);
+  const [refreshState, setRefreshState] = useState<DiagnosticsActionState>('idle');
+  const [reloadState, setReloadState] = useState<DiagnosticsActionState>('idle');
   const [homeReturnState, setHomeReturnState] = useState<DiagnosticsHomeReturnState>('idle');
   const refreshPendingRef = useRef(false);
   const reloadPendingRef = useRef(false);
@@ -45,8 +55,8 @@ function ActiveDiagnostics({
 
   const handleReconnectLive = useCallback(() => {
     reconnectLive();
-    setReconnected(true);
-  }, [reconnectLive]);
+    setJoinsBeforeReconnect(live.joins);
+  }, [live.joins, reconnectLive]);
 
   const handleRefreshToken = useCallback(() => {
     if (refreshPendingRef.current) return;
@@ -64,11 +74,18 @@ function ActiveDiagnostics({
     if (reloadPendingRef.current) return;
     reloadPendingRef.current = true;
     setReloadState('pending');
-    void reloadPointOfSale().finally(() => {
-      reloadPendingRef.current = false;
-      setReloadState('done');
-    });
+    void reloadPointOfSale()
+      .then((reloaded) => setReloadState(reloaded === null ? 'failed' : 'done'))
+      .finally(() => {
+        reloadPendingRef.current = false;
+      });
   }, [reloadPointOfSale]);
+
+  const handleActionDoneShown = useCallback((action: DiagnosticsAction) => {
+    if (action === 'reconnect') setJoinsBeforeReconnect(null);
+    else if (action === 'refresh') setRefreshState('idle');
+    else setReloadState('idle');
+  }, []);
 
   const handleSetHomeTill = useCallback(() => {
     setCurrentAsHomeTill();
@@ -106,6 +123,7 @@ function ActiveDiagnostics({
       homeTill={homeTill}
       liveJoins={live.joins}
       liveStatus={live.status}
+      onActionDoneShown={handleActionDoneShown}
       onClearHomeTill={handleClearHomeTill}
       onColorModeChange={setColorMode}
       onOpenChange={onOpenChange}
@@ -120,7 +138,7 @@ function ActiveDiagnostics({
       posId={pointOfSale.id}
       posName={pointOfSale.name}
       posRevision={pointOfSale.revision}
-      reconnected={reconnected}
+      reconnectState={reconnectStateOf(live, joinsBeforeReconnect)}
       refreshState={refreshState}
       reloadState={reloadState}
       selfService={pointOfSale.useAuthentication}
