@@ -264,6 +264,24 @@ describe('PaymentRequestController', (): void => {
       expect(records.length).to.equal(ctx.paymentRequests.length);
     });
 
+    it('should allow an admin to list the requests of a soft-deleted user', async () => {
+      const deletedUser = await User.save({
+        firstName: 'Deleted', type: UserType.MEMBER, active: false, deleted: true,
+      } as User);
+      const [paymentRequest] = await new PaymentRequestSeeder().seed([deletedUser], ctx.adminUser, 1);
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${deletedUser.id}/payment-requests`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const records = res.body.records as BasePaymentRequestResponse[];
+        expect(records.map((r) => r.uuid)).to.deep.equal([paymentRequest.id]);
+      } finally {
+        // Other tests count every request.
+        await PaymentRequest.remove(paymentRequest);
+      }
+    });
+
     it('should return an empty list when the user has no requests', async () => {
       const res = await request(ctx.app)
         .get(`/users/${ctx.otherUser.id}/payment-requests`)
