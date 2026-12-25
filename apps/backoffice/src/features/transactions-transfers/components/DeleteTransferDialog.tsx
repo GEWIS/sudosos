@@ -43,7 +43,7 @@ export function DeleteTransferDialog({ transfer, onClose, onConfirm }: DeleteTra
       }}
       open
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>
             <span data-proof-mask="fixed">{t('deleteTransfer.title', { id: transfer.id })}</span>

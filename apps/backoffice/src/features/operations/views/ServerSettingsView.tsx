@@ -142,6 +142,7 @@ function ServerSettingsAdmin() {
         }}
       >
         <DialogContent
+          closeLabel={t('app.close')}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             document.getElementById('maintenance-mode-switch')?.focus();

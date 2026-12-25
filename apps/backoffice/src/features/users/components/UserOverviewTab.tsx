@@ -670,7 +670,7 @@ export function UserOverviewTab({
 
       {showConvertAction ? (
         <Dialog onOpenChange={handleConvertDialogChange} open={convertDialogOpen}>
-          <DialogContent>
+          <DialogContent closeLabel={t('users.actions.close')}>
             <DialogHeader>
               <DialogTitle>{convertButtonLabel}</DialogTitle>
               <DialogDescription>{convertConfirmBody}</DialogDescription>
@@ -717,7 +717,7 @@ export function UserOverviewTab({
 
       {canDelete ? (
         <Dialog onOpenChange={handleDeleteDialogChange} open={deleteDialogOpen}>
-          <DialogContent>
+          <DialogContent closeLabel={t('users.actions.close')}>
             <DialogHeader>
               <DialogTitle>
                 {t('users.overview.deleteConfirmTitle', { name: fullName })}

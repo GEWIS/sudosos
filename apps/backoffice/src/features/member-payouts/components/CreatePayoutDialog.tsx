@@ -124,7 +124,7 @@ export function CreatePayoutDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent>
+      <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('create.title')}</DialogTitle>
           <DialogDescription>{t('create.description')}</DialogDescription>

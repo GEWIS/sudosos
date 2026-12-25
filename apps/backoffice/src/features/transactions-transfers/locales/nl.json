@@ -11,6 +11,7 @@
     "transfers": "Overboekingen"
   },
   "actions": {
+    "close": "Sluiten",
     "newTransfer": "Nieuwe overboeking",
     "clearFilters": "Filters wissen",
     "clearSelection": "Selectie wissen",

@@ -118,7 +118,7 @@ export function CreateContainerDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent>
+      <DialogContent closeLabel={t('catalog.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('catalog.containers.createDialog.title')}</DialogTitle>
           <DialogDescription>

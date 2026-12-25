@@ -45,6 +45,7 @@
     "goToPage": "Go to page {{page}}"
   },
   "actions": {
+    "close": "Close",
     "newSettlement": "New settlement",
     "settle": "Settle",
     "clearFilters": "Clear filters",

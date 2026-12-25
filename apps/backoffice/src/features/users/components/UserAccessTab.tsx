@@ -132,7 +132,7 @@ function SetPinDialog({
       }}
       open={open}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.pinTitle')}</DialogTitle>
         </DialogHeader>
@@ -229,7 +229,7 @@ function LinkNfcDialog({
       }}
       open={open}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.nfcTitle')}</DialogTitle>
         </DialogHeader>
@@ -315,7 +315,7 @@ function SetLocalPasswordDialog({
       }}
       open={open}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.passwordTitle')}</DialogTitle>
         </DialogHeader>
@@ -419,7 +419,7 @@ function GenerateApiKeyDialog({
       }}
       open={open}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('users.actions.close')}>
         {generatedKey === null ? (
           <>
             <DialogHeader>
@@ -509,7 +509,7 @@ function RevokeApiKeyDialog({
       }}
       open={open}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.apiKeyRevokeConfirmTitle')}</DialogTitle>
           <DialogDescription>{t('users.access.apiKeyRevokeConfirmBody')}</DialogDescription>

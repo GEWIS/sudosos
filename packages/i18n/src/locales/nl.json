@@ -5,6 +5,7 @@
     "error": "Er is iets misgegaan",
     "retry": "Opnieuw proberen",
     "cancel": "Annuleren",
+    "close": "Sluiten",
     "save": "Opslaan",
     "signOut": "Uitloggen",
     "signedInAs": "Ingelogd als {{name}}",

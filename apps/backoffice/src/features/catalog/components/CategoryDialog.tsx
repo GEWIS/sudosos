@@ -251,7 +251,7 @@ export function CategoryDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
+      <DialogContent closeLabel={t('catalog.actions.close')}>
         <DialogHeader>
           <DialogTitle>
             {editingCategory

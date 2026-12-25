@@ -19,6 +19,7 @@ function LockedDialog({
   return (
     <Dialog onOpenChange={onClose} open>
       <DialogContent
+        closeLabel={closeLabel}
         aria-describedby={undefined}
         className="top-auto bottom-[max(1rem,calc(100dvh-784px))] max-w-xl translate-y-0 justify-items-center gap-6 rounded-xl p-8 text-center"
         closeClassName="hidden"

@@ -10,6 +10,7 @@
     }
   },
   "checkout": {
+    "close": "Close",
     "title": "Pay securely with Stripe",
     "confirm": "Confirm payment",
     "confirming": "Confirming…",

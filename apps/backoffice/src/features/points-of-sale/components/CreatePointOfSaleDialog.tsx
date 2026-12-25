@@ -243,7 +243,7 @@ export function CreatePointOfSaleDialog({
       <DialogContent
         bodyClassName="pb-0 sm:pb-0"
         className="sm:max-w-xl"
-        closeLabel={t('points-of-sale.actions.cancel')}
+        closeLabel={t('app.close')}
         layout="sheet"
       >
         <DialogHeader className="mb-5 pr-10">

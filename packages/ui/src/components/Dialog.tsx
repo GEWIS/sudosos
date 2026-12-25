@@ -10,7 +10,7 @@ export const DialogClose = RadixDialog.Close;
 export type DialogLayout = 'centered' | 'sheet' | 'drawer';
 
 export interface DialogContentProps extends ComponentPropsWithoutRef<typeof RadixDialog.Content> {
-  closeLabel?: string;
+  closeLabel: string;
   closeClassName?: string;
   layout?: DialogLayout;
   bodyClassName?: string;
@@ -67,7 +67,7 @@ function CloseButton({
 export function DialogContent({
   className,
   children,
-  closeLabel = 'Close',
+  closeLabel,
   closeClassName,
   layout = 'centered',
   bodyClassName,

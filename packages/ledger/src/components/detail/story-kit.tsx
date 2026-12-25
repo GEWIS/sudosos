@@ -42,7 +42,7 @@ export const detailMeta = {
 export function renderDialog(args: LedgerEntryDetailProps) {
   return (
     <Dialog defaultOpen>
-      <DialogContent aria-describedby={undefined} className="max-w-80 animate-none!">
+      <DialogContent aria-describedby={undefined} className="max-w-80 animate-none!" closeLabel="Close">
         <LedgerEntryDetail {...args} titleAs={DialogTitle} />
       </DialogContent>
     </Dialog>

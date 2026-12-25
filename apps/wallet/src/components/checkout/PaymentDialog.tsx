@@ -58,6 +58,7 @@ export function PaymentDialog({ payment, onClose, focus, onConfirm, onInterrupte
       }}
     >
       <DialogContent
+        closeLabel={t('close')}
         className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl"
         onCloseAutoFocus={(event) => {
           event.preventDefault();

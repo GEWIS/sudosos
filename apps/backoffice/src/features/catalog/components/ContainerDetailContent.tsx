@@ -754,7 +754,7 @@ export function ContainerDetailContent({
           />
 
           <Dialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
-            <DialogContent>
+            <DialogContent closeLabel={t('catalog.actions.close')}>
               <DialogHeader>
                 <DialogTitle>
                   {t('catalog.containers.delete.confirmTitle', { name: container.name })}

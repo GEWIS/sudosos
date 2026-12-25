@@ -10,6 +10,7 @@
     }
   },
   "checkout": {
+    "close": "Sluiten",
     "title": "Veilig betalen met Stripe",
     "confirm": "Betaling bevestigen",
     "confirming": "Bevestigen…",

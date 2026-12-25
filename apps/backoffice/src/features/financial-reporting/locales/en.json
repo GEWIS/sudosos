@@ -7,6 +7,7 @@
     "description": "Ask an administrator if you need these figures."
   },
   "actions": {
+    "close": "Close",
     "retry": "Try again",
     "cancel": "Cancel",
     "apply": "Apply",

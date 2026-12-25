@@ -55,7 +55,7 @@ const meta: Meta<StoryArgs> = {
   render: ({ detail }) => (
     <I18nextProvider i18n={i18n}>
       <Dialog open>
-        <DialogContent aria-describedby={undefined} layout="sheet">
+        <DialogContent aria-describedby={undefined} layout="sheet" closeLabel="Close">
           <PayoutDetail {...detail} />
         </DialogContent>
       </Dialog>

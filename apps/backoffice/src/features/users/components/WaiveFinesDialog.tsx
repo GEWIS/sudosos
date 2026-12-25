@@ -232,9 +232,10 @@ export function WaiveFinesDialog({
   balance,
   canWaive = true,
 }: WaiveFinesDialogProps) {
+  const { t } = useTranslation();
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
+      <DialogContent closeLabel={t('users.actions.close')}>
         {open ? (
           <WaiveFinesForm
             balance={balance}

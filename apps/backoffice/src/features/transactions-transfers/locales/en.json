@@ -11,6 +11,7 @@
     "transfers": "Transfers"
   },
   "actions": {
+    "close": "Close",
     "newTransfer": "New transfer",
     "clearFilters": "Clear filters",
     "clearSelection": "Clear selection",

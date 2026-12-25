@@ -350,7 +350,7 @@ export function PosOverviewTab({
 
       {canAddContainers ? (
         <Dialog onOpenChange={setPickerOpen} open={pickerOpen}>
-          <DialogContent closeLabel={t('points-of-sale.actions.done')} layout="sheet">
+          <DialogContent closeLabel={t('app.close')} layout="sheet">
             <DialogHeader className="mb-4 pr-10">
               <DialogTitle>{t('points-of-sale.containers.addTitle')}</DialogTitle>
               <DialogDescription>
@@ -375,7 +375,7 @@ export function PosOverviewTab({
 
       {canDelete ? (
         <Dialog onOpenChange={setConfirmOpen} open={confirmOpen}>
-          <DialogContent closeLabel={t('points-of-sale.actions.cancel')}>
+          <DialogContent closeLabel={t('app.close')}>
             <DialogHeader>
               <DialogTitle className="pr-8 leading-snug">
                 {t('points-of-sale.delete.confirmTitle', { name: pointOfSale.name })}

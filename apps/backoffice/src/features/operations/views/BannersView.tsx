@@ -170,7 +170,7 @@ function BannersAdmin() {
           if (!next && !deleteMutation.isPending) setDeleting(null);
         }}
       >
-        <DialogContent closeLabel={t('operations.banners.form.cancel')}>
+        <DialogContent closeLabel={t('operations.banners.actions.close')}>
           <DialogHeader>
             <DialogTitle>{t('operations.banners.actions.deleteTitle')}</DialogTitle>
             <DialogDescription>
@@ -301,7 +301,7 @@ function BannerFormDialog({
     >
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        closeLabel={t('operations.banners.form.cancel')}
+        closeLabel={t('operations.banners.actions.close')}
       >
         <DialogHeader>
           <DialogTitle>

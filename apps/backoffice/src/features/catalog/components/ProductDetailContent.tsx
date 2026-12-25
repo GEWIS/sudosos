@@ -819,7 +819,7 @@ export function ProductDetailContent({
           </div>
 
           <Dialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
-            <DialogContent>
+            <DialogContent closeLabel={t('catalog.actions.close')}>
               <DialogHeader>
                 <DialogTitle>
                   {t('catalog.products.delete.confirmTitle', { name: product.name })}
