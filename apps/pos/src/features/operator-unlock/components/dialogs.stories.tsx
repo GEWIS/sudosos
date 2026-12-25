@@ -8,6 +8,7 @@ import { emptyKeypad } from '../hooks/keypad.pure';
 import type { Unlock } from '../hooks/useUnlock';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
+import { DiagnosticsDialog, type DiagnosticsDialogProps } from './DiagnosticsDialog';
 import { LinkCardDialog } from './LinkCardDialog';
 import {
   SettingsDialog,
@@ -53,6 +54,33 @@ const sampleUnlock: Unlock = {
   selectField: noop,
   closeRefusal: noop,
   submitCard: noop,
+};
+
+const nowSeconds = Math.floor(Date.now() / 1000);
+
+const baseDiagnostics: DiagnosticsDialogProps = {
+  open: true,
+  onOpenChange: noop,
+  posId: 5,
+  posName: 'Bar',
+  posRevision: 12,
+  selfService: false,
+  ownerName: 'Borrelcommissie',
+  theme: 'grolsch-green',
+  version: '0.1.0',
+  tokenExpSeconds: nowSeconds + 14 * 24 * 3600 + 23 * 3600,
+  liveStatus: 'live',
+  liveJoins: 3,
+  viewport: '1280 x 1024',
+  online: true,
+  colorMode: 'light',
+  onColorModeChange: noop,
+  onReconnectLive: noop,
+  onRefreshToken: noop,
+  onReloadCatalog: noop,
+  refreshState: 'idle',
+  reloadState: 'idle',
+  reconnected: false,
 };
 
 const meta: Meta = {
@@ -222,4 +250,46 @@ export const LinkCardLinked: Story = {
 
 export const LinkCardInUse: Story = {
   render: () => <LinkCardDialog onOpenChange={noop} open status="in-use" />,
+};
+
+export const DiagnosticsOpen: Story = {
+  render: () => <DiagnosticsDialog {...baseDiagnostics} />,
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    await expect(within(dialog).getByText('Developer options')).toBeVisible();
+    await expect(within(dialog).getByText('#5 (rev 12)')).toBeVisible();
+    await expect(within(dialog).getByText('v0.1.0')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Light' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  },
+};
+
+export const DiagnosticsDark: Story = {
+  globals: { mode: 'dark' },
+  render: () => <DiagnosticsDialog {...baseDiagnostics} colorMode="dark" />,
+};
+
+export const DiagnosticsOfflineAndExpiring: Story = {
+  render: () => (
+    <DiagnosticsDialog
+      {...baseDiagnostics}
+      liveJoins={2}
+      liveStatus="lost"
+      online={false}
+      reconnected
+      refreshState="failed"
+      selfService
+      tokenExpSeconds={nowSeconds + 45 * 60}
+    />
+  ),
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    await expect(within(dialog).getByText('Offline')).toBeVisible();
+    await expect(within(dialog).getByText('Not live')).toBeVisible();
+    await expect(within(dialog).getByText('Failed')).toBeVisible();
+  },
 };

@@ -62,3 +62,10 @@ export function useLiveRoom(room: LiveRoom | null, handlers: LiveHandlers): Live
 
   return useSyncExternalStore(subscribe, () => (room ? client.state(room) : NO_ROOM));
 }
+
+export function useLiveReconnect(): () => void {
+  const client = useContext(LiveContext);
+  return useCallback(() => {
+    client?.reconnect();
+  }, [client]);
+}

@@ -160,6 +160,12 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
       if (token && rooms.size > 0) open(token);
     },
 
+    reconnect() {
+      if (!token) return;
+      close();
+      open(token);
+    },
+
     watch(name: LiveRoom, watcher: LiveWatcher) {
       const existing = rooms.get(name);
       const room: Room = existing ?? {

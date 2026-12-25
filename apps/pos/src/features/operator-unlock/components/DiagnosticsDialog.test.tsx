@@ -1,0 +1,426 @@
+// @vitest-environment happy-dom
+import type {
+  LiveRoomState,
+  PointOfSaleWithContainersResponse,
+  PosSession,
+  TillPerson,
+} from '@sudosos/api';
+import { createSudososI18n } from '@sudosos/i18n';
+import { useLongPress, type ColorMode, type GewisTheme } from '@sudosos/ui';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TillWorkspaceProps } from '../../../layouts/workspace';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+import { TillHomeView } from '../views/TillHomeView';
+import { DiagnosticsDialog, type DiagnosticsDialogProps } from './DiagnosticsDialog';
+import { TillDiagnostics } from './TillDiagnostics';
+
+const mocks = vi.hoisted(() => ({
+  posSession: vi.fn<() => PosSession>(),
+  pointOfSale: vi.fn<() => PointOfSaleWithContainersResponse | null>(),
+  person: vi.fn<() => TillPerson | null>(),
+  token: vi.fn<() => string | null>(),
+  liveRoom: vi.fn<() => LiveRoomState>(),
+  reconnectLive: vi.fn<() => void>(),
+  refreshToken: vi.fn<() => Promise<boolean>>(),
+  reloadPos: vi.fn<() => Promise<PointOfSaleWithContainersResponse | null>>(),
+  colorMode: vi.fn<() => ColorMode>(),
+  setColorMode: vi.fn<(mode: ColorMode) => void>(),
+  theme: vi.fn<() => GewisTheme>(),
+}));
+
+vi.mock('@sudosos/api', async (original) => {
+  const actual = await original<typeof import('@sudosos/api')>();
+  return {
+    ...actual,
+    useTill: () => ({
+      posSession: mocks.posSession(),
+      pointOfSale: mocks.pointOfSale(),
+      person: mocks.person(),
+      visitId: 'visit-1',
+      enter: vi.fn(),
+      leave: vi.fn(),
+      unpair: vi.fn(),
+      work: 'none' as const,
+    }),
+    useSession: () => ({ token: mocks.token() }),
+    useLiveRoom: () => mocks.liveRoom(),
+    useLiveReconnect: () => mocks.reconnectLive,
+    useRefreshTillToken: () => mocks.refreshToken,
+    useReloadPointOfSale: () => mocks.reloadPos,
+    usePublicBanners: () => ({ data: undefined }),
+  };
+});
+
+vi.mock('@sudosos/ui', async (original) => {
+  const actual = await original<typeof import('@sudosos/ui')>();
+  return {
+    ...actual,
+    useColorMode: () => mocks.colorMode(),
+    setColorMode: (mode: ColorMode) => mocks.setColorMode(mode),
+    useTheme: () => mocks.theme(),
+  };
+});
+
+const i18n = createSudososI18n({
+  en: { 'operator-unlock': en },
+  nl: { 'operator-unlock': nl },
+});
+
+const NOW = new Date('2026-12-24T12:00:00Z');
+const NOW_SEC = Math.floor(NOW.getTime() / 1000);
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+
+function makeJwt(exp: number): string {
+  const encode = (value: string) =>
+    btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${encode('{"alg":"none"}')}.${encode(JSON.stringify({ exp }))}.sig`;
+}
+
+const samplePos = {
+  id: 5,
+  name: 'Bar',
+  revision: 12,
+  useAuthentication: false,
+  owner: { id: 1, firstName: 'Borrelcommissie', lastName: '' },
+  user: { id: 90, firstName: 'Bar', lastName: '' },
+  cashierRoles: [],
+  theme: 'grolsch-green',
+  containerCount: 2,
+  containers: [],
+} as unknown as PointOfSaleWithContainersResponse;
+
+const samplePerson = {
+  token: 'person-token',
+  user: { id: 9, firstName: 'Anna', lastName: 'Member', active: true },
+  organs: [],
+  permissions: [],
+  acceptedToS: 'ACCEPTED',
+  endsAt: NOW.getTime() + 3_600_000,
+} as unknown as TillPerson;
+
+let host: HTMLDivElement;
+let root: Root;
+
+function render(node: ReactNode) {
+  act(() => {
+    root.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>);
+  });
+}
+
+function buttonByText(text: string): HTMLButtonElement {
+  const found = [...document.querySelectorAll('button')].find((btn) =>
+    btn.textContent?.includes(text),
+  );
+  if (!found) throw new Error(`No button with text "${text}"`);
+  return found;
+}
+
+function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): DiagnosticsDialogProps {
+  return {
+    open: true,
+    onOpenChange: vi.fn(),
+    posId: 5,
+    posName: 'Bar',
+    posRevision: 12,
+    selfService: false,
+    ownerName: 'Borrelcommissie',
+    theme: 'grolsch-green',
+    version: '0.1.0',
+    tokenExpSeconds: NOW_SEC + 14 * DAY + 23 * HOUR,
+    liveStatus: 'live',
+    liveJoins: 3,
+    viewport: '1280 x 1024',
+    online: true,
+    colorMode: 'light',
+    onColorModeChange: vi.fn(),
+    onReconnectLive: vi.fn(),
+    onRefreshToken: vi.fn(),
+    onReloadCatalog: vi.fn(),
+    refreshState: 'idle',
+    reloadState: 'idle',
+    reconnected: false,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  vi.resetAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  mocks.posSession.mockReturnValue({ state: 'paired', pointOfSale: samplePos });
+  mocks.pointOfSale.mockReturnValue(samplePos);
+  mocks.person.mockReturnValue(samplePerson);
+  mocks.token.mockReturnValue(makeJwt(NOW_SEC + 14 * DAY + 23 * HOUR + 300));
+  mocks.liveRoom.mockReturnValue({ status: 'live', joins: 2 });
+  mocks.refreshToken.mockResolvedValue(true);
+  mocks.reloadPos.mockResolvedValue(samplePos);
+  mocks.colorMode.mockReturnValue('light');
+  mocks.theme.mockReturnValue('grolsch-green');
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('DiagnosticsDialog', () => {
+  it('renders till info, valid token countdown, live WebSocket state, and appearance controls', () => {
+    const onColorModeChange = vi.fn();
+    render(<DiagnosticsDialog {...baseProps({ onColorModeChange })} />);
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('Developer options');
+    expect(dialog.textContent).toContain('Bar (#5)');
+    expect(dialog.textContent).toContain('#5 (rev 12)');
+    expect(dialog.textContent).toContain('Staffed');
+    expect(dialog.textContent).toContain('Borrelcommissie');
+    expect(dialog.textContent).toContain('14d 23h');
+    expect(dialog.textContent).toContain('Live');
+    expect(dialog.textContent).toContain('(joins: 3)');
+    expect(dialog.textContent).toContain('v0.1.0');
+    expect(dialog.textContent).toContain('grolsch-green, 1280 x 1024');
+    expect(dialog.textContent).not.toContain('Offline');
+    expect(document.querySelector('[data-testid="diagnostics-live-dot"]')!.className).toContain(
+      'bg-success',
+    );
+
+    const lightBtn = buttonByText('Light');
+    const darkBtn = buttonByText('Dark');
+    expect(lightBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(darkBtn.getAttribute('aria-pressed')).toBe('false');
+
+    act(() => darkBtn.click());
+    expect(onColorModeChange).toHaveBeenCalledWith('dark');
+    act(() => lightBtn.click());
+    expect(onColorModeChange).toHaveBeenCalledWith('light');
+  });
+
+  it('highlights expiring and expired tokens, handles unknown tokens, and renders all socket states and offline mode', () => {
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          selfService: true,
+          tokenExpSeconds: NOW_SEC + 2 * HOUR + 15 * 60,
+          liveStatus: 'joining',
+          liveJoins: 0,
+          online: false,
+          colorMode: 'dark',
+        })}
+      />,
+    );
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Self-service');
+    expect(dialog.textContent).toContain('2h 15m');
+    expect(dialog.textContent).toContain('Connecting');
+    expect(dialog.textContent).toContain('Offline');
+    expect(document.querySelector('[data-testid="diagnostics-live-dot"]')!.className).toContain(
+      'bg-warning',
+    );
+    expect(buttonByText('Dark').getAttribute('aria-pressed')).toBe('true');
+
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          tokenExpSeconds: NOW_SEC - 60,
+          liveStatus: 'lost',
+          liveJoins: 4,
+        })}
+      />,
+    );
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Expired');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Not live');
+    expect(document.querySelector('[data-testid="diagnostics-live-dot"]')!.className).toContain(
+      'bg-destructive',
+    );
+
+    render(<DiagnosticsDialog {...baseProps({ tokenExpSeconds: undefined })} />);
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Unknown');
+  });
+
+  it('displays action feedback states and disables buttons while pending', () => {
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          reconnected: true,
+          refreshState: 'pending',
+          reloadState: 'pending',
+        })}
+      />,
+    );
+    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Reconnecting');
+    expect(buttonByText('Refresh POS token').disabled).toBe(true);
+    expect(buttonByText('Reload products').disabled).toBe(true);
+
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          refreshState: 'done',
+          reloadState: 'done',
+        })}
+      />,
+    );
+    expect(buttonByText('Refresh POS token').textContent).toContain('Refreshed');
+    expect(buttonByText('Reload products').textContent).toContain('Reloaded');
+
+    render(<DiagnosticsDialog {...baseProps({ refreshState: 'failed' })} />);
+    expect(buttonByText('Refresh POS token').textContent).toContain('Failed');
+  });
+});
+
+describe('TillDiagnostics and TillHomeView long-press wiring', () => {
+  function LongPressSettingsWorkspace({ openSettings, openDiagnostics }: TillWorkspaceProps) {
+    const press = useLongPress({
+      onClick: openSettings,
+      onLongPress: () => openDiagnostics?.(),
+    });
+    return (
+      <main>
+        <button aria-label="Settings" type="button" {...press} />
+      </main>
+    );
+  }
+
+  it('renders nothing when closed or when no point of sale is loaded', () => {
+    render(<TillDiagnostics onOpenChange={vi.fn()} open={false} />);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    mocks.pointOfSale.mockReturnValue(null);
+    render(<TillDiagnostics onOpenChange={vi.fn()} open />);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('opens Developer options on a 700 ms long-press on Settings without opening Settings or asking for a PIN, and runs all actions', async () => {
+    let finishRefresh!: (ok: boolean) => void;
+    let finishReload!: () => void;
+    mocks.refreshToken
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          finishRefresh = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('network'));
+    mocks.reloadPos.mockReturnValue(
+      new Promise<PointOfSaleWithContainersResponse | null>((resolve) => {
+        finishReload = () => resolve(samplePos);
+      }),
+    );
+
+    render(<TillHomeView Workspace={LongPressSettingsWorkspace} />);
+
+    const gear = document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!;
+    act(() => {
+      gear.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
+      );
+    });
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    act(() => {
+      gear.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      gear.click();
+    });
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('Developer options');
+    expect(dialog.textContent).not.toContain('Sign in for settings');
+    expect(dialog.textContent).toContain('v0.1.0');
+    expect(dialog.textContent).toContain('14d 23h');
+
+    act(() => buttonByText('Dark').click());
+    expect(mocks.setColorMode).toHaveBeenCalledWith('dark');
+
+    act(() => buttonByText('Reconnect WebSocket').click());
+    expect(mocks.reconnectLive).toHaveBeenCalledTimes(1);
+    expect(buttonByText('Reconnect WebSocket').textContent).toContain('Reconnecting');
+
+    const refreshBtn = buttonByText('Refresh POS token');
+    act(() => {
+      refreshBtn.click();
+      refreshBtn.click();
+    });
+    expect(mocks.refreshToken).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finishRefresh(true);
+    });
+    expect(buttonByText('Refresh POS token').textContent).toContain('Refreshed');
+
+    act(() => buttonByText('Refresh POS token').click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(buttonByText('Refresh POS token').textContent).toContain('Failed');
+
+    act(() => buttonByText('Refresh POS token').click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(buttonByText('Refresh POS token').textContent).toContain('Failed');
+
+    const reloadBtn = buttonByText('Reload products');
+    act(() => {
+      reloadBtn.click();
+      reloadBtn.click();
+    });
+    expect(mocks.reloadPos).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finishReload();
+    });
+    expect(buttonByText('Reload products').textContent).toContain('Reloaded');
+
+    act(() => {
+      document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('prevents concurrent refresh and reload calls while a request is already in flight', async () => {
+    let finishRefresh!: (ok: boolean) => void;
+    let finishReload!: () => void;
+    mocks.refreshToken.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    mocks.reloadPos.mockReturnValue(
+      new Promise<PointOfSaleWithContainersResponse | null>((resolve) => {
+        finishReload = () => resolve(samplePos);
+      }),
+    );
+
+    render(<TillDiagnostics onOpenChange={vi.fn()} open />);
+
+    const refreshBtn = buttonByText('Refresh POS token');
+    const reloadBtn = buttonByText('Reload products');
+    act(() => {
+      refreshBtn.click();
+      reloadBtn.click();
+    });
+    refreshBtn.disabled = false;
+    reloadBtn.disabled = false;
+    act(() => {
+      refreshBtn.click();
+      reloadBtn.click();
+    });
+    expect(mocks.refreshToken).toHaveBeenCalledTimes(1);
+    expect(mocks.reloadPos).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishRefresh(true);
+      finishReload();
+    });
+  });
+});
