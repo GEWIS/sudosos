@@ -1,13 +1,9 @@
+import { filterTills, groupTillsByOwner, TILL_SEARCH_THRESHOLD } from '@sudosos/api';
 import { cn, Input, Skeleton } from '@sudosos/ui';
 import { Search, Store, UserCheck, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  filterTills,
-  groupTillsByOwner,
-  TILL_SEARCH_THRESHOLD,
-  type PairableTill,
-} from '../hooks/till-groups.pure';
+import type { PairableTill } from '../hooks/till-groups.pure';
 
 export interface TillChoiceProps {
   tills: readonly PairableTill[] | null;
