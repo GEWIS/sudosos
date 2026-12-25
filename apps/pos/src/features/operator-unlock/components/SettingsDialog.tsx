@@ -2,6 +2,7 @@ import type { CardReader, HomeTillInfo, PointOfSaleResponse } from '@sudosos/api
 import {
   Badge,
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -182,21 +183,28 @@ export function SettingsDialog({
                         return (
                           <Button
                             aria-current={isSelected ? 'true' : undefined}
-                            className="h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+                            className={cn(
+                              'h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100',
+                              isSelected &&
+                                'border-accent-text bg-primary-soft ring-1 ring-accent-text ring-inset hover:bg-primary-soft',
+                            )}
                             disabled={isBusy}
                             key={reader.id}
                             onClick={() => onSelectReader(reader.id)}
-                            variant={isSelected ? 'secondary' : 'outline'}
+                            variant="outline"
                           >
                             <span className="flex min-w-0 flex-1 items-center gap-3">
                               <CreditCard
                                 aria-hidden="true"
-                                className="size-5 shrink-0 text-muted-foreground"
+                                className={cn(
+                                  'size-5 shrink-0',
+                                  isSelected ? 'text-accent-text' : 'text-muted-foreground',
+                                )}
                               />
                               <span className="min-w-0 truncate">{reader.name}</span>
                             </span>
                             {isSelected ? (
-                              <Badge className="shrink-0" variant="default">
+                              <Badge className="shrink-0 bg-card" variant="default">
                                 {t('operator-unlock.settings.selected')}
                               </Badge>
                             ) : null}
