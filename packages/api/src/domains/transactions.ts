@@ -34,6 +34,7 @@ import type {
   UserResponse,
 } from '../generated/types.gen';
 import { unwrap } from '../http';
+import { userDetailOptions } from './users';
 
 export const TRANSACTIONS_PAGE_SIZE = 25;
 export const TRANSACTION_LOOKUP_PAGE_SIZE = 500;
@@ -169,6 +170,40 @@ export function productLookupOptions(search = '') {
 
 export function useProductLookup(search = '', enabled = true) {
   return useQuery({ ...productLookupOptions(search), enabled });
+}
+
+export function productRevisionOptions(id: number, revision: number) {
+  return {
+    ...getAllProductsOptions({ query: { productId: id, productRevision: revision, take: 1, skip: 0 } }),
+    staleTime: 0,
+    retry: false,
+  };
+}
+
+export function useProductRevisions(
+  products: readonly { id: number; revision: number }[],
+  enabled = true,
+): { records: ProductResponse[]; isLoading: boolean } {
+  const queries = useQueries({
+    queries: products.map(({ id, revision }) => ({ ...productRevisionOptions(id, revision), enabled })),
+  });
+  return {
+    records: queries.flatMap((query) => query.data?.records ?? []),
+    isLoading: queries.some((query) => query.isLoading),
+  };
+}
+
+export function useUsersById(
+  ids: readonly number[],
+  enabled = true,
+): { records: UserResponse[]; isLoading: boolean } {
+  const queries = useQueries({
+    queries: ids.map((id) => ({ ...userDetailOptions(id), enabled })),
+  });
+  return {
+    records: queries.flatMap((query) => (query.data ? [query.data] : [])),
+    isLoading: queries.some((query) => query.isLoading),
+  };
 }
 
 export function sellerPayoutsForSellerOptions(

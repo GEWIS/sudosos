@@ -23,6 +23,7 @@ import {
   transferCategory,
   type TransferCategoryKey,
 } from '../hooks/transferCategory.pure';
+import type { HistoryNames } from '../hooks/history.pure';
 import { HistoryCard, type HistoryState } from './HistoryCard';
 
 export type TransferDetailState = 'loading' | 'notFound' | 'failed' | 'loaded';
@@ -32,6 +33,7 @@ export interface TransferDetailContentProps {
   transfer?: TransferResponse;
   auditState: HistoryState;
   auditEntries: readonly AuditLogEntryResponse[];
+  historyNames: HistoryNames;
   canListAudit: boolean;
   canDelete: boolean;
   canDownloadPdf: boolean;
@@ -259,6 +261,7 @@ export function TransferDetailContent({
   transfer,
   auditState,
   auditEntries,
+  historyNames,
   canListAudit,
   canDelete,
   canDownloadPdf,
@@ -371,7 +374,9 @@ export function TransferDetailContent({
 
       <SourceDetails transfer={transfer} />
 
-      {canListAudit ? <HistoryCard entries={auditEntries} onRetry={onRetryAudit} state={auditState} /> : null}
+      {canListAudit ? (
+        <HistoryCard entries={auditEntries} names={historyNames} onRetry={onRetryAudit} state={auditState} />
+      ) : null}
     </div>
   );
 }

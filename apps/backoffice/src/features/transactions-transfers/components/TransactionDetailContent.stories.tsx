@@ -5,7 +5,13 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
 import { TransactionsTransfersShellStoryFrame, transactionsTransfersStoryI18n } from '../story-kit';
 import { TransactionDetailContent, type TransactionDetailContentProps } from './TransactionDetailContent';
-import { SAMPLE_AUDIT_ENTRIES, SAMPLE_INVOICE, SAMPLE_POS_REVISION, SAMPLE_TRANSACTION } from './story-fixtures';
+import {
+  SAMPLE_AUDIT_ENTRIES,
+  SAMPLE_HISTORY_NAMES,
+  SAMPLE_INVOICE,
+  SAMPLE_POS_REVISION,
+  SAMPLE_TRANSACTION,
+} from './story-fixtures';
 
 const onDownloadPdf = fn();
 const onRetry = fn();
@@ -23,6 +29,7 @@ const defaultArgs: TransactionDetailContentProps = {
   invoices: [SAMPLE_INVOICE],
   auditState: 'loaded',
   auditEntries: SAMPLE_AUDIT_ENTRIES,
+  historyNames: SAMPLE_HISTORY_NAMES,
   canOpenUsers: true,
   canListInvoices: true,
   canListAudit: true,
@@ -170,6 +177,11 @@ export const Loaded: Story = {
     await expect(canvas.getByTestId('seller-card-31')).toHaveTextContent('Crisps');
     await expect(canvas.getAllByRole('link', { name: 'Invoice #7' })[0]).toBeVisible();
     await expect(canvas.getByText('Treasurer Admin')).toBeVisible();
+    const history = canvas.getByTestId('entity-history-card');
+    await expect(history).toHaveTextContent('€2.80 → €3.80');
+    await expect(history).toHaveTextContent('Cola2 → 1');
+    await expect(history).toHaveTextContent('Beer0 → 1');
+    await expect(history).not.toHaveTextContent('Crisps');
     await userEvent.click(canvas.getByRole('button', { name: 'Correct' }));
     await expect(onOpenCorrection).toHaveBeenCalledTimes(1);
     await userEvent.click(canvas.getByRole('button', { name: 'Delete' }));

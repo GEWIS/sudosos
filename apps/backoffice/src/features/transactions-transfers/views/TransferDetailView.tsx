@@ -7,7 +7,8 @@ import { crumbKey } from '../../../layouts/breadcrumb.pure';
 import { DeleteTransferDialog } from '../components/DeleteTransferDialog';
 import { TransferDetailContent, type TransferDetailState } from '../components/TransferDetailContent';
 import { isNotFoundResponse } from '../hooks/correction.pure';
-import { parsePositiveId } from '../hooks/format.pure';
+import { parsePositiveId, userFullName } from '../hooks/format.pure';
+import { useHistoryNames } from '../hooks/useHistoryNames';
 import { usePdfDownload } from '../hooks/usePdfDownload';
 
 export function TransferDetailView() {
@@ -27,6 +28,14 @@ export function TransferDetailView() {
     transferId ?? 0,
     transferId !== null && canListAudit && transferQuery.isSuccess,
   );
+  const auditEntries = auditQuery.data?.records ?? [];
+  const history = useHistoryNames(auditEntries, {
+    users: new Map(
+      [transfer?.from, transfer?.to].flatMap((user) => (user ? [[user.id, userFullName(user)] as const] : [])),
+    ),
+    products: new Map(),
+    pointsOfSale: new Map(),
+  });
   const deleteTransfer = useDeleteTransfer();
   const pdf = usePdfDownload('transfer');
 
@@ -57,11 +66,12 @@ export function TransferDetailView() {
         isLoading={state === 'loading'}
       />
       <TransferDetailContent
-        auditEntries={auditQuery.data?.records ?? []}
-        auditState={auditQuery.isError ? 'error' : auditQuery.isSuccess ? 'loaded' : 'loading'}
+        auditEntries={auditEntries}
+        auditState={auditQuery.isError ? 'error' : auditQuery.isSuccess && !history.isLoading ? 'loaded' : 'loading'}
         canDelete={canDelete}
         canDownloadPdf
         canListAudit={canListAudit}
+        historyNames={history.names}
         onDownloadPdf={() => {
           if (transferId !== null) void pdf.download(transferId);
         }}

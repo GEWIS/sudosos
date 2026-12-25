@@ -23,6 +23,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDateTime, formatEurosFromCents, userFullName } from '../hooks/format.pure';
 import { hasInvoicedRows } from '../hooks/correction.pure';
+import type { HistoryNames } from '../hooks/history.pure';
 import { HistoryCard, type HistoryState } from './HistoryCard';
 import { SellerPayoutWarnings, type SellerPayoutWarningGroup } from './SellerPayoutWarnings';
 
@@ -39,6 +40,7 @@ export interface TransactionDetailContentProps {
   invoices: readonly BaseInvoiceResponse[];
   auditState: HistoryState;
   auditEntries: readonly AuditLogEntryResponse[];
+  historyNames: HistoryNames;
   canOpenUsers: boolean;
   canListInvoices: boolean;
   canListAudit: boolean;
@@ -180,6 +182,7 @@ export function TransactionDetailContent({
   invoices,
   auditState,
   auditEntries,
+  historyNames,
   canOpenUsers,
   canListInvoices,
   canListAudit,
@@ -341,7 +344,9 @@ export function TransactionDetailContent({
         </Card>
       ) : null}
 
-      {canListAudit ? <HistoryCard entries={auditEntries} onRetry={onRetryAudit} state={auditState} /> : null}
+      {canListAudit ? (
+        <HistoryCard entries={auditEntries} names={historyNames} onRetry={onRetryAudit} state={auditState} />
+      ) : null}
     </>
   );
 

@@ -25,6 +25,8 @@ import {
 import { isNotFoundResponse, transactionSellerIds } from '../hooks/correction.pure';
 import { parsePositiveId, userFullName } from '../hooks/format.pure';
 import type { SellerPayoutWarningGroup } from '../components/SellerPayoutWarnings';
+import { productKey } from '../hooks/history.pure';
+import { useHistoryNames } from '../hooks/useHistoryNames';
 import { usePdfDownload } from '../hooks/usePdfDownload';
 
 function posState(error: unknown): PosRevisionState {
@@ -65,6 +67,22 @@ export function TransactionDetailView() {
     transactionId ?? 0,
     transactionId !== null && canListAudit && transactionQuery.isSuccess,
   );
+  const auditEntries = auditQuery.data?.records ?? [];
+  const history = useHistoryNames(auditEntries, {
+    users: new Map(
+      transaction
+        ? [transaction.from, transaction.createdBy, ...transaction.subTransactions.map((sub) => sub.to)].flatMap(
+            (user) => (user ? [[user.id, userFullName(user)] as const] : []),
+          )
+        : [],
+    ),
+    products: new Map(
+      transaction?.subTransactions.flatMap((sub) =>
+        sub.subTransactionRows.map((row) => [productKey(row.product), row.product.name] as const),
+      ),
+    ),
+    pointsOfSale: new Map(transaction ? [[transaction.pointOfSale.id, transaction.pointOfSale.name]] : []),
+  });
   const sellerIds = transaction ? transactionSellerIds(transaction) : [];
   const payoutWarnings = useSellerPayoutWarnings(
     sellerIds,
@@ -123,14 +141,15 @@ export function TransactionDetailView() {
         isLoading={state === 'loading'}
       />
       <TransactionDetailContent
-        auditEntries={auditQuery.data?.records ?? []}
-        auditState={auditQuery.isError ? 'error' : auditQuery.isSuccess ? 'loaded' : 'loading'}
+        auditEntries={auditEntries}
+        auditState={auditQuery.isError ? 'error' : auditQuery.isSuccess && !history.isLoading ? 'loaded' : 'loading'}
         canDelete={canDelete}
         canDownloadPdf
         canListAudit={canListAudit}
         canListInvoices={canListInvoices}
         canOpenUsers={canOpenUsers(can)}
         canUpdate={canUpdate && canListPointsOfSale}
+        historyNames={history.names}
         invoices={invoicesQuery.data ?? []}
         invoicesState={
           !canListInvoices ? 'idle' : invoicesQuery.isError ? 'error' : invoicesQuery.isSuccess ? 'loaded' : 'loading'

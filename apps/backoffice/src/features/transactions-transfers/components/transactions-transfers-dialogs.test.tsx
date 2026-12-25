@@ -15,7 +15,13 @@ import { DeleteTransferDialog } from './DeleteTransferDialog';
 import { HistoryCard } from './HistoryCard';
 import { NewTransferDialog } from './NewTransferDialog';
 import { SellerPayoutWarnings } from './SellerPayoutWarnings';
-import { SAMPLE_AUDIT_ENTRIES, SAMPLE_POS_REVISION, SAMPLE_TRANSACTION, SAMPLE_TRANSFERS } from './story-fixtures';
+import {
+  SAMPLE_AUDIT_ENTRIES,
+  SAMPLE_HISTORY_NAMES,
+  SAMPLE_POS_REVISION,
+  SAMPLE_TRANSACTION,
+  SAMPLE_TRANSFERS,
+} from './story-fixtures';
 
 const apiMocks = vi.hoisted(() => ({
   useAccountLookup: vi.fn(),
@@ -258,12 +264,12 @@ describe('small components and PDF hook', () => {
 
   it('renders history loading, error, empty, and change variants', async () => {
     const onRetry = vi.fn();
-    await render(<HistoryCard entries={[]} onRetry={onRetry} state="loading" />);
+    await render(<HistoryCard entries={[]} names={SAMPLE_HISTORY_NAMES} onRetry={onRetry} state="loading" />);
     expect(document.body.querySelector('[aria-busy="true"]')).not.toBeNull();
-    await render(<HistoryCard entries={[]} onRetry={onRetry} state="error" />);
+    await render(<HistoryCard entries={[]} names={SAMPLE_HISTORY_NAMES} onRetry={onRetry} state="error" />);
     await act(async () => buttonByText('Try again').click());
     expect(onRetry).toHaveBeenCalledTimes(1);
-    await render(<HistoryCard entries={[]} onRetry={onRetry} state="loaded" />);
+    await render(<HistoryCard entries={[]} names={SAMPLE_HISTORY_NAMES} onRetry={onRetry} state="loaded" />);
     expect(document.body.textContent).toContain('No changes recorded');
     const entries = [
       {
@@ -294,11 +300,69 @@ describe('small components and PDF hook', () => {
         changes: {},
       },
     ];
-    await render(<HistoryCard entries={entries as never} onRetry={onRetry} state="loaded" />);
+    await render(
+      <HistoryCard entries={entries as never} names={SAMPLE_HISTORY_NAMES} onRetry={onRetry} state="loaded" />,
+    );
     expect(document.body.textContent).toContain('Fallback');
     expect(document.body.textContent).toContain('custom.action');
     expect(document.body.textContent).toContain('Named');
     expect(document.body.textContent).toContain('Updated transaction');
+  });
+
+  function historyChanges() {
+    return [...document.body.querySelectorAll('dl > div')].map((line) => [
+      line.querySelector('dt')?.textContent,
+      line.querySelector('dd')?.textContent,
+    ]);
+  }
+
+  it('describes a corrected purchase with names, euros and only the changed quantities', async () => {
+    await render(
+      <HistoryCard entries={SAMPLE_AUDIT_ENTRIES} names={SAMPLE_HISTORY_NAMES} onRetry={vi.fn()} state="loaded" />,
+    );
+    expect(historyChanges()).toEqual([
+      ['Buyer', 'Anna Alpha → Bram Beta'],
+      ['Total', '€2.80 → €3.80'],
+      ['Cola', '2 → 1'],
+      ['Beer', '0 → 1'],
+    ]);
+  });
+
+  it('falls back to numbers when names cannot be looked up', async () => {
+    const names = { users: new Map(), products: new Map(), pointsOfSale: new Map() };
+    await render(<HistoryCard entries={SAMPLE_AUDIT_ENTRIES} names={names} onRetry={vi.fn()} state="loaded" />);
+    expect(historyChanges()).toEqual([
+      ['Buyer', 'User #1 → User #2'],
+      ['Total', '€2.80 → €3.80'],
+      ['Product #50', '2 → 1'],
+      ['Product #52', '0 → 1'],
+    ]);
+  });
+
+  it('describes a deleted transfer and leaves out its empty fields', async () => {
+    const entry = {
+      ...SAMPLE_AUDIT_ENTRIES[0]!,
+      action: 'transfer.delete' as const,
+      entityType: 'Transfer' as const,
+      changes: {
+        fromId: 1,
+        toId: 2,
+        amount: { amount: 500, currency: 'EUR', precision: 2 },
+        description: 'Refund',
+        vatId: null,
+        reversedById: 9,
+      },
+    };
+    await render(
+      <HistoryCard entries={[entry]} names={SAMPLE_HISTORY_NAMES} onRetry={vi.fn()} state="loaded" />,
+    );
+    expect(historyChanges()).toEqual([
+      ['From', 'Anna Alpha'],
+      ['To', 'Bram Beta'],
+      ['Amount', '€5.00'],
+      ['Description', 'Refund'],
+      ['Reversed by', 'Transfer #9'],
+    ]);
   });
 
   it('downloads transaction and transfer PDFs and records failures', async () => {
