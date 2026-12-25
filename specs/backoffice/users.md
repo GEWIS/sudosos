@@ -231,7 +231,7 @@ Proof screenshots: S1 (directory with filters, `1280x800` light & dark), S6 (mem
 - [ ] Storybook stories cover loading, empty, failed, and loaded states for directory and account detail views, with loading-vs-loaded size stability tests (`DESIGN.md`).
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, EN/NL i18n parity, coverage ratchet green).
 - [ ] `pnpm verify backoffice/users` passes against real backend state with proof screenshots saved in `e2e/proof/backoffice-users/`.
-- [ ] Project #14 Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 9. Backend Defects Observed (Perfect-World Policy)
 

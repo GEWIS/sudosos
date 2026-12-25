@@ -196,7 +196,7 @@ Rules the UI must respect because the contract hides them:
 - [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, 0 unhandled suppressions).
 - [ ] Backend docs updated for doc-only nuances: `docs/backend-nuance-audit.md` §1 no longer claims a `NODE_ENV=development` RBAC bypass (removed in `c6b29650`; RBAC is enforced everywhere), `LDAPAuthenticator`'s stale `accountName` `@typedef` is corrected (`src/entity/authenticator/ldap-authenticator.ts:86-89`), and `specs/backoffice/shell.md:209` no longer describes the fixed `BE-sync-user-permission` as `get:all:User:*`.
 - [ ] `specs/backoffice/operations/banners.md` links to this spec instead of listing user sync preview as deferred, and no longer states `get:all:User:*`.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`. This covers the disabled preview. Running a sync still depends on [PR #54](https://github.com/GEWIS/sudosos/pull/54).
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 

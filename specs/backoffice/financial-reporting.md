@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Ledger & Accounting (`ledger`, order 5 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Implemented` (Stage B, 2026-12-25, PR #747; `S1`-`S8` in `e2e/specs/backoffice/financial-reporting.spec.ts`)
+- **Status:** Implemented in [PR #747](https://github.com/GEWIS/sudosos/pull/747). All eight scenarios passed in [Apps CI](https://github.com/GEWIS/sudosos/actions/runs/51838448574).
 - **Baseline:** `next` (`4ba1ebfd`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/balance-controller.ts` (`GET /v1/balances/summary`), `controller/transfer-controller.ts` (`GET /v1/transfers/summary`, `/aggregate`, `/`), `controller/vat-group-controller.ts` (`/v1/vat-groups/**`), `controller/product-controller.ts` (`GET /v1/products?vatGroupId=`).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Money and VAT, Balance, Seller payouts, Fine reports, Inactive administrative cost reports), module JSDoc in `entity/transactions/balance.ts`, `entity/transactions/transfer.ts`, `entity/transactions/write-off.ts`, `entity/vat-group.ts`.
@@ -118,7 +118,7 @@ Existing write-off PDFs and all receipts stay as they are (maintainer call, 2026
 
 Follows `docs/design/DESIGN.md`: full width, no subtext, right-aligned tabular amounts, size-matched skeletons, state in the URL. Sidebar entry `"Financial overview"` / `"Financieel overzicht"` in the `ledger` domain. Tabs `?tab=overview|vat` show only when permitted.
 
-**Period.** A fiscal year picker (1 July to 30 June, `"2025/2026"`, from 2022/2023, default the current one), a month picker, and own dates. All set `?since=` and `?until=`. `?until=` is the last day that counts. The start cannot be in the future. A period that has not ended stops now, and the closing line then reads `"Balance now"`.
+**Period.** The current fiscal year runs from 1 July to 30 June. Choose a fiscal year from 2022/2023 onwards, a month or custom dates. The URL uses `since` and `until` for the first and last day. It omits them for the current fiscal year unless a Stripe period is set. The start cannot be in the future. A running period stops now and shows “Balance now”.
 
 **Overview table.** Columns: category, credit, debit, balance. This is the order of the old overview, completed with the missing categories. Groups open in place.
 
@@ -148,11 +148,11 @@ Follows `docs/design/DESIGN.md`: full width, no subtext, right-aligned tabular a
 **Stripe period.** The Stripe row has a button `"Stripe period"`.
 
 - The dialog has two lists, one around the start and one around the end of the period. Each holds the Stripe payments of 14 days before and after, oldest first, with account, date, time, category, description and amount, and loads more on request. The user picks the first and the last payment that count. Payments in the same second go together.
-- Below the lists: the number of payments and their total. That is the figure to compare with the payouts in the books, before fees.
+- The dialog shows the payment count and total before Stripe fees. If the total fails to load, retry without losing the selection. Apply is disabled until the total loads.
 - Applying keeps the report dates in the URL and sets `?stripeSince=` and `?stripeUntil=` (instants). `"Same as period"` removes them. Changing the period removes them too.
 - With a Stripe period, the Stripe row shows its own dates, and both balances show three lines: `"SudoSOS balance"`, `"Stripe payments not in this period"` and `"Balance in the bookkeeping"`. The last one is then the largest figure.
 
-**VAT groups tab.** A table with name, rate and status; deleted groups behind a `"Show deleted"` switch (`?deleted=1`). `"New VAT group"` asks for name and rate and says that the rate cannot change later. `"Edit"` changes the name and `"Hidden"`. `"Delete"` first shows how many products use the group, with a link to them, when `get:all:Product` holds. The two refusals explain themselves. `"Restore"` brings a deleted group back.
+**VAT groups tab.** The table shows name, rate and status. “Show deleted” (`?deleted=1`) reveals deleted groups for restoration. Choose the rate when creating a group. Later edits can change only its name and visibility. With `get:all:Product`, the delete dialog checks how many products use the group and links to them. If the count fails, retry before confirming. The server refuses deletion while products or reporting settings use the group.
 
 ## 4. Acceptance Scenarios
 
@@ -189,8 +189,8 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 - **Why:** this is how a difference with the books is found.
 - **Actor:** BAC PM.
 - **Precondition (Scenario CLI):** the October fixture.
-- **Action:** On October, opens Stripe payments and clicks `"Top-ups"`. Returns and clicks `"Seller payouts"`.
-- **Visible outcome:** The transfers tab opens on category Deposits for October with Anna's €30.00 and Eva's €20.00, together €50.00, the same as the row. The breadcrumb returns to the same overview. The seller payouts list holds both payouts, together €101.00.
+- **Action:** Opens “Seller payouts” in the running period and returns to the overview. Selects October 2024, expands “Stripe payments” and opens “Top-ups”. Returns and opens “Seller payouts”.
+- **Visible outcome:** The transfers tab shows the exact bounds of the running report. For October, Anna’s €30.00 and Eva’s €20.00 add up to the €50.00 shown for top-ups. The breadcrumb returns to the same overview. The two seller payouts total €101.00.
 - **Backend side effect:** None. `GET /transfers` with the category and the same bounds as the overview.
 
 ### S3: A Stripe period explains payouts that arrive later
@@ -254,14 +254,14 @@ Proof screenshots: S1 (light and dark, `1280x800`), S3 (dialog and result), S6 (
 
 ## 6. API & Data Contract
 
-- **Generated operations:** `calculateTotalBalances`, `getTransferSummary`, `getTransferAggregate`, `getAllTransfers`, `getAllVatGroups`, `createVatGroup`, `updateVatGroup`, `getAllProducts`.
+- **Generated operations** include `calculateTotalBalances`, `getTransferSummary`, `getTransferAggregate`, `getAllTransfers`, `getAllVatGroups`, `getSingleVatGroup`, `createVatGroup`, `updateVatGroup` and `getAllProducts`.
 - **Domain wrappers (`staleTime: 0`, `retry: false`):**
-  - `domains/financial-overview.ts`: `useFinancialOverview({ fromDate, tillDate, stripe })` reads the clock once per attempt. A running period shares its cutoff with the seller breakdown and transfer links. If the figures disagree, it retries once. With a Stripe period it adds the aggregate of the three Stripe categories for the Stripe period and for the stretch between each end and the period's end. `useSellerPayoutsByOrgan(period)` pages through the seller payout transfers and groups them by `from`. `useStripePayments(window)` merges the three categories by time.
-  - `domains/vat-groups.ts`: `useVatGroups` moves here from `domains/catalog.ts`, plus `useCreateVatGroup`, `useUpdateVatGroup` and `useVatGroupProductCount(id)`. Mutations invalidate `getAllVatGroups`, `getSingleVatGroup`, `getAllProducts` and `getAllAuditLogEntries`.
+  - [Financial overview](../../packages/api/src/domains/financial-overview.ts) reads the clock once per attempt. `useFinancialOverview` shares the running period’s cutoff with `useSellerPayoutsByOrgan` and the transfer links. It retries once if the figures disagree. `useStripePayments` lists payments around each boundary. `useStripeTotals` totals the selection. The overview adjusts each balance for payments between the report and Stripe boundaries.
+  - [VAT groups](../../packages/api/src/domains/vat-groups.ts) provides `useVatGroups` to the catalog and financial overview. `useVatGroupProductCount` checks usage before deletion. `useUpdateVatGroup` reads the latest group before applying edits. Both create and update invalidate the VAT group list, group details, product lists and audit log.
 - **`BE-write-off-document-vat` contract:** a new write-off PDF prints the rate, the amount without VAT, the VAT and the total, split with `splitVat`, and leaves out the sentence that no VAT is due. €7.50 at 21% is €6.20 and €1.30. Existing PDFs are not made again. Backend tests check the HTML, because `pnpm verify` replaces the PDF compiler with a stub.
-- **`packages/api/src/backoffice-access.ts`:** `canOpenFinancialReporting` becomes `(get:all:Balance and get:all:Transfer) or create:all:VatGroup or update:all:VatGroup`, with the row in `specs/backoffice/shell.md` §3.
+- [Backoffice access](../../packages/api/src/backoffice-access.ts) grants entry when either tab is available. The overview requires both `get:all:Balance` and `get:all:Transfer`. Creating or updating VAT groups requires the corresponding `all` grant on `VatGroup`.
 - **Pure logic (`hooks/*.pure.ts`, unit-tested):** fiscal years and months; the period rule across both clock changes; table rows and groups; the Stripe corrections for a start and end that lie before and after the period; search params; the VAT form schema (name trimmed 1-255, rate 0-100; the create request sends the chosen `hidden` value and `deleted: false`).
-- **Shared code (small prep PR):** the category directions (`summary.pure.ts`), `DateRangeFields` and `dateRangeBounds` move from `features/transactions-transfers/` to `apps/backoffice/src/lib/`. `dateRangeBounds` gets the period rule for transfers, and the transfers tab accepts an instant in `?since=` and `?until=`, so a Stripe row can open its own stretch.
+- [Transfer categories](../../packages/api/src/transfer-categories.ts) define which transfers count as credits and debits. Both screens use [DateRangeFields](../../apps/backoffice/src/lib/DateRangeFields.tsx) and [transferPeriodBounds](../../apps/backoffice/src/lib/period.pure.ts). The transfers tab accepts exact instants for running reports and Stripe periods. Purchases use `dateRangeBounds`.
 - **Client state:** TanStack Router search params only. No new `@sudosos/ui` primitives; the overview unfolds its rows with `Collapse`, the VAT groups use `DataTable`.
 - **Scenario CLI (`backend/cli/scenario/backoffice-financial-reporting.ts`):** `arrange-october` builds the fixture through the owning services (Stripe payments through `StripeWebhookService` with synthetic events), dates the rows with `setCreatedAt` and clears the balance caches. `set-high-vat-group --vat-group-id`. Reuses `arrange-custom-role`, `arrange-organ-member`, `arrange-vat-group`, `arrange-product`, `delete-user`, `set-maintenance` and `verify-balances`.
 
@@ -269,16 +269,16 @@ Proof screenshots: S1 (light and dark, `1280x800`), S3 (dialog and result), S6 (
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] `N1`-`N6` answered (2026-12-24). No backend blockers.
-- [ ] Backported to `backend/docs/content/general/`: that the SudoSOS balance is one post in the BAC books, the period rule for seller payouts, and the Stripe drift.
+- [ ] Merge [PR #749](https://github.com/GEWIS/sudosos/pull/749) into `develop` to document the BAC balance, seller payout dates and Stripe payout delays in `backend/docs/content/general/1-core-concepts.md`.
 - [x] Playwright specs cover `S1`-`S8` with ARIA handles under `NODE_ENV=test`.
-- [x] Unit tests cover every `*.pure.ts` and the domain wrappers' invalidation.
+- [x] Unit tests cover periods, Stripe selections, table totals, URL parameters, VAT validation and query invalidation.
 - [x] Each tab has loading, empty, failed and loaded stories, and a test that loading and loaded have the same size.
 - [x] `pnpm check` and `pnpm verify backoffice/financial-reporting` pass, with proof in `e2e/proof/`.
-- [ ] Project #14 Draft card moved to `In Review`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
 | ID | Tier | Defect & evidence (`file:line`) | Action |
 |---|---|---|---|
-| `BE-write-off-document-vat` | Hardening | The write-off PDF shows no VAT and says that none is due (`service/pdf/write-off-pdf-service.ts:50-58`; `html/base.html.ts:54`). | Fixed with the contract in §6: PR #728 (`ce20b33f`), synced to `next` in PR #732. |
+| `BE-write-off-document-vat` | Fixed | Older write-off PDFs omitted the VAT breakdown. | [PR #728](https://github.com/GEWIS/sudosos/pull/728) added VAT to new PDFs. [PR #732](https://github.com/GEWIS/sudosos/pull/732) brought the change to `next`. |
 | `BE-balance-history-cost` | Hardening | A balance on a past date ignores every cache row newer than that date and sums the whole ledger (`service/balance-service.ts:115,121`); the overview asks for two. Draft PR #375 measured 470 seconds for all users on a past date, on a synthetic ledger of 5 million transactions. | Finish PR #375. |

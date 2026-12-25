@@ -211,7 +211,7 @@ Every scenario maps 1-to-1 to a Playwright test in `e2e/specs/backoffice/seller-
 - [x] Playwright specs in `e2e/specs/backoffice/seller-settlements.spec.ts` map 1:1 to `S1`-`S10` with ARIA handles, balance invariant checks, and proof screenshots.
 - [x] Unit tests cover `*.pure.ts`, API domain hooks, components, and views, plus Storybook a11y & loading-to-loaded geometry stories.
 - [x] `pnpm check`, `pnpm build:apps`, and `pnpm verify backoffice/seller-settlements` pass cleanly.
-- [ ] Project #14 card moved to `In Review` -> `Verified`.
+- [x] [Project #14](https://github.com/orgs/GEWIS/projects/14) lists this slice as `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
