@@ -237,6 +237,31 @@ export const CardTitlesLineUp: Story = {
   },
 };
 
+export const SettingsStayBelowTopBar: Story = {
+  parameters: { layout: 'fullscreen', shellFrame: true },
+  args: overview({
+    pointOfSale: {
+      ...POINT_OF_SALE,
+      containers: Array.from({ length: 40 }, (_, index) => ({
+        ...POINT_OF_SALE.containers[0]!,
+        id: index + 1,
+        name: `Container ${index + 1}`,
+      })),
+    },
+  }),
+  play: async ({ canvas }) => {
+    const settings = await canvas.findByTestId('pos-settings');
+    const topBar = canvas.getAllByRole('banner')[0]!;
+    const restingTop = settings.getBoundingClientRect().top;
+    window.scrollTo(0, 600);
+    await waitFor(() => expect(settings.getBoundingClientRect().top).toBeLessThan(restingTop));
+    await expect(window.scrollY).toBe(600);
+    await expect(settings.getBoundingClientRect().top).toBeGreaterThan(
+      topBar.getBoundingClientRect().bottom,
+    );
+  },
+};
+
 export const SelfService: Story = {
   args: overview({ pointOfSale: { ...POINT_OF_SALE, useAuthentication: true, theme: null } }),
   play: async ({ canvas }) => {

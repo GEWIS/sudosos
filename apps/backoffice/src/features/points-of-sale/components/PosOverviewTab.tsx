@@ -197,7 +197,7 @@ export function PosOverviewTab({
           </CardContent>
         </Card>
 
-        <aside className="lg:sticky lg:top-6">
+        <aside aria-label={t('points-of-sale.settings.title')} className="lg:sticky lg:top-20">
           <Card data-testid="pos-settings">
             <CardHeader className="flex min-h-17 flex-row items-center pb-3">
               <CardTitle>{t('points-of-sale.settings.title')}</CardTitle>
