@@ -9,6 +9,7 @@ export const SEASONS = [
   'easter',
   'kingsday',
   'halloween',
+  'sinterklaas',
 ] as const;
 
 export type Season = (typeof SEASONS)[number];
@@ -43,6 +44,13 @@ function isKingsWeek(date: Date): boolean {
   return date.getMonth() === 3 && date.getDate() > kingsDay - 7 && date.getDate() <= kingsDay;
 }
 
+function isSinterklaas(date: Date): boolean {
+  const year = date.getFullYear();
+  const saintMartin = new Date(year, 10, 11);
+  const arrival = new Date(year, 10, 11 + (6 - saintMartin.getDay() || 7));
+  return date >= arrival && date < new Date(year, 11, 6);
+}
+
 const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   christmas: (date) =>
     (date.getMonth() === 11 && date.getDate() >= 6) ||
@@ -52,6 +60,7 @@ const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   easter: (date) => daysAfterEaster(date) >= -6 && daysAfterEaster(date) <= 1,
   kingsday: isKingsWeek,
   halloween: (date) => date.getMonth() === 9 && date.getDate() >= 25,
+  sinterklaas: isSinterklaas,
 };
 
 const CHOICE_STORAGE_KEY = 'sudosos_season';

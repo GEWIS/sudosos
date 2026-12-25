@@ -144,6 +144,31 @@ const BOATS = [
   { x: 880, crew: [-26, 4, 30] },
 ];
 
+const ROOFS = 'l24-12 8 4v-5h6v8l10 5h12';
+const ROOF_BANK_PATH = `M0 20V17${ROOFS.repeat(20)}V20Z`;
+const ROOF_CAP_PATH = `M0 20${ROOFS.repeat(20)}Z`;
+
+const DECK_PRESENTS = [
+  { x: -128, y: 0, width: 26, height: 20, color: '#2F7D4F' },
+  { x: -98, y: 0, width: 22, height: 28, color: '#8E5BB5' },
+  { x: -122, y: -20, width: 18, height: 14, color: '#3F6FB5' },
+];
+
+const QUAY_PRESENTS = [
+  { x: 868, y: 134, width: 28, height: 26, color: '#C8102E' },
+  { x: 898, y: 134, width: 18, height: 36, color: '#3F6FB5' },
+  { x: 872, y: 108, width: 19, height: 18, color: '#2F7D4F' },
+];
+
+const METAFORUM_HALL = { x: -112, y: -46, width: 224, height: 46 };
+const METAFORUM_LANTERNS = [
+  { x: -98, y: -58, width: 44, height: 12 },
+  { x: 64, y: -58, width: 38, height: 12 },
+];
+const METAFORUM_WINDOWS = [-100, -89, -78, -67].flatMap((y, row) =>
+  Array.from({ length: 11 }, (_, column) => ({ x: -39 + column * 9 + (row % 2) * 3, y })),
+);
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -477,6 +502,158 @@ function CanalScene({ className }: DecorProps) {
   );
 }
 
+function Present({ x, y, width, height, color }: (typeof QUAY_PRESENTS)[number]) {
+  return (
+    <g transform={`translate(${x} ${y - height})`}>
+      <rect fill={color} height={height} rx="1.5" width={width} />
+      <path
+        d={`M${width / 2} 0V${height}M0 ${height / 2}H${width}M${width / 2} 0q-9-9-8-2t8 2q9-9 8-2t-8 2`}
+        fill="none"
+        stroke="#F2B632"
+        strokeWidth="2"
+      />
+    </g>
+  );
+}
+
+function SaintNicholas() {
+  return (
+    <g transform="translate(104 0)">
+      <path
+        d="M17 0V-46C17-55 28-54 26-47 25-43 20-45 22-48"
+        fill="none"
+        stroke="#E0A21B"
+        strokeLinecap="round"
+        strokeWidth="2.2"
+      />
+      <path d="M-13 0-7-27H7L13 0Z" fill="#C8102E" />
+      <path d="M-4 0-3-27H3L4 0Z" fill="#FFFFFF" />
+      <circle cy="-32" fill="#E8B48C" r="7.5" />
+      <path d="M-7.5-32C-9-16 9-16 7.5-32 4-28-4-28-7.5-32Z" fill="#FFFFFF" />
+      <path d="M-7.5-36-8.5-45C-8-52-3-56 0-59 3-56 8-52 8.5-45L7.5-36Z" fill="#C8102E" />
+      <path d="M0-55V-39M-4-48H4" fill="none" stroke="#FFD45C" strokeWidth="2" />
+      <path d="M-7.5-38H7.5V-35.5H-7.5Z" fill="#FFD45C" />
+    </g>
+  );
+}
+
+function Steamboat() {
+  return (
+    <g transform="translate(210 118)">
+      <g className="fill-season-accent">
+        <circle cx="-24" cy="-98" r="8" />
+        <circle cx="-42" cy="-104" r="11" />
+        <circle cx="-66" cy="-104" r="14" />
+      </g>
+      <path d="M-14-46H10V-88H-14Z" fill="#8C1D2B" />
+      <path d="M-14-80H10V-71H-14Z" fill="#FFD45C" />
+      <rect fill="#E6D3C3" height="26" rx="2" width="128" x="-66" y="-26" />
+      <rect fill="#F0E2D6" height="20" rx="2" width="82" x="-44" y="-46" />
+      <g className="fill-season-glow" stroke="#8C1D2B" strokeWidth="1.5">
+        {[-52, -30, -8, 14, 36].map((x) => (
+          <rect height="11" key={x} rx="1.5" width="14" x={x} y="-19" />
+        ))}
+        {[-34, -10, 14].map((x) => (
+          <rect height="9" key={x} rx="1.5" width="14" x={x} y="-41" />
+        ))}
+      </g>
+      {DECK_PRESENTS.map((present) => (
+        <Present key={`${present.x}${present.y}`} {...present} />
+      ))}
+      <SaintNicholas />
+      <path d="M-152-4H156Q150 24 132 44H-130Q-150 22-152-4Z" fill="#8C1D2B" />
+      <path d="M-152-4H156L155 3H-151Z" fill="#FFD45C" />
+      <g className="fill-season-glow">
+        {[-110, -70, -30, 10, 50, 90].map((x) => (
+          <circle cx={x} cy="15" key={x} r="5" />
+        ))}
+      </g>
+    </g>
+  );
+}
+
+function MetaForum() {
+  return (
+    <g transform="translate(1032 130)">
+      <path
+        d="M-34-54V-46M-10-54V-46M14-54V-46M38-54V-46M58-54V-46"
+        stroke="#9AA6B0"
+        strokeWidth="3"
+      />
+      <rect fill="#7F9BB0" height="52" width="110" x="-44" y="-106" />
+      <rect fill="#C8642B" height="13" width="26" x="34" y="-106" />
+      <g className="fill-season-glow">
+        {METAFORUM_WINDOWS.filter(({ x, y }) => x < 30 || y > -92).map(({ x, y }) => (
+          <rect height="7" key={`${x}-${y}`} width="3.5" x={x} y={y} />
+        ))}
+      </g>
+      <g className="fill-season-scene-far" stroke="#22262B" strokeWidth="2">
+        {METAFORUM_LANTERNS.map((lantern) => (
+          <rect key={lantern.x} {...lantern} />
+        ))}
+        <rect {...METAFORUM_HALL} />
+      </g>
+      <path d="M-111-45H111V-40H-111ZM-111-10H111V-2H-111Z" fill="#F7D417" />
+      <path
+        d={Array.from({ length: 15 }, (_, bay) => `M${-98 + bay * 14}-46V0`).join('')}
+        fill="none"
+        stroke="#22262B"
+        strokeWidth="1.4"
+      />
+    </g>
+  );
+}
+
+function ShoeWithCarrot() {
+  return (
+    <g transform="translate(1164 130)">
+      <path d="M8-20 22-46" stroke="#F57C00" strokeLinecap="round" strokeWidth="8" />
+      <path
+        d="M22-46 20-58M22-46 28-57M22-46 33-52"
+        fill="none"
+        stroke="#4E9A46"
+        strokeLinecap="round"
+        strokeWidth="3"
+      />
+      <path d="M-10 0C-14-12-2-16 4-22L8-28H22V0Z" fill="#6B3E26" />
+      <path d="M-12-3H22V0H-11Z" fill="#3E2314" />
+    </g>
+  );
+}
+
+function SteamboatScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          className="fill-season-scene-far"
+          d={`M0 170V142${'q15-10 30 0t30 0'.repeat(20)}V170Z`}
+        />
+        <Steamboat />
+        <path d="M868 134H1200V170H868Z" fill="#8A7468" />
+        <path d="M862 130H1200V138H862Z" fill="#A89083" />
+        <MetaForum />
+        {QUAY_PRESENTS.map((present) => (
+          <Present key={`${present.x}${present.y}`} {...present} y={present.y - 4} />
+        ))}
+        <ShoeWithCarrot />
+        <path
+          className="fill-season-scene"
+          d={`M0 170V154${'q20-10 40 0t40 0'.repeat(15)}V170Z`}
+        />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -631,6 +808,24 @@ function OrangeCrown({ className }: DecorProps) {
   );
 }
 
+function RoofBank({ className }: DecorProps) {
+  return <EdgeLine className={className} path={ROOF_BANK_PATH} />;
+}
+
+function RoofCap({ className }: DecorProps) {
+  return <EdgeLine className={className} path={ROOF_CAP_PATH} />;
+}
+
+function Mitre({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M3 1 1-7C2-13 9-17 14-21 19-17 26-13 27-7L25 1Z" fill="#C8102E" />
+      <path d="M14-17V-2M8.5-9.5H19.5" fill="none" stroke="#FFC83D" strokeWidth="2.4" />
+      <path d="M2.6-2H25.4L25 2H3Z" fill="#FFC83D" />
+    </g>
+  );
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -703,6 +898,13 @@ const SEASON_DECOR = {
     bank: BatwingBank,
     cap: BatwingCap,
     hat: WitchHat,
+  },
+  sinterklaas: {
+    weather: Drift,
+    scene: SteamboatScene,
+    bank: RoofBank,
+    cap: RoofCap,
+    hat: Mitre,
   },
 } satisfies Record<Season, Record<string, ComponentType<DecorProps>>>;
 

@@ -27,7 +27,8 @@
     "valentine": "Valentijn",
     "easter": "Pasen",
     "kingsday": "Koningsdag",
-    "halloween": "Halloween"
+    "halloween": "Halloween",
+    "sinterklaas": "Sinterklaas"
   },
   "login": {
     "title": "Inloggen bij Backoffice",

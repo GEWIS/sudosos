@@ -26,6 +26,11 @@ afterEach(() => {
 
 describe('seasonOn', () => {
   it.each([
+    [new Date(2026, 10, 13, 23, 59), null],
+    [new Date(2026, 10, 14), 'sinterklaas'],
+    [new Date(2023, 10, 11), null],
+    [new Date(2023, 10, 18), 'sinterklaas'],
+    [new Date(2026, 11, 5, 23, 59), 'sinterklaas'],
     [new Date(2026, 11, 6), 'christmas'],
     [new Date(2026, 11, 30, 23, 59), 'christmas'],
     [new Date(2027, 0, 2), 'christmas'],
