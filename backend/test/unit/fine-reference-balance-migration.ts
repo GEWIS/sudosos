@@ -86,8 +86,8 @@ describe('Fine reference balance migration', () => {
         firstName: 'Fined', lastName: 'User', type: UserType.MEMBER, active: true,
       } as User);
       const seeder = new FineSeeder();
-      const { fine: parsable, fineTransfer } = await seeder.init(user);
-      const { fine: unparsable } = await seeder.init(user);
+      const { fine: parsable, fineTransfer } = await seeder.init(user, user);
+      const { fine: unparsable } = await seeder.init(user, user);
       const originalUpdatedAt = new Date('2021-01-30T12:00:00.000Z');
       await Fine.createQueryBuilder()
         .update()

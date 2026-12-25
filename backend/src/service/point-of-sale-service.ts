@@ -140,6 +140,7 @@ export default class PointOfSaleService extends WithManager {
       },
       cashierRoles: revision.pointOfSale.cashierRoles.map((r) => RBACService.asRoleResponse(r)),
       theme: PointOfSaleService.themeFor(revision, details.ownerTheme),
+      themeOverride: revision.pointOfSale.themeOverride ?? null,
       containerCount: details.containerCount,
     };
     if (revision.containers) {
@@ -152,14 +153,15 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * The theme a POS shows. A POS without authentication is the organ's own till, so it shows the
-   * owner's theme. A POS with authentication always shows the default theme.
+   * The theme a POS shows. A theme picked for the POS itself always wins. Otherwise a POS without
+   * authentication is the organ's own till, so it shows the owner's theme, and a POS with
+   * authentication shows the default theme.
    * @param revision - The POS revision
    * @param ownerTheme - The theme of the POS owner, or null if it has none
    * @returns The theme key, or null for the default theme
    */
   public static themeFor(revision: PointOfSaleRevision, ownerTheme: string | null): string | null {
-    return revision.useAuthentication ? null : ownerTheme;
+    return revision.pointOfSale.themeOverride ?? (revision.useAuthentication ? null : ownerTheme);
   }
 
   /**
@@ -293,6 +295,26 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * Returns the current revisions of the points of sale that the given users authenticate for, in
+   * one query. Includes soft-deleted points of sale, so that history can still name them.
+   * @param userIds - The users to look up. Users that are not of a point of sale are left out.
+   * @returns The revisions by the id of the user, with only the ids of `pointOfSale` and its `user` loaded.
+   */
+  public async getCurrentRevisionsByUserIds(userIds: number[]): Promise<Map<number, PointOfSaleRevision>> {
+    if (userIds.length === 0) return new Map();
+    // Compares with the joined point of sale: revisionSubQuery finds no revision of a deleted one.
+    const revisions = await this.manager.createQueryBuilder(PointOfSaleRevision, 'revision')
+      .withDeleted()
+      .innerJoin('revision.pointOfSale', 'pointOfSale')
+      .innerJoin('pointOfSale.user', 'user')
+      .addSelect(['pointOfSale.id', 'user.id'])
+      .where('user.id IN (:...userIds)', { userIds })
+      .andWhere('revision.revision = pointOfSale.currentRevision')
+      .getMany();
+    return new Map(revisions.map((r) => [r.pointOfSale.user.id, r]));
+  }
+
+  /**
    * Resolves the point of sale that applies to a token: the one named by `posId` for a
    * lesser token, or the one a `POINT_OF_SALE` user authenticates for. Includes
    * soft-deleted points of sale, so deleting one after unpairing cannot revive its tokens.
@@ -396,6 +418,7 @@ export default class PointOfSaleService extends WithManager {
       useAuthentication: revision?.useAuthentication,
       containers: (revision?.containers ?? []).map((c) => c.containerId).sort((a, b) => a - b),
       cashierRoles: pointOfSale.cashierRoles.map((r) => r.id).sort((a, b) => a - b),
+      themeOverride: pointOfSale.themeOverride ?? null,
     };
   }
 
@@ -470,6 +493,7 @@ export default class PointOfSaleService extends WithManager {
       if (Array.isArray(update.cashierRoleIds)) {
         base.cashierRoles = await m.find(Role, { where: { id: In(update.cashierRoleIds) } });
       }
+      if (update.themeOverride !== undefined) base.themeOverride = update.themeOverride;
       base.currentRevision = revision;
       await m.save(base);
 
@@ -512,12 +536,14 @@ export default class PointOfSaleService extends WithManager {
       };
       const service = new PointOfSaleService(m);
       const created = await service.revisePointOfSale(update);
-      const { name, useAuthentication, containers, cashierRoles } = await service.auditedFields(created.pointOfSale);
+      const {
+        name, useAuthentication, containers, cashierRoles, themeOverride,
+      } = await service.auditedFields(created.pointOfSale);
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_CREATE,
         entityType: AuditEntityType.POINT_OF_SALE,
         entityId: base.id,
-        changes: { name, useAuthentication, ownerId: owner.id, containers, cashierRoles },
+        changes: { name, useAuthentication, ownerId: owner.id, containers, cashierRoles, themeOverride },
       });
       return created;
     });

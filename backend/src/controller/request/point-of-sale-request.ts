@@ -27,6 +27,7 @@ export interface BasePointOfSaleParams {
   name: string,
   useAuthentication: boolean,
   cashierRoleIds?: number[],
+  themeOverride?: string | null,
 }
 
 export interface CreatePointOfSaleParams extends BasePointOfSaleParams {
@@ -51,6 +52,8 @@ export interface UpdatePointOfSaleWithRevisionParams extends UpdatePointOfSalePa
  * @property {integer} ownerId.required - ID of the organ that will own the POS.
  * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
  * can create transactions in this POS (but not open/close/edit it)
+ * @property {string} themeOverride - Key of the theme this POS shows, like grolsch-green. Null or omitted
+ * picks the theme automatically. - json:{"nullable":true}
  */
 export interface CreatePointOfSaleRequest extends BasePointOfSaleParams {
   ownerId: number,
@@ -65,6 +68,8 @@ export interface CreatePointOfSaleRequest extends BasePointOfSaleParams {
  * @property {Array<integer>} containers.required - IDs of the containers the POS should have
  * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
  * can create transactions in this POS (but not open/close/edit it)
+ * @property {string} themeOverride - Key of the theme this POS shows, like grolsch-green. Null picks the
+ * theme automatically. Omit it to keep the current one. - json:{"nullable":true}
  * @property {integer} revision.required - The revision the caller edited. The update is refused when the point of sale has a newer one
  */
 export interface UpdatePointOfSaleRequest extends BasePointOfSaleParams {

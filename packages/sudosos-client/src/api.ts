@@ -178,11 +178,17 @@ export interface AuditLogEntryResponse {
      */
     'actor'?: BaseUserResponse;
     /**
-     * The name the actor had at the time
+     * The name the actor had at the time. Accounts of points of sale share one name, so use pointOfSale to tell them apart
      * @type {string}
      * @memberof AuditLogEntryResponse
      */
     'actorName': string;
+    /**
+     * 
+     * @type {BasePointOfSaleResponse}
+     * @memberof AuditLogEntryResponse
+     */
+    'pointOfSale'?: BasePointOfSaleResponse;
     /**
      * The part of the system that performed the mutation, absent when a user did
      * @type {string}
@@ -1255,10 +1261,10 @@ export interface BasePaymentRequestResponse {
     'version'?: number;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {PaymentRequestBeneficiaryResponse}
      * @memberof BasePaymentRequestResponse
      */
-    'for': BaseUserResponse;
+    'for': PaymentRequestBeneficiaryResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -2300,6 +2306,12 @@ export interface CreatePointOfSaleRequest {
      * @memberof CreatePointOfSaleRequest
      */
     'cashierRoleIds'?: Array<number>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. Null or omitted picks the theme automatically.
+     * @type {string}
+     * @memberof CreatePointOfSaleRequest
+     */
+    'themeOverride'?: string | null;
 }
 /**
  * @type CreateProduct400Response
@@ -2523,10 +2535,10 @@ export interface CreatedPaymentRequestResponse {
     'version'?: number;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {PaymentRequestBeneficiaryResponse}
      * @memberof CreatedPaymentRequestResponse
      */
-    'for': BaseUserResponse;
+    'for': PaymentRequestBeneficiaryResponse;
     /**
      * 
      * @type {BaseUserResponse}
@@ -5017,6 +5029,67 @@ export interface PatchUserTypeRequest {
 /**
  * 
  * @export
+ * @interface PaymentRequestBeneficiaryResponse
+ */
+export interface PaymentRequestBeneficiaryResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'nickname'?: string;
+    /**
+     * Whether the account is active. An inactive account can only pay off its exact debt.
+     * @type {boolean}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'active': boolean;
+    /**
+     * Whether the account is soft-deleted. A request for a deleted account cannot be paid or marked as paid.
+     * @type {boolean}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'deleted': boolean;
+}
+/**
+ * 
+ * @export
  * @interface PaymentRequestErrorResponse
  */
 export interface PaymentRequestErrorResponse {
@@ -5536,11 +5609,17 @@ export interface PointOfSaleResponse {
      */
     'cashierRoles': Array<RoleResponse>;
     /**
-     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * Key of the theme this POS shows, like grolsch-green: themeOverride if set, otherwise the theme of its owner organ for a POS without authentication. Null means the default theme.
      * @type {string}
      * @memberof PointOfSaleResponse
      */
     'theme': string | null;
+    /**
+     * Key of the theme picked for this POS, or null when its theme is picked automatically
+     * @type {string}
+     * @memberof PointOfSaleResponse
+     */
+    'themeOverride': string | null;
     /**
      * The number of containers in this POS
      * @type {number}
@@ -5615,11 +5694,17 @@ export interface PointOfSaleWithContainersResponse {
      */
     'cashierRoles': Array<RoleResponse>;
     /**
-     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * Key of the theme this POS shows, like grolsch-green: themeOverride if set, otherwise the theme of its owner organ for a POS without authentication. Null means the default theme.
      * @type {string}
      * @memberof PointOfSaleWithContainersResponse
      */
     'theme': string | null;
+    /**
+     * Key of the theme picked for this POS, or null when its theme is picked automatically
+     * @type {string}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'themeOverride': string | null;
     /**
      * The number of containers in this POS
      * @type {number}
@@ -8772,6 +8857,12 @@ export interface UpdatePointOfSaleRequest {
      * @memberof UpdatePointOfSaleRequest
      */
     'cashierRoleIds'?: Array<number>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. Null picks the theme automatically. Omit it to keep the current one.
+     * @type {string}
+     * @memberof UpdatePointOfSaleRequest
+     */
+    'themeOverride'?: string | null;
     /**
      * The revision the caller edited. The update is refused when the point of sale has a newer one
      * @type {number}

@@ -90,8 +90,8 @@ export default async function devSeed() {
   logger.info('Payout requests created: alice requests her full balance (pending, so she is inactive), user got EUR 15.00 (approved)');
 
   // Fines - bob's is still outstanding, alice's gets waived
-  await new FineSeeder().init(bob);
-  await new FineSeeder().initWaived(alice);
+  await new FineSeeder().init(bob, admin);
+  await new FineSeeder().initWaived(alice, admin);
   logger.info('Fines created: bob fined EUR 5.00 (outstanding), alice fined EUR 5.00 (waived)');
 
   await new InactiveAdministrativeCostSeeder().init(bob);
