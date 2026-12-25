@@ -114,8 +114,8 @@ export function SalesReportBreakdown({ report, locale }: SalesReportBreakdownPro
   const vatCents = report.totalInclVat.amount - report.totalExclVat.amount;
 
   return (
-    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-      <div className="grid shrink-0 grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-4">
+    <div className="@container flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+      <div className="grid shrink-0 grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 @md:grid-cols-4">
         <div>
           <div className="text-xs text-muted-foreground">{t('detail.transactionCount')}</div>
           <div className="mt-0.5 text-sm font-semibold tabular-nums">

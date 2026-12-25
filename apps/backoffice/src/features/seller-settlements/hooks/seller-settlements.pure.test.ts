@@ -1,4 +1,4 @@
-import { ApiError, type SellerPayoutResponse } from '@sudosos/api';
+import { ApiError, type SalesDayResponse, type SellerPayoutResponse } from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
 import {
   activeOverlaps,
@@ -9,21 +9,23 @@ import {
   daySpanWindowIso,
   formatDateTime,
   formatDayShort,
+  formatMonth,
   formatOrganName,
   formatSellerPayoutNumber,
   formatSettlementPeriod,
+  groupDaysByMonth,
   hasActiveDirectoryFilters,
   isAmsterdamMidnight,
   isDay,
   isMonth,
   isReversedPayout,
   latestActivePayout,
-  monthWindowIso,
+  monthDaySpan,
   nextCalendarMonth,
   parseNewSettlementSearch,
   parseSellerSettlementsSearch,
   parseSettlementDetailSearch,
-  previousCalendarMonth,
+  resumeAfterPayout,
   sellerPayoutErrorKey,
   settlementDriftCents,
   shiftDay,
@@ -32,6 +34,7 @@ import {
   toAmsterdamMonth,
   toSellerPayoutsListParams,
   toSellerSettlementsSearchParams,
+  unsettledSalesDays,
   validateCreateSettlementForm,
 } from './seller-settlements.pure';
 
@@ -48,6 +51,14 @@ function makePayout(overrides: Partial<SellerPayoutResponse> = {}): SellerPayout
     reversedAt: null,
     ...overrides,
   };
+}
+
+function makeDay(date: string, paidCount: number, unpaidCount: number): SalesDayResponse {
+  const total = (transactionCount: number) => ({
+    transactionCount,
+    totalInclVat: { amount: transactionCount * 100, currency: 'EUR', precision: 2 },
+  });
+  return { date, paid: total(paidCount), unpaid: total(unpaidCount) };
 }
 
 describe('seller-settlements.pure', () => {
@@ -80,7 +91,6 @@ describe('seller-settlements.pure', () => {
     expect(toAmsterdamMonth('2026-04-30T22:30:00.000Z')).toBe('2026-05');
     expect(toAmsterdamMonth('bad')).toBe('');
 
-    expect(previousCalendarMonth(new Date('2026-01-15T12:00:00.000Z'))).toBe('2025-12');
     expect(nextCalendarMonth('2026-12')).toBe('2027-01');
     expect(nextCalendarMonth('bad')).toBe('bad');
 
@@ -89,30 +99,47 @@ describe('seller-settlements.pure', () => {
     expect(isAmsterdamMidnight('bad')).toBe(false);
   });
 
-  it('builds month and day-span windows with clamping to now', () => {
-    const now = new Date('2026-06-15T10:00:00.000Z');
-    expect(monthWindowIso('2026-05', now)).toEqual({
-      startDate: '2026-04-30T22:00:00.000Z',
-      endDate: '2026-05-31T22:00:00.000Z',
-      clampedToNow: false,
-    });
-    expect(monthWindowIso('2026-06', now)).toEqual({
-      startDate: '2026-05-31T22:00:00.000Z',
-      endDate: '2026-06-15T10:00:00.000Z',
-      clampedToNow: true,
-    });
-    expect(monthWindowIso('2026-07', now)).toBeNull();
-    expect(monthWindowIso('bad', now)).toBeNull();
+  it('keeps only days with unsettled sales and groups them by month', () => {
+    const days = unsettledSalesDays([
+      makeDay('2026-04-30', 0, 2),
+      makeDay('2026-05-01', 3, 0),
+      makeDay('2026-05-14', 1, 1),
+      makeDay('2026-05-21', 0, 4),
+    ]);
+    expect(
+      groupDaysByMonth(days).map((group) => [group.month, group.days.map((day) => day.date)]),
+    ).toEqual([
+      ['2026-04', ['2026-04-30']],
+      ['2026-05', ['2026-05-14', '2026-05-21']],
+    ]);
+    expect(monthDaySpan('2026-02')).toEqual({ fromDay: '2026-02-01', tillDay: '2026-02-28' });
+    expect(monthDaySpan('2026-12')).toEqual({ fromDay: '2026-12-01', tillDay: '2026-12-31' });
+  });
 
+  it('starts after a settlement that ended inside the window, unless older days are unsettled', () => {
+    const window = {
+      startDate: '2026-05-13T22:00:00.000Z',
+      endDate: '2026-05-14T22:00:00.000Z',
+    };
+    const midday = '2026-05-14T13:00:00.000Z';
+    expect(resumeAfterPayout(window, midday, '2026-05-14')).toEqual({
+      startDate: midday,
+      endDate: window.endDate,
+    });
+    expect(resumeAfterPayout(window, midday, '2026-05-13')).toEqual(window);
+    expect(resumeAfterPayout(window, '2026-05-01T22:00:00.000Z', '2026-05-14')).toEqual(window);
+    expect(resumeAfterPayout(window, '2026-05-20T22:00:00.000Z', '2026-05-14')).toEqual(window);
+  });
+
+  it('builds day-span windows with clamping to now', () => {
+    const now = new Date('2026-06-15T10:00:00.000Z');
     expect(daySpanWindowIso('2026-05-14', '2026-05-14', now)).toEqual({
       startDate: '2026-05-13T22:00:00.000Z',
       endDate: '2026-05-14T22:00:00.000Z',
-      clampedToNow: false,
     });
     expect(daySpanWindowIso('2026-06-15', '2026-06-15', now)).toEqual({
       startDate: '2026-06-14T22:00:00.000Z',
       endDate: '2026-06-15T10:00:00.000Z',
-      clampedToNow: true,
     });
     expect(daySpanWindowIso('2026-06-16', '2026-06-16', now)).toBeNull();
     expect(daySpanWindowIso('2026-05-15', '2026-05-14', now)).toBeNull();
@@ -135,6 +162,8 @@ describe('seller-settlements.pure', () => {
     expect(formatDayShort('2026-10-14', 'en-NL')).toContain('14');
     expect(formatDayShort('bad', 'en-NL')).toBe('bad');
 
+    expect(formatMonth('2026-05', 'nl-NL')).toBe('mei 2026');
+    expect(formatMonth('bad', 'nl-NL')).toBe('bad');
     expect(suggestMonthlyReference('2026-05', 'en')).toBe('Payout May 2026');
     expect(suggestMonthlyReference('2026-05', 'nl')).toBe('Uitbetaling mei 2026');
     expect(suggestMonthlyReference('bad', 'en')).toBe('');

@@ -11,9 +11,9 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
   FormField,
   Input,
-  Label,
   Money,
   PageHeader,
   Skeleton,
@@ -22,33 +22,29 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
 import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
-import { DayInput } from '../../../lib/DayInput';
 import {
-  formatDateTime,
   formatSellerPayoutNumber,
+  formatSettlementPeriod,
   REFERENCE_MAX_LENGTH,
   type CreateSettlementFieldErrors,
   type SellerPayoutErrorKey,
+  type SettlementWindow,
 } from '../hooks/seller-settlements.pure';
-import { SalesActivityDayStrip } from './SalesActivityDayStrip';
 import { SalesReportBreakdown } from './SalesReportBreakdown';
-
-export type PeriodPreset = 'lastMonth' | 'month' | 'sinceLast' | 'custom';
+import { UnsettledDays } from './UnsettledDays';
 
 export interface CreateSellerSettlementContentProps {
   organId?: number;
   organInactive?: boolean;
   organBalanceCents?: number;
   showBalance: boolean;
-  lastActivePayout?: SellerPayoutResponse;
   organPicker: ReactNode;
-  preset: PeriodPreset;
-  selectedMonth: string;
+  unsettledDays: readonly SalesDayResponse[];
+  unsettledDaysLoading: boolean;
+  unsettledDaysFailed: boolean;
   fromDay: string;
   tillDay: string;
-  clampedToNow: boolean;
-  salesDays: readonly SalesDayResponse[];
-  salesDaysLoading: boolean;
+  period?: SettlementWindow;
   overlaps: readonly SellerPayoutResponse[];
   previewReport?: ReportResponse;
   previewLoading: boolean;
@@ -56,29 +52,29 @@ export interface CreateSellerSettlementContentProps {
   fieldErrors: CreateSettlementFieldErrors;
   submitError: SellerPayoutErrorKey | null;
   submitting: boolean;
-  onPresetChange: (preset: PeriodPreset) => void;
-  onMonthChange: (month: string) => void;
-  onFromDayChange: (day: string) => void;
-  onTillDayChange: (day: string) => void;
-  onSelectActivityDay: (day: string) => void;
+  onSelectDay: (day: string) => void;
+  onSelectMonth: (month: string) => void;
+  onRetryDays: () => void;
   onReferenceChange: (value: string) => void;
   onSubmit: () => void;
 }
+
+const FITTED_CARD = 'flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden';
+const FITTED_HEADER =
+  'shrink-0 flex-row flex-wrap items-center justify-between gap-x-3 pt-5 pb-4';
 
 export function CreateSellerSettlementContent({
   organId,
   organInactive = false,
   organBalanceCents,
   showBalance,
-  lastActivePayout,
   organPicker,
-  preset,
-  selectedMonth,
+  unsettledDays,
+  unsettledDaysLoading,
+  unsettledDaysFailed,
   fromDay,
   tillDay,
-  clampedToNow,
-  salesDays,
-  salesDaysLoading,
+  period,
   overlaps,
   previewReport,
   previewLoading,
@@ -86,11 +82,9 @@ export function CreateSellerSettlementContent({
   fieldErrors,
   submitError,
   submitting,
-  onPresetChange,
-  onMonthChange,
-  onFromDayChange,
-  onTillDayChange,
-  onSelectActivityDay,
+  onSelectDay,
+  onSelectMonth,
+  onRetryDays,
   onReferenceChange,
   onSubmit,
 }: CreateSellerSettlementContentProps) {
@@ -104,32 +98,56 @@ export function CreateSellerSettlementContent({
     .join(', ');
 
   return (
-    <div className="grid gap-6" data-testid="create-seller-settlement-view">
-      <div className="grid gap-2">
+    <div
+      className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+      data-testid="create-seller-settlement-view"
+      data-viewport-fit=""
+    >
+      <div className="grid shrink-0 gap-2">
         <BackofficeBreadcrumb current={t('newTitle')} fallback={fallbackCrumb} />
         <PageHeader title={t('newTitle')} />
       </div>
 
       {submitError ? (
-        <Alert role="alert" variant="destructive">
+        <Alert className="shrink-0" role="alert" variant="destructive">
           {t(`errors.${submitError}`)}
         </Alert>
       ) : null}
 
       <form
-        className="grid gap-6"
+        className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
         }}
       >
-        <Card>
-          <CardHeader>
+        <Card className={FITTED_CARD} data-testid="settlement-period-card">
+          <CardHeader className={FITTED_HEADER}>
             <CardTitle>{t('create.organCard')}</CardTitle>
+            {organId !== undefined ? (
+              <div className="-my-1 flex flex-wrap items-center gap-x-3 text-sm">
+                {organInactive ? (
+                  <Badge variant="neutral">{t('create.inactiveBadge')}</Badge>
+                ) : null}
+                {showBalance && organBalanceCents !== undefined ? (
+                  <span className="text-muted-foreground">
+                    {t('create.currentBalance')}:{' '}
+                    <strong className="text-foreground">
+                      <Money cents={organBalanceCents} locale={locale} />
+                    </strong>
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
           </CardHeader>
-          <CardContent className="grid gap-5 pt-0">
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,24rem)_1fr] sm:items-end">
+          <CardContent
+            className={cn(
+              'flex flex-col gap-4 px-0 lg:min-h-0 lg:flex-1',
+              organId !== undefined && 'pb-0',
+            )}
+          >
+            <div className="grid shrink-0 gap-3 px-6">
               <div className="grid gap-1.5">
                 {organPicker}
                 {fieldErrors.organ ? (
@@ -140,124 +158,16 @@ export function CreateSellerSettlementContent({
               </div>
 
               {organId !== undefined ? (
-                <div className="flex flex-wrap items-center gap-3 pb-1 text-sm">
-                  {organInactive ? (
-                    <Badge variant="neutral">{t('create.inactiveBadge')}</Badge>
-                  ) : null}
-                  {showBalance && organBalanceCents !== undefined ? (
-                    <span className="text-muted-foreground">
-                      {t('create.currentBalance')}:{' '}
-                      <strong className="text-foreground">
-                        <Money cents={organBalanceCents} locale={locale} />
-                      </strong>
-                    </span>
-                  ) : null}
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h3 className="text-sm font-medium text-foreground">
+                    {t('create.unsettledTitle')}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">{t('create.unsettledHint')}</p>
                 </div>
-              ) : null}
-            </div>
-
-            {organId !== undefined ? (
-              <p className="text-xs text-muted-foreground">
-                {lastActivePayout
-                  ? t('create.lastSettlement', {
-                      reference: lastActivePayout.reference,
-                      endDate: formatDateTime(lastActivePayout.endDate, locale),
-                    })
-                  : t('create.noPriorSettlement')}
-              </p>
-            ) : null}
-
-            <div className="grid gap-3 border-t border-border pt-4">
-              <div
-                aria-label={t('create.presetsLabel')}
-                className="flex flex-wrap gap-2"
-                role="group"
-              >
-                <Button
-                  aria-pressed={preset === 'lastMonth'}
-                  onClick={() => onPresetChange('lastMonth')}
-                  size="sm"
-                  type="button"
-                  variant={preset === 'lastMonth' ? 'primary' : 'outline'}
-                >
-                  {t('create.presetLastMonth')}
-                </Button>
-                <Button
-                  aria-pressed={preset === 'month'}
-                  onClick={() => onPresetChange('month')}
-                  size="sm"
-                  type="button"
-                  variant={preset === 'month' ? 'primary' : 'outline'}
-                >
-                  {t('create.presetMonth')}
-                </Button>
-                {lastActivePayout ? (
-                  <Button
-                    aria-pressed={preset === 'sinceLast'}
-                    onClick={() => onPresetChange('sinceLast')}
-                    size="sm"
-                    type="button"
-                    variant={preset === 'sinceLast' ? 'primary' : 'outline'}
-                  >
-                    {t('create.presetSinceLast')}
-                  </Button>
-                ) : null}
-                <Button
-                  aria-pressed={preset === 'custom'}
-                  onClick={() => onPresetChange('custom')}
-                  size="sm"
-                  type="button"
-                  variant={preset === 'custom' ? 'primary' : 'outline'}
-                >
-                  {t('create.presetCustom')}
-                </Button>
-              </div>
-
-              {preset === 'month' || preset === 'lastMonth' ? (
-                <div className="max-w-xs">
-                  <Label htmlFor={`${id}-month`}>{t('create.monthLabel')}</Label>
-                  <Input
-                    className="mt-1.5"
-                    id={`${id}-month`}
-                    onChange={(event) => onMonthChange(event.target.value)}
-                    type="month"
-                    value={selectedMonth}
-                  />
-                </div>
-              ) : (
-                <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
-                  <DayInput
-                    id={`${id}-from-day`}
-                    label={t('create.fromDayLabel')}
-                    onCommit={onFromDayChange}
-                    value={fromDay}
-                  />
-                  <DayInput
-                    id={`${id}-till-day`}
-                    label={t('create.tillDayLabel')}
-                    onCommit={onTillDayChange}
-                    value={tillDay}
-                  />
-                </div>
-              )}
-
-              {clampedToNow ? (
-                <p className="text-xs text-muted-foreground">{t('create.clampedToNow')}</p>
-              ) : null}
-
-              {organId !== undefined ? (
-                <SalesActivityDayStrip
-                  days={salesDays}
-                  loading={salesDaysLoading}
-                  locale={locale}
-                  onSelectDay={onSelectActivityDay}
-                  selectedFromDay={fromDay}
-                  selectedTillDay={tillDay}
-                />
               ) : null}
 
               {overlaps.length > 0 ? (
-                <Alert role="alert" variant="warning">
+                <Alert className="py-2.5 text-xs" role="alert" variant="warning">
                   {t('create.overlapWarning', { references: overlapRefs })}
                 </Alert>
               ) : null}
@@ -268,14 +178,38 @@ export function CreateSellerSettlementContent({
                 </p>
               ) : null}
             </div>
+
+            {organId !== undefined ? (
+              <div
+                className="@container relative border-t border-border px-6 pt-3 pb-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+                data-testid="unsettled-days-scroll"
+              >
+                <UnsettledDays
+                  days={unsettledDays}
+                  failed={unsettledDaysFailed}
+                  loading={unsettledDaysLoading}
+                  locale={locale}
+                  onRetry={onRetryDays}
+                  onSelectDay={onSelectDay}
+                  onSelectMonth={onSelectMonth}
+                  selectedFromDay={fromDay}
+                  selectedTillDay={tillDay}
+                />
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
+        <Card className={FITTED_CARD} data-testid="settlement-preview-card">
+          <CardHeader className={FITTED_HEADER}>
             <CardTitle>{t('create.previewCard')}</CardTitle>
+            {period ? (
+              <span className="-my-1 text-sm text-muted-foreground" data-testid="settlement-period">
+                {formatSettlementPeriod(period.startDate, period.endDate, locale)}
+              </span>
+            ) : null}
           </CardHeader>
-          <CardContent className="grid gap-5 pt-0">
+          <CardContent className="relative grid content-start gap-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             <FormField
               error={
                 fieldErrors.reference
@@ -293,7 +227,7 @@ export function CreateSellerSettlementContent({
               />
             </FormField>
 
-            {organId === undefined ? (
+            {!period ? (
               <p className="text-sm text-muted-foreground">{t('create.previewIdle')}</p>
             ) : previewLoading ? (
               <div className="grid gap-3" data-testid="settlement-preview-loading">
@@ -304,24 +238,26 @@ export function CreateSellerSettlementContent({
               previewReport.totalInclVat.amount === 0 ? (
                 <Alert variant="warning">{t('create.previewZero')}</Alert>
               ) : (
-                <SalesReportBreakdown locale={locale} report={previewReport} />
+                <div>
+                  <SalesReportBreakdown locale={locale} report={previewReport} />
+                </div>
               )
             ) : null}
+          </CardContent>
 
+          <div className="grid shrink-0 gap-4 border-t border-border px-6 py-4">
             {fieldErrors.amount ? (
               <p className="text-xs text-destructive" role="alert">
                 {t(`create.validation.${fieldErrors.amount}`)}
               </p>
             ) : null}
 
-            <Alert variant="info">{t('create.sepaNotice')}</Alert>
-
             <div className="flex justify-end">
               <Button disabled={submitting} type="submit" variant="primary">
                 {submitting ? t('actions.creating') : t('actions.createSettlement')}
               </Button>
             </div>
-          </CardContent>
+          </div>
         </Card>
       </form>
     </div>

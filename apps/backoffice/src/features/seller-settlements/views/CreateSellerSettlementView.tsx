@@ -15,10 +15,7 @@ import {
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
-import {
-  CreateSellerSettlementContent,
-  type PeriodPreset,
-} from '../components/CreateSellerSettlementContent';
+import { CreateSellerSettlementContent } from '../components/CreateSellerSettlementContent';
 import { OrganFilter } from '../components/OrganFilter';
 import {
   activeOverlaps,
@@ -28,17 +25,18 @@ import {
   canReadOrganUsers,
   daySpanWindowIso,
   latestActivePayout,
-  monthWindowIso,
+  monthDaySpan,
   parseNewSettlementSearch,
-  previousCalendarMonth,
+  resumeAfterPayout,
   sellerPayoutErrorKey,
-  shiftDay,
   suggestMonthlyReference,
-  toAmsterdamDay,
+  unsettledSalesDays,
   validateCreateSettlementForm,
   type CreateSettlementFieldErrors,
   type SellerPayoutErrorKey,
 } from '../hooks/seller-settlements.pure';
+
+const ALL_SALES_START = amsterdamDayStartIso('2000-01-01');
 
 export function CreateSellerSettlementView() {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'seller-settlements' });
@@ -53,14 +51,11 @@ export function CreateSellerSettlementView() {
   const canLookUpUsers = canReadOrganUsers(can);
 
   const [openedAt] = useState(() => new Date());
-  const defaultMonth = previousCalendarMonth(openedAt);
   const [organId, setOrganId] = useState<number | undefined>(initial.organId);
-  const [preset, setPreset] = useState<PeriodPreset>('lastMonth');
-  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
   const [fromDay, setFromDay] = useState<string>('');
   const [tillDay, setTillDay] = useState<string>('');
   const [anchorDay, setAnchorDay] = useState<string | null>(null);
-  const [reference, setReference] = useState<string>(suggestMonthlyReference(defaultMonth, lang));
+  const [reference, setReference] = useState<string>('');
   const [referenceTouched, setReferenceTouched] = useState<boolean>(false);
   const [fieldErrors, setFieldErrors] = useState<CreateSettlementFieldErrors>({});
   const [submitError, setSubmitError] = useState<SellerPayoutErrorKey | null>(null);
@@ -81,61 +76,35 @@ export function CreateSellerSettlementView() {
 
   const lastActive = latestActivePayout(recentPayoutsQuery.data?.records ?? []);
 
-  let startDate: string | undefined;
-  let endDate: string | undefined;
-  let clampedToNow = false;
-
-  if (preset === 'lastMonth' || preset === 'month') {
-    const win = monthWindowIso(selectedMonth, openedAt);
-    if (win) {
-      startDate = win.startDate;
-      endDate = win.endDate;
-      clampedToNow = win.clampedToNow;
-    }
-  } else if (preset === 'sinceLast' && lastActive) {
-    startDate = lastActive.endDate;
-    endDate = openedAt.toISOString();
-    clampedToNow = true;
-  } else if (fromDay && tillDay) {
-    const win = daySpanWindowIso(fromDay, tillDay, openedAt);
-    if (win) {
-      startDate = win.startDate;
-      endDate = win.endDate;
-      clampedToNow = win.clampedToNow;
-    }
-  }
-
-  const todayDay = toAmsterdamDay(openedAt);
-  const browseStart =
-    preset === 'sinceLast' && lastActive
-      ? lastActive.endDate
-      : preset === 'month' || preset === 'lastMonth'
-        ? (startDate ?? amsterdamDayStartIso(shiftDay(todayDay, -60)))
-        : lastActive
-          ? lastActive.endDate
-          : amsterdamDayStartIso(shiftDay(todayDay, -90));
-  const browseEnd =
-    (preset === 'month' || preset === 'lastMonth') && endDate ? endDate : openedAt.toISOString();
-
-  const browsePreviewQuery = useSellerPayoutPreview(
-    { requestedById: organId ?? 0, startDate: browseStart, endDate: browseEnd },
-    canCreate && canPreview && organId !== undefined && browseStart < browseEnd,
+  const allSalesQuery = useSellerPayoutPreview(
+    {
+      requestedById: organId ?? 0,
+      startDate: ALL_SALES_START,
+      endDate: openedAt.toISOString(),
+    },
+    canCreate && canPreview,
   );
+  const unsettledDays = unsettledSalesDays(allSalesQuery.data?.days ?? []);
+  const firstSelectedDay = unsettledDays.find(
+    ({ date }) => date >= fromDay && date <= tillDay,
+  )?.date;
 
-  const sameAsBrowse = startDate === browseStart && endDate === browseEnd;
-  const windowPreviewQuery = useSellerPayoutPreview(
+  const selectedWindow = daySpanWindowIso(fromDay, tillDay, openedAt);
+  const period =
+    selectedWindow && lastActive && firstSelectedDay
+      ? resumeAfterPayout(selectedWindow, lastActive.endDate, firstSelectedDay)
+      : (selectedWindow ?? undefined);
+  const startDate = period?.startDate;
+  const endDate = period?.endDate;
+
+  const periodPreviewQuery = useSellerPayoutPreview(
     {
       requestedById: organId ?? 0,
       startDate: startDate ?? '',
       endDate: endDate ?? '',
     },
-    canCreate &&
-      canPreview &&
-      organId !== undefined &&
-      Boolean(startDate && endDate) &&
-      !sameAsBrowse,
+    canCreate && canPreview && period !== undefined,
   );
-  const activePreview = sameAsBrowse ? browsePreviewQuery : windowPreviewQuery;
 
   const overlapQuery = useSellerPayoutsList(
     {
@@ -167,60 +136,24 @@ export function CreateSellerSettlementView() {
 
   const overlaps = activeOverlaps(overlapQuery.data?.records ?? []);
 
-  function applyMonth(nextMonth: string, nextPreset: PeriodPreset) {
-    setPreset(nextPreset);
-    setSelectedMonth(nextMonth);
-    setAnchorDay(null);
-    setFieldErrors({});
-    if (!referenceTouched) {
-      setReference(suggestMonthlyReference(nextMonth, lang));
-    }
-  }
-
-  function handlePresetChange(next: PeriodPreset) {
+  function selectDays(from: string, till: string, anchor: string | null, suggestion: string) {
     setSubmitError(null);
     setFieldErrors({});
-    setAnchorDay(null);
-    if (next === 'lastMonth') {
-      applyMonth(previousCalendarMonth(), 'lastMonth');
-      return;
-    }
-    if (next === 'month') {
-      applyMonth(selectedMonth || previousCalendarMonth(), 'month');
-      return;
-    }
-    if (next === 'sinceLast') {
-      setPreset('sinceLast');
-      if (lastActive) {
-        setFromDay(toAmsterdamDay(lastActive.endDate));
-        setTillDay(todayDay);
-      }
-      if (!referenceTouched) setReference('');
-      return;
-    }
-    setPreset('custom');
-    if (!fromDay) setFromDay(lastActive ? toAmsterdamDay(lastActive.endDate) : shiftDay(todayDay, -7));
-    if (!tillDay) setTillDay(todayDay);
-    if (!referenceTouched) setReference('');
+    setFromDay(from);
+    setTillDay(till);
+    setAnchorDay(anchor);
+    if (!referenceTouched) setReference(suggestion);
   }
 
-  function handleSelectActivityDay(day: string) {
-    setSubmitError(null);
-    setFieldErrors({});
-    setPreset('custom');
-    if (anchorDay === null || anchorDay === day) {
-      setAnchorDay(day);
-      setFromDay(day);
-      setTillDay(day);
-    } else if (day < anchorDay) {
-      setFromDay(day);
-      setTillDay(anchorDay);
-      setAnchorDay(null);
-    } else {
-      setFromDay(anchorDay);
-      setTillDay(day);
-      setAnchorDay(null);
-    }
+  function handleSelectMonth(month: string) {
+    const span = monthDaySpan(month);
+    selectDays(span.fromDay, span.tillDay, null, suggestMonthlyReference(month, lang));
+  }
+
+  function handleSelectDay(day: string) {
+    if (anchorDay === null || anchorDay === day) selectDays(day, day, day, '');
+    else if (day < anchorDay) selectDays(day, anchorDay, null, '');
+    else selectDays(anchorDay, day, null, '');
   }
 
   async function handleSubmit() {
@@ -230,7 +163,7 @@ export function CreateSellerSettlementView() {
       reference,
       startDate,
       endDate,
-      previewTotalCents: activePreview.data?.totalInclVat.amount,
+      previewTotalCents: periodPreviewQuery.data?.totalInclVat.amount,
       hasOverlap: overlaps.length > 0,
     });
     setFieldErrors(errors);
@@ -266,28 +199,16 @@ export function CreateSellerSettlementView() {
     <>
       <UnsavedChangesGuard dirty={isDirty} />
       <CreateSellerSettlementContent
-        clampedToNow={clampedToNow}
         fieldErrors={fieldErrors}
         fromDay={fromDay}
-        lastActivePayout={lastActive}
-        onFromDayChange={(day) => {
-          setPreset('custom');
-          setAnchorDay(null);
-          setFromDay(day);
-        }}
-        onMonthChange={(month) => applyMonth(month, 'month')}
-        onPresetChange={handlePresetChange}
         onReferenceChange={(value) => {
           setReference(value);
           setReferenceTouched(true);
         }}
-        onSelectActivityDay={handleSelectActivityDay}
+        onRetryDays={() => void allSalesQuery.refetch()}
+        onSelectDay={handleSelectDay}
+        onSelectMonth={handleSelectMonth}
         onSubmit={() => void handleSubmit()}
-        onTillDayChange={(day) => {
-          setPreset('custom');
-          setAnchorDay(null);
-          setTillDay(day);
-        }}
         organBalanceCents={balanceQuery.data?.amount.amount}
         organId={organId}
         organInactive={organQuery.data ? !organQuery.data.active : false}
@@ -296,25 +217,24 @@ export function CreateSellerSettlementView() {
             label={t('create.organLabel')}
             onChange={(nextId) => {
               setOrganId(nextId);
-              setSubmitError(null);
-              setFieldErrors({});
+              selectDays('', '', null, '');
             }}
             organId={organId}
             placeholder={t('create.organPlaceholder')}
           />
         }
         overlaps={overlaps}
-        preset={preset}
-        previewLoading={activePreview.isPending && activePreview.data === undefined}
-        previewReport={activePreview.data}
+        period={period}
+        previewLoading={periodPreviewQuery.isPending}
+        previewReport={periodPreviewQuery.data}
         reference={reference}
-        salesDays={browsePreviewQuery.data?.days ?? []}
-        salesDaysLoading={browsePreviewQuery.isPending && browsePreviewQuery.data === undefined}
-        selectedMonth={selectedMonth}
         showBalance={showBalance}
         submitError={submitError}
         submitting={createMutation.isPending}
         tillDay={tillDay}
+        unsettledDays={unsettledDays}
+        unsettledDaysFailed={allSalesQuery.isError && allSalesQuery.data === undefined}
+        unsettledDaysLoading={allSalesQuery.isPending}
       />
     </>
   );

@@ -481,13 +481,15 @@ describe('SellerSettlements views and components', () => {
     await vi.waitFor(() => expect(div.querySelector('[data-testid="pdf-err"]')?.textContent).toBe('pdfNotFound'));
   });
 
-  it('creates a monthly and day-strip settlement and validates missing inputs', async () => {
+  it('settles a whole month of unsettled days and validates missing inputs', async () => {
+    let created: unknown;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = requestUrl(input);
         const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
         if (url.endsWith('/seller-payouts') && method === 'POST') {
+          created = input instanceof Request ? await input.clone().json() : JSON.parse(String(init?.body));
           return Response.json({ ...SAMPLE_PAYOUT, id: 77 }, { status: 201 });
         }
         if (url.includes('/seller-payouts/preview')) {
@@ -566,25 +568,28 @@ describe('SellerSettlements views and components', () => {
     });
 
     await vi.waitFor(() => expect(container.textContent).toContain('14 Oct'));
-    const dayBtn = findButton(container, '14 Oct')!;
     await act(async () => {
-      dayBtn.click();
+      findButton(container, 'Create settlement')!.click();
     });
+    expect(container.textContent).toContain('Select the days to settle.');
     await act(async () => {
-      findButton(container, 'Last month')!.click();
+      findButton(container, 'Whole month')!.click();
     });
-
     const refInput = container.querySelector('input[id$="-reference"]') as HTMLInputElement;
-    await act(async () => {
-      setInputValue(refInput, 'Payout May 2026');
-    });
+    expect(refInput.value).toBe('Payout October 2026');
     await act(async () => {
       findButton(container, 'Create settlement')!.click();
     });
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/seller-settlements/77'));
+    expect(created).toEqual({
+      requestedById: 10,
+      reference: 'Payout October 2026',
+      startDate: '2026-09-30T22:00:00.000Z',
+      endDate: '2026-10-31T23:00:00.000Z',
+    });
   });
 
-  it('covers noAccess states, invalid/404/403 detail states, sinceLast preset, and report tabs', async () => {
+  it('covers noAccess states, invalid/404/403 detail states, a fully settled organ, and report tabs', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -688,23 +693,10 @@ describe('SellerSettlements views and components', () => {
       makeSession(1, FULL_PERMS),
     );
     await vi.waitFor(() =>
-      expect(findButton(createWithPreselect.container, 'Since last settlement')).toBeDefined(),
+      expect(createWithPreselect.container.textContent).toContain(
+        'Every sale of this organ is settled.',
+      ),
     );
-    await act(async () => {
-      findButton(createWithPreselect.container, 'Since last settlement')!.click();
-    });
-    await act(async () => {
-      findButton(createWithPreselect.container, 'Custom dates')!.click();
-    });
-    await act(async () => {
-      findButton(createWithPreselect.container, 'Pick month')!.click();
-    });
-    const monthInput = createWithPreselect.container.querySelector(
-      'input[type="month"]',
-    ) as HTMLInputElement;
-    await act(async () => {
-      setInputValue(monthInput, '2026-04');
-    });
   });
 
   it('covers remaining branches across directory, create, detail, breakdown, and PDF errors', async () => {
@@ -767,9 +759,14 @@ describe('SellerSettlements views and components', () => {
             ...SAMPLE_REPORT,
             days: [
               {
-                date: '2026-10-12',
+                date: '2026-10-10',
                 paid: { transactionCount: 1, totalInclVat: { amount: 3000, currency: 'EUR', precision: 2 } },
                 unpaid: { transactionCount: 0, totalInclVat: { amount: 0, currency: 'EUR', precision: 2 } },
+              },
+              {
+                date: '2026-10-12',
+                paid: { transactionCount: 0, totalInclVat: { amount: 0, currency: 'EUR', precision: 2 } },
+                unpaid: { transactionCount: 1, totalInclVat: { amount: 3000, currency: 'EUR', precision: 2 } },
               },
               {
                 date: '2026-10-14',
@@ -921,25 +918,21 @@ describe('SellerSettlements views and components', () => {
       makeSession(1, FULL_PERMS),
     );
     await vi.waitFor(() => expect(createErr.container.textContent).toContain('14 Oct'));
-    await act(async () => {
-      findButton(createErr.container, '14 Oct')!.click();
-    });
-    await vi.waitFor(() => expect(findButton(createErr.container, '12 Oct')).toBeDefined());
-    await act(async () => {
-      findButton(createErr.container, '12 Oct')!.click();
-    });
-    await act(async () => {
-      findButton(createErr.container, '12 Oct')!.click();
-    });
-    await act(async () => {
-      findButton(createErr.container, '14 Oct')!.click();
-    });
-    const dates = Array.from(
-      createErr.container.querySelectorAll('input[placeholder="dd/mm/yyyy"]'),
-    ) as HTMLInputElement[];
-    await act(async () => {
-      setInputValue(dates[0]!, '2026-10-12');
-      setInputValue(dates[1]!, '2026-10-14');
-    });
+    expect(findButton(createErr.container, '10 Oct')).toBeUndefined();
+    const periodText = () =>
+      createErr.container.querySelector('[data-testid="settlement-period"]')?.textContent;
+    const pickDay = (day: string) =>
+      act(async () => {
+        findButton(createErr.container, day)!.click();
+      });
+    await pickDay('14 Oct');
+    expect(periodText()).toMatch(/^14 Oct/);
+    await pickDay('12 Oct');
+    expect(periodText()).toMatch(/^12 Oct.* - 14 Oct/);
+    await pickDay('12 Oct');
+    expect(periodText()).toMatch(/^12 Oct/);
+    expect(periodText()).not.toContain(' - ');
+    await pickDay('14 Oct');
+    expect(periodText()).toMatch(/^12 Oct.* - 14 Oct/);
   });
 });
