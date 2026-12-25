@@ -605,7 +605,10 @@ test.describe('pos/operator-unlock', () => {
     await driver.expectSignedIn(anna.fullName);
 
     const refusalPromise = page.waitForResponse(
-      (res) => res.url().endsWith(`/api/v1/points-of-sale/${bar.id}`) && res.status() === 401,
+      (res) =>
+        (res.url().endsWith(`/api/v1/points-of-sale/${bar.id}`) ||
+          res.url().endsWith('/api/v1/authentication/refresh-token')) &&
+        res.status() === 401,
     );
     const pairingPromise = driver.nextPairing();
     await scenario.unpairPos(bar.id);

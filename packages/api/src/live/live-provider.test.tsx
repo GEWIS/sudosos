@@ -186,4 +186,17 @@ describe('useLiveRoom', () => {
     expect(reconnect).toBeTypeOf('function');
     expect(() => reconnect?.()).not.toThrow();
   });
+
+  it('throws when useLiveRoom is called outside LiveProvider', () => {
+    const standaloneRoot = createRoot(document.createElement('div'), {
+      onUncaughtError: () => undefined,
+    });
+    function Standalone() {
+      useLiveRoom('pos:5:transactions', {});
+      return null;
+    }
+
+    expect(() => act(() => standaloneRoot.render(<Standalone />))).toThrow('LiveProvider');
+    act(() => standaloneRoot.unmount());
+  });
 });

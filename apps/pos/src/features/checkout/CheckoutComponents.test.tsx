@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { container, pointOfSale, product } from './checkout.fixtures';
+import { Coverable } from '../../layouts/covered';
 import { focusWhileOpen } from './components/focus-while-open';
 import { OrderHeader, type OrderHeaderProps } from './components/OrderHeader';
 import { OrderRail, type OrderRailProps } from './components/OrderRail';
@@ -15,8 +16,10 @@ import { ProductImage } from './components/ProductImage';
 import { ProductSearch, type ProductSearchProps } from './components/ProductSearch';
 import { SalesHistory, type SalesHistoryProps } from './components/SalesHistory';
 import type { ProductFilter, Tile } from './hooks/products.pure';
+import type { Checkout } from './hooks/useCheckout';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
+import { CheckoutView } from './views/CheckoutView';
 
 const i18n = createSudososI18n({ en: { checkout: en }, nl: { checkout: nl } });
 const NOW = new Date(2026, 11, 24, 21, 0);
@@ -536,5 +539,115 @@ describe('focusWhileOpen', () => {
     expect(() => restore()).not.toThrow();
     vi.restoreAllMocks();
     target.remove();
+  });
+});
+
+describe('CheckoutView', () => {
+  const colaTile: Tile = {
+    containerId: 1,
+    productId: 10,
+    name: 'Cola',
+    priceCents: 110,
+    image: null,
+    featured: false,
+  };
+
+  function makeCheckout(overrides: Partial<Checkout> = {}): Checkout {
+    const pos = pointOfSale([container(1, 900, [product(10, 'Cola', 110)])]);
+    return {
+      pointOfSale: pos,
+      order: { pointOfSale: null, lines: [] },
+      buyer: null,
+      lockedBuyerName: null,
+      isChargingOther: false,
+      sale: { at: 'ordering' },
+      panel: { shows: 'order' },
+      live: undefined,
+      tiles: [colaTile],
+      categories: [],
+      filter: { categoryId: null, search: '' },
+      setFilter: vi.fn(),
+      left: null,
+      missingCents: 0,
+      tooExpensive: null,
+      isSaleRunning: false,
+      mayChangeOrder: true,
+      cashierId: null,
+      cashierName: null,
+      newBalanceCents: null,
+      removed: [],
+      stopped: null,
+      add: vi.fn(() => true),
+      remove: vi.fn(),
+      pickBuyer: vi.fn(),
+      lockBuyer: vi.fn(),
+      checkout: vi.fn(),
+      chargeAs: vi.fn(),
+      stop: vi.fn(),
+      close: vi.fn(),
+      stopChecking: vi.fn(),
+      cardPayment: {
+        state: { at: 'idle' },
+        readers: [],
+        isLoadingReaders: false,
+        refetchReaders: vi.fn(),
+        canPayByCard: false,
+        isActive: false,
+        begin: vi.fn(),
+        pickReader: vi.fn(),
+        pickCashier: vi.fn(),
+        retry: vi.fn(),
+        cancel: vi.fn(),
+        close: vi.fn(),
+      },
+      ...overrides,
+    } as unknown as Checkout;
+  }
+
+  it('defaults live indicator to green when panel shows order with undefined live, and warning when not live', () => {
+    render(
+      <Coverable covered={false}>
+        <CheckoutView
+          checkout={makeCheckout({ live: undefined, panel: { shows: 'order' } })}
+          leave={vi.fn()}
+          openLinkCard={vi.fn()}
+          openSettings={vi.fn()}
+        />
+      </Coverable>,
+    );
+    expect(button('Settings').querySelector('.bg-success')).not.toBeNull();
+
+    render(
+      <Coverable covered={false}>
+        <CheckoutView
+          checkout={makeCheckout({ live: false, panel: { shows: 'order' } })}
+          leave={vi.fn()}
+          openLinkCard={vi.fn()}
+          openSettings={vi.fn()}
+        />
+      </Coverable>,
+    );
+    expect(button('Settings').querySelector('.bg-warning')).not.toBeNull();
+  });
+
+  it('falls back to order-panel target when flying an added self-service product not yet in DOM', () => {
+    const pos = {
+      ...pointOfSale([container(1, 900, [product(10, 'Cola', 110)])]),
+      useAuthentication: true,
+    };
+    const checkout = makeCheckout({ pointOfSale: pos });
+    render(
+      <Coverable covered={false}>
+        <CheckoutView
+          checkout={checkout}
+          leave={vi.fn()}
+          openLinkCard={vi.fn()}
+          openSettings={vi.fn()}
+        />
+      </Coverable>,
+    );
+    const tileButton = host.querySelector<HTMLButtonElement>('[data-product="Cola"]')!;
+    click(tileButton);
+    expect(checkout.add).toHaveBeenCalledWith(colaTile);
   });
 });

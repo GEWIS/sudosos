@@ -17,7 +17,10 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Coverable } from '../../layouts/covered';
 import { associates, container, euros, foundBuyer, pointOfSale, product } from './checkout.fixtures';
+import { addProduct, type Order } from './hooks/order.pure';
 import type { TerminalPayment } from './hooks/terminal-payment.pure';
+import { useCardPayment, type CardPayment, type UseCardPaymentOptions } from './hooks/useCardPayment';
+import { useCheckout, type Checkout } from './hooks/useCheckout';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
 import { TillWorkspace } from './workspace';
@@ -531,5 +534,309 @@ describe('S14 guest card payment flow', () => {
     expect(text()).toContain('Reader is busy');
     expect(sounds).toEqual(['/sounds/sale-failed.wav', '/sounds/sale-failed.wav']);
     expect(lines()).toBe(1);
+  });
+
+  it('retries create when create fails, then cancels back to idle without calling cancel API', async () => {
+    api.create.mockResolvedValueOnce({ kind: 'failed' });
+    api.create.mockResolvedValueOnce({ kind: 'failed' });
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    expect(text()).toContain('Could not reach the reader');
+    expect(sounds).toEqual(['/sounds/sale-failed.wav']);
+    expect(api.start).not.toHaveBeenCalled();
+
+    press('Try again');
+    await flush();
+    expect(api.create).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('Could not reach the reader');
+
+    press('Cancel');
+    await flush();
+    expect(api.cancel).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
+    expect(lines()).toBe(1);
+    expect(api.setWork).toHaveBeenLastCalledWith('order');
+  });
+
+  it('shows reader not found, settles to paid if cancel reports paid, and closes on Done', async () => {
+    api.create.mockResolvedValue({ kind: 'created', payment: makePayment(91, 'created') });
+    api.start.mockResolvedValue({ kind: 'not-found' });
+    api.cancel.mockResolvedValue({
+      kind: 'cancelled',
+      payment: makePayment(91, 'paid', true),
+    });
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    expect(text()).toContain('Reader was not found');
+    expect(sounds).toEqual(['/sounds/sale-failed.wav']);
+
+    press('Cancel');
+    await flush();
+    expect(api.cancel).toHaveBeenCalledWith(91);
+    expect(text()).toContain('Card payment received');
+    expect(sounds).toEqual(['/sounds/sale-failed.wav', '/sounds/sale-recorded.wav']);
+    expect(lines()).toBe(0);
+    expect(api.addSale).toHaveBeenCalledTimes(1);
+
+    press('Done');
+    expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
+    expect(api.setWork).toHaveBeenLastCalledWith('none');
+  });
+
+  it('marks payment paid immediately when create returns a paid payment', async () => {
+    api.create.mockResolvedValue({ kind: 'created', payment: makePayment(92, 'paid', true) });
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    expect(api.start).not.toHaveBeenCalled();
+    expect(text()).toContain('Card payment received');
+    expect(sounds).toEqual(['/sounds/sale-recorded.wav']);
+    expect(lines()).toBe(0);
+    expect(api.addSale).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows refused notice on sign-in and terms refusals, supporting sign-in and close', async () => {
+    api.create.mockResolvedValueOnce({ kind: 'refused', reason: 'sign-in' });
+    api.create.mockResolvedValueOnce({ kind: 'refused', reason: 'terms' });
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    expect(text()).toContain('Sign in again to record this sale.');
+    expect(sounds).toEqual(['/sounds/sale-failed.wav']);
+
+    press('Sign in');
+    expect(requestSignIn).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
+    expect(lines()).toBe(1);
+
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    expect(text()).toContain('Accept the terms of service on the website first.');
+    press('Back to the order');
+    expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
+    expect(lines()).toBe(1);
+  });
+
+  it('shows busy reader badge and closes reader picker on Escape while ignoring other keys', () => {
+    api.readers.mockReturnValue([barReader, { ...terraceReader, available: false }]);
+    api.savedReader.mockReturnValue(null);
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+
+    const picker = host.querySelector<HTMLElement>('[data-testid="reader-picker"]')!;
+    expect(picker).not.toBeNull();
+    expect(picker.textContent).toContain('Ready');
+    expect(picker.textContent).toContain('Busy');
+
+    const body = picker.querySelector<HTMLElement>('[role="presentation"]')!;
+    act(() => {
+      body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(host.querySelector('[data-testid="reader-picker"]')).not.toBeNull();
+
+    act(() => {
+      body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(host.querySelector('[data-testid="reader-picker"]')).toBeNull();
+    expect(api.setWork).toHaveBeenLastCalledWith('order');
+  });
+
+  it('ignores late start resolutions after payment settles or a newer payment starts', async () => {
+    let finishFirstStart: (outcome: TerminalPaymentStartOutcome) => void = () => {};
+    let finishSecondStart: (outcome: TerminalPaymentStartOutcome) => void = () => {};
+    let finishThirdStart: (outcome: TerminalPaymentStartOutcome) => void = () => {};
+
+    api.create.mockResolvedValueOnce({ kind: 'created', payment: makePayment(95, 'created') });
+    api.start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishFirstStart = resolve;
+      }),
+    );
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    await pushUpdate(makePayment(95, 'paid', true));
+    expect(text()).toContain('Card payment received');
+
+    await act(async () => finishFirstStart({ kind: 'failed' }));
+    expect(text()).toContain('Card payment received');
+    press('Done');
+
+    api.create.mockResolvedValueOnce({ kind: 'created', payment: makePayment(96, 'created') });
+    api.start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSecondStart = resolve;
+      }),
+    );
+    api.create.mockResolvedValueOnce({ kind: 'created', payment: makePayment(97, 'created') });
+    api.start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishThirdStart = resolve;
+      }),
+    );
+
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    await pushUpdate(makePayment(96, 'cancelled'));
+    expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
+
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+
+    await act(async () => finishSecondStart({ kind: 'failed' }));
+    expect(text()).toContain('Sending to reader...');
+
+    await act(async () => finishThirdStart({ kind: 'started' }));
+    expect(text()).toContain('Waiting for card on Bar reader');
+  });
+});
+
+describe('useCardPayment guards', () => {
+  const emptyOrder: Order = { pointOfSale: null, lines: [] };
+  const orderWithCola = addProduct(emptyOrder, staffedTill, 1, 10);
+
+  function mountHook(overrides: Partial<UseCardPaymentOptions> = {}) {
+    let current!: CardPayment;
+    function Harness(props: UseCardPaymentOptions) {
+      current = useCardPayment(props);
+      return null;
+    }
+    const baseProps: UseCardPaymentOptions = {
+      pointOfSale: staffedTill,
+      order: orderWithCola,
+      hasBuyer: false,
+      onPaid: vi.fn(),
+      onInvalidOrder: vi.fn(),
+      onWorkChange: vi.fn(),
+      ...overrides,
+    };
+    const renderHook = (nextOverrides: Partial<UseCardPaymentOptions> = {}) => {
+      act(() => {
+        root.render(<Harness {...baseProps} {...nextOverrides} />);
+      });
+    };
+    renderHook();
+    return {
+      get: () => current,
+      rerender: renderHook,
+    };
+  }
+
+  it('ignores begin when self-service, buyer is chosen, order is empty, or already active', () => {
+    const selfService = mountHook({ pointOfSale: selfServiceTill });
+    act(() => selfService.get().begin());
+    expect(selfService.get().state.at).toBe('idle');
+
+    const withBuyer = mountHook({ hasBuyer: true });
+    act(() => withBuyer.get().begin());
+    expect(withBuyer.get().state.at).toBe('idle');
+
+    const empty = mountHook({ order: emptyOrder });
+    act(() => empty.get().begin());
+    expect(empty.get().state.at).toBe('idle');
+
+    const active = mountHook();
+    act(() => active.get().begin());
+    expect(active.get().state.at).toBe('picking-cashier');
+    act(() => active.get().begin());
+    expect(active.get().state.at).toBe('picking-cashier');
+  });
+
+  it('ignores pickReader, pickCashier, retry, cancel, and close outside valid states', async () => {
+    api.create.mockResolvedValue({ kind: 'failed' });
+    const hook = mountHook();
+
+    act(() => {
+      hook.get().pickReader(barReader);
+      hook.get().pickCashier(40, 'Alice Jansen');
+      hook.get().retry();
+      hook.get().cancel();
+      hook.get().close();
+    });
+    expect(hook.get().state.at).toBe('idle');
+
+    act(() => hook.get().begin());
+    expect(hook.get().state.at).toBe('picking-cashier');
+
+    hook.rerender({ order: emptyOrder });
+    act(() => hook.get().pickCashier(40));
+    expect(hook.get().state.at).toBe('picking-cashier');
+
+    hook.rerender({ order: orderWithCola });
+    act(() => hook.get().pickCashier(40));
+    await flush();
+    expect(hook.get().state.at).toBe('start-failed');
+    expect(api.create).toHaveBeenCalledTimes(1);
+
+    act(() => hook.get().close());
+    expect(hook.get().state.at).toBe('start-failed');
+
+    hook.rerender({ order: emptyOrder });
+    act(() => hook.get().retry());
+    await flush();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks checkout add, remove, and pickBuyer while a card payment is active', () => {
+    let checkout!: Checkout;
+    function CheckoutHarness() {
+      checkout = useCheckout({
+        leave: vi.fn(),
+        person: bob,
+        pointOfSale: staffedTill,
+      });
+      return null;
+    }
+    act(() => {
+      root.render(
+        <Coverable covered={false}>
+          <CheckoutHarness />
+        </Coverable>,
+      );
+    });
+
+    act(() => {
+      expect(checkout.add({ containerId: 1, productId: 10 })).toBe(true);
+    });
+    act(() => checkout.cardPayment.begin());
+    expect(checkout.cardPayment.isActive).toBe(true);
+
+    act(() => {
+      expect(checkout.add({ containerId: 1, productId: 11 })).toBe(false);
+      checkout.remove({ containerId: 1, productId: 10, productRevision: 1 });
+      checkout.pickBuyer({ id: 20, name: 'Elias de Wit' });
+    });
+    expect(checkout.order.lines).toHaveLength(1);
+    expect(checkout.buyer).toBeNull();
   });
 });

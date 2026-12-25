@@ -7,6 +7,7 @@ import {
   applyStartOutcome,
   applyTerminalPaymentTick,
   applyTerminalPaymentUpdate,
+  awaitsAnswer,
   beginCardPaymentState,
   cancelCardPaymentState,
   CARD_PAYMENT_TIMEOUT_MS,
@@ -175,6 +176,62 @@ describe('create and start transitions', () => {
     });
     expect(applyStartOutcome(created, { kind: 'cancelled' }, 10_000)).toEqual(IDLE_CARD_PAYMENT);
   });
+
+  it('ignores startSendingState and applyCreateOutcome outside their valid states', () => {
+    expect(startSendingState(IDLE_CARD_PAYMENT, alice, 1335)).toBe(IDLE_CARD_PAYMENT);
+    expect(startSendingState({ at: 'picking-reader' }, alice, 1335)).toEqual({
+      at: 'picking-reader',
+    });
+
+    expect(
+      applyCreateOutcome(IDLE_CARD_PAYMENT, { kind: 'created', payment: payment(55, 'created') }),
+    ).toBe(IDLE_CARD_PAYMENT);
+    expect(applyCreateOutcome(picking, { kind: 'failed' })).toBe(picking);
+
+    const created = applyCreateOutcome(sending, { kind: 'created', payment: payment(55, 'created') });
+    expect(
+      applyCreateOutcome(created, { kind: 'created', payment: payment(56, 'created') }),
+    ).toBe(created);
+  });
+
+  it('handles applyStartOutcome guards for idle, paid, non-sending, and null paymentId', () => {
+    const paid: TerminalPaymentState = {
+      at: 'paid',
+      reader: barReader,
+      paymentId: 55,
+      totalCents: 1335,
+    };
+    const waiting: TerminalPaymentState = {
+      at: 'waiting',
+      reader: barReader,
+      cashier: alice,
+      paymentId: 55,
+      totalCents: 1335,
+      startedAt: 10_000,
+      timedOut: false,
+    };
+    const createFailed: TerminalPaymentState = {
+      at: 'start-failed',
+      reader: barReader,
+      cashier: alice,
+      paymentId: null,
+      totalCents: 1335,
+      reason: 'failed',
+    };
+
+    expect(applyStartOutcome(IDLE_CARD_PAYMENT, { kind: 'started' }, 10_000)).toBe(
+      IDLE_CARD_PAYMENT,
+    );
+    expect(applyStartOutcome(paid, { kind: 'cancelled' }, 10_000)).toBe(paid);
+    expect(applyStartOutcome(sending, { kind: 'started' }, 10_000)).toBe(sending);
+
+    expect(applyStartOutcome(waiting, { kind: 'already-paid' }, 10_000)).toEqual(paid);
+    expect(applyStartOutcome(createFailed, { kind: 'already-paid' }, 10_000)).toBe(createFailed);
+    expect(applyStartOutcome(picking, { kind: 'already-paid' }, 10_000)).toBe(picking);
+    expect(applyStartOutcome(waiting, { kind: 'cancelled' }, 10_000)).toEqual(IDLE_CARD_PAYMENT);
+    expect(applyStartOutcome(waiting, { kind: 'started' }, 10_000)).toBe(waiting);
+    expect(applyStartOutcome(waiting, { kind: 'failed' }, 10_000)).toBe(waiting);
+  });
 });
 
 describe('60-second waiting timeout and retries', () => {
@@ -238,6 +295,13 @@ describe('60-second waiting timeout and retries', () => {
       totalCents: 1335,
       paymentId: null,
     });
+
+    expect(retryCardPaymentState(IDLE_CARD_PAYMENT)).toBe(IDLE_CARD_PAYMENT);
+    expect(awaitsAnswer(waiting)).toBe(true);
+    expect(awaitsAnswer({ ...waiting, timedOut: true })).toBe(false);
+    expect(awaitsAnswer(IDLE_CARD_PAYMENT)).toBe(false);
+    expect(applyTerminalPaymentTick(IDLE_CARD_PAYMENT, 100_000)).toBe(IDLE_CARD_PAYMENT);
+    expect(applyTerminalPaymentTick(declined, 100_000)).toBe(declined);
   });
 });
 
@@ -267,14 +331,58 @@ describe('cancelling and verifying-cancel', () => {
         reason: 'failed',
       }),
     ).toEqual(IDLE_CARD_PAYMENT);
+    expect(
+      cancelCardPaymentState({ at: 'refused', reader: barReader, reason: 'terms' }),
+    ).toEqual(IDLE_CARD_PAYMENT);
   });
 
-  it('returns to idle when cancel succeeds', () => {
+  it('cancels declined and start-failed with a paymentId, and ignores non-cancellable states', () => {
+    const declined: TerminalPaymentState = {
+      at: 'declined',
+      reader: barReader,
+      cashier: alice,
+      paymentId: 55,
+      totalCents: 1335,
+    };
+    const startFailed: TerminalPaymentState = {
+      at: 'start-failed',
+      reader: barReader,
+      cashier: alice,
+      paymentId: 55,
+      totalCents: 1335,
+      reason: 'unavailable',
+    };
+    const cancelling: TerminalPaymentState = {
+      at: 'cancelling',
+      reader: barReader,
+      cashier: alice,
+      paymentId: 55,
+      totalCents: 1335,
+    };
+
+    expect(cancelCardPaymentState(declined)).toEqual(cancelling);
+    expect(cancelCardPaymentState(startFailed)).toEqual(cancelling);
+    expect(cancelCardPaymentState(IDLE_CARD_PAYMENT)).toBe(IDLE_CARD_PAYMENT);
+    expect(cancelCardPaymentState(cancelling)).toBe(cancelling);
+  });
+
+  it('returns to idle when cancel succeeds and paid if the payment settled during cancel', () => {
     const cancelling = cancelCardPaymentState(waiting);
     expect(cancelling.at).toBe('cancelling');
     expect(
       applyCancelOutcome(cancelling, { kind: 'cancelled', payment: payment(55, 'cancelled') }, 20_000),
     ).toEqual(IDLE_CARD_PAYMENT);
+    expect(
+      applyCancelOutcome(cancelling, { kind: 'cancelled', payment: payment(55, 'paid') }, 20_000),
+    ).toEqual({
+      at: 'paid',
+      reader: barReader,
+      paymentId: 55,
+      totalCents: 1335,
+    });
+    expect(
+      applyCancelOutcome(waiting, { kind: 'cancelled', payment: payment(55, 'cancelled') }, 20_000),
+    ).toBe(waiting);
   });
 
   it('enters verifying-cancel when cancel fails and settles on paid or cancelled', () => {
@@ -352,7 +460,35 @@ describe('applyTerminalPaymentUpdate', () => {
     expect(applyTerminalPaymentUpdate(IDLE_CARD_PAYMENT, payment(55, 'paid'))).toBe(
       IDLE_CARD_PAYMENT,
     );
+    expect(applyTerminalPaymentUpdate({ at: 'picking-reader' }, payment(55, 'paid'))).toEqual({
+      at: 'picking-reader',
+    });
+    expect(
+      applyTerminalPaymentUpdate({ at: 'picking-cashier', reader: barReader }, payment(55, 'paid')),
+    ).toEqual({ at: 'picking-cashier', reader: barReader });
+    expect(
+      applyTerminalPaymentUpdate(
+        { at: 'refused', reader: barReader, reason: 'terms' },
+        payment(55, 'paid'),
+      ),
+    ).toEqual({ at: 'refused', reader: barReader, reason: 'terms' });
+
+    const sendingWithoutId: TerminalPaymentState = {
+      at: 'sending',
+      reader: barReader,
+      cashier: alice,
+      totalCents: 1335,
+      paymentId: null,
+    };
+    expect(applyTerminalPaymentUpdate(sendingWithoutId, payment(55, 'paid'))).toBe(
+      sendingWithoutId,
+    );
+    expect(applyTerminalPaymentUpdate(waiting, payment(55, 'created'))).toBe(waiting);
+    expect(applyTerminalPaymentUpdate(waiting, payment(55, 'processing'))).toBe(waiting);
+
     expect(finishPaidState(paid)).toEqual(IDLE_CARD_PAYMENT);
+    expect(finishPaidState(IDLE_CARD_PAYMENT)).toBe(IDLE_CARD_PAYMENT);
+    expect(finishPaidState(waiting)).toBe(waiting);
   });
 
   it('transitions to paid from every active state including cancelling and declined', () => {
@@ -433,12 +569,51 @@ describe('applyTerminalPaymentUpdate', () => {
     expect(applyTerminalPaymentUpdate(busy, payment(55, 'processing'), 31_000)).toBe(busy);
   });
 
-  it('returns null activePaymentId when idle, picking, paid, or refused', () => {
+  it('returns activePaymentId for every active state and null otherwise', () => {
     expect(activePaymentId(IDLE_CARD_PAYMENT)).toBeNull();
     expect(activePaymentId({ at: 'picking-reader' })).toBeNull();
     expect(activePaymentId({ at: 'picking-cashier', reader: barReader })).toBeNull();
     expect(activePaymentId({ at: 'paid', reader: barReader, paymentId: 55, totalCents: 1335 })).toBeNull();
     expect(activePaymentId({ at: 'refused', reader: barReader, reason: 'terms' })).toBeNull();
+    expect(activePaymentId(waiting)).toBe(55);
+    expect(
+      activePaymentId({
+        at: 'declined',
+        reader: barReader,
+        cashier: alice,
+        paymentId: 55,
+        totalCents: 1335,
+      }),
+    ).toBe(55);
+    expect(
+      activePaymentId({
+        at: 'start-failed',
+        reader: barReader,
+        cashier: alice,
+        paymentId: null,
+        totalCents: 1335,
+        reason: 'failed',
+      }),
+    ).toBeNull();
+    expect(
+      activePaymentId({
+        at: 'cancelling',
+        reader: barReader,
+        cashier: alice,
+        paymentId: 55,
+        totalCents: 1335,
+      }),
+    ).toBe(55);
+    expect(
+      activePaymentId({
+        at: 'verifying-cancel',
+        reader: barReader,
+        cashier: alice,
+        paymentId: 55,
+        totalCents: 1335,
+        startedAt: 20_000,
+      }),
+    ).toBe(55);
   });
 });
 
@@ -478,6 +653,26 @@ describe('cardPosSaleOf', () => {
       cashier: { id: 40, name: 'Alice Jansen', firstName: 'Alice', lastName: 'Jansen' },
       totalCents: 1335,
       products: [{ name: 'Cola', amount: 2 }],
+    });
+  });
+
+  it('handles missing createdAt, createdBy, and subTransactions', () => {
+    const response = {
+      id: 778,
+      version: 2,
+      from: { id: 901, firstName: 'Borrel', lastName: '' },
+      createdBy: null,
+      totalPriceInclVat: { amount: 110, precision: 2, currency: 'EUR' },
+    } as unknown as TransactionResponse;
+
+    expect(cardPosSaleOf(response)).toEqual({
+      id: 778,
+      version: 2,
+      createdAt: '',
+      buyer: { id: 901, name: 'Borrel' },
+      cashier: null,
+      totalCents: 110,
+      products: [],
     });
   });
 });

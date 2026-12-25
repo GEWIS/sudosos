@@ -157,19 +157,25 @@ describe('terminal payments', () => {
     });
 
     it('guards against restricted storage errors', () => {
-      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-        throw new Error('blocked');
+      const originalStorage = globalThis.localStorage;
+      vi.stubGlobal('localStorage', {
+        getItem: () => {
+          throw new Error('blocked');
+        },
+        setItem: () => {
+          throw new Error('blocked');
+        },
+        removeItem: () => {
+          throw new Error('blocked');
+        },
       });
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new Error('blocked');
-      });
-      vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
-        throw new Error('blocked');
-      });
-
-      expect(readSavedCardReader()).toBeNull();
-      expect(() => saveCardReader('tmr_001')).not.toThrow();
-      expect(() => clearSavedCardReader()).not.toThrow();
+      try {
+        expect(readSavedCardReader()).toBeNull();
+        expect(() => saveCardReader('tmr_001')).not.toThrow();
+        expect(() => clearSavedCardReader()).not.toThrow();
+      } finally {
+        vi.stubGlobal('localStorage', originalStorage);
+      }
     });
   });
 
