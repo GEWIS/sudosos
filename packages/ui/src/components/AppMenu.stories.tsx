@@ -26,7 +26,7 @@ function MenuBar() {
   return (
     <Topbar
       brand={<BrandLockup />}
-      className="static"
+      className="relative"
       utilities={
         <AppMenu
           accountItems={

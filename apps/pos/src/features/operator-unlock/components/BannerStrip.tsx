@@ -34,6 +34,7 @@ export function BannerStrip({
     <div
       className="pointer-events-none absolute inset-x-0 bottom-0 h-[155px] overflow-hidden rounded-b-lg border-t border-border/50"
       data-testid="banner-strip"
+      data-till-banner=""
     >
       <img
         alt={current.name}

@@ -1,4 +1,4 @@
-import { Button, PosWaveBackdrop, useFlight, useLongPress } from '@sudosos/ui';
+import { Button, PosWaveBackdrop, SeasonalDecor, useFlight, useLongPress } from '@sudosos/ui';
 import { Settings } from 'lucide-react';
 import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -87,6 +87,14 @@ export function CheckoutView({
   return (
     <div className="relative h-dvh overflow-hidden bg-background">
       <PosWaveBackdrop className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-2/5 [@media(min-height:900px)]:block" />
+      <SeasonalDecor
+        className="hidden [@media(min-height:900px)]:block"
+        part="weather"
+      />
+      <SeasonalDecor
+        className="inset-x-11 top-3 hidden h-3 w-[calc(100%-5.5rem)] text-card [@media(min-height:900px)]:block"
+        part="cap"
+      />
       <main
         className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_392px] overflow-hidden bg-card [@media(min-height:900px)]:inset-x-7 [@media(min-height:900px)]:inset-y-6 [@media(min-height:900px)]:rounded-[18px] [@media(min-height:900px)]:border [@media(min-height:900px)]:border-border [@media(min-height:900px)]:shadow-lg"
         data-sudosos-till-card={covered ? undefined : ''}

@@ -86,6 +86,8 @@ const baseDiagnostics: DiagnosticsDialogProps = {
   online: true,
   colorMode: 'light',
   onColorModeChange: noop,
+  seasonChoice: 'auto',
+  onSeasonChoiceChange: noop,
   onReconnectLive: noop,
   onRefreshToken: noop,
   onReloadCatalog: noop,

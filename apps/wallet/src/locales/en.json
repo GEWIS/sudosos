@@ -1,6 +1,11 @@
 {
   "app": {
     "backoffice": "Backoffice",
+    "season": {
+      "title": "Seasonal theme",
+      "auto": "Automatic",
+      "off": "Off"
+    },
     "notFound": {
       "title": "Page not found",
       "body": "The page you are looking for does not exist.",

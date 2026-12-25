@@ -7,7 +7,7 @@ import {
   useTill,
   type PointOfSaleWithContainersResponse,
 } from '@sudosos/api';
-import { setColorMode, useColorMode, useTheme } from '@sudosos/ui';
+import { setColorMode, setSeasonChoice, useColorMode, useSeasonChoice, useTheme } from '@sudosos/ui';
 import { useCallback, useRef, useState } from 'react';
 import { formatOwnerName, readTokenExpiry } from '../hooks/diagnostics.pure';
 import {
@@ -33,6 +33,7 @@ function ActiveDiagnostics({
   const refreshTillToken = useRefreshTillToken();
   const reloadPointOfSale = useReloadPointOfSale(pointOfSale.id);
   const colorMode = useColorMode();
+  const seasonChoice = useSeasonChoice();
   const theme = useTheme();
 
   const [reconnected, setReconnected] = useState(false);
@@ -109,6 +110,7 @@ function ActiveDiagnostics({
       onClearHomeTill={handleClearHomeTill}
       onColorModeChange={setColorMode}
       onOpenChange={onOpenChange}
+      onSeasonChoiceChange={setSeasonChoice}
       onReconnectLive={handleReconnectLive}
       onRefreshToken={handleRefreshToken}
       onReloadCatalog={handleReloadCatalog}
@@ -123,6 +125,7 @@ function ActiveDiagnostics({
       reconnected={reconnected}
       refreshState={refreshState}
       reloadState={reloadState}
+      seasonChoice={seasonChoice}
       selfService={pointOfSale.useAuthentication}
       theme={theme}
       tokenExpSeconds={readTokenExpiry(token)}

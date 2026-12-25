@@ -5,10 +5,11 @@ import { I18nextProvider } from 'react-i18next';
 import { RouterProvider } from '@tanstack/react-router';
 import { SudososApiProvider, TILL_PING_INTERVAL_MS } from '@sudosos/api';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
-import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
+import { applySeason, applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
 import { router } from './router';
 
 applyTheme(getStoredTheme(), getStoredColorMode());
+applySeason();
 
 const localeModules = import.meta.glob<{ default: LocaleTree }>('./features/*/locales/*.json', {
   eager: true,

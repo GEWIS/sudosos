@@ -18,6 +18,12 @@
     "drawerDescription": "Navigeer tussen onderdelen van de backoffice.",
     "overview": "Overzicht"
   },
+  "season": {
+    "title": "Seizoensthema",
+    "auto": "Automatisch",
+    "off": "Uit",
+    "christmas": "Kerst"
+  },
   "login": {
     "title": "Inloggen bij Backoffice",
     "ldapToggle": "Inloggen met GEWIS LDAP"

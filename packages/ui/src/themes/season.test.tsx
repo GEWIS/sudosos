@@ -1,0 +1,81 @@
+import { act, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  getSeasonChoice,
+  seasonOn,
+  setSeasonChoice,
+  useApplySeason,
+  useSeason,
+} from './season';
+
+function Probe() {
+  useApplySeason();
+  return <p>{useSeason() ?? 'no season'}</p>;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+});
+
+afterEach(() => {
+  delete document.documentElement.dataset.season;
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+describe('seasonOn', () => {
+  it.each([
+    [new Date(2026, 11, 6), 'christmas'],
+    [new Date(2026, 11, 30, 23, 59), 'christmas'],
+    [new Date(2027, 0, 2), 'christmas'],
+    [new Date(2027, 0, 6, 23, 59), 'christmas'],
+    [new Date(2027, 0, 7), null],
+  ])('on %s is %s', (date, season) => {
+    expect(seasonOn(date)).toBe(season);
+  });
+});
+
+it('shows no season on Remembrance Day in any year', () => {
+  for (let year = 2026; year <= 2126; year += 1) {
+    expect(seasonOn(new Date(year, 4, 4, 12))).toBeNull();
+  }
+});
+
+describe('season choice', () => {
+  it('follows the calendar until someone chooses, and again after an unknown stored value', async () => {
+    vi.setSystemTime(new Date(2026, 11, 25));
+    localStorage.setItem('sudosos_season', 'midsummer');
+    const { container } = render(<Probe />);
+    await act(async () => {});
+    expect(container.textContent).toBe('christmas');
+
+    await act(async () => setSeasonChoice('off'));
+    expect(container.textContent).toBe('no season');
+    expect(document.documentElement.dataset.season).toBeUndefined();
+  });
+
+  it('shows a chosen season outside its dates', async () => {
+    vi.setSystemTime(new Date(2026, 6, 1));
+    const { container } = render(<Probe />);
+    expect(container.textContent).toBe('no season');
+    await act(async () => setSeasonChoice('christmas'));
+    expect(container.textContent).toBe('christmas');
+  });
+
+  it('ends the season at midnight on a screen that stays on', async () => {
+    vi.setSystemTime(new Date(2027, 0, 6, 23, 59, 30));
+    const { container } = render(<Probe />);
+    await act(async () => {});
+    expect(container.textContent).toBe('christmas');
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+    expect(container.textContent).toBe('no season');
+  });
+
+  it('defaults to off in a build with VITE_SEASONAL_THEME=off, but keeps a saved choice', () => {
+    vi.stubEnv('VITE_SEASONAL_THEME', 'off');
+    expect(getSeasonChoice()).toBe('off');
+    setSeasonChoice('christmas');
+    expect(getSeasonChoice()).toBe('christmas');
+  });
+});

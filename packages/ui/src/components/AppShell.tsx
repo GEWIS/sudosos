@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { GewisCrest } from './BrandMarks';
 import { CopyrightNotice } from './CopyrightNotice';
+import { SeasonalDecor } from './SeasonalDecor';
 
 export interface BrandLockupProps extends ComponentProps<'div'> {
   label?: string;
@@ -65,9 +66,10 @@ export function Topbar({
       )}
       {...props}
     >
+      <SeasonalDecor className="inset-x-0 -bottom-px h-2 w-full text-background" part="bank" />
       <div
         className={cn(
-          'mx-auto flex min-h-14 w-full items-center justify-between gap-4 px-4 sm:px-6',
+          'relative mx-auto flex min-h-14 w-full items-center justify-between gap-4 px-4 sm:px-6',
           'max-w-7xl',
           containerClassName,
         )}
@@ -76,6 +78,10 @@ export function Topbar({
           {brand ?? <BrandLockup />}
           {nav ? <div className="hidden items-center gap-1 md:flex">{nav}</div> : null}
         </div>
+        <SeasonalDecor
+          className="relative inset-auto flex-1 self-stretch text-white/45 mask-x-from-90%"
+          part="weather"
+        />
         {children}
         {utilities ? <div className="flex shrink-0 items-center gap-2">{utilities}</div> : null}
       </div>

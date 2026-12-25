@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource/londrina-solid/latin-900.css";
+@import "./seasons.css";
 
 /* Apps only scan their own folder; the primitives' classes live here. */
 @source "../";

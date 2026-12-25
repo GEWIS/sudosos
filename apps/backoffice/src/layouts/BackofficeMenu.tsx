@@ -1,6 +1,17 @@
 import { useLogout, type SessionUser } from '@sudosos/api';
 import { changeLocale, isSupportedLocale, LOCALE_OPTIONS } from '@sudosos/i18n';
-import { AppMenu, DropdownMenuItem } from '@sudosos/ui';
+import {
+  AppMenu,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  isSeasonChoice,
+  SEASON_CHOICES,
+  setSeasonChoice,
+  useSeasonChoice,
+} from '@sudosos/ui';
 import { LogOut, UserRound, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +23,7 @@ export interface BackofficeMenuProps {
 export function BackofficeMenu({ user, showAppLinks = true }: BackofficeMenuProps) {
   const { t, i18n } = useTranslation();
   const logout = useLogout();
+  const seasonChoice = useSeasonChoice();
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || '';
 
   return (
@@ -34,6 +46,21 @@ export function BackofficeMenu({ user, showAppLinks = true }: BackofficeMenuProp
               </DropdownMenuItem>
             </>
           ) : null}
+          {showAppLinks ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuLabel>{t('shell.season.title')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            onValueChange={(value) => {
+              if (isSeasonChoice(value)) setSeasonChoice(value);
+            }}
+            value={seasonChoice}
+          >
+            {SEASON_CHOICES.map((choice) => (
+              <DropdownMenuRadioItem key={choice} value={choice}>
+                {t(`shell.season.${choice}`)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={logout}>
             <LogOut aria-hidden="true" />
             {t('app.signOut')}

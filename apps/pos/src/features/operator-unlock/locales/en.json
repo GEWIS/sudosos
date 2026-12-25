@@ -100,6 +100,12 @@
     "appearance": "Appearance",
     "light": "Light",
     "dark": "Dark",
+    "season": {
+      "title": "Seasonal theme",
+      "auto": "Automatic",
+      "off": "Off",
+      "christmas": "Christmas"
+    },
     "reconnect": "Reconnect WebSocket",
     "reconnecting": "Reconnecting",
     "refreshToken": "Refresh POS token",

@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  SeasonalStage,
   Topbar,
 } from '@sudosos/ui';
 import { Outlet, useLocation } from '@tanstack/react-router';
@@ -160,9 +161,11 @@ export function BackofficeShellFrame({
       {view === 'no-access' ? (
         <BackofficeNoAccessState onSignOut={onSignOut} />
       ) : view === 'maintenance-blocked' ? (
-        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
-          <MaintenanceNotice />
-        </main>
+        <SeasonalStage>
+          <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+            <MaintenanceNotice />
+          </main>
+        </SeasonalStage>
       ) : view === 'access-unknown' ? (
         <BackofficeAccessUnknownState onRetry={onRetryHydration} onSignOut={onSignOut} />
       ) : view === 'hydrating' ? (
@@ -175,12 +178,14 @@ export function BackofficeShellFrame({
             currentPathname={currentPathname}
             navItems={navItems}
           />
-          <main
-            className="mx-auto flex min-h-0 min-w-0 w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8"
-            data-sudosos-page-main=""
-          >
-            {children ?? <Outlet />}
-          </main>
+          <SeasonalStage>
+            <main
+              className="mx-auto flex min-h-0 min-w-0 w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8"
+              data-sudosos-page-main=""
+            >
+              {children ?? <Outlet />}
+            </main>
+          </SeasonalStage>
         </div>
       )}
 

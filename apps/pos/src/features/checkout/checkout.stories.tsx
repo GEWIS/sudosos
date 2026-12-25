@@ -193,6 +193,11 @@ export const StaffedTillSales: Story = { render: () => screen() };
 
 export const StaffedTillSalesDark: Story = { ...StaffedTillSales, globals: { mode: 'dark' } };
 
+export const StaffedTillSalesAtChristmas: Story = {
+  ...StaffedTillSales,
+  globals: { season: 'christmas' },
+};
+
 export const StaffedOrder: Story = {
   render: () => screen({ ...withOrder, buyer: elias }),
   play: async ({ canvasElement }) => {

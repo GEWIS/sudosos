@@ -1,6 +1,6 @@
 import { useMaintenance, useSession } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
-import { BrandLockup, Topbar } from '@sudosos/ui';
+import { BrandLockup, SeasonalStage, Topbar } from '@sudosos/ui';
 import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,12 +34,14 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
       {maintenance.active && !maintenance.blocksSession ? (
         <MaintenanceNotice className="sticky top-14 z-30" layout="banner" />
       ) : null}
-      <main
-        className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-12"
-        data-sudosos-page-main=""
-      >
-        {maintenance.blocksSession ? <MaintenanceNotice /> : (children ?? <Outlet />)}
-      </main>
+      <SeasonalStage>
+        <main
+          className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-12"
+          data-sudosos-page-main=""
+        >
+          {maintenance.blocksSession ? <MaintenanceNotice /> : (children ?? <Outlet />)}
+        </main>
+      </SeasonalStage>
       <WalletFooter />
     </div>
   );

@@ -1,8 +1,9 @@
 import type { BannerResponse } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { SEASONS } from '@sudosos/ui';
 import { I18nextProvider } from 'react-i18next';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { emptyKeypad } from '../hooks/keypad.pure';
@@ -211,6 +212,15 @@ export const WrongOnTablet: Story = {
   render: () => screen(states.wrong, { selfService: false }),
 };
 
+export const Christmas: Story = { ...Empty, globals: { season: 'christmas' } };
+
+export const ChristmasDark: Story = { ...Empty, globals: { season: 'christmas', mode: 'dark' } };
+
+export const ChristmasOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'christmas', viewport: { value: 'tillTablet' } },
+};
+
 export const EveryStateKeepsTheKeysInPlace: Story = {
   parameters: {
     a11y: {
@@ -291,5 +301,24 @@ export const WithBanner: Story = {
     expect(Math.abs(strip.y - 849)).toBeLessThanOrEqual(8);
     expect(strip.width).toBe(1240);
     expect(strip.height).toBe(155);
+  },
+};
+
+export const SeasonStandsOnTheBanner: Story = {
+  ...WithBanner,
+  globals: { season: 'christmas' },
+  play: async ({ canvasElement }) => {
+    const main = canvasElement.querySelector('main')!;
+    const strip = within(canvasElement).getByTestId('banner-strip').getBoundingClientRect();
+    for (const season of SEASONS) {
+      document.documentElement.dataset.season = season;
+      await waitFor(async () => {
+        const drawing = [...main.querySelectorAll(':scope > [aria-hidden="true"] svg')].at(-1)!;
+        const { bottom } = drawing.closest('[aria-hidden="true"]')!.getBoundingClientRect();
+        await expect(bottom).toBe(strip.top);
+      });
+      await expect(keyBoxes(main)).toEqual(contract);
+    }
+    document.documentElement.dataset.season = 'christmas';
   },
 };

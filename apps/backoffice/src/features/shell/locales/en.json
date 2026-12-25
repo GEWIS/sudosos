@@ -18,6 +18,12 @@
     "drawerDescription": "Navigate between backoffice sections.",
     "overview": "Overview"
   },
+  "season": {
+    "title": "Seasonal theme",
+    "auto": "Automatic",
+    "off": "Off",
+    "christmas": "Christmas"
+  },
   "login": {
     "title": "Sign in to Backoffice",
     "ldapToggle": "Sign in with GEWIS LDAP"

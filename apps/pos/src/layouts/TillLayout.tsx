@@ -1,5 +1,5 @@
 import { LiveProvider, TillProvider, useSession, useTill } from '@sudosos/api';
-import { isGewisTheme, useApplyTheme, type GewisTheme } from '@sudosos/ui';
+import { isGewisTheme, useApplySeason, useApplyTheme, type GewisTheme } from '@sudosos/ui';
 import { Outlet } from '@tanstack/react-router';
 import type { ComponentType, ReactNode } from 'react';
 
@@ -33,6 +33,7 @@ const gates = Object.values(gateModules)
 
 export function TillShell({ children }: { children: ReactNode }) {
   const { token } = useSession();
+  useApplySeason();
   const gated = gates.reduceRight<ReactNode>(
     (inner, Gate) => <Gate>{inner}</Gate>,
     children,
