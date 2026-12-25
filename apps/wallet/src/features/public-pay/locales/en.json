@@ -1,0 +1,63 @@
+{
+  "title": "Payment request",
+  "loading": "Loading the payment request",
+  "for": "For",
+  "description": "Description",
+  "validUntil": "Valid until",
+  "secure": "Secured by Stripe",
+  "pay": "Pay {{amount}}",
+  "payLoading": "Pay",
+  "starting": "Opening payment…",
+  "checkAgain": "Check again",
+  "checking": "Checking…",
+  "retry": "Try again",
+  "treasurer": "Questions? Email the treasurer:",
+  "status": {
+    "checking": { "title": "Checking your payment" },
+    "checkFailed": {
+      "title": "Could not check your payment",
+      "body": "Check again before you pay, so you do not pay twice."
+    },
+    "received": {
+      "title": "Confirming your payment",
+      "body": "Stripe received your money. This page updates by itself."
+    },
+    "processing": {
+      "title": "Your payment is being processed",
+      "body": "This page updates by itself. You do not have to pay again."
+    },
+    "watchOver": {
+      "title": "Your payment is still being processed",
+      "body": "You can close this page. The payment continues without it."
+    },
+    "paid": { "title": "Paid", "body": "Nothing more to do. You can close this page." },
+    "cancelled": { "title": "This payment request was cancelled", "body": "It can no longer be paid." },
+    "expired": { "title": "This payment request has expired", "body": "It can no longer be paid." },
+    "incomplete": {
+      "title": "Your payment was not completed",
+      "body": "You can try again."
+    }
+  },
+  "problem": {
+    "in-progress": {
+      "title": "A payment is already being processed",
+      "body": "Check again in a moment. You do not have to pay again."
+    },
+    "blocked": { "title": "This link cannot be paid now" },
+    "not-online": { "title": "This request cannot be paid online" },
+    "unavailable": { "title": "Online payment is unavailable", "body": "You have not paid. Try again later." },
+    "form-blocked": {
+      "title": "The payment form did not load",
+      "body": "You have not paid. Check your connection or turn off your ad blocker, then try again."
+    },
+    "not-started": { "title": "The payment could not be started", "body": "You have not paid. Try again." }
+  },
+  "missing": {
+    "not-found": {
+      "title": "No payment request found",
+      "body": "Check that you opened the whole link. Part of it may be missing."
+    },
+    "unavailable": { "title": "Online payment is unavailable", "body": "Try this link again later." },
+    "failed": { "title": "Could not load the payment request", "body": "Check your connection and try again." }
+  }
+}

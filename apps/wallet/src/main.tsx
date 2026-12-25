@@ -14,12 +14,16 @@ import { authLocales } from '@sudosos/auth';
 import { ledgerLocales } from '@sudosos/ledger';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
-import { cleanPaymentReturn, isGewiswebCallbackPath } from './layouts/route-access.pure';
+import { rememberCheckoutSecret } from './lib/checkout-secret';
+import { cleanPaymentReturn, isGewiswebCallbackPath, publicPaymentReturn } from './layouts/route-access.pure';
 import walletEn from './locales/en.json';
 import walletNl from './locales/nl.json';
 import { createWalletRouter } from './router';
 
-const clean = cleanPaymentReturn(new URL(window.location.href));
+const landing = new URL(window.location.href);
+const returned = publicPaymentReturn(landing);
+if (returned) rememberCheckoutSecret(returned.uuid, returned.clientSecret);
+const clean = cleanPaymentReturn(landing);
 if (clean) window.history.replaceState(null, '', clean);
 
 applyTheme(getStoredTheme(), getStoredColorMode());

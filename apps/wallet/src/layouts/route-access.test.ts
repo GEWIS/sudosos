@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   canOpenPayouts,
+  cleanPaymentReturn,
   isGewiswebCallbackPath,
   isWalletSession,
   isOtherAppPath,
   postSignInTarget,
+  publicPaymentReturn,
   readNextParam,
   routeRedirect,
   safeNext,
@@ -126,5 +128,25 @@ describe('canOpenPayouts', () => {
     expect(canOpenPayouts({ user, token: `e30.${btoa('{"posId":3}')}.sig`, can: () => true })).toBe(false);
     expect(canOpenPayouts({ user, token, can: without('PayoutRequest') })).toBe(false);
     expect(canOpenPayouts({ user, token, can: without('Balance') })).toBe(false);
+  });
+});
+
+describe('coming back from the bank to a payment link', () => {
+  const back = (path: string) => new URL(path, 'https://sudosos.test');
+  const query =
+    '?payment_intent=pi_1&payment_intent_client_secret=pi_1_secret_x&redirect_status=succeeded&source_type=ideal';
+
+  it('hands over the secret and leaves none of the Stripe parameters in the address', () => {
+    expect(publicPaymentReturn(back(`/pay/ab-1${query}`))).toEqual({ uuid: 'ab-1', clientSecret: 'pi_1_secret_x' });
+    expect(cleanPaymentReturn(back(`/pay/ab-1${query}`))).toBe('/pay/ab-1');
+    expect(cleanPaymentReturn(back('/pay/ab-1?redirect_status=failed'))).toBe('/pay/ab-1');
+  });
+
+  it('leaves other addresses alone', () => {
+    expect(publicPaymentReturn(back('/pay/ab-1'))).toBeUndefined();
+    expect(publicPaymentReturn(back(`/${query}`))).toBeUndefined();
+    expect(publicPaymentReturn(back('/pay/%E0%A4%A?payment_intent_client_secret=pi_1_secret_x'))).toBeUndefined();
+    expect(cleanPaymentReturn(back('/pay/ab-1'))).toBeUndefined();
+    expect(cleanPaymentReturn(back(`/terms${query}`))).toBeUndefined();
   });
 });

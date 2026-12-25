@@ -1,0 +1,63 @@
+{
+  "title": "Betaalverzoek",
+  "loading": "Betaalverzoek laden",
+  "for": "Voor",
+  "description": "Omschrijving",
+  "validUntil": "Geldig tot",
+  "secure": "Beveiligd door Stripe",
+  "pay": "{{amount}} betalen",
+  "payLoading": "Betalen",
+  "starting": "Betaling openen…",
+  "checkAgain": "Opnieuw controleren",
+  "checking": "Controleren…",
+  "retry": "Opnieuw proberen",
+  "treasurer": "Vragen? Mail de penningmeester:",
+  "status": {
+    "checking": { "title": "Je betaling wordt gecontroleerd" },
+    "checkFailed": {
+      "title": "Je betaling kon niet worden gecontroleerd",
+      "body": "Controleer opnieuw voordat je betaalt, zodat je niet dubbel betaalt."
+    },
+    "received": {
+      "title": "Je betaling wordt bevestigd",
+      "body": "Stripe heeft je geld ontvangen. Deze pagina werkt zichzelf bij."
+    },
+    "processing": {
+      "title": "Je betaling wordt verwerkt",
+      "body": "Deze pagina werkt zichzelf bij. Je hoeft niet opnieuw te betalen."
+    },
+    "watchOver": {
+      "title": "Je betaling wordt nog verwerkt",
+      "body": "Je kunt deze pagina sluiten. De betaling gaat gewoon door."
+    },
+    "paid": { "title": "Betaald", "body": "Je hoeft niets meer te doen. Je kunt deze pagina sluiten." },
+    "cancelled": { "title": "Dit betaalverzoek is geannuleerd", "body": "Je kunt het niet meer betalen." },
+    "expired": { "title": "Dit betaalverzoek is verlopen", "body": "Je kunt het niet meer betalen." },
+    "incomplete": {
+      "title": "Je betaling is niet afgerond",
+      "body": "Je kunt het opnieuw proberen."
+    }
+  },
+  "problem": {
+    "in-progress": {
+      "title": "Er wordt al een betaling verwerkt",
+      "body": "Controleer het zo opnieuw. Je hoeft niet opnieuw te betalen."
+    },
+    "blocked": { "title": "Deze link kan nu niet worden betaald" },
+    "not-online": { "title": "Dit verzoek kan niet online worden betaald" },
+    "unavailable": { "title": "Online betalen is niet beschikbaar", "body": "Je hebt niet betaald. Probeer het later opnieuw." },
+    "form-blocked": {
+      "title": "Het betaalformulier is niet geladen",
+      "body": "Je hebt niet betaald. Controleer je verbinding of zet je adblocker uit en probeer het opnieuw."
+    },
+    "not-started": { "title": "De betaling kon niet worden gestart", "body": "Je hebt niet betaald. Probeer het opnieuw." }
+  },
+  "missing": {
+    "not-found": {
+      "title": "Geen betaalverzoek gevonden",
+      "body": "Controleer of je de hele link hebt geopend. Er kan een stuk ontbreken."
+    },
+    "unavailable": { "title": "Online betalen is niet beschikbaar", "body": "Probeer deze link later opnieuw." },
+    "failed": { "title": "Betaalverzoek kon niet worden geladen", "body": "Controleer je verbinding en probeer het opnieuw." }
+  }
+}

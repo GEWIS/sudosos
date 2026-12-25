@@ -85,14 +85,31 @@ export function readDepositId(search: URLSearchParams) {
     : undefined;
 }
 
+const STRIPE_RETURN_PARAMS = ['payment_intent', 'payment_intent_client_secret', 'redirect_status'];
+
+const hasAnyParam = (url: URL, names: readonly string[]) => names.some((name) => url.searchParams.has(name));
+
+function publicPaymentUuid(pathname: string) {
+  const segment = /^\/pay\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (segment === undefined) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+}
+
+export function publicPaymentReturn(url: URL) {
+  const uuid = publicPaymentUuid(url.pathname);
+  const clientSecret = url.searchParams.get('payment_intent_client_secret');
+  return uuid && clientSecret ? { uuid, clientSecret } : undefined;
+}
+
 export function cleanPaymentReturn(url: URL) {
-  if (
-    url.pathname !== '/' ||
-    !['depositId', 'payment_intent', 'payment_intent_client_secret', 'redirect_status'].some((k) =>
-      url.searchParams.has(k),
-    )
-  )
-    return;
+  if (publicPaymentUuid(url.pathname) !== undefined) {
+    return hasAnyParam(url, STRIPE_RETURN_PARAMS) ? url.pathname : undefined;
+  }
+  if (url.pathname !== '/' || !hasAnyParam(url, ['depositId', ...STRIPE_RETURN_PARAMS])) return undefined;
   const id = readDepositId(url.searchParams);
   return id ? `/?depositId=${id}` : '/';
 }
