@@ -28,8 +28,7 @@ import { CreateUserRequest } from '../../../src/controller/request/user-request'
 import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import {
-  ConflictError, IllegalPaymentRequestTransitionError, InvalidStateTransitionError, NotFoundError,
-  OpenDepositsError, UnknownFinancialMutationCursorError,
+  ConflictError, InvalidStateTransitionError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError,
 } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
@@ -1605,11 +1604,11 @@ describe('UserService', async (): Promise<void> => {
     it('should skip a payment link that expires between listing and locking', async () => {
       const target = await createDeletedMember();
       const day = 86400000;
-      const expiring = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+      const expired = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
         for: target,
         createdBy: ctx.users[0],
         amount: DineroTransformer.Instance.from(1000),
-        expiresAt: new Date(Date.now() + day),
+        expiresAt: new Date(Date.now() - day),
       }));
       const stillPending = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
         for: target,
@@ -1618,19 +1617,18 @@ describe('UserService', async (): Promise<void> => {
         expiresAt: new Date(Date.now() + day),
       }));
 
-      const originalCancel = PaymentRequestService.prototype.cancelPaymentRequest;
-      sinon.stub(PaymentRequestService.prototype, 'cancelPaymentRequest').callsFake(function fakeCancel(
-        this: PaymentRequestService, request: PaymentRequest, cancelledBy: User, resolvedIntentIds?: number[],
-      ) {
-        if (request.id === expiring.id) {
-          return Promise.reject(new IllegalPaymentRequestTransitionError('cannot cancel request in state EXPIRED'));
-        }
-        return originalCancel.call(this, request, cancelledBy, resolvedIntentIds);
-      });
+      // The listing still saw the first link as pending; the locking read finds it expired.
+      sinon.stub(PaymentRequestService.prototype, 'getPaymentRequests').resolves([[expired, stillPending], 2]);
 
       const reopened = await new UserService().reopenUser(target.id, ctx.users[0]);
       expect(reopened.deleted).to.be.false;
       expect((await PaymentRequest.findOneByOrFail({ id: stillPending.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
+      expect((await PaymentRequest.findOneByOrFail({ id: expired.id })).cancelledAt).to.be.null;
+      const cancelEntries = (id: string) => AuditLogEntry.countBy({
+        action: AuditAction.PAYMENT_REQUEST_CANCEL, entityType: AuditEntityType.PAYMENT_REQUEST, entityId: id,
+      });
+      expect(await cancelEntries(expired.id)).to.equal(0);
+      expect(await cancelEntries(stillPending.id)).to.equal(1);
     });
 
     it('should keep the account closed when the audit entry cannot be saved', async () => {

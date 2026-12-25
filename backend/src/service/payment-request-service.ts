@@ -466,6 +466,11 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Payment intents of every payment request for the user that the payer may still
    * complete, whatever the request status: a late payment on an expired request settles.
+   *
+   * Unlike {@link stripe!StripeService.getOpenStripeDeposits | StripeService.getOpenStripeDeposits},
+   * this leaves out every succeeded intent. A payment link settles in the same transaction as that
+   * status, so one without a transfer was refused, for example because the account was deleted, and
+   * is refunded by hand. Counting it as open would block the account for good after reopening.
    * @param userId - The user that is the beneficiary of the requests.
    */
   public async getOpenPaymentIntentsOfUser(userId: number): Promise<StripePaymentIntent[]> {
