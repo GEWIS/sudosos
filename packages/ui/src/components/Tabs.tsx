@@ -252,7 +252,27 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
 
     sync(true);
 
+    const resizeObserver =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => {
+            sync(true);
+          })
+        : null;
+    resizeObserver?.observe(listEl);
+
+    const observedTabs = new WeakSet<Element>();
+    function observeTabs() {
+      if (!listEl || !resizeObserver) return;
+      for (const tab of listEl.querySelectorAll('[role="tab"]')) {
+        if (observedTabs.has(tab)) continue;
+        observedTabs.add(tab);
+        resizeObserver.observe(tab, { box: 'border-box' });
+      }
+    }
+    observeTabs();
+
     const mutationObserver = new MutationObserver(() => {
+      observeTabs();
       sync(false);
     });
     mutationObserver.observe(listEl, {
@@ -261,14 +281,6 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
       subtree: true,
       childList: true,
     });
-
-    const resizeObserver =
-      typeof ResizeObserver === 'function'
-        ? new ResizeObserver(() => {
-            sync(true);
-          })
-        : null;
-    resizeObserver?.observe(listEl);
 
     return () => {
       stopLoop();
