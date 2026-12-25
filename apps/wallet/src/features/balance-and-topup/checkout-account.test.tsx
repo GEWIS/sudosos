@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Checkout } from './components/Checkout';
+import walletEn from '../../locales/en.json';
+import walletNl from '../../locales/nl.json';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
 
@@ -18,7 +20,7 @@ vi.mock('@sudosos/api', async (original) => ({
 }));
 vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: hooks.stripe }));
 
-const i18n = createSudososI18n({ en: { 'balance-and-topup': en }, nl: { 'balance-and-topup': nl } });
+const i18n = createSudososI18n({ en: walletEn, nl: walletNl }, { en: { 'balance-and-topup': en }, nl: { 'balance-and-topup': nl } });
 const refetchUser = vi.fn();
 const refetchConfig = vi.fn();
 const account = (active: boolean) => ({ data: { id: 1, active }, isSuccess: true, refetch: refetchUser });

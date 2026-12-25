@@ -8,5 +8,15 @@
       "terms": "Algemene voorwaarden",
       "backToWallet": "Terug naar home"
     }
+  },
+  "checkout": {
+    "title": "Veilig betalen met Stripe",
+    "confirm": "Betaling bevestigen",
+    "confirming": "Bevestigen…",
+    "incomplete": "Controleer de betaalgegevens en probeer het opnieuw.",
+    "declined": "De betaling is geweigerd.",
+    "tryAnother": "Je hebt nog niet betaald. Probeer het opnieuw of kies een andere betaalmethode.",
+    "unknown": "We konden deze betaling niet controleren. Bekijk de status voordat je opnieuw betaalt.",
+    "check": "Betaling controleren"
   }
 }

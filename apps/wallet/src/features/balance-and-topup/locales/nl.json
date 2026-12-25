@@ -1,7 +1,6 @@
 {
   "welcome": "Welkom, {{name}}",
   "welcomeFallback": "Welkom",
-  "details": "Controleer de betaalgegevens en probeer het opnieuw.",
   "title": "Je saldo",
   "refresh": "Opnieuw proberen",
   "balanceError": "Saldo niet beschikbaar",
@@ -26,8 +25,6 @@
   "unknown": "We konden deze betaling niet controleren. Controleer de status voor je opnieuw opwaardeert.",
   "unavailable": "Opwaarderen niet beschikbaar",
   "retry": "Opnieuw proberen",
-  "confirm": "Betaling bevestigen",
-  "pay": "Veilig betalen met Stripe",
   "check": "Betaling controleren",
   "pending": "Lopende betalingen niet beschikbaar",
   "retryPending": "Lopende betalingen ophalen",
