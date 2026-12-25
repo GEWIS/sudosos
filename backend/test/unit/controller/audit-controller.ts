@@ -28,6 +28,7 @@ import User from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
 
@@ -187,6 +188,76 @@ describe('AuditController', () => {
       expect(entry.systemActor).to.equal(SystemActor.STRIPE);
       expect(byUser.systemActor).to.be.undefined;
       expect(ctx.specification.validateModel('PaginatedAuditLogEntryResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    describe('point of sale actors', () => {
+      async function createPointOfSale(name: string) {
+        const { pointOfSale } = await new PointOfSaleService().createPointOfSale({
+          name, useAuthentication: false, ownerId: ctx.admin.id, containers: [], cashierRoleIds: [],
+        }, ctx.admin);
+        return pointOfSale;
+      }
+
+      async function logAs(actor: User | SystemActor) {
+        await new AuditService().log(actor, {
+          action: AuditAction.TERMINAL_PAYMENT_CREATE,
+          entityType: AuditEntityType.TERMINAL_PAYMENT,
+          entityId: 1,
+        });
+      }
+
+      async function getEntries(): Promise<AuditLogEntryResponse[]> {
+        const res = await request(ctx.app)
+          .get('/audit-logs?entityType=TerminalPayment')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel('PaginatedAuditLogEntryResponse', res.body, false, true).valid).to.be.true;
+        return res.body.records;
+      }
+
+      it('should tell apart the entries of two points of sale, and only name those', async () => {
+        const bar = await createPointOfSale('Bar');
+        const stand = await createPointOfSale('Stand');
+        for (const actor of [bar.user, stand.user, ctx.localUser, SystemActor.STRIPE, bar.user]) {
+          await logAs(actor);
+        }
+
+        const entries = await getEntries();
+        expect(entries.map((e) => e.pointOfSale && { id: e.pointOfSale.id, name: e.pointOfSale.name })).to.deep.equal([
+          { id: bar.id, name: 'Bar' },
+          undefined,
+          undefined,
+          { id: stand.id, name: 'Stand' },
+          { id: bar.id, name: 'Bar' },
+        ]);
+        expect(entries[2]).to.not.have.property('pointOfSale');
+        expect(entries[0].actor).to.not.have.property('pos');
+      });
+
+      it('should still name a deleted point of sale', async () => {
+        const pointOfSale = await createPointOfSale('Closed bar');
+        await logAs(pointOfSale.user);
+        await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.admin);
+
+        const [entry] = await getEntries();
+        expect(entry.pointOfSale.id).to.equal(pointOfSale.id);
+        expect(entry.pointOfSale.name).to.equal('Closed bar');
+      });
+
+      it('should show the current name after a rename and keep the recorded actor name', async () => {
+        const pointOfSale = await createPointOfSale('Old name');
+        await logAs(pointOfSale.user);
+        const [before] = await getEntries();
+        await new PointOfSaleService().updatePointOfSale({
+          id: pointOfSale.id, revision: 1, name: 'New name', useAuthentication: false, containers: [], cashierRoleIds: [],
+        }, ctx.admin);
+
+        const entries = await getEntries();
+        expect(entries).to.have.length(1);
+        expect(entries[0].pointOfSale.name).to.equal('New name');
+        expect(entries[0].actorName).to.equal(before.actorName);
+      });
     });
 
     it('should return an HTTP 403 if not admin', async () => {
