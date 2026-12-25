@@ -146,7 +146,7 @@ Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `P
 **Transfer detail (`/backoffice/transactions-transfers/transfers/$transferId`)**
 
 - Heading `"Transfer #<id>"`. Amount, from, to (`"Outside SudoSOS"` for an empty side), description, date, VAT group when set, category.
-- Source card for linked transfers, naming the record and linking to its slice when available (for a terminal payment, the paid transaction's detail here).
+- Source card for linked transfers, naming the record and linking to its detail page (for a terminal payment, the paid transaction's detail here; for administrative costs, their list). The links extend the breadcrumb trail, so the record leads back to this transfer.
 - History card from `GET /audit-logs?entityType=Transfer&entityId=<id>` when `can('get', 'all', 'AuditLog', '*')`.
 - `"Download PDF"` (`GET /transfers/:id/pdf`) for every transfer type except reversals, which have no document (`400 DECORATED_TRANSFER`); `TransferPdfService` renders the generic balance-transfer receipt for linked transfers too.
 - The source card links a reversed transfer to its reversal and a reversal to its original.

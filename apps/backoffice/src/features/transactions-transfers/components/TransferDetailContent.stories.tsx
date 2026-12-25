@@ -13,6 +13,7 @@ const onOpenDelete = fn();
 const defaultArgs: TransferDetailContentProps = {
   state: 'loaded',
   transfer: SAMPLE_TRANSFERS[0],
+  trail: [],
   auditState: 'loaded',
   auditEntries: [],
   historyNames: { users: new Map(), products: new Map(), pointsOfSale: new Map() },

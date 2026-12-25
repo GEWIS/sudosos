@@ -23,6 +23,7 @@ const onOpenDelete = fn();
 const defaultArgs: TransactionDetailContentProps = {
   state: 'loaded',
   transaction: SAMPLE_TRANSACTION,
+  trail: [],
   posRevisionState: 'loaded',
   posRevision: SAMPLE_POS_REVISION,
   invoicesState: 'loaded',

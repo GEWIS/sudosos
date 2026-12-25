@@ -2,7 +2,10 @@ import { useAuditLogEntries, useDeleteTransfer, useSession, useTransfer } from '
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
+import {
+  BackofficeBreadcrumb,
+  useBackofficeBreadcrumbTrail,
+} from '../../../layouts/BackofficeBreadcrumb';
 import { crumbKey } from '../../../layouts/breadcrumb.pure';
 import { DeleteTransferDialog } from '../components/DeleteTransferDialog';
 import { TransferDetailContent, type TransferDetailState } from '../components/TransferDetailContent';
@@ -52,17 +55,19 @@ export function TransferDetailView() {
           params: { transferId: String(transferId) },
         })
       : undefined;
+  const fallbackCrumb = {
+    label: t('title'),
+    to: '/transactions-transfers',
+    search: { tab: 'transfers' },
+  };
+  const trail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
 
   return (
     <>
       <BackofficeBreadcrumb
         current={state === 'loaded' ? t('transferDetail.heading', { id: transferId }) : undefined}
         currentKey={currentCrumbKey}
-        fallback={{
-          label: t('title'),
-          to: '/transactions-transfers',
-          search: { tab: 'transfers' },
-        }}
+        fallback={fallbackCrumb}
         isLoading={state === 'loading'}
         proofMask
       />
@@ -82,6 +87,7 @@ export function TransferDetailView() {
         pdfFailed={pdf.failed}
         pdfPending={pdf.pending}
         state={state}
+        trail={trail}
         transfer={transfer}
       />
       {deleteOpen && transfer ? (

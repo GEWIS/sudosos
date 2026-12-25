@@ -13,7 +13,10 @@ import {
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
+import {
+  BackofficeBreadcrumb,
+  useBackofficeBreadcrumbTrail,
+} from '../../../layouts/BackofficeBreadcrumb';
 import { crumbKey } from '../../../layouts/breadcrumb.pure';
 import { CorrectionDialog } from '../components/CorrectionDialog';
 import { DeleteTransactionDialog } from '../components/DeleteTransactionDialog';
@@ -125,6 +128,12 @@ export function TransactionDetailView() {
           params: { transactionId: String(transactionId) },
         })
       : undefined;
+  const fallbackCrumb = {
+    label: t('title'),
+    to: '/transactions-transfers',
+    search: { tab: 'transactions' },
+  };
+  const trail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
 
   return (
     <>
@@ -133,11 +142,7 @@ export function TransactionDetailView() {
           state === 'loaded' ? t('transactionDetail.heading', { id: transactionId }) : undefined
         }
         currentKey={currentCrumbKey}
-        fallback={{
-          label: t('title'),
-          to: '/transactions-transfers',
-          search: { tab: 'transactions' },
-        }}
+        fallback={fallbackCrumb}
         isLoading={state === 'loading'}
         proofMask
       />
@@ -169,6 +174,7 @@ export function TransactionDetailView() {
         posRevisionState={posRevisionState}
         sellerPayoutWarnings={warnings}
         state={state}
+        trail={trail}
         transaction={transaction}
       />
 
