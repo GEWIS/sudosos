@@ -197,33 +197,11 @@ export class BackofficeTransactionsTransfersDriver extends BackofficeDriver {
     return this.field('Until');
   }
 
-  public openDateRangeButton(): Locator {
-    return this.driverPage.getByRole('button', { name: 'Open date picker', exact: true });
-  }
-
   public async selectDateRange(startIso: string, endIso: string): Promise<void> {
-    await this.openDateRangeButton().click();
-    const dialog = this.dialog('Select period');
-    await expect(dialog).toBeVisible();
-
-    const goToMonth = async (iso: string) => {
-      const [targetYear, targetMonth] = iso.split('-').map(Number) as [number, number];
-      for (let attempt = 0; attempt < 48; attempt += 1) {
-        const monthKey = await dialog.getByTestId('date-range-month').getAttribute('data-month');
-        if (!monthKey) throw new Error('Date range picker has no visible month');
-        const [year, month] = monthKey.split('-').map(Number) as [number, number];
-        const delta = (targetYear - year) * 12 + (targetMonth - month);
-        if (delta === 0) return;
-        await dialog.getByRole('button', { name: delta < 0 ? 'Previous month' : 'Next month', exact: true }).click();
-      }
-      throw new Error(`Could not navigate date range picker to ${iso}`);
-    };
-
-    await goToMonth(startIso);
-    await dialog.locator(`[data-date="${startIso}"]`).click();
-    await goToMonth(endIso);
-    await dialog.locator(`[data-date="${endIso}"]`).click();
-    await expect(dialog).toBeHidden();
+    await this.fromDateField().fill(startIso.split('-').reverse().join('/'));
+    await expect.poll(() => this.searchParam('since')).toBe(startIso);
+    await this.untilDateField().fill(endIso.split('-').reverse().join('/'));
+    await expect.poll(() => this.searchParam('until')).toBe(endIso);
   }
 
   public transferCheckbox(id: number): Locator {
