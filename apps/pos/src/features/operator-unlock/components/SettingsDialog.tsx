@@ -1,6 +1,5 @@
 import type { CardReader, HomeTillInfo, PointOfSaleResponse } from '@sudosos/api';
 import {
-  Alert,
   Badge,
   Button,
   Dialog,
@@ -8,12 +7,12 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  Skeleton,
 } from '@sudosos/ui';
 import { CreditCard, LoaderCircle, Nfc } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Unlock } from '../hooks/useUnlock';
 import { RefusalNotice } from './RefusalNotice';
+import { SwitchTillPicker } from './SwitchTillPicker';
 import { UnlockPad } from './UnlockPad';
 
 export interface SettingsDialogProps {
@@ -77,8 +76,13 @@ export function SettingsDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-h-[90dvh] max-w-xl gap-6 overflow-y-auto rounded-xl p-8"
+        className="max-h-[90dvh] max-w-2xl gap-6 overflow-y-auto rounded-xl p-8 outline-none"
         closeLabel={t('operator-unlock.settings.close')}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        tabIndex={-1}
       >
         {confirmingUnpair ? (
           <>
@@ -156,73 +160,16 @@ export function SettingsDialog({
                   </div>
                 ) : null}
                 {inOrgan ? (
-                  <div className="flex flex-col gap-3">
-                    <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-                      {t('operator-unlock.settings.switchHeading')}
-                    </h2>
-                    {switchFailed ? (
-                      <Alert variant="destructive">
-                        {t('operator-unlock.settings.switchFailed')}
-                      </Alert>
-                    ) : null}
-                    <div
-                      className="flex h-72 flex-col gap-2 overflow-y-auto pr-1"
-                      data-testid="settings-tills-area"
-                    >
-                      {isError ? (
-                        <div className="flex flex-col items-start gap-4 rounded-lg border border-destructive/30 bg-destructive-bg p-5">
-                          <p className="text-lg font-medium text-foreground">
-                            {t('operator-unlock.settings.loadFailed')}
-                          </p>
-                          <Button
-                            className="h-12 px-5 text-base transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
-                            onClick={onRetry}
-                            variant="secondary"
-                          >
-                            {t('operator-unlock.settings.retry')}
-                          </Button>
-                        </div>
-                      ) : tills === undefined ? (
-                        <div className="flex flex-col gap-2" role="status">
-                          <span className="sr-only">{t('operator-unlock.settings.loading')}</span>
-                          {[0, 1, 2, 3].map((row) => (
-                            <Skeleton className="h-16 w-full rounded-lg" key={row} />
-                          ))}
-                        </div>
-                      ) : tills.length === 0 ? (
-                        <p className="py-4 text-lg text-muted-foreground">
-                          {t('operator-unlock.settings.empty')}
-                        </p>
-                      ) : (
-                        tills.map((till) => {
-                          const isCurrent = till.id === currentTillId;
-                          const isPending = switchingId === till.id;
-                          return (
-                            <Button
-                              aria-current={isCurrent ? 'true' : undefined}
-                              className="h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
-                              disabled={isCurrent || isBusy}
-                              key={till.id}
-                              onClick={() => onSwitch(till.id)}
-                              variant={isCurrent ? 'secondary' : 'outline'}
-                            >
-                              <span className="min-w-0 truncate">{till.name}</span>
-                              {isCurrent ? (
-                                <Badge className="shrink-0" variant="secondary">
-                                  {t('operator-unlock.settings.current')}
-                                </Badge>
-                              ) : isPending ? (
-                                <LoaderCircle
-                                  aria-hidden="true"
-                                  className="size-5 shrink-0 motion-safe:animate-spin"
-                                />
-                              ) : null}
-                            </Button>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
+                  <SwitchTillPicker
+                    currentTillId={currentTillId}
+                    disabled={isBusy}
+                    isError={isError}
+                    onRetry={onRetry}
+                    onSwitch={onSwitch}
+                    switchFailed={switchFailed}
+                    switchingId={switchingId}
+                    tills={tills}
+                  />
                 ) : null}
                 {hasMultipleReaders && cardReaders && onSelectReader ? (
                   <div className="flex flex-col gap-3" data-testid="settings-readers-area">
