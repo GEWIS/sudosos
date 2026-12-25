@@ -225,22 +225,23 @@ export const VerifyingCancel: Story = {
   },
 };
 
-export const Paid: Story = {
+export const ChargedAnyway: Story = {
   render: () =>
     cardStory({
       at: 'paid',
       reader: barReader,
       paymentId: 55,
       totalCents: 1335,
+      afterCancel: true,
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Card payment received');
+    await expect(canvas.getByRole('alert')).toHaveTextContent('The card was charged anyway');
     await expect(canvas.getByRole('button', { name: 'Done' })).toBeVisible();
   },
 };
 
-export const PaidDark: Story = { ...Paid, globals: { mode: 'dark' } };
+export const ChargedAnywayDark: Story = { ...ChargedAnyway, globals: { mode: 'dark' } };
 
 const sameSpotStates: CardPaymentViewState[] = [
   { at: 'sending', reader: barReader, cashier: alice, totalCents: 1335, paymentId: null },
@@ -254,7 +255,7 @@ const sameSpotStates: CardPaymentViewState[] = [
     timedOut: false,
   },
   { at: 'declined', reader: barReader, cashier: alice, paymentId: 55, totalCents: 1335 },
-  { at: 'paid', reader: barReader, paymentId: 55, totalCents: 1335 },
+  { at: 'paid', reader: barReader, paymentId: 55, totalCents: 1335, afterCancel: true },
 ];
 
 export const EveryStateKeepsItsPlace: Story = {

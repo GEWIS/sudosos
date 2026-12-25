@@ -8,7 +8,7 @@ import {
   type PointOfSaleWithContainersResponse,
   type TransactionResponse,
 } from '@sudosos/api';
-import { useCountdown, useLatest, useRepeat, useSound } from '@sudosos/ui';
+import { useLatest, useRepeat, useSound } from '@sudosos/ui';
 import { useRef, useState } from 'react';
 import { cartTotalCents } from './cart.pure';
 import type { Order } from './order.pure';
@@ -33,13 +33,17 @@ import {
 } from './terminal-payment.pure';
 
 const WAIT_TICK_MS = 1_000;
-const PAID_AUTO_CLOSE_SECONDS = 2;
+
+export type PaidCard = Pick<
+  Extract<TerminalPaymentState, { at: 'paid' }>,
+  'paymentId' | 'totalCents' | 'afterCancel'
+>;
 
 export interface UseCardPaymentOptions {
   pointOfSale: PointOfSaleWithContainersResponse;
   order: Order;
   hasBuyer: boolean;
-  onPaid: (transaction?: TransactionResponse) => void;
+  onPaid: (paid: PaidCard, transaction?: TransactionResponse) => void;
   onInvalidOrder: (isPaying: () => boolean) => void;
   onWorkChange: (active: boolean) => void;
 }
@@ -61,6 +65,7 @@ export function useCardPayment({
   const failedSound = useSound('/sounds/sale-failed.wav');
   const [state, setState] = useState<TerminalPaymentState>(IDLE_CARD_PAYMENT);
   const stateRef = useRef(state);
+  const [closedByAnswerAt, setClosedByAnswerAt] = useState<number | null>(null);
   const readContext = useLatest({
     pointOfSale,
     order,
@@ -71,18 +76,24 @@ export function useCardPayment({
     onWorkChange,
   });
 
+  const show = (next: TerminalPaymentState) => {
+    stateRef.current = next;
+    setState(next);
+  };
+
   const transition = (next: TerminalPaymentState, paidTransaction?: TransactionResponse) => {
     const prev = stateRef.current;
     if (next === prev) return;
-    stateRef.current = next;
-    setState(next);
+    const needsScreen = next.at !== 'paid' || next.afterCancel;
+    const shown = needsScreen ? next : IDLE_CARD_PAYMENT;
+    show(shown);
+    if (shown.at === 'idle') setClosedByAnswerAt(performance.now());
 
     const { onPaid: handlePaid, onWorkChange: handleWorkChange } = readContext();
 
-    if (prev.at !== 'paid' && next.at === 'paid') {
+    if (next.at === 'paid') {
       recordedSound.play();
-      handlePaid(paidTransaction);
-      handleWorkChange(true);
+      handlePaid(next, paidTransaction);
       return;
     }
 
@@ -107,12 +118,6 @@ export function useCardPayment({
 
   useRepeat(awaitsAnswer(state) ? WAIT_TICK_MS : null, () => {
     transition(applyTerminalPaymentTick(stateRef.current, Date.now()));
-  });
-
-  useCountdown({
-    running: state.at === 'paid',
-    from: PAID_AUTO_CLOSE_SECONDS,
-    onZero: () => transition(finishPaidState(stateRef.current)),
   });
 
   const runStart = async (paymentId: number, readerId: string) => {
@@ -196,12 +201,20 @@ export function useCardPayment({
     else void runCreateAndStart(next.reader, next.cashier);
   };
 
+  const closeByTap = (next: TerminalPaymentState) => {
+    show(next);
+    readContext().onWorkChange(false);
+  };
+
   const cancel = () => {
     const current = stateRef.current;
     const next = cancelCardPaymentState(current);
     if (next === current) return;
+    if (next.at !== 'cancelling') {
+      closeByTap(next);
+      return;
+    }
     transition(next);
-    if (next.at !== 'cancelling') return;
     const { paymentId } = next;
     void (async () => {
       const outcome = await actions.cancel(paymentId);
@@ -225,7 +238,7 @@ export function useCardPayment({
   const close = () => {
     const current = stateRef.current;
     if (current.at === 'paid') {
-      transition(finishPaidState(current));
+      closeByTap(finishPaidState(current));
       return;
     }
     if (
@@ -233,7 +246,7 @@ export function useCardPayment({
       current.at === 'picking-cashier' ||
       current.at === 'refused'
     ) {
-      transition(IDLE_CARD_PAYMENT);
+      closeByTap(IDLE_CARD_PAYMENT);
     }
   };
 
@@ -244,6 +257,7 @@ export function useCardPayment({
     refetchReaders,
     canPayByCard: !selfService && readers.length > 0,
     isActive: state.at !== 'idle',
+    closedByAnswerAt,
     begin,
     pickReader,
     pickCashier,

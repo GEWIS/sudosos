@@ -56,7 +56,8 @@ function markStatus(state: CardPaymentViewState): StatusMarkStatus {
 export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymentViewProps) {
   const { t, i18n } = useTranslation();
 
-  const isError = state.at === 'declined' || state.at === 'start-failed';
+  const isAlert =
+    state.at === 'declined' || state.at === 'start-failed' || state.at === 'paid';
   const showRetry =
     state.at === 'declined' ||
     state.at === 'start-failed' ||
@@ -79,7 +80,7 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
       case 'verifying-cancel':
         return t('checkout.card.verifyingCancel');
       case 'paid':
-        return t('checkout.card.paid');
+        return t('checkout.card.chargedAnyway');
     }
   })();
 
@@ -89,6 +90,8 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
         return state.timedOut ? t('checkout.card.timedOut') : t('checkout.card.tapOrInsert');
       case 'verifying-cancel':
         return t('checkout.card.verifyingCancelHint');
+      case 'paid':
+        return t('checkout.card.chargedAnywayHint');
       default:
         return null;
     }
@@ -113,7 +116,7 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
       />
       <div
         className="flex max-w-xl flex-col items-center gap-2 text-balance"
-        role={isError ? 'alert' : 'status'}
+        role={isAlert ? 'alert' : 'status'}
       >
         <p
           className="text-2xl leading-9 font-semibold text-foreground motion-safe:animate-[sudosos-notice-rise_var(--duration-spring)_var(--ease-spring)_both]"

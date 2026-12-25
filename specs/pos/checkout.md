@@ -226,9 +226,9 @@ The cashier picker lists `GET /points-of-sale/:id/associates`. It leaves out `ow
 
 1. With an order and no buyer on a staffed till, the card button opens the cashier picker, then sends the amount to the card reader.
 2. The dialog follows the payment: sending, waiting for the card, paid, declined, cancelled. It uses the room `terminal_payment:{id}:updates` and asks for the state every 5 seconds as well.
-3. Declined offers "Try again" on the same payment, and "Cancel". Paid and declined share one look: the same round mark, drawn as a tick or a cross, and nothing moves when the state changes.
+3. Declined offers "Try again" on the same payment, and "Cancel". The mark, amount and text keep their place when the state changes.
 4. Cancel keeps the order. **If cancelling fails for any reason, the card may have been charged just before.** The till then loads the payment and keeps following it until it is `paid` or `cancelled`. The server answers `409` or `500` in that case, depending on timing (`terminal-payment-controller.ts:313-330`, `terminal-payment-service.ts:355-366`). When that is still not known after 60 seconds, "Try again" and "Cancel" come back.
-5. The order is cleared only when the state is `paid`.
+5. The order is cleared only when the state is `paid`. The till then returns to the products at once and says "Card payment received: €13.35" for 5 seconds or until the next product, like a balance sale. When the cashier had tried to cancel, a full screen says that the card was charged anyway. It stays until they tap "Done", so the guest is not charged twice.
 6. An order that is refused with `400` is handled like a refused balance sale: the till reloads its products, takes out what is gone and says which.
 7. After a reload during a payment, the till does not know about it any more. The sale still appears in the history when it is paid.
 
@@ -339,7 +339,7 @@ Tests live in `e2e/specs/pos/checkout.spec.ts` and run in both POS profiles, unl
 - **Actor:** cashier with a guest
 - **Precondition (Scenario CLI):** "Borrel" has one simulated card reader that declines the first card.
 - **Action:** The cashier enters €13.35, taps the card button and their name, and tries again after the refusal.
-- **Visible outcome:** The dialog shows the refusal, then that it was paid. The order empties only then. Both tills show "Card payment, €13.35".
+- **Visible outcome:** The dialog shows the refusal. Once it is paid, the products return and a message says "Card payment received: €13.35". The order empties only then. Both tills show "Card payment, €13.35".
 - **Backend side effect:** One transaction on the account of the point of sale, whose balance did not change.
 
 ### Story S15: a sale can be heard

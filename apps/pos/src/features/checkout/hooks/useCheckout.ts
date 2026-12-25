@@ -84,7 +84,7 @@ export function useCheckout({
   );
 
   const { latest: latestDraft, change, send } = drafts;
-  const { order, sale, attempt, cashierName, removed, stopped } = drafts.draft;
+  const { order, sale, attempt, cashierName, removed, stopped, paidByCard } = drafts.draft;
   const hasProducts = order.lines.length > 0;
   const pointOfSale = hasProducts && order.pointOfSale ? order.pointOfSale : current;
   const categories = categoriesOf(pointOfSale);
@@ -123,7 +123,7 @@ export function useCheckout({
   const panel: SalesPanel | { shows: 'order' } =
     shows === 'order' ? { shows } : { shows, sales, failed: salesFailed, live, updatedAt };
 
-  const close = () => send({ type: 'close' });
+  const close = () => change({ ...drafts.next({ type: 'close' }), paidByCard: null });
   const readBuyer = useLatest({ picked, lockedBuyer, buyerId, isChargingOther, reloadBuyer });
 
   const { newBalanceCents, startSale, refuseInvalid, stopChecking } = useSale({
@@ -160,9 +160,13 @@ export function useCheckout({
     pointOfSale,
     order,
     hasBuyer: buyer !== null,
-    onPaid: (transaction) => {
+    onPaid: ({ paymentId, totalCents, afterCancel }, transaction) => {
       const latest = latestDraft();
-      change(emptyDraft(latest.cover));
+      change({
+        ...emptyDraft(latest.cover),
+        paidByCard: afterCancel ? null : { paymentId, totalCents },
+      });
+      if (afterCancel) setWork('order');
       setPicked(readBuyer().lockedBuyer);
       if (transaction) tillSales.add(cardPosSaleOf(transaction));
     },
@@ -186,6 +190,8 @@ export function useCheckout({
     selfService ? () => leave() : close,
     sale.at === 'recorded' ? sale.sale.id : undefined,
   );
+
+  useRotationTimer(paidByCard ? MESSAGE_MS : null, close, paidByCard?.paymentId);
 
   const canEditOrder =
     mayChangeOrder(sale) && !(selfService && sale.at === 'recorded') && !cardPayment.isActive;
@@ -214,6 +220,7 @@ export function useCheckout({
     newBalanceCents,
     removed,
     stopped,
+    paidByCard,
 
     add: ({ containerId, productId }: Pick<CartLine, 'containerId' | 'productId'>): boolean => {
       if (cardPayment.isActive) return false;
@@ -236,7 +243,13 @@ export function useCheckout({
         }));
         return false;
       }
-      change({ ...latest, order: next, sale: orderingAfter(latest.sale), stopped: null });
+      change({
+        ...latest,
+        order: next,
+        sale: orderingAfter(latest.sale),
+        stopped: null,
+        paidByCard: null,
+      });
       return true;
     },
 

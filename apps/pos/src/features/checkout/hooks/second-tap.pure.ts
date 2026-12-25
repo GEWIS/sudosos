@@ -9,3 +9,10 @@ export function isSecondTap(first: Tap, second: Tap): boolean {
     Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY) <= SECOND_TAP_PX
   );
 }
+
+export function isMeantForClosedScreen(
+  closedAt: number | null,
+  tap: Pick<Tap, 'timeStamp'>,
+): boolean {
+  return closedAt !== null && tap.timeStamp - closedAt <= SECOND_TAP_MS;
+}

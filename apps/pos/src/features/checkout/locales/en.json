@@ -117,7 +117,9 @@
     "cancelling": "Cancelling payment...",
     "verifyingCancel": "Checking whether the card was charged...",
     "verifyingCancelHint": "Cancel could not finish. Checking reader status.",
-    "paid": "Card payment received",
+    "paid": "Card payment received: {{amount}}",
+    "chargedAnyway": "The card was charged anyway",
+    "chargedAnywayHint": "The cancel came too late. The guest has paid.",
     "tryAgain": "Try again",
     "cancel": "Cancel",
     "done": "Done"

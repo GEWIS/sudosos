@@ -179,6 +179,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Every other refusal ends the check.** The server looks up the key first, so it would have found a saved sale. A broken request is refused before that, but then the same first request was refused too (`sale-state.pure.ts`).
 - **An answer carries the key of its attempt.** A late answer to another attempt changes nothing, whatever it says (`sale-state.pure.ts`).
 - **`since` is set once, when the till starts checking.** A new answer would otherwise restart the 15 seconds of a self-service till (`sale-state.pure.ts`).
+- **For half a second after an answer closes the card payment, the left side ignores taps.** A tap on "Cancel" that comes just too late would otherwise add a product and hide that the card was paid. A close by the cashier's own tap does not count, so their next tap works at once (`CheckoutView.tsx`, `second-tap.pure.ts`, `useCardPayment.ts`).
 - **A sale can only be sent from the cashier picker or the last second of the countdown.** A second tap on a name therefore sends nothing (`sale-state.pure.ts`).
 - **`attemptFor` compares the same fields as `requestFingerprint` in the backend.** The order of the lines does not count there either. An unchanged order keeps its key after a refusal. Change both together (`sale-request.pure.ts`).
 - **A new order must start without a previous attempt.** The same products for the same buyer would otherwise reuse the key, and the server would return the first sale and record nothing (`sale-request.pure.ts`).
@@ -203,6 +204,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Products that are gone are named also after the cashier closed the notice.** They leave the order then, and that must not go unseen. While a next sale runs nothing is taken out (`useSale.ts`).
 - **A "declined" is ignored while a card payment is sent again.** The server still names the previous attempt until the reader has the new one, and the answer to the start decides (`terminal-payment.pure.ts`).
 - **One `StatusMark` stays mounted through a card payment.** Its colour changes and the tick or cross is drawn in place, and the lines for the hint and the buttons keep their height when empty, so the screen does not jump (`StatusMark.tsx`, `CardPaymentView.tsx`).
+- **A card charged after a failed cancel counts as an open order until "Done".** The till may then lock, but keeps the screen for whoever signs in. As a finished sale the lock would drop it, and as a running sale the till would never lock (`useCheckout.ts`).
 - **A start without an answer goes on when the server says "processing".** The request can have reached the reader after the till gave up on it (`terminal-payment.pure.ts`).
 - **`useReloadPointOfSale` cancels an older request first.** That request can still answer with the products from before the refusal (`points-of-sale.ts`).
 - **The buyer is loaded again after every outcome.** Another till can have changed their balance (`useSale.ts`).
