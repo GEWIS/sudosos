@@ -2,7 +2,7 @@ import { cn, EmptyState } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { LedgerEntry, LedgerKey, UnreadableEntry } from '../describe.pure';
 import { groupByDay } from '../group.pure';
-import { useLedgerTranslation } from '../i18n';
+import { useLedgerTranslation, type LedgerAudience } from '../i18n';
 import { ledgerRowInset, LedgerRow } from './LedgerRow';
 
 const columns = 'grid grid-cols-[minmax(0,1fr)_max-content] gap-x-3';
@@ -10,6 +10,7 @@ const sharedColumns = 'col-span-full grid grid-cols-subgrid';
 
 export interface LedgerListProps {
   entries: Array<LedgerEntry | UnreadableEntry>;
+  audience?: LedgerAudience;
   onOpen?: (key: LedgerKey) => void;
   alignToCard?: boolean;
   grouped?: boolean;
@@ -19,7 +20,7 @@ export interface LedgerListProps {
   timeZone?: string;
 }
 
-export function LedgerList({ entries, onOpen, alignToCard, grouped = true, dayHeadingLevel = 3, label, now, timeZone }: LedgerListProps) {
+export function LedgerList({ entries, audience, onOpen, alignToCard, grouped = true, dayHeadingLevel = 3, label, now, timeZone }: LedgerListProps) {
   const t = useLedgerTranslation();
   const { i18n } = useTranslation();
 
@@ -30,7 +31,7 @@ export function LedgerList({ entries, onOpen, alignToCard, grouped = true, dayHe
     return (
       <ul aria-label={label} className={`${listColumns} divide-y divide-border`} data-ledger-list="">
         {entries.map((entry) => (
-          <LedgerRow key={entry.key} entry={entry} onOpen={onOpen} showDate timeZone={timeZone} />
+          <LedgerRow key={entry.key} entry={entry} audience={audience} onOpen={onOpen} showDate timeZone={timeZone} />
         ))}
       </ul>
     );
@@ -60,7 +61,7 @@ export function LedgerList({ entries, onOpen, alignToCard, grouped = true, dayHe
             )}
             <ul className={`${sharedColumns} divide-y divide-border`}>
               {group.entries.map((entry) => (
-                <LedgerRow key={entry.key} entry={entry} onOpen={onOpen} timeZone={timeZone} />
+                <LedgerRow key={entry.key} entry={entry} audience={audience} onOpen={onOpen} timeZone={timeZone} />
               ))}
             </ul>
           </section>

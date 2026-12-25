@@ -47,22 +47,22 @@ function finesTotalCents(fines: readonly FineResponse[]) {
   return fines.reduce((total, fine) => total + fine.amount.amount, 0);
 }
 
-function waiverNote(entryCents: number, fines: readonly FineResponse[], t: LedgerTranslate) {
-  if (fines.length === 0) return t('detail.finesWaived');
-  return entryCents >= finesTotalCents(fines) ? t('detail.finesWaivedFull') : t('detail.finesWaivedPart');
+function waiverNoteKey(entryCents: number, fines: readonly FineResponse[]) {
+  if (fines.length === 0) return 'detail.finesWaived';
+  return entryCents >= finesTotalCents(fines) ? 'detail.finesWaivedFull' : 'detail.finesWaivedPart';
 }
 
-function ChargesAmountNote({ entry, transfer }: KindDetailProps) {
+function ChargesAmountNote({ entry, transfer, audience }: KindDetailProps) {
   const t = useLedgerTranslation();
   switch (entry.kind) {
     case 'fine':
-      return entry.cents === 0 ? <Note>{t('detail.fineZero')}</Note> : null;
+      return entry.cents === 0 ? <Note>{t('detail.fineZero', { context: audience })}</Note> : null;
     case 'finesWaived':
-      return <Note>{waiverNote(entry.cents, transfer?.waivedFines?.fines ?? [], t)}</Note>;
+      return <Note>{t(waiverNoteKey(entry.cents, transfer?.waivedFines?.fines ?? []), { context: audience })}</Note>;
     case 'invoice':
-      return <Note>{t('detail.invoiceCredited')}</Note>;
+      return <Note>{t('detail.invoiceCredited', { context: audience })}</Note>;
     case 'invoiceCredit':
-      return <Note>{t('detail.invoiceCreditTaken')}</Note>;
+      return <Note>{t('detail.invoiceCreditTaken', { context: audience })}</Note>;
     default:
       return null;
   }
@@ -103,10 +103,14 @@ function ReversedInvoice({ transfer, onOpenEntry }: { transfer: TransferResponse
   );
 }
 
-function chargeSections({ entry, transfer, language, formatDate, onOpenEntry }: KindDetailProps, t: LedgerTranslate): Section[] {
+function chargeSections(
+  { entry, audience, transfer, language, formatDate, onOpenEntry }: KindDetailProps,
+  t: LedgerTranslate,
+): Section[] {
   if (!transfer) return [];
   switch (entry.kind) {
     case 'fine':
+      if (audience === 'staff') return [];
       return [
         { label: t('detail.fineWhy'), value: t('detail.fineWhyText'), tone: 'lead' },
         { label: t('detail.fineAvoid'), value: t('detail.fineAvoidText'), tone: 'tip' },
@@ -124,6 +128,7 @@ function chargeSections({ entry, transfer, language, formatDate, onOpenEntry }: 
       ];
     }
     case 'inactivityFee':
+      if (audience === 'staff') return [];
       return [
         { label: t('detail.inactivityWhy'), value: t('detail.inactivityWhyText'), tone: 'lead' },
         { label: t('detail.inactivityAvoid'), value: t('detail.inactivityAvoidText'), tone: 'tip' },
@@ -143,7 +148,9 @@ function chargeSections({ entry, transfer, language, formatDate, onOpenEntry }: 
             <>
               <span className="font-semibold">{t('detail.reversed')}</span>
               {'\n'}
-              {reference ? t('detail.invoiceReversedText', { reference }) : t('detail.invoiceReversedTextUnnamed')}
+              {reference
+                ? t('detail.invoiceReversedText', { reference, context: audience })
+                : t('detail.invoiceReversedTextUnnamed', { context: audience })}
             </>
           ),
           tone: 'tip',

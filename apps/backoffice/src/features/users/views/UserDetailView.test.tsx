@@ -1365,6 +1365,7 @@ describe('UserLedgerTab', () => {
     });
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
     expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('so the balance did not change');
 
     const linkedPurchaseButton = [...(dialog?.querySelectorAll('button') ?? [])].find((btn) =>
       btn.textContent?.includes('Purchase #1'),

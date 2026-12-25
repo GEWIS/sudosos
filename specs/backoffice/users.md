@@ -132,7 +132,7 @@ Follows the backoffice density principles in `docs/design/DESIGN.md`: desktop-fi
         - Disabled when `user.id === session.user.id` (`"You cannot delete your own account."`) or when balance is loaded and non-zero (`"Balance must be EUR 0.00 before deleting."`) or when balance permission is absent (`"Check that balance is EUR 0.00 before deleting."`).
         - Confirmation dialog requires explicit confirm and warns the account will be permanently archived (and advises unlinking any NFC card first while `BE-deleted-user-nfc-wedge` is open).
   - **Ledger** (shown when `can('get', relation, 'Transaction', '*') && can('get', relation, 'Transfer', '*')`):
-    - Reuses `@sudosos/ledger` (`LedgerList`, `LedgerEntryDialog`, `LedgerListSkeleton`) with month filter (`?month=`) and pagination (`?lpage=`).
+    - Reuses `@sudosos/ledger` (`LedgerList`, `LedgerEntryDialog`, `LedgerListSkeleton`) with month filter (`?month=`) and pagination (`?lpage=`), with `audience="staff"`: entries state facts about the account and leave out the explanations written for its holder ([Entry detail frame](../wallet/activity.md#entry-detail-frame)).
     - Supports both buyer accounts (`from.id === userId`) and organ seller accounts (`subTransactions[].to.id === userId`) when opening purchase/sale receipt details (`N4` / `BE-transaction-get-relation-seller`).
   - **Members** (shown only when `user.type === 'ORGAN'`):
     - Paginated `DataTable` from `GET /users/:id/members` (`?mpage=`): Name (linking to `/backoffice/users/$memberId`), Member ID, Email (gated by `can('get', relation, 'User', 'email')`, matching `controller/user-controller.ts:813`), Status. Note: `"Organ membership is synced from AD every 15 minutes."`

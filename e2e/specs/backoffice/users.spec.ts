@@ -764,7 +764,7 @@ test.describe('backoffice/users', () => {
     await expect(organReceipt.getByText('Bitterballen', { exact: true })).toBeVisible();
     await expect(organReceipt.getByTestId('purchase-total')).toHaveText(moneyPattern(250));
     await expect(
-      organReceipt.getByText("This entry no longer exists or isn't yours"),
+      organReceipt.getByText("This entry no longer exists or isn't on this account"),
     ).toHaveCount(0);
 
     await driver.saveProofScreenshot('backoffice-users-s6-organ-ledger-detail.png');
@@ -1140,7 +1140,7 @@ test.describe('backoffice/users', () => {
     await expect(saleDialog).toBeVisible();
     await expect(saleDialog.getByText('BAC Cola', { exact: true })).toBeVisible();
     await expect(
-      saleDialog.getByText("This entry no longer exists or isn't yours"),
+      saleDialog.getByText("This entry no longer exists or isn't on this account"),
     ).toHaveCount(0);
 
     await driver.saveProofScreenshot('backoffice-users-s9-seller.png');

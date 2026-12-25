@@ -1,7 +1,7 @@
 import type { TransactionResponse, TransferResponse } from '@sudosos/api';
 import type { ComponentType, ReactNode } from 'react';
 import type { LedgerEntry, LedgerKey } from '../../describe.pure';
-import type { useLedgerTranslation } from '../../i18n';
+import type { LedgerAudience, useLedgerTranslation } from '../../i18n';
 import type { DetailFact } from './parts';
 
 export type LedgerTranslate = ReturnType<typeof useLedgerTranslation>;
@@ -9,6 +9,7 @@ export type LedgerTranslate = ReturnType<typeof useLedgerTranslation>;
 export interface KindDetailProps {
   entry: LedgerEntry;
   accountId: number;
+  audience: LedgerAudience;
   transfer?: TransferResponse;
   transaction?: TransactionResponse;
   language: string;

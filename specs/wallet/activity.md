@@ -89,6 +89,8 @@ The **header** is the same for every kind:
 2. The **amount row** shows "Amount" ("Bedrag") on the left and the signed amount on the right, in the row's format: `Money` with `variant="delta"` and `alignCurrency`, a minus sign for debits, the success colour only for a credited top-up. Transfers only: a purchase has no amount row, because its receipt total below the products is its amount, shown once. A group may add a short note below it.
 3. The **when row** shows the date and time, quieter than the title. A group may rename it (the fine says "Fined on") and add facts beside it, such as who entered a purchase.
 
+**Audience.** `LedgerList` and `LedgerEntryDialog` take an `audience`: `member` (the default, for the wallet) or `staff` (the backoffice). The texts in the kinds table are the member's. For staff, nothing speaks to the account holder: the fine and the inactivity fee show only their facts, without “Why”, how to avoid it, or waivers; a purchase entered by someone else shows “Entered by” without the note; a payment request names the requester; other texts say “the balance” instead of “your balance”.
+
 Below the header, the kind's body starts after a fine rule. Every amount in a dialog, in the header or the body, shares one right-aligned column: the euro signs line up and the last digits meet the right edge of the content, at every width (`moneyColumns` and `AmountRow` in `detail/parts.tsx`).
 
 ### Where a kind's detail lives

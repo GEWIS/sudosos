@@ -1,6 +1,6 @@
 import type { BaseUserResponse, TransferResponse } from '@sudosos/api';
 import type { LedgerEntry } from '../../../describe.pure';
-import { useLedgerTranslation } from '../../../i18n';
+import { useLedgerTranslation, type LedgerAudience } from '../../../i18n';
 import type { KindDetailBodyProps, KindDetailGroup, KindDetailProps, LedgerTranslate } from '../kind-detail';
 import { Field, nonEmpty, type DetailFact } from '../parts';
 import { writtenDescription } from './server-text.pure';
@@ -30,16 +30,16 @@ function fullName(user: BaseUserResponse | undefined): string | undefined {
   return nonEmpty(`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim());
 }
 
-function requester(transfer: TransferResponse, t: LedgerTranslate): string | undefined {
+function requester(transfer: TransferResponse, audience: LedgerAudience, t: LedgerTranslate): string | undefined {
   const request = transfer.paymentRequest;
   if (request?.createdBy == null) return undefined;
-  if (request.createdBy.id === request.for?.id) return t('detail.payments.requestedByYou');
+  if (audience === 'member' && request.createdBy.id === request.for?.id) return t('detail.payments.requestedByYou');
   const name = fullName(request.createdBy);
   return name ? t('detail.payments.requestedBy', { name }) : undefined;
 }
 
 function paymentStory(
-  { entry, transfer, formatDate }: KindDetailProps & { transfer: TransferResponse },
+  { entry, audience, transfer, formatDate }: KindDetailProps & { transfer: TransferResponse },
   t: LedgerTranslate,
 ): PaymentStory | undefined {
   const correction: Party = { name: t('detail.payments.correction'), note: t('detail.payments.correctionBy') };
@@ -49,13 +49,18 @@ function paymentStory(
   switch (entry.kind) {
     case 'topUp':
       return {
-        sides: [{ direction: 'from', party: { name: t('detail.payments.onlinePayment'), note: t('detail.payments.onlinePaymentNote') } }],
+        sides: [
+          {
+            direction: 'from',
+            party: { name: t('detail.payments.onlinePayment'), note: t('detail.payments.onlinePaymentNote', { context: audience }) },
+          },
+        ],
         facts: [],
       };
     case 'paymentRequest': {
       const request = nonEmpty(transfer.paymentRequest?.description);
       return {
-        sides: [{ direction: 'from', party: { name: t('detail.payments.paymentRequest'), note: requester(transfer, t) } }],
+        sides: [{ direction: 'from', party: { name: t('detail.payments.paymentRequest'), note: requester(transfer, audience, t) } }],
         written: request ? { label: t('detail.payments.request'), text: request } : undefined,
         facts: [],
       };
@@ -75,7 +80,7 @@ function paymentStory(
         facts: [],
       };
     case 'payout':
-      return { sides: [{ direction: 'to', party: { name: t('detail.payments.bankAccount') } }], facts: [] };
+      return { sides: [{ direction: 'to', party: { name: t('detail.payments.bankAccount', { context: audience }) } }], facts: [] };
     case 'sellerPayout': {
       const payout = transfer.sellerPayout;
       const facts: DetailFact[] = [];

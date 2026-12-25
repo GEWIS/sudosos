@@ -1,4 +1,4 @@
-export { ledgerLocales, useLedgerTranslation, type LedgerMessageKey } from './i18n';
+export { ledgerLocales, useLedgerTranslation, type LedgerAudience, type LedgerMessageKey } from './i18n';
 export {
   describeEntry,
   describePage,

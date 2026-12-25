@@ -1,6 +1,7 @@
 {
   "loading": "Boeking laden",
   "notFound": "Deze boeking bestaat niet meer of is niet van jou",
+  "notFound_staff": "Deze boeking bestaat niet meer of hoort niet bij dit account",
   "error": "Deze boeking kon niet worden geladen",
   "retry": "Opnieuw proberen",
   "time": "Tijdstip",

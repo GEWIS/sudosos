@@ -92,6 +92,7 @@ export function UserLedgerTab({
           ) : (
             <LedgerList
               alignToCard
+              audience="staff"
               entries={entries}
               label={t('users.ledger.title')}
               onOpen={(key) => setOpenKey(key)}
@@ -126,6 +127,7 @@ export function UserLedgerTab({
       </Card>
       <LedgerEntryDialog
         accountId={userId}
+        audience="staff"
         entry={selectedEntry}
         entryKey={openKey}
         onClose={() => setOpenKey(undefined)}
