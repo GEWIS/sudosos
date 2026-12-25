@@ -224,6 +224,105 @@ describe('home till storage and startup flag', () => {
     expect(consumeStartupHomeFlag()).toBe(false);
     expect(window.location.search).toBe('?home=0');
   });
+
+  it('handles missing or throwing localStorage and missing window cleanly', () => {
+    const originalStorage = globalThis.localStorage;
+    const originalWindow = globalThis.window;
+    try {
+      vi.stubGlobal('localStorage', {
+        getItem: () => {
+          throw new Error('blocked');
+        },
+        setItem: () => {
+          throw new Error('blocked');
+        },
+        removeItem: () => {
+          throw new Error('blocked');
+        },
+      });
+
+      expect(readHomeOverrideSince()).toBeNull();
+      expect(ensureHomeOverrideSince(1_700_000_000_000)).toBe(1_700_000_000_000);
+      expect(() => clearHomeOverrideSince()).not.toThrow();
+
+      vi.stubGlobal('localStorage', undefined);
+      expect(readHomeOverrideSince()).toBeNull();
+      expect(ensureHomeOverrideSince(1_700_000_000_000)).toBe(1_700_000_000_000);
+      expect(() => clearHomeOverrideSince()).not.toThrow();
+
+      vi.stubGlobal('window', undefined);
+      expect(consumeStartupHomeFlag()).toBe(false);
+    } finally {
+      vi.stubGlobal('localStorage', originalStorage);
+      vi.stubGlobal('window', originalWindow);
+    }
+  });
+
+  it('resolves fallback names and ignores corrupt or mismatched metadata', () => {
+    const namedToken = posToken(5, 2 * HOUR_SECONDS, 'Token Bar');
+    setTokenInStorage(namedToken, 'pos_home_jwt_token');
+    expect(readHomeTill()?.name).toBe('Token Bar');
+
+    localStorage.setItem('pos_home_till_meta', '{not-json');
+    expect(readHomeTill()?.name).toBe('Token Bar');
+
+    localStorage.setItem('pos_home_till_meta', JSON.stringify({ id: 'bad', name: 42 }));
+    expect(readHomeTill()?.name).toBe('Token Bar');
+
+    localStorage.setItem('pos_home_till_meta', JSON.stringify({ id: 99, name: 'Wrong Till' }));
+    expect(readHomeTill()?.name).toBe('Token Bar');
+
+    const unnamedToken = posToken(6, 2 * HOUR_SECONDS);
+    setTokenInStorage(unnamedToken, 'pos_home_jwt_token');
+    localStorage.removeItem('pos_home_till_meta');
+    expect(readHomeTill()?.name).toBe('Till 6');
+  });
+
+  it('clears undecodable or non-POS home tokens on read and rejects missing pos id on save', () => {
+    const futureExp = String(Math.floor(NOW.getTime() / 1000) + HOUR_SECONDS);
+    localStorage.setItem(
+      'pos_home_jwt_token',
+      JSON.stringify({ token: 'not-a-jwt', expires: futureExp }),
+    );
+    expect(readHomeTill()).toBeNull();
+    expect(getTokenFromStorage('pos_home_jwt_token')).toBeNull();
+
+    localStorage.setItem(
+      'pos_home_jwt_token',
+      JSON.stringify({ token: memberToken(), expires: futureExp }),
+    );
+    expect(readHomeTill()).toBeNull();
+    expect(getTokenFromStorage('pos_home_jwt_token')).toBeNull();
+
+    const missingIdToken = jwt({
+      exp: Math.floor(NOW.getTime() / 1000) + HOUR_SECONDS,
+      user: { id: 50, type: 'POINT_OF_SALE', pointOfSale: {} },
+    });
+    expect(() => saveHomeTill(missingIdToken)).toThrow('pos_home_jwt_token');
+  });
+
+  it('handles syncHomeTillToken edge cases without corrupting stored home till', () => {
+    syncHomeTillToken(posToken(5, 2 * HOUR_SECONDS, 'Bar'), 'Bar');
+    expect(readHomeTill()).toBeNull();
+
+    const initial = posToken(5, 2 * HOUR_SECONDS, 'Bar');
+    saveHomeTill(initial, 'Main Bar');
+
+    syncHomeTillToken('not-a-jwt', 'Ignored');
+    expect(readHomeTill()?.token).toBe(initial);
+    expect(readHomeTill()?.name).toBe('Main Bar');
+
+    const noExpSameTill = jwt({
+      user: { id: 55, type: 'POINT_OF_SALE', pointOfSale: { id: 5 } },
+    });
+    syncHomeTillToken(noExpSameTill, 'Ignored');
+    expect(readHomeTill()?.token).toBe(initial);
+    expect(readHomeTill()?.name).toBe('Main Bar');
+
+    syncHomeTillToken(initial, '');
+    expect(readHomeTill()?.token).toBe(initial);
+    expect(readHomeTill()?.name).toBe('Main Bar');
+  });
 });
 
 describe('renewStoredHomeTill', () => {
@@ -300,5 +399,29 @@ describe('renewStoredHomeTill', () => {
 
     clearStoredHomeTill();
     expect(readHomeTill()).toBeNull();
+  });
+
+  it('returns none when the stored home token changes before renewal finishes', async () => {
+    const first = posToken(5, 2 * HOUR_SECONDS);
+    const replacement = posToken(7, 12 * HOUR_SECONDS);
+    const fresh = posToken(5, 24 * HOUR_SECONDS);
+    saveHomeTill(first, 'Bar');
+
+    vi.stubGlobal('fetch', async () => {
+      saveHomeTill(replacement, 'Borrel');
+      return Response.json(authResponse(fresh, 5));
+    });
+
+    expect(await renewStoredHomeTill()).toBe('none');
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(replacement);
+
+    const third = posToken(8, 12 * HOUR_SECONDS);
+    vi.stubGlobal('fetch', async () => {
+      saveHomeTill(third, 'Kantine');
+      return Response.json({ code: 'INVALID_TOKEN' }, { status: 401 });
+    });
+
+    expect(await renewStoredHomeTill()).toBe('none');
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(third);
   });
 });

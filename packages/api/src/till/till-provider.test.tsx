@@ -761,8 +761,13 @@ it('needs a TillProvider', () => {
     useTill();
     return null;
   }
+  function LostWork() {
+    useTillWork();
+    return null;
+  }
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   expect(() => act(() => root.render(<Lost />))).toThrow('TillProvider');
+  expect(() => act(() => root.render(<LostWork />))).toThrow('TillProvider');
   vi.unstubAllGlobals();
 });
 
@@ -1134,5 +1139,254 @@ describe('home till', () => {
     const renewed = getTokenFromStorage('pos_jwt_token')?.token;
     expect(renewed).not.toBe(initial);
     expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(renewed);
+  });
+
+  it('handles setCurrentAsHomeTill when unpaired, before POS loads, or when storage throws', async () => {
+    act(() => {
+      root.render(
+        <StrictMode>
+          <SudososApiProvider
+            baseUrl="http://api.test"
+            queryClient={createSudososQueryClient()}
+            tokenKey="pos_jwt_token"
+          >
+            <TillProvider>
+              <Probe />
+            </TillProvider>
+          </SudososApiProvider>
+        </StrictMode>,
+      );
+    });
+    await advance(100);
+
+    let saved = true;
+    act(() => {
+      saved = till.setCurrentAsHomeTill();
+    });
+    expect(saved).toBe(false);
+
+    const barToken = makeTillToken(5);
+    replies['/points-of-sale/5'] = () => new Promise(() => undefined);
+    await mount(5, barToken);
+    expect(till.pointOfSale).toBeNull();
+
+    act(() => {
+      saved = till.setCurrentAsHomeTill();
+    });
+    expect(saved).toBe(true);
+    expect(till.homeTill?.name).toBe('Till 5');
+
+    const originalStorage = globalThis.localStorage;
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => originalStorage.getItem(key),
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      removeItem: (key: string) => originalStorage.removeItem(key),
+    });
+    try {
+      act(() => {
+        saved = till.setCurrentAsHomeTill();
+      });
+      expect(saved).toBe(false);
+    } finally {
+      vi.stubGlobal('localStorage', originalStorage);
+    }
+  });
+
+  it('handles returnToHomeTill when missing, already active, concurrent, or cleared mid-flight', async () => {
+    const barToken = makeTillToken(5);
+    await mount(5, barToken);
+
+    let returned = true;
+    await act(async () => {
+      returned = await till.returnToHomeTill();
+    });
+    expect(returned).toBe(false);
+
+    act(() => {
+      till.setCurrentAsHomeTill();
+    });
+    await act(async () => {
+      returned = await till.returnToHomeTill();
+    });
+    expect(returned).toBe(true);
+
+    act(() => {
+      session.setSession(tillAuth(makeTillToken(7), 7));
+    });
+    await advance(100);
+
+    let resolveRefresh!: (response: Response) => void;
+    replies[RENEWAL] = () =>
+      new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    act(() => {
+      first = till.returnToHomeTill();
+      second = till.returnToHomeTill();
+    });
+    expect(second).toBe(first);
+    await advance(0);
+
+    act(() => till.clearHomeTill());
+    resolveRefresh(Response.json(tillAuth(makeTillToken(5), 5)));
+    await act(async () => {
+      returned = await first;
+    });
+    expect(returned).toBe(false);
+    expect(till.pointOfSale?.id).toBe(7);
+
+    saveHomeTill(barToken, 'Bar');
+    replies[RENEWAL] = () =>
+      new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    act(() => {
+      first = till.returnToHomeTill();
+    });
+    await advance(0);
+    act(() => till.clearHomeTill());
+    resolveRefresh(Response.json({ message: 'Server error' }, { status: 500 }));
+    await act(async () => {
+      returned = await first;
+    });
+    expect(returned).toBe(false);
+
+    const freshHome = makeTillToken(5);
+    saveHomeTill(barToken, 'Bar');
+    replies[RENEWAL] = () =>
+      new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    act(() => {
+      first = till.returnToHomeTill();
+    });
+    await advance(0);
+    saveHomeTill(freshHome, 'Bar');
+    resolveRefresh(Response.json({ code: 'INVALID_TOKEN' }, { status: 401 }));
+    await act(async () => {
+      returned = await first;
+    });
+    expect(returned).toBe(false);
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(freshHome);
+  });
+
+  it('builds a complete fallback session when refresh fails for a minimal POS token with organs', async () => {
+    const iat = Math.floor(Date.now() / 1000);
+    const minimalToken = jwt({
+      iat,
+      exp: iat + 48 * HOUR_SECONDS,
+      user: { pointOfSale: { id: 5 } },
+      organs: [
+        { id: 1 },
+        { id: 2, firstName: 'GEWIS', lastName: 'Bar', active: false, deleted: true, type: 'ORGAN' },
+      ],
+    });
+    saveHomeTill(minimalToken, 'Bar');
+    await mount(7, makeTillToken(7));
+
+    replies[RENEWAL] = () => Response.json({ message: 'Server error' }, { status: 500 });
+    let returned = false;
+    await act(async () => {
+      returned = await till.returnToHomeTill();
+    });
+    await advance(100);
+
+    expect(returned).toBe(true);
+    expect(till.pointOfSale?.id).toBe(5);
+    expect(session.user?.id).toBe(0);
+    expect(session.user?.type).toBe('POINT_OF_SALE');
+    expect(session.organs).toHaveLength(2);
+    expect(session.acceptedToS).toBe('NOT_REQUIRED');
+  });
+
+  it('shows stored home till without a reset timer when unpaired and falls back when active storage is absent', async () => {
+    const barToken = makeTillToken(5, 48);
+    saveHomeTill(barToken, 'Bar');
+    act(() => {
+      root.render(
+        <StrictMode>
+          <SudososApiProvider
+            baseUrl="http://api.test"
+            queryClient={createSudososQueryClient()}
+            tokenKey="pos_jwt_token"
+          >
+            <TillProvider>
+              <Probe />
+            </TillProvider>
+          </SudososApiProvider>
+        </StrictMode>,
+      );
+    });
+    await advance(100);
+    expect(till.homeTill).toMatchObject({
+      id: 5,
+      name: 'Bar',
+      isActive: false,
+      nextResetAtMs: null,
+    });
+
+    act(() => {
+      root.render(null);
+    });
+    await mount(5, barToken);
+    replies['/points-of-sale/5'] = () => {
+      localStorage.removeItem('pos_jwt_token');
+      return Response.json({ id: 5, name: 'Bar Renamed', useAuthentication: true });
+    };
+    act(() => {
+      void client.invalidateQueries({ queryKey: getSinglePointOfSaleQueryKey({ path: { id: 5 } }) });
+    });
+    await advance(100);
+    expect(till.homeTill?.name).toBe('Bar Renamed');
+    expect(till.homeTill?.isActive).toBe(true);
+  });
+
+  it('renews, retries after failure, and revokes an overridden home till in the background', async () => {
+    const barToken = makeTillToken(5, 24);
+    await mount(5, barToken);
+    act(() => {
+      till.setCurrentAsHomeTill();
+      session.setSession(tillAuth(makeTillToken(7, 48), 7));
+    });
+    await advance(100);
+    expect(till.homeTill?.isActive).toBe(false);
+
+    const renewed = makeTillToken(5, 72);
+    replies[RENEWAL] = () => Response.json(tillAuth(renewed, 5));
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['pos-session', 'home-till-renew', 5] });
+    });
+    await advance(100);
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(renewed);
+
+    let failedCalls = 0;
+    replies[RENEWAL] = () => {
+      failedCalls += 1;
+      return Response.json({ message: 'Server error' }, { status: 500 });
+    };
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['pos-session', 'home-till-renew', 5] });
+    });
+    await advance(100);
+    expect(failedCalls).toBe(1);
+    expect(till.homeTill?.id).toBe(5);
+
+    const afterRetry = makeTillToken(5, 96);
+    replies[RENEWAL] = () => Response.json(tillAuth(afterRetry, 5));
+    await advance(MINUTE + 200);
+    expect(getTokenFromStorage('pos_home_jwt_token')?.token).toBe(afterRetry);
+
+    replies[RENEWAL] = invalidToken;
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['pos-session', 'home-till-renew', 5] });
+    });
+    await advance(100);
+    expect(till.homeTill).toBeNull();
+    expect(getTokenFromStorage('pos_home_jwt_token')).toBeNull();
   });
 });

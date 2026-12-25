@@ -177,4 +177,23 @@ describe('useRefreshTillToken', () => {
     expect(ok).toBe(false);
     expect(refreshCount).toBe(before);
   });
+
+  it('ignores a stale refresh response when the stored till token changed mid-flight', async () => {
+    storeTillToken(tillToken(2 * DAY_SECONDS, 1));
+    await start();
+    const replacement = tillToken(14 * DAY_SECONDS, 50);
+    const stale = tillToken(14 * DAY_SECONDS, 51);
+    replies['/authentication/refresh-token'] = () => {
+      storeTillToken(replacement);
+      return Response.json(tillLogin(stale));
+    };
+
+    let ok = true;
+    await act(async () => {
+      ok = await refreshTillToken();
+    });
+
+    expect(ok).toBe(false);
+    expect(getTokenFromStorage('pos_jwt_token')?.token).toBe(replacement);
+  });
 });

@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { ApiError, can, createSudososQueryClient, isTokenExpired, setTokenInStorage } from './index';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ApiError,
+  can,
+  createSudososQueryClient,
+  getTokenFromStorage,
+  getValidToken,
+  hasSameSessionClaims,
+  isTokenExpired,
+  parseToken,
+  setTokenInStorage,
+} from './index';
 
 function toBase64Url(value: string): string {
   return btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -72,6 +82,10 @@ describe('@sudosos/api RBAC', () => {
 });
 
 describe('@sudosos/api token guards', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('rejects non-POS tokens written to pos_jwt_token', () => {
     const userJwt = makeFakeJwt({ exp: Math.floor(Date.now() / 1000) + 3600, user: { id: 1 } });
     expect(() => setTokenInStorage(userJwt, 'pos_jwt_token')).toThrow(/user\.pointOfSale/);
@@ -90,6 +104,34 @@ describe('@sudosos/api token guards', () => {
     expect(isTokenExpired(1000, 2_000_000)).toBe(true);
     expect(isTokenExpired(2_000_000_000_000, 1_700_000_000_000)).toBe(true);
     expect(isTokenExpired(2_000_000_000, 1_700_000_000_000)).toBe(false);
+  });
+
+  it('rejects tokens missing a numeric exp claim and undecodable claim comparisons', () => {
+    const noExpJwt = makeFakeJwt({ user: { id: 1 } });
+    expect(() => parseToken(noExpJwt)).toThrow(/exp/);
+    expect(hasSameSessionClaims('not-a-jwt', noExpJwt)).toBe(false);
+  });
+
+  it('returns null from storage helpers on malformed JSON, invalid shape, or expired tokens', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+
+    store.set('jwt_token', '{not-json');
+    expect(getTokenFromStorage('jwt_token')).toBeNull();
+
+    store.set('jwt_token', JSON.stringify({ token: 123, expires: '9999999999' }));
+    expect(getTokenFromStorage('jwt_token')).toBeNull();
+
+    store.set('jwt_token', JSON.stringify({ token: 'old', expires: '1000' }));
+    expect(getValidToken('jwt_token', 2_000_000)).toBeNull();
   });
 });
 
