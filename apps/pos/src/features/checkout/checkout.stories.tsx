@@ -121,7 +121,6 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
       close: noop,
     },
     panel: tillSales,
-    live: true,
     tiles: visibleProducts(till, all),
     categories: categoriesOf(till),
     filter: all,
