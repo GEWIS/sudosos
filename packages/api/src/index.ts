@@ -675,6 +675,13 @@ export {
   type TillPairingState,
 } from './domains/till-pairing';
 export {
+  filterTills,
+  groupTillsByOwner,
+  TILL_SEARCH_THRESHOLD,
+  type TillGroup,
+  type TillSummary,
+} from './domains/till-groups';
+export {
   clearStoredHomeTill,
   hasCrossedHomeReset,
   HOME_TILL_RESET_HOUR,
