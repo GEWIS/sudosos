@@ -78,7 +78,9 @@ export function ConfirmPayoutActionDialog({
             <dl className="divide-y divide-border rounded-lg border border-border bg-muted/30 px-4 text-sm">
               <div className="flex items-center justify-between gap-4 py-2">
                 <dt className="text-muted-foreground">{t('detail.reference')}</dt>
-                <dd className="font-medium tabular-nums">{formatPayoutReference(payout.id)}</dd>
+                <dd className="font-medium tabular-nums" data-proof-mask="compact">
+                  {formatPayoutReference(payout.id)}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-2">
                 <dt className="text-muted-foreground">{t('detail.requesterName')}</dt>

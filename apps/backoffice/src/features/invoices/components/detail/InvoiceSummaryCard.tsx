@@ -74,9 +74,11 @@ export function InvoiceSummaryCard({
             )}
           </SummaryRow>
           <SummaryRow label={t('invoices.detail.summary.customerNumber')}>
-            {invoice.to.id}
+            <span data-proof-mask="compact">{invoice.to.id}</span>
           </SummaryRow>
-          <SummaryRow label={t('invoices.detail.summary.sequenceNumber')}>{invoice.id}</SummaryRow>
+          <SummaryRow label={t('invoices.detail.summary.sequenceNumber')}>
+            <span data-proof-mask="compact">{invoice.id}</span>
+          </SummaryRow>
           <SummaryRow label={t('invoices.detail.summary.issueDate')}>
             {formatDay(isoToDay(invoice.date), i18n.language)}
           </SummaryRow>

@@ -358,6 +358,7 @@ function BannerFormDialog({
             label={t('operations.banners.form.startDate')}
           >
             <DateField
+              data-proof-mask={banner ? undefined : ''}
               label={t('operations.banners.form.startDate')}
               onValueChange={setStartDate}
               value={startDate}
@@ -370,6 +371,7 @@ function BannerFormDialog({
             label={t('operations.banners.form.endDate')}
           >
             <DateField
+              data-proof-mask={banner ? undefined : ''}
               label={t('operations.banners.form.endDate')}
               onValueChange={setEndDate}
               value={endDate}

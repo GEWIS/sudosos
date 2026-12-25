@@ -103,7 +103,7 @@ function ReportPage({
       data-testid={report ? 'report-detail' : 'report-detail-loading'}
     >
       <div className="grid gap-2">
-        <BackofficeBreadcrumb current={number} fallback={crumb} />
+        <BackofficeBreadcrumb current={number} fallback={crumb} proofMask />
         <PageHeader
           badge={
             report?.cancelledAt ? (
@@ -116,7 +116,7 @@ function ReportPage({
               </Badge>
             ) : undefined
           }
-          title={number}
+          title={<span data-proof-mask="fixed">{number}</span>}
         />
       </div>
 

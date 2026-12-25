@@ -45,7 +45,9 @@ export function DeleteTransferDialog({ transfer, onClose, onConfirm }: DeleteTra
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t('deleteTransfer.title', { id: transfer.id })}</DialogTitle>
+          <DialogTitle>
+            <span data-proof-mask="fixed">{t('deleteTransfer.title', { id: transfer.id })}</span>
+          </DialogTitle>
           <DialogDescription>{t('deleteTransfer.description')}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2 text-sm">

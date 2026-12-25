@@ -139,6 +139,7 @@ export function TransactionDetailView() {
           search: { tab: 'transactions' },
         }}
         isLoading={state === 'loading'}
+        proofMask
       />
       <TransactionDetailContent
         auditEntries={auditEntries}

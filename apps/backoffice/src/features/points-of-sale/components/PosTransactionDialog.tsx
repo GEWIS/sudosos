@@ -151,7 +151,9 @@ export function PosTransactionDialog({
       >
         <div className="grid gap-5">
           <DialogTitle className="pr-10 text-xl leading-tight font-semibold tracking-tight">
-            {t('points-of-sale.transactions.title', { id: transactionId })}
+            <span data-proof-mask="fixed">
+              {t('points-of-sale.transactions.title', { id: transactionId })}
+            </span>
           </DialogTitle>
           {state === 'error' ? (
             <LoadFailed

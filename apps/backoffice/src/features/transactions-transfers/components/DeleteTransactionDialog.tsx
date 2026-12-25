@@ -44,7 +44,11 @@ export function DeleteTransactionDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t('deleteTransaction.title', { id: transaction.id })}</DialogTitle>
+          <DialogTitle>
+            <span data-proof-mask="fixed">
+              {t('deleteTransaction.title', { id: transaction.id })}
+            </span>
+          </DialogTitle>
           <DialogDescription>{t('deleteTransaction.description')}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2 text-sm">

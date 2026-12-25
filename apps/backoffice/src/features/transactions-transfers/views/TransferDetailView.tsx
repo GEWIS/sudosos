@@ -64,6 +64,7 @@ export function TransferDetailView() {
           search: { tab: 'transfers' },
         }}
         isLoading={state === 'loading'}
+        proofMask
       />
       <TransferDetailContent
         auditEntries={auditEntries}

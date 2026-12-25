@@ -56,7 +56,7 @@ export function BillingDetailsForm({
             </Alert>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
-            <InvoiceFields form={form} referenceHint={referenceHint} />
+            <InvoiceFields form={form} maskDate referenceHint={referenceHint} />
           </div>
           {account ? (
             <div className="flex flex-col gap-2 border-t border-border/70 pt-3">

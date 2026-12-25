@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { formatMoney } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import {
@@ -18,7 +19,12 @@ function labelOf(field: string, { t }: Texts): string {
   return t(`changes.fields.${field}`, { defaultValue: field });
 }
 
-function textOf(value: ChangeValue, texts: Texts): string {
+type ScalarChangeValue = Extract<
+  ChangeValue,
+  { kind: 'none' | 'changed' | 'money' | 'boolean' | 'option' | 'text' }
+>;
+
+function textOf(value: ScalarChangeValue, texts: Texts): string {
   const { t, language } = texts;
   switch (value.kind) {
     case 'none':
@@ -27,22 +33,12 @@ function textOf(value: ChangeValue, texts: Texts): string {
       return t('changes.changed');
     case 'money':
       return formatMoney(value.cents, language);
-    case 'moment':
-      return formatDateTime(value.iso, language, AMSTERDAM_TIME_ZONE);
     case 'boolean':
       return t(value.value ? 'changes.yes' : 'changes.no');
     case 'option':
       return t(`changes.options.${value.field}.${value.option}`, { defaultValue: value.option });
     case 'text':
       return value.text;
-    case 'list':
-      return value.items.map((item) => textOf(item, texts)).join(', ');
-    case 'change':
-      return `${textOf(value.before, texts)} → ${textOf(value.after, texts)}`;
-    case 'record':
-      return value.fields
-        .map((entry) => `${labelOf(entry.field, texts)}: ${textOf(entry.value, texts)}`)
-        .join(', ');
   }
 }
 
@@ -51,7 +47,8 @@ function RecordLine({ fields, texts }: { fields: readonly ChangeField[]; texts: 
     <span className="flex flex-wrap gap-x-3">
       {fields.map(({ field, value }) => (
         <span className="min-w-0 break-words" key={field}>
-          <span className="text-muted-foreground">{labelOf(field, texts)}:</span> {textOf(value, texts)}
+          <span className="text-muted-foreground">{labelOf(field, texts)}:</span>{' '}
+          <ValueView texts={texts} value={value} />
         </span>
       ))}
     </span>
@@ -59,13 +56,25 @@ function RecordLine({ fields, texts }: { fields: readonly ChangeField[]; texts: 
 }
 
 function ValueView({ value, texts }: { value: ChangeValue; texts: Texts }) {
+  if (value.kind === 'moment') {
+    return (
+      <time dateTime={value.iso}>{formatDateTime(value.iso, texts.language, AMSTERDAM_TIME_ZONE)}</time>
+    );
+  }
+  if (value.kind === 'reference') {
+    return <span data-proof-mask="compact">{value.text}</span>;
+  }
   if (value.kind === 'change') {
     if (!isBlockValue(value)) {
       return (
         <>
-          <span className="text-muted-foreground">{textOf(value.before, texts)}</span>
+          <span className="text-muted-foreground">
+            <ValueView texts={texts} value={value.before} />
+          </span>
           {' → '}
-          <span>{textOf(value.after, texts)}</span>
+          <span>
+            <ValueView texts={texts} value={value.after} />
+          </span>
         </>
       );
     }
@@ -83,15 +92,27 @@ function ValueView({ value, texts }: { value: ChangeValue; texts: Texts }) {
     );
   }
   if (value.kind === 'record') return <RecordLine fields={value.fields} texts={texts} />;
-  if (value.kind === 'list' && isBlockValue(value)) {
+  if (value.kind === 'list') {
+    if (isBlockValue(value)) {
+      return (
+        <span className="flex flex-col gap-1">
+          {value.items.map((item, index) => (
+            <span className="block" key={index}>
+              <ValueView texts={texts} value={item} />
+            </span>
+          ))}
+        </span>
+      );
+    }
     return (
-      <span className="flex flex-col gap-1">
+      <>
         {value.items.map((item, index) => (
-          <span className="block" key={index}>
+          <Fragment key={index}>
+            {index > 0 ? ', ' : null}
             <ValueView texts={texts} value={item} />
-          </span>
+          </Fragment>
         ))}
-      </span>
+      </>
     );
   }
   return textOf(value, texts);

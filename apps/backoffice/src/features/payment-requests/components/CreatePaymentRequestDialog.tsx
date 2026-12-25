@@ -349,6 +349,7 @@ export function CreatePaymentRequestDialog({
                     >
                       <DateField
                         {...field}
+                        data-proof-mask=""
                         label={t('create.expiryLabel')}
                         onValueChange={onChange}
                         withTime
