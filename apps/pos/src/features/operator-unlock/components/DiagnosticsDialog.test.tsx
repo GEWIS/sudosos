@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type {
+  HomeTillInfo,
   LiveRoomState,
   PointOfSaleWithContainersResponse,
   PosSession,
@@ -22,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   posSession: vi.fn<() => PosSession>(),
   pointOfSale: vi.fn<() => PointOfSaleWithContainersResponse | null>(),
   person: vi.fn<() => TillPerson | null>(),
+  homeTill: vi.fn<() => HomeTillInfo | null>(),
+  setCurrentAsHomeTill: vi.fn<() => boolean>(),
+  clearHomeTill: vi.fn<() => void>(),
+  returnToHomeTill: vi.fn<() => Promise<boolean>>(),
   token: vi.fn<() => string | null>(),
   liveRoom: vi.fn<() => LiveRoomState>(),
   reconnectLive: vi.fn<() => void>(),
@@ -40,6 +45,10 @@ vi.mock('@sudosos/api', async (original) => {
       posSession: mocks.posSession(),
       pointOfSale: mocks.pointOfSale(),
       person: mocks.person(),
+      homeTill: mocks.homeTill(),
+      setCurrentAsHomeTill: mocks.setCurrentAsHomeTill,
+      clearHomeTill: mocks.clearHomeTill,
+      returnToHomeTill: mocks.returnToHomeTill,
       visitId: 'visit-1',
       enter: vi.fn(),
       leave: vi.fn(),
@@ -144,6 +153,11 @@ function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): Diagnostics
     refreshState: 'idle',
     reloadState: 'idle',
     reconnected: false,
+    homeTill: null,
+    homeReturnState: 'idle',
+    onSetHomeTill: vi.fn(),
+    onClearHomeTill: vi.fn(),
+    onReturnToHomeTill: vi.fn(),
     ...overrides,
   };
 }
@@ -155,6 +169,9 @@ beforeEach(() => {
   mocks.posSession.mockReturnValue({ state: 'paired', pointOfSale: samplePos });
   mocks.pointOfSale.mockReturnValue(samplePos);
   mocks.person.mockReturnValue(samplePerson);
+  mocks.homeTill.mockReturnValue(null);
+  mocks.setCurrentAsHomeTill.mockReturnValue(true);
+  mocks.returnToHomeTill.mockResolvedValue(true);
   mocks.token.mockReturnValue(makeJwt(NOW_SEC + 14 * DAY + 23 * HOUR + 300));
   mocks.liveRoom.mockReturnValue({ status: 'live', joins: 2 });
   mocks.refreshToken.mockResolvedValue(true);
@@ -275,6 +292,106 @@ describe('DiagnosticsDialog', () => {
 
     render(<DiagnosticsDialog {...baseProps({ refreshState: 'failed' })} />);
     expect(buttonByText('Refresh POS token').textContent).toContain('Failed');
+  });
+
+  it('renders all three home till states and wires set, clear, and return actions', () => {
+    const onSetHomeTill = vi.fn();
+    const onClearHomeTill = vi.fn();
+    const onReturnToHomeTill = vi.fn();
+
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          homeTill: null,
+          onSetHomeTill,
+          onClearHomeTill,
+          onReturnToHomeTill,
+        })}
+      />,
+    );
+    const homeCard = () => document.querySelector('[data-testid="diagnostics-home-till"]')!;
+    expect(homeCard().textContent).toContain('Home till');
+    expect(homeCard().textContent).toContain('Not set');
+    expect(homeCard().textContent).toContain('05:00 (Amsterdam)');
+    act(() => buttonByText('Set Bar as home till').click());
+    expect(onSetHomeTill).toHaveBeenCalledTimes(1);
+
+    const activeHome: HomeTillInfo = {
+      id: 5,
+      name: 'Bar',
+      expiresAtSeconds: NOW_SEC + 14 * DAY,
+      isActive: true,
+      nextResetAtMs: null,
+    };
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          homeTill: activeHome,
+          onSetHomeTill,
+          onClearHomeTill,
+          onReturnToHomeTill,
+        })}
+      />,
+    );
+    expect(homeCard().textContent).toContain('This till');
+    expect(homeCard().textContent).toContain('return here at 05:00');
+    act(() => buttonByText('Clear home till').click());
+    expect(onClearHomeTill).toHaveBeenCalledTimes(1);
+
+    const overriddenHome: HomeTillInfo = {
+      id: 5,
+      name: 'Bar',
+      expiresAtSeconds: NOW_SEC + 14 * DAY,
+      isActive: false,
+      nextResetAtMs: NOW.getTime() + 12 * HOUR * 1000,
+    };
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          posId: 7,
+          posName: 'Borrel',
+          homeTill: overriddenHome,
+          homeReturnState: 'idle',
+          onSetHomeTill,
+          onClearHomeTill,
+          onReturnToHomeTill,
+        })}
+      />,
+    );
+    expect(homeCard().textContent).toContain('Bar (#5)');
+    expect(homeCard().textContent).toContain('Returns to Bar automatically at 05:00');
+    act(() => buttonByText('Return to Bar').click());
+    expect(onReturnToHomeTill).toHaveBeenCalledTimes(1);
+    act(() => buttonByText('Set Borrel as home').click());
+    expect(onSetHomeTill).toHaveBeenCalledTimes(2);
+    act(() => buttonByText('Clear').click());
+    expect(onClearHomeTill).toHaveBeenCalledTimes(2);
+
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          posId: 7,
+          posName: 'Borrel',
+          homeTill: overriddenHome,
+          homeReturnState: 'pending',
+        })}
+      />,
+    );
+    expect(buttonByText('Return to Bar').disabled).toBe(true);
+    expect(buttonByText('Set Borrel as home').disabled).toBe(true);
+    expect(buttonByText('Clear').disabled).toBe(true);
+
+    render(
+      <DiagnosticsDialog
+        {...baseProps({
+          posId: 7,
+          posName: 'Borrel',
+          homeTill: overriddenHome,
+          homeReturnState: 'failed',
+        })}
+      />,
+    );
+    expect(homeCard().textContent).toContain('Home till pairing expired or was removed.');
   });
 });
 
@@ -422,5 +539,81 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
       finishRefresh(true);
       finishReload();
     });
+  });
+
+  it('wires home till set, clear, return success, return failure, and concurrency guard in TillDiagnostics', async () => {
+    const onOpenChange = vi.fn();
+    mocks.homeTill.mockReturnValue(null);
+    render(<TillDiagnostics onOpenChange={onOpenChange} open />);
+
+    act(() => buttonByText('Set Bar as home till').click());
+    expect(mocks.setCurrentAsHomeTill).toHaveBeenCalledTimes(1);
+
+    mocks.homeTill.mockReturnValue({
+      id: 5,
+      name: 'Bar',
+      expiresAtSeconds: NOW_SEC + 14 * DAY,
+      isActive: true,
+      nextResetAtMs: null,
+    });
+    render(<TillDiagnostics onOpenChange={onOpenChange} open />);
+    act(() => buttonByText('Clear home till').click());
+    expect(mocks.clearHomeTill).toHaveBeenCalledTimes(1);
+
+    const borrelPos = {
+      ...samplePos,
+      id: 7,
+      name: 'Borrel',
+    } as unknown as PointOfSaleWithContainersResponse;
+    mocks.pointOfSale.mockReturnValue(borrelPos);
+    mocks.homeTill.mockReturnValue({
+      id: 5,
+      name: 'Bar',
+      expiresAtSeconds: NOW_SEC + 14 * DAY,
+      isActive: false,
+      nextResetAtMs: NOW.getTime() + 10 * HOUR * 1000,
+    });
+
+    let finishReturn!: (ok: boolean) => void;
+    mocks.returnToHomeTill
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          finishReturn = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('network'));
+
+    render(<TillDiagnostics onOpenChange={onOpenChange} open />);
+
+    const returnBtn = buttonByText('Return to Bar');
+    act(() => {
+      returnBtn.click();
+      returnBtn.click();
+    });
+    expect(mocks.returnToHomeTill).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishReturn(true);
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    onOpenChange.mockClear();
+    act(() => buttonByText('Return to Bar').click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="diagnostics-home-till"]')!.textContent).toContain(
+      'Home till pairing expired or was removed.',
+    );
+
+    act(() => buttonByText('Return to Bar').click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-testid="diagnostics-home-till"]')!.textContent).toContain(
+      'Home till pairing expired or was removed.',
+    );
   });
 });

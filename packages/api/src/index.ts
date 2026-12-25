@@ -675,6 +675,17 @@ export {
   type TillPairingState,
 } from './domains/till-pairing';
 export {
+  clearStoredHomeTill,
+  hasCrossedHomeReset,
+  HOME_TILL_RESET_HOUR,
+  HOME_TILL_TIMEZONE,
+  nextHomeResetAtMs,
+  readHomeTill,
+  saveHomeTill,
+  type HomeTillInfo,
+  type StoredHomeTill,
+} from './domains/home-till';
+export {
   resolvePosSession,
   TILL_PING_INTERVAL_MS,
   usePosSession,

@@ -29,6 +29,7 @@ function SettingsBody({
   onLeave: () => void;
   onUnpair: () => void;
 }) {
+  const { homeTill, returnToHomeTill } = useTill();
   const inOrgan = activeOrgans(person.organs).length > 0;
   const { tills, isError, refetch } = useOwnTills(person);
   const { readers } = useCardReaders(!pointOfSale.useAuthentication);
@@ -38,6 +39,8 @@ function SettingsBody({
   const switchTill = useSwitchTill(person);
   const [switchingId, setSwitchingId] = useState<number | null>(null);
   const [switchFailed, setSwitchFailed] = useState(false);
+  const [returningHome, setReturningHome] = useState(false);
+  const [returnHomeFailed, setReturnHomeFailed] = useState(false);
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const pendingRef = useRef(false);
 
@@ -71,6 +74,28 @@ function SettingsBody({
     [switchTill, onLeave, onOpenChange],
   );
 
+  const handleReturnToHomeTill = useCallback(() => {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setReturningHome(true);
+    setReturnHomeFailed(false);
+    void returnToHomeTill()
+      .then((ok) => {
+        if (ok) {
+          onOpenChange(false);
+        } else {
+          setReturnHomeFailed(true);
+        }
+      })
+      .catch(() => {
+        setReturnHomeFailed(true);
+      })
+      .finally(() => {
+        pendingRef.current = false;
+        setReturningHome(false);
+      });
+  }, [returnToHomeTill, onOpenChange]);
+
   const handleConfirmUnpair = useCallback(() => {
     onOpenChange(false);
     onUnpair();
@@ -82,6 +107,7 @@ function SettingsBody({
       cardReaders={pointOfSale.useAuthentication ? undefined : readers}
       confirmingUnpair={confirmingUnpair}
       currentTillId={pointOfSale.id}
+      homeTill={homeTill}
       inOrgan={inOrgan}
       isError={isError}
       onCancelUnpair={() => setConfirmingUnpair(false)}
@@ -89,9 +115,12 @@ function SettingsBody({
       onOpenChange={onOpenChange}
       onRequestUnpair={() => setConfirmingUnpair(true)}
       onRetry={refetch}
+      onReturnToHomeTill={handleReturnToHomeTill}
       onSelectReader={handleSelectReader}
       onSwitch={handleSwitch}
       open
+      returnHomeFailed={returnHomeFailed}
+      returningHome={returningHome}
       selectedReaderId={selectedReaderId}
       switchFailed={switchFailed}
       switchingId={switchingId}

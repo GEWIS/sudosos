@@ -46,7 +46,13 @@
     "unpair": "Deze kassa ontkoppelen",
     "unpairConfirmTitle": "Deze kassa ontkoppelen?",
     "unpairConfirmBody": "Deze kassa werkt niet meer totdat iemand hem opnieuw koppelt met een telefoon.",
-    "cancel": "Annuleren"
+    "cancel": "Annuleren",
+    "home": {
+      "label": "Thuiskassa: {{name}}",
+      "returnsAt": "Keert terug om 05:00",
+      "expired": "Koppeling van thuiskassa verlopen",
+      "returnTo": "Terug naar {{name}}"
+    }
   },
   "linkCard": {
     "title": "Kaart koppelen",
@@ -89,6 +95,21 @@
     "refreshed": "Vernieuwd",
     "refreshFailed": "Mislukt",
     "reloadCatalog": "Producten herladen",
-    "reloaded": "Herladen"
+    "reloaded": "Herladen",
+    "home": {
+      "title": "Thuiskassa",
+      "notSet": "Niet ingesteld",
+      "thisTill": "Deze kassa",
+      "otherTill": "{{name}} (#{{id}})",
+      "helperNotSet": "Tijdelijke kassawissels keren om 05:00 (Amsterdam) of via ?home=1 terug naar de thuiskassa.",
+      "helperActive": "Tijdelijke wissels keren hier om 05:00 (Amsterdam) of bij opstarten met ?home=1 terug.",
+      "helperOverridden": "Keert om 05:00 (Amsterdam) automatisch terug naar {{name}}, of open ?home=1.",
+      "returnFailed": "Koppeling van de thuiskassa is verlopen of verwijderd.",
+      "setAsHome": "Stel {{posName}} in als thuiskassa",
+      "setAsHomeShort": "Stel {{posName}} in",
+      "clear": "Thuiskassa wissen",
+      "clearShort": "Wissen",
+      "returnTo": "Terug naar {{homeName}}"
+    }
   }
 }

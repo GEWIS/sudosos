@@ -1,6 +1,6 @@
 import { jwtDecode, type JwtPayload } from 'jwt-decode';
 
-export type TokenKey = 'jwt_token' | 'pos_jwt_token';
+export type TokenKey = 'jwt_token' | 'pos_jwt_token' | 'pos_home_jwt_token';
 
 export interface StoredToken {
   token: string;
@@ -56,11 +56,11 @@ export function isTokenExpired(expiresEpochSeconds: number, nowMs = Date.now()):
 }
 
 export function setTokenInStorage(rawToken: string, key: TokenKey = 'jwt_token'): StoredToken {
-  if (key === 'pos_jwt_token') {
+  if (key === 'pos_jwt_token' || key === 'pos_home_jwt_token') {
     const decoded = jwtDecode<DecodedSudososToken>(rawToken);
     if (!decoded.user?.pointOfSale) {
       throw new Error(
-        'Refused to store non-POS token in pos_jwt_token: decoded JWT lacks user.pointOfSale.',
+        `Refused to store non-POS token in ${key}: decoded JWT lacks user.pointOfSale.`,
       );
     }
   }

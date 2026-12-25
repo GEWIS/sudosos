@@ -1,4 +1,4 @@
-import type { CardReader, PointOfSaleResponse } from '@sudosos/api';
+import type { CardReader, HomeTillInfo, PointOfSaleResponse } from '@sudosos/api';
 import {
   Alert,
   Badge,
@@ -35,6 +35,10 @@ export interface SettingsDialogProps {
   cardReaders?: readonly CardReader[];
   selectedReaderId?: string | null;
   onSelectReader?: (readerId: string) => void;
+  homeTill?: HomeTillInfo | null;
+  returningHome?: boolean;
+  returnHomeFailed?: boolean;
+  onReturnToHomeTill?: () => void;
 }
 
 export function SettingsDialog({
@@ -56,11 +60,18 @@ export function SettingsDialog({
   cardReaders,
   selectedReaderId = null,
   onSelectReader,
+  homeTill = null,
+  returningHome = false,
+  returnHomeFailed = false,
+  onReturnToHomeTill,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
   const isSwitching = switchingId !== null;
+  const isBusy = isSwitching || returningHome;
   const hasMultipleReaders = (cardReaders?.length ?? 0) > 1;
-  const nothingToManage = !inOrgan && !canUnpair && !hasMultipleReaders;
+  const showHomeReturn =
+    homeTill !== null && !homeTill.isActive && onReturnToHomeTill !== undefined;
+  const nothingToManage = !inOrgan && !canUnpair && !hasMultipleReaders && !showHomeReturn;
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -109,6 +120,41 @@ export function SettingsDialog({
               </p>
             ) : (
               <div className="flex flex-col gap-6">
+                {showHomeReturn ? (
+                  <div
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted px-4 py-3"
+                    data-testid="settings-home-till"
+                  >
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {t('operator-unlock.settings.home.label', { name: homeTill.name })}
+                      </p>
+                      {returnHomeFailed ? (
+                        <p className="text-xs font-medium text-destructive" role="alert">
+                          {t('operator-unlock.settings.home.expired')}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          {t('operator-unlock.settings.home.returnsAt')}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      className="h-10 shrink-0 rounded-lg px-3.5 text-sm font-medium"
+                      disabled={isBusy}
+                      onClick={onReturnToHomeTill}
+                      variant="outline"
+                    >
+                      {returningHome ? (
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-4 motion-safe:animate-spin"
+                        />
+                      ) : null}
+                      {t('operator-unlock.settings.home.returnTo', { name: homeTill.name })}
+                    </Button>
+                  </div>
+                ) : null}
                 {inOrgan ? (
                   <div className="flex flex-col gap-3">
                     <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
@@ -155,7 +201,7 @@ export function SettingsDialog({
                             <Button
                               aria-current={isCurrent ? 'true' : undefined}
                               className="h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
-                              disabled={isCurrent || isSwitching}
+                              disabled={isCurrent || isBusy}
                               key={till.id}
                               onClick={() => onSwitch(till.id)}
                               variant={isCurrent ? 'secondary' : 'outline'}
@@ -190,7 +236,7 @@ export function SettingsDialog({
                           <Button
                             aria-current={isSelected ? 'true' : undefined}
                             className="h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
-                            disabled={isSwitching}
+                            disabled={isBusy}
                             key={reader.id}
                             onClick={() => onSelectReader(reader.id)}
                             variant={isSelected ? 'secondary' : 'outline'}
@@ -217,7 +263,7 @@ export function SettingsDialog({
                   <div className="border-t border-border pt-4">
                     <Button
                       className="h-14 w-full text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
-                      disabled={isSwitching}
+                      disabled={isBusy}
                       onClick={onRequestUnpair}
                       variant="destructive"
                     >

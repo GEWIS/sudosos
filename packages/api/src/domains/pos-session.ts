@@ -7,6 +7,7 @@ import { refreshSessionToken } from '../restore-session';
 import { useSession, type SessionContextValue } from '../session';
 import type { HydrationStatus } from '../session-state';
 import { clearTokenInStorage, decodeSudososToken, getTokenFromStorage, isTokenExpired } from '../token';
+import { syncHomeTillToken } from './home-till';
 import { pointOfSaleDetailOptions } from './points-of-sale';
 
 export const TILL_PING_INTERVAL_MS = 10_000;
@@ -53,7 +54,9 @@ export async function renewTillToken(
   if (!sent) return null;
   const fresh: AuthenticationResponse = await unwrap(refreshSessionToken(sent));
   if (getTokenFromStorage('pos_jwt_token')?.token !== sent) return null;
-  return updateSessionClaims(fresh).token;
+  const updated = updateSessionClaims(fresh).token;
+  syncHomeTillToken(fresh.token);
+  return updated;
 }
 
 export function tillRenewalOptions(session: Pick<SessionContextValue, 'updateSessionClaims'>) {

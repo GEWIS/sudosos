@@ -81,6 +81,11 @@ const baseDiagnostics: DiagnosticsDialogProps = {
   refreshState: 'idle',
   reloadState: 'idle',
   reconnected: false,
+  homeTill: null,
+  homeReturnState: 'idle',
+  onSetHomeTill: noop,
+  onClearHomeTill: noop,
+  onReturnToHomeTill: noop,
 };
 
 const meta: Meta = {
@@ -188,6 +193,30 @@ export const SettingsConfirmUnpair: Story = {
   render: () => <SettingsDialog {...baseSettings} confirmingUnpair />,
 };
 
+export const SettingsHomeOverridden: Story = {
+  render: () => (
+    <SettingsDialog
+      {...baseSettings}
+      currentTillId={7}
+      homeTill={{
+        id: 5,
+        name: 'Bar',
+        expiresAtSeconds: nowSeconds + 14 * 24 * 3600,
+        isActive: false,
+        nextResetAtMs: (nowSeconds + 12 * 3600) * 1000,
+      }}
+      onReturnToHomeTill={noop}
+    />
+  ),
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    await expect(within(dialog).getByTestId('settings-home-till')).toBeVisible();
+    await expect(within(dialog).getByText('Home till: Bar')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Return to Bar' })).toBeEnabled();
+  },
+};
+
 export const SettingsStaffedSignIn: Story = {
   render: () => <SettingsSignInDialog onOpenChange={noop} open unlock={sampleUnlock} />,
   play: async () => {
@@ -291,5 +320,29 @@ export const DiagnosticsOfflineAndExpiring: Story = {
     await expect(within(dialog).getByText('Offline')).toBeVisible();
     await expect(within(dialog).getByText('Not live')).toBeVisible();
     await expect(within(dialog).getByText('Failed')).toBeVisible();
+  },
+};
+
+export const DiagnosticsHomeOverridden: Story = {
+  render: () => (
+    <DiagnosticsDialog
+      {...baseDiagnostics}
+      homeTill={{
+        id: 5,
+        name: 'Bar',
+        expiresAtSeconds: nowSeconds + 14 * 24 * 3600,
+        isActive: false,
+        nextResetAtMs: (nowSeconds + 12 * 3600) * 1000,
+      }}
+      posId={7}
+      posName="Borrel"
+    />
+  ),
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    await expect(within(dialog).getByTestId('diagnostics-home-till')).toBeVisible();
+    await expect(within(dialog).getByText('Bar (#5)')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Return to Bar' })).toBeEnabled();
   },
 };
