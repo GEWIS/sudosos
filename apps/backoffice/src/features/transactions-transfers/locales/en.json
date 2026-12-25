@@ -41,16 +41,6 @@
     "since": "From",
     "until": "Until",
     "periodReversed": "From must be on or before Until.",
-    "datePicker": {
-      "placeholder": "dd/mm/yyyy",
-      "open": "Open calendar for {{field}}",
-      "calendar": "Choose a date",
-      "previousYear": "Previous year",
-      "previousMonth": "Previous month",
-      "nextMonth": "Next month",
-      "nextYear": "Next year",
-      "time": "Time"
-    },
     "buyer": "Buyer",
     "seller": "Seller",
     "cashier": "Cashier",

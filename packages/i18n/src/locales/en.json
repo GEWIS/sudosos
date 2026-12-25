@@ -26,5 +26,16 @@
     "darkMode": "Dark",
     "switchToDark": "Switch to dark mode",
     "switchToLight": "Switch to light mode"
+  },
+  "datePicker": {
+    "datePlaceholder": "dd/mm/yyyy",
+    "dateTimePlaceholder": "dd/mm/yyyy hh:mm",
+    "open": "Open calendar for {{field}}",
+    "calendar": "Choose a date",
+    "previousYear": "Previous year",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "nextYear": "Next year",
+    "time": "Time"
   }
 }

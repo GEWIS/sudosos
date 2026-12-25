@@ -26,5 +26,16 @@
     "darkMode": "Donker",
     "switchToDark": "Donkere modus aanzetten",
     "switchToLight": "Lichte modus aanzetten"
+  },
+  "datePicker": {
+    "datePlaceholder": "dd/mm/jjjj",
+    "dateTimePlaceholder": "dd/mm/jjjj uu:mm",
+    "open": "Kalender openen voor {{field}}",
+    "calendar": "Kies een datum",
+    "previousYear": "Vorig jaar",
+    "previousMonth": "Vorige maand",
+    "nextMonth": "Volgende maand",
+    "nextYear": "Volgend jaar",
+    "time": "Tijd"
   }
 }

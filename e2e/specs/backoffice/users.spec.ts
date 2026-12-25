@@ -290,7 +290,7 @@ test.describe('backoffice/users', () => {
       'aria-checked',
       'false',
     );
-    await expect(driver.field('Expiry date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(driver.field('Expiry date')).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
 
     const inspected = await scenario.inspectUser('u-s2-clara@sudosos.test');
     expect(inspected.user.active).toBe(true);
@@ -542,7 +542,9 @@ test.describe('backoffice/users', () => {
     await setLocalPasswordViaApi(adminToken, member.user.id, 'ConvertPass!99');
 
     await driver.reload();
-    await expect(driver.field('Expiry date')).toHaveValue(tempExpiry);
+    await expect(driver.field('Expiry date')).toHaveValue(
+      tempExpiry.split('-').reverse().join('/'),
+    );
 
     await driver.button('Convert to Member').click();
     const toMemberDialog = driver.convertDialog('Convert to Member');

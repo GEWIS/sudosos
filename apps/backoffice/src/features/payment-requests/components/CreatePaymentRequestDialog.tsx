@@ -22,8 +22,9 @@ import {
   type ComboboxStatus,
 } from '@sudosos/ui';
 import { useId, useRef, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { DateField } from '../../../lib/DateField';
 import {
   actionProblem,
   createFormSchema,
@@ -337,13 +338,24 @@ export function CreatePaymentRequestDialog({
               </FormField>
 
               <div className="grid gap-2">
-                <FormField
-                  error={fieldError(errors.expiresAt?.message)}
-                  id={`${id}-expiry`}
-                  label={t('create.expiryLabel')}
-                >
-                  <Input type="datetime-local" {...form.register('expiresAt')} />
-                </FormField>
+                <Controller
+                  control={form.control}
+                  name="expiresAt"
+                  render={({ field: { onChange, ...field } }) => (
+                    <FormField
+                      error={fieldError(errors.expiresAt?.message)}
+                      id={`${id}-expiry`}
+                      label={t('create.expiryLabel')}
+                    >
+                      <DateField
+                        {...field}
+                        label={t('create.expiryLabel')}
+                        onValueChange={onChange}
+                        withTime
+                      />
+                    </FormField>
+                  )}
+                />
                 <div aria-label={t('create.presets')} className="flex flex-wrap gap-2" role="group">
                   {EXPIRY_PRESET_DAYS.map((days) => (
                     <Button

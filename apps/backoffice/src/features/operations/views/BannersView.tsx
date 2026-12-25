@@ -26,6 +26,7 @@ import {
   Input,
   Label,
 } from '@sudosos/ui';
+import { DateField } from '../../../lib/DateField';
 import { BannerImageField } from '../components/BannerImageField';
 import { BannersContent } from '../components/BannersContent';
 import {
@@ -356,12 +357,11 @@ function BannerFormDialog({
             id="banner-start"
             label={t('operations.banners.form.startDate')}
           >
-            <Input
-              aria-invalid={fieldErrors.startDate ? true : undefined}
-              id="banner-start"
-              onChange={(event) => setStartDate(event.target.value)}
-              type="datetime-local"
+            <DateField
+              label={t('operations.banners.form.startDate')}
+              onValueChange={setStartDate}
               value={startDate}
+              withTime
             />
           </FormField>
           <FormField
@@ -369,12 +369,11 @@ function BannerFormDialog({
             id="banner-end"
             label={t('operations.banners.form.endDate')}
           >
-            <Input
-              aria-invalid={fieldErrors.endDate ? true : undefined}
-              id="banner-end"
-              onChange={(event) => setEndDate(event.target.value)}
-              type="datetime-local"
+            <DateField
+              label={t('operations.banners.form.endDate')}
+              onValueChange={setEndDate}
               value={endDate}
+              withTime
             />
           </FormField>
           {canUploadImage ? (

@@ -613,7 +613,7 @@ describe('MemberPayoutDetailView', () => {
     });
     await flush();
 
-    const dateInputs = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    const dateInputs = Array.from(container.querySelectorAll('input[placeholder="dd/mm/yyyy"]')) as HTMLInputElement[];
     for (const [idx, val] of ['2026-03-01', '2026-03-10'].entries()) {
       const inp = dateInputs[idx]!;
       const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');

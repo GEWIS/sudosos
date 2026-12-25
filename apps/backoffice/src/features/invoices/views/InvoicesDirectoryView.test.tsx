@@ -347,16 +347,12 @@ describe('InvoicesDirectoryView', () => {
     mocks.search = { from: '2026-03-01' };
     render();
     const from = control('From');
-    let badInput = true;
-    Object.defineProperty(from, 'validity', { configurable: true, get: () => ({ badInput }) });
 
-    setInputValue(from, '');
+    setInputValue(from, '01/03/20');
+    expect(from.value).toBe('01/03/20');
     expect(mocks.search).toEqual({ from: '2026-03-01' });
 
-    badInput = false;
-    act(() => {
-      from.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    });
+    setInputValue(from, '');
     expect(mocks.search).toEqual({});
   });
 
@@ -571,7 +567,7 @@ describe('InvoicesDirectoryView', () => {
     setInputValue(till, '2026-03-31');
     setInputValue(till, '1850-03-31');
     leave(till);
-    expect(till.value).toBe('2026-03-31');
+    expect(till.value).toBe('31/03/2026');
     expect(mocks.search).toEqual({ till: '2026-03-31' });
   });
 

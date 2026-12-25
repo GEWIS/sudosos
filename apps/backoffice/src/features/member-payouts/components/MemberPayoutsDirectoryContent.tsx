@@ -17,6 +17,7 @@ import { Plus } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
+import { DayInput } from '../../../lib/DayInput';
 import { PaginationFooter } from '../../../lib/PaginationFooter';
 import {
   formatDate,
@@ -27,7 +28,6 @@ import {
   togglePayoutStatus,
   type MemberPayoutsSearch,
 } from '../hooks/member-payouts.pure';
-import { PayoutDayInput } from './PayoutDayInput';
 import { PayoutStatusBadge } from './PayoutStatusBadge';
 
 export type MemberPayoutsDirectoryState = 'loading' | 'error' | 'loaded';
@@ -249,14 +249,14 @@ export function MemberPayoutsDirectoryContent({
               </div>
             ) : null}
 
-            <PayoutDayInput
+            <DayInput
               id={`${id}-from`}
               key={`from-${clearCount}`}
               label={t('filters.fromLabel')}
               onCommit={(from) => onSearchChange({ from, page: 1 })}
               value={search.from}
             />
-            <PayoutDayInput
+            <DayInput
               id={`${id}-till`}
               key={`till-${clearCount}`}
               label={t('filters.tillLabel')}

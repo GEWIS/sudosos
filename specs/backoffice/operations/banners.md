@@ -148,7 +148,7 @@
   - `duration`: integer > 0 seconds.
   - `startDate`, `endDate`: valid datetimes; `endDate > startDate`; `endDate` in the future relative to submit time (mirror server; use server error as authority).
   - `active`: boolean.
-  - Convert local `datetime-local` values to ISO strings via `new Date(value).toISOString()`; display responses in local time.
+  - Dates use the shared `DatePicker` with a 24-hour time (`dd/mm/yyyy hh:mm`). Convert its local values to ISO strings via `new Date(value).toISOString()`; display responses in local time.
   - Image pre-check constants mirror `IMAGE_REQUIREMENTS.banner`: formats `png`,`jpeg`,`webp`,`gif`; min 512×64; aspect 8:1 tolerance ±20%, measured from decoded image dimensions (respect EXIF/auto-orient where browser preview provides it; server remains authority).
 - **Client state:** TanStack Router typed search params (`active`, `expired`, `order`, `take`, `skip`), dialog/form local state; no store libraries, no raw `useEffect`.
 - **New `@sudosos/ui` primitives needed:** likely an image upload/preview field or confirm-dialog pattern if not composed from existing `Dialog`/`Button`/`Input`; any shared primitive lands in a prep PR with Storybook + a11y. Existing `DataTable` lacks pagination/sorting controls; backoffice can compose controls above the table and pass sorted/paginated data or extend `DataTable` with Storybook coverage.

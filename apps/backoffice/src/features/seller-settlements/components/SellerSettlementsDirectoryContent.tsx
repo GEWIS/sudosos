@@ -30,6 +30,7 @@ import {
   breadcrumbLinkState,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import { DayInput } from '../../../lib/DayInput';
 import { PaginationFooter } from '../../../lib/PaginationFooter';
 import {
   formatOrganName,
@@ -42,7 +43,6 @@ import {
   type SellerSettlementStatusFilter,
   type SellerSettlementTab,
 } from '../hooks/seller-settlements.pure';
-import { SettlementDayInput } from './SettlementDayInput';
 import { SettlementStatusBadge } from './SettlementStatusBadge';
 
 export type SellerSettlementsDirectoryState = 'loading' | 'ready' | 'failed' | 'noAccess';
@@ -285,14 +285,14 @@ export function SellerSettlementsDirectoryContent({
               </Select>
             </div>
 
-            <SettlementDayInput
+            <DayInput
               id={`${id}-from`}
               key={`from-${clearCount}`}
               label={t('filters.fromLabel')}
               onCommit={(from) => onSearchChange({ from, page: 1 })}
               value={search.from}
             />
-            <SettlementDayInput
+            <DayInput
               id={`${id}-till`}
               key={`till-${clearCount}`}
               label={t('filters.tillLabel')}

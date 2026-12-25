@@ -42,6 +42,7 @@ export interface DatePickerProps extends Omit<
   labels: DatePickerLabels;
   locale: string;
   withTime?: boolean;
+  clearable?: boolean;
   max?: string;
 }
 
@@ -219,6 +220,7 @@ export function DatePicker({
   labels,
   locale,
   withTime = false,
+  clearable = true,
   max,
   className,
   disabled,
@@ -233,15 +235,17 @@ export function DatePicker({
     <Popover.Root onOpenChange={setOpen} open={open}>
       <Popover.Anchor asChild>
         <div
-          className={cn('relative', withTime ? 'w-full min-w-48' : 'w-full min-w-36', className)}
+          className={cn('relative h-10 w-full', withTime ? 'min-w-48' : 'min-w-36', className)}
         >
           <DraftInput
             {...props}
-            className="pr-10 tabular-nums aria-invalid:border-destructive"
+            className="h-full pr-10 tabular-nums aria-invalid:border-destructive"
             disabled={disabled}
             format={formatDateText}
             onValueChange={onValueChange}
-            parse={(text) => (text.trim() === '' ? '' : parseDateText(text, withTime))}
+            parse={(text) =>
+              clearable && text.trim() === '' ? '' : parseDateText(text, withTime)
+            }
             placeholder={labels.placeholder}
             value={value}
           />

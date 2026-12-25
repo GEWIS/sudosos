@@ -28,6 +28,7 @@ import { Plus, Search } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
+import { DayInput } from '../../../../lib/DayInput';
 import { PaginationFooter } from '../../../../lib/PaginationFooter';
 import { formatDate } from '../../hooks/days.pure';
 import { isInvoiceOverdue } from '../../hooks/invoice-state.pure';
@@ -37,7 +38,6 @@ import {
   type InvoicesDirectoryTab,
   type InvoicesSearch,
 } from '../../hooks/search.pure';
-import { DayInput } from '../DayInput';
 import { InvoiceStateBadge } from '../InvoiceStateBadge';
 
 export type InvoicesDirectoryState = 'loading' | 'error' | 'loaded';

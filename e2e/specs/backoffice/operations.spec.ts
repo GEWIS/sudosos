@@ -161,8 +161,8 @@ test.describe('backoffice/operations banners', () => {
       await driver.openCreateDialog();
       await driver.dialog().getByLabel('Name').fill(name);
       await driver.dialog().getByLabel('Duration (seconds)').fill('12');
-      await driver.dialog().getByLabel('Start date').fill(localDateTimeInput(start));
-      await driver.dialog().getByLabel('End date').fill(localDateTimeInput(end));
+      await driver.dialog().getByLabel('Start date', { exact: true }).fill(localDateTimeInput(start));
+      await driver.dialog().getByLabel('End date', { exact: true }).fill(localDateTimeInput(end));
       await driver.dialog().getByRole('button', { name: 'Save' }).click();
       await expect(driver.dialog()).toHaveCount(0);
       await expect(driver.row(name)).toBeVisible();
@@ -212,8 +212,8 @@ test.describe('backoffice/operations banners', () => {
       const past = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const earlier = new Date(Date.now() - 48 * 60 * 60 * 1000);
       await driver.dialog().getByLabel('Duration (seconds)').fill('10');
-      await driver.dialog().getByLabel('Start date').fill(localDateTimeInput(earlier));
-      await driver.dialog().getByLabel('End date').fill(localDateTimeInput(past));
+      await driver.dialog().getByLabel('Start date', { exact: true }).fill(localDateTimeInput(earlier));
+      await driver.dialog().getByLabel('End date', { exact: true }).fill(localDateTimeInput(past));
       await driver.dialog().getByRole('button', { name: 'Save' }).click();
       await expect(driver.dialog().getByText('End date cannot be in the past.')).toBeVisible();
       expect(posts).toHaveLength(0);
@@ -229,8 +229,8 @@ test.describe('backoffice/operations banners', () => {
       });
       const futureStart = new Date(Date.now() + 60 * 60 * 1000);
       const futureEnd = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-      await driver.dialog().getByLabel('Start date').fill(localDateTimeInput(futureStart));
-      await driver.dialog().getByLabel('End date').fill(localDateTimeInput(futureEnd));
+      await driver.dialog().getByLabel('Start date', { exact: true }).fill(localDateTimeInput(futureStart));
+      await driver.dialog().getByLabel('End date', { exact: true }).fill(localDateTimeInput(futureEnd));
       await driver.dialog().getByRole('button', { name: 'Save' }).click();
       await expect(driver.dialog().getByText('Server rejected name.', { exact: true })).toBeVisible();
       await expect(driver.dialog()).toBeVisible();
@@ -293,7 +293,7 @@ test.describe('backoffice/operations banners', () => {
       expect(patches).toHaveLength(1);
 
       const futureEnd = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-      await driver.dialog().getByLabel('End date').fill(localDateTimeInput(futureEnd));
+      await driver.dialog().getByLabel('End date', { exact: true }).fill(localDateTimeInput(futureEnd));
       await driver.dialog().getByRole('button', { name: 'Save' }).click();
       await expect(driver.dialog()).toHaveCount(0);
       const row = driver.row(`${prefix}expired renamed`);

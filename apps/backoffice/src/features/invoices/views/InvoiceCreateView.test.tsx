@@ -452,8 +452,8 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
       true,
     );
     await openCustomDates();
-    expect(field('From').value).toBe('2026-12-01');
-    expect(field('Till').value).toBe('2026-12-02');
+    expect(field('From').value).toBe('01/12/2026');
+    expect(field('Till').value).toBe('02/12/2026');
     expect(text()).not.toContain(ALL_UNINVOICED_FROM);
 
     purchases = [];
@@ -629,8 +629,8 @@ describe('InvoiceCreateView recipient and progressive disclosure', () => {
     expect(host.querySelector('[data-testid="items-summary"]')?.textContent).toBe(
       '0 items \u00B7 0 of 2 purchases included',
     );
-    expect(field('From').value).toBe('2026-12-01');
-    expect(field('Till').value).toBe('2026-12-02');
+    expect(field('From').value).toBe('01/12/2026');
+    expect(field('Till').value).toBe('02/12/2026');
 
     const heatmap = host.querySelector('[data-testid="purchase-heatmap"]')!;
     const fromField = field('From');
@@ -840,7 +840,7 @@ describe('InvoiceCreateView billing details', () => {
     await type('Street', 'Acme Street 2');
     await type('Attention (optional)', 'Kim');
     await fillRest();
-    await type('Invoice date', '2026-11-30');
+    await type('Invoice date', '30/11/2026');
 
     await choose(OTHER_COMPANY);
     expect(field('Addressee').value).toBe('Globex Jansen');
@@ -849,7 +849,7 @@ describe('InvoiceCreateView billing details', () => {
     }
     expect(field('Reference').value).toBe('BAC-9');
     expect(field('Description').value).toBe('Gala drinks');
-    expect(field('Invoice date').value).toBe('2026-11-30');
+    expect(field('Invoice date').value).toBe('30/11/2026');
   });
 
   it('clears an address typed by hand when another recipient is chosen', async () => {
@@ -1265,7 +1265,7 @@ describe('InvoiceCreateView workflow enhancements', () => {
     expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('false');
     expect(button('Custom dates').getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelector('[data-testid="dates-panel"]')).not.toBeNull();
-    expect(field('From').value).toBe('2026-03-11');
+    expect(field('From').value).toBe('11/03/2026');
 
     await type('From', '2026-03-01');
     expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('false');

@@ -49,18 +49,7 @@
       "next": "Next",
       "goToPage": "Go to page {{page}}"
     },
-    "searchName": "Search by name",
-    "datePicker": {
-      "datePlaceholder": "dd/mm/yyyy",
-      "dateTimePlaceholder": "dd/mm/yyyy hh:mm",
-      "open": "Open calendar",
-      "calendar": "Choose a date",
-      "previousYear": "Previous year",
-      "previousMonth": "Previous month",
-      "nextMonth": "Next month",
-      "nextYear": "Next year",
-      "time": "Time"
-    }
+    "searchName": "Search by name"
   },
   "errors": {
     "INVALID_FILTER": "These filters are not valid. Change them and try again.",

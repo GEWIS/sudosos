@@ -30,7 +30,6 @@ import { CreateSellerSettlementContent } from './CreateSellerSettlementContent';
 import { OrganFilter } from './OrganFilter';
 import { SalesReportBreakdown } from './SalesReportBreakdown';
 import { SellerSettlementDetailContent } from './SellerSettlementDetailContent';
-import { SettlementDayInput } from './SettlementDayInput';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -216,29 +215,6 @@ describe('SellerSettlements component edge branches', () => {
     clearTokenInStorage();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it('SettlementDayInput handles partial, valid, empty, and prop-synced values', async () => {
-    const onCommit = vi.fn();
-    const { container } = await mountNode(
-      <SettlementDayInput id="d1" label="From" onCommit={onCommit} value="2026-05-01" />,
-    );
-    const input = container.querySelector('input') as HTMLInputElement;
-    await act(async () => {
-      setInputValue(input, '2026-05-15');
-    });
-    expect(onCommit).toHaveBeenCalledWith('2026-05-15');
-
-    await act(async () => {
-      setInputValue(input, '');
-    });
-    expect(onCommit).toHaveBeenCalledWith('');
-
-    onCommit.mockClear();
-    await act(async () => {
-      setInputValue(input, 'invalid');
-    });
-    expect(onCommit).not.toHaveBeenCalled();
   });
 
   it('ConfirmSettlementActionDialog handles busy state, reverse confirm, and close', async () => {

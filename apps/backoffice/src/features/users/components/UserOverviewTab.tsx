@@ -27,6 +27,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
 import { getApiErrorCode } from '../../../lib/api-error.pure';
+import { DateField } from '../../../lib/DateField';
 import {
   buildUpdateUserDiff,
   formatUserFullName,
@@ -340,12 +341,12 @@ function ProfileSettingsForm({
               id={`${baseId}-expiryDate`}
               label={t('users.overview.expiryDate')}
             >
-              <Input
+              <DateField
                 className="h-9"
                 disabled={updateUser.isPending}
+                label={t('users.overview.expiryDate')}
                 max={maxExpiryDateValue()}
-                onChange={(event) => setField('expiryDate', event.target.value)}
-                type="date"
+                onValueChange={(expiryDate) => setField('expiryDate', expiryDate)}
                 value={values.expiryDate}
               />
             </FormField>
