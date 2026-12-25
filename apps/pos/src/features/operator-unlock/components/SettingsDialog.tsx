@@ -212,7 +212,7 @@ export function SettingsDialog({
                       className="h-14 w-full text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
                       disabled={isBusy}
                       onClick={onRequestUnpair}
-                      variant="destructive"
+                      variant="primary"
                     >
                       {t('operator-unlock.settings.unpair')}
                     </Button>
