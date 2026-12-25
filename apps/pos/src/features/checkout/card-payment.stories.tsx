@@ -126,7 +126,7 @@ export const Declined: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('alert')).toHaveTextContent('Card was declined');
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Card payment declined');
     await expect(canvas.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeVisible();
   },
@@ -241,6 +241,44 @@ export const Paid: Story = {
 };
 
 export const PaidDark: Story = { ...Paid, globals: { mode: 'dark' } };
+
+const sameSpotStates: CardPaymentViewState[] = [
+  { at: 'sending', reader: barReader, cashier: alice, totalCents: 1335, paymentId: null },
+  {
+    at: 'waiting',
+    reader: barReader,
+    cashier: alice,
+    paymentId: 55,
+    totalCents: 1335,
+    startedAt: 0,
+    timedOut: false,
+  },
+  { at: 'declined', reader: barReader, cashier: alice, paymentId: 55, totalCents: 1335 },
+  { at: 'paid', reader: barReader, paymentId: 55, totalCents: 1335 },
+];
+
+export const EveryStateKeepsItsPlace: Story = {
+  render: () => (
+    <I18nextProvider i18n={languages.en}>
+      <main className="grid h-dvh grid-cols-2 bg-card">
+        {sameSpotStates.map((state) => (
+          <div className="flex h-[480px] flex-col" key={state.at}>
+            <CardPaymentView onCancel={noop} onDone={noop} onRetry={noop} state={state} />
+          </div>
+        ))}
+      </main>
+    </I18nextProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const views = within(canvasElement).getAllByTestId('card-payment');
+    const places = views.map((view) => {
+      const mark = within(view).getByTestId('status-mark');
+      return { top: mark.offsetTop - view.offsetTop, size: mark.offsetHeight };
+    });
+    await expect(places).toHaveLength(4);
+    for (const place of places) expect(place).toEqual(places[0]);
+  },
+};
 
 export const PickingReader: Story = {
   render: () =>

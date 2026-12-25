@@ -1,8 +1,8 @@
 import type { SaleRefusal } from '@sudosos/api';
 import { Button, formatMoney } from '@sudosos/ui';
-import { CircleX, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StatusMark } from './StatusMark';
 
 const focus = (button: HTMLButtonElement | null) => button?.focus();
 
@@ -65,10 +65,7 @@ export function RefusedNotice({
   return (
     <Notice
       icon={
-        <CircleX
-          aria-hidden="true"
-          className="size-16 shrink-0 text-destructive motion-safe:animate-[sudosos-refusal-shake_340ms_ease-out_both]"
-        />
+        <StatusMark status="failure" />
       }
     >
       <p className="max-w-xl text-2xl leading-9 font-semibold text-balance" role="alert">
@@ -116,10 +113,7 @@ export function CheckingNotice({
   return (
     <Notice
       icon={
-        <LoaderCircle
-          aria-hidden="true"
-          className="size-16 shrink-0 text-muted-foreground motion-safe:animate-spin"
-        />
+        <StatusMark status="busy" />
       }
     >
       <div className="flex max-w-xl flex-col gap-3 text-balance" role="alert">
@@ -153,28 +147,6 @@ export function CheckingNotice({
   );
 }
 
-export function SuccessMark() {
-  return (
-    <span aria-hidden="true" className="relative grid size-20 shrink-0 place-items-center">
-      <span className="pointer-events-none absolute inset-0 rounded-full bg-success/20 motion-safe:animate-[sudosos-success-halo_640ms_cubic-bezier(0.22,1,0.36,1)_both] motion-reduce:hidden" />
-      <span className="relative grid size-20 place-items-center rounded-full border-2 border-success bg-success/10 text-success motion-safe:animate-[sudosos-success-pop_420ms_var(--ease-spring)_both]">
-        <svg className="size-11" viewBox="0 0 64 64">
-          <path
-            className="motion-safe:animate-[sudosos-success-draw_320ms_cubic-bezier(0.22,1,0.36,1)_140ms_both]"
-            d="M18 33.5L28 43.5L47 22.5"
-            fill="none"
-            stroke="currentColor"
-            strokeDasharray="56"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="4.5"
-          />
-        </svg>
-      </span>
-    </span>
-  );
-}
-
 export interface RecordedNoticeProps {
   buyer: string;
   totalCents: number;
@@ -185,7 +157,7 @@ export function RecordedNotice({ buyer, totalCents, newBalanceCents }: RecordedN
   const { t, i18n } = useTranslation();
   const amount = formatMoney(totalCents, i18n.language);
   return (
-    <Notice icon={<SuccessMark />}>
+    <Notice icon={<StatusMark status="success" />}>
       <div className="flex max-w-xl flex-col items-center gap-3 text-balance" role="status">
         <p className="text-2xl leading-9 font-semibold tabular-nums motion-safe:animate-[sudosos-notice-rise_300ms_var(--ease-spring)_110ms_both]">
           {t('checkout.sale.recorded', { buyer, amount })}

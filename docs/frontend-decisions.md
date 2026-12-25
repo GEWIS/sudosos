@@ -201,6 +201,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A recorded answer that comes after "Stop checking" still goes into the sales list.** That is where the cashier was told to look. It does not touch the new order and plays no sound (`useSale.ts`).
 - **Products that are gone are named also after the cashier closed the notice.** They leave the order then, and that must not go unseen. While a next sale runs nothing is taken out (`useSale.ts`).
 - **A "declined" is ignored while a card payment is sent again.** The server still names the previous attempt until the reader has the new one, and the answer to the start decides (`terminal-payment.pure.ts`).
+- **One `StatusMark` stays mounted through a card payment.** Its colour changes and the tick or cross is drawn in place, and the lines for the hint and the buttons keep their height when empty, so the screen does not jump (`StatusMark.tsx`, `CardPaymentView.tsx`).
 - **A start without an answer goes on when the server says "processing".** The request can have reached the reader after the till gave up on it (`terminal-payment.pure.ts`).
 - **`useReloadPointOfSale` cancels an older request first.** That request can still answer with the products from before the refusal (`points-of-sale.ts`).
 - **The buyer is loaded again after every outcome.** Another till can have changed their balance (`useSale.ts`).

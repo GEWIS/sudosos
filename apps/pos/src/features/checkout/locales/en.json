@@ -110,7 +110,7 @@
     "waiting": "Waiting for card on {{reader}}",
     "tapOrInsert": "Tap or insert card",
     "timedOut": "No response from the reader?",
-    "declined": "Card was declined",
+    "declined": "Card payment declined",
     "readerBusy": "Reader is busy",
     "readerNotFound": "Reader was not found",
     "readerUnreachable": "Could not reach the reader",
