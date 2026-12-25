@@ -7,7 +7,7 @@
     "stepChoose": "Kies deze kassa.",
     "stepCode": "Typ deze code over:",
     "codeLoading": "Nieuwe code ophalen",
-    "address": "Geen camera? Open {{address}}"
+    "address": "Geen camera? Open <pair>{{address}}</pair>"
   },
   "notice": {
     "checking": { "title": "Verbinden", "body": "Een moment." },

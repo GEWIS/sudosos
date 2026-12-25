@@ -1,7 +1,7 @@
 import type { TillPairingState } from '@sudosos/api';
 import { Alert, QrCode, Skeleton } from '@sudosos/ui';
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatPairingCode, pairingAddress } from '../hooks/pairing-code.pure';
 import { TillFrame } from '../../../layouts/TillFrame';
 
@@ -18,6 +18,19 @@ function Step({ number, children }: { number: number; children: ReactNode }) {
       </span>
       <span>{children}</span>
     </li>
+  );
+}
+
+function NewTabLink({ href, children }: { href: string; children?: ReactNode }) {
+  return (
+    <a
+      className="rounded-sm py-2 font-medium text-accent-text underline underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      href={href}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      {children}
+    </a>
   );
 }
 
@@ -69,9 +82,14 @@ export function UnpairedScreen({ pairing, lostPairing }: UnpairedScreenProps) {
           </div>
         </div>
         <p className="min-h-7 text-center text-lg text-muted-foreground" data-proof-mask="">
-          {ready
-            ? t('till-pairing.unpaired.address', { address: pairingAddress(pairing.pairUrl) })
-            : null}
+          {ready ? (
+            <Trans
+              t={t}
+              i18nKey="till-pairing.unpaired.address"
+              values={{ address: pairingAddress(pairing.pairUrl) }}
+              components={{ pair: <NewTabLink href={pairing.pairUrl} /> }}
+            />
+          ) : null}
         </p>
       </div>
     </TillFrame>
