@@ -75,7 +75,7 @@ export const Invalid: Story = {
     await userEvent.clear(repeat);
     await userEvent.type(repeat, '1358');
     await userEvent.click(submit);
-    await expect(await within(dialog).findByText('The PINs do not match.')).toBeVisible();
+    await waitFor(() => expect(within(dialog).getByText('The PINs do not match.')).toBeVisible());
     await expect(onSubmit).not.toHaveBeenCalled();
   },
 };
