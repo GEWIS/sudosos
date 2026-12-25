@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 const config: StorybookConfig = {
   stories: [
     '../src/**/*.stories.@(ts|tsx)',
-    '../../../apps/wallet/src/features/**/*.stories.tsx',
+    '../../../apps/wallet/src/**/*.stories.tsx',
     '../../../apps/backoffice/src/**/*.stories.tsx',
     '../../../apps/pos/src/features/**/*.stories.tsx',
     '../../ledger/src/**/*.stories.tsx',

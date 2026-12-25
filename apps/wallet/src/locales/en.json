@@ -8,5 +8,15 @@
       "terms": "Terms of Service",
       "backToWallet": "Back to home"
     }
+  },
+  "checkout": {
+    "title": "Pay securely with Stripe",
+    "confirm": "Confirm payment",
+    "confirming": "Confirming…",
+    "incomplete": "Check the payment details and try again.",
+    "declined": "The payment was declined.",
+    "tryAnother": "You have not paid yet. Try again or choose another way to pay.",
+    "unknown": "We could not verify this payment. Check its status before you pay again.",
+    "check": "Check payment"
   }
 }

@@ -235,8 +235,9 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 ## Top-up (`apps/wallet`, `packages/api`)
 
 - **While the balance loads,** the top-up area keeps its real labels and a disabled "Top up" button, and only the amount input and projected balance are placeholders. The default amount depends on the balance, so nothing there is usable yet (`BalanceCard.tsx`).
-- **The Stripe iframe** gets the resolved wallet colours, because it cannot read the page's CSS variables (`Checkout.tsx`).
-- **A transport error** cannot tell whether Stripe accepted the payment, so the wallet never retries it by itself (`Checkout.tsx`).
+- **The Stripe iframe** gets the resolved wallet colours, because it cannot read the page's CSS variables (`components/checkout/stripe-checkout.ts`).
+- **A transport error** cannot tell whether Stripe accepted the payment, so the wallet never retries it by itself (`components/checkout/PaymentDialog.tsx`).
+- **A declined payment stays in the form.** Stripe leaves the intent open for another card, and the backend still credits a success after a decline. Only an error whose intent is open again counts as a decline; anything else stays unknown, because money may be on its way (`components/checkout/confirm-failure.pure.ts`).
 - **A posted receipt** can arrive one render before the refreshed balance includes its transfer (`Payments.tsx`).
 - **The recipient** is part of the cache key, never of the API path or query string (`domains/stripe.ts`).
 - **The return view** owns one 60-second deadline; focus and refetches cannot extend it. The receipt it just fetched is authoritative, so it refreshes the other reads, not itself (`domains/stripe.ts`).

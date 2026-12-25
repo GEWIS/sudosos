@@ -1,7 +1,6 @@
 {
   "welcome": "Welcome, {{name}}",
   "welcomeFallback": "Welcome",
-  "details": "Check the payment details and try again.",
   "title": "Your balance",
   "refresh": "Try again",
   "balanceError": "Balance unavailable",
@@ -26,8 +25,6 @@
   "unknown": "We could not verify this payment. Check your status before starting another top-up.",
   "unavailable": "Top-up unavailable",
   "retry": "Retry checkout",
-  "confirm": "Confirm payment",
-  "pay": "Pay securely with Stripe",
   "check": "Check payment",
   "pending": "Pending payments unavailable",
   "retryPending": "Retry pending payments",

@@ -1,29 +1,23 @@
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
-import { loadStripe } from '@stripe/stripe-js/pure';
-import type { Appearance, Stripe, StripeElements } from '@stripe/stripe-js';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { useCreateDeposit, useStripeConfig, useUser, type StripePublicKeyResponse } from '@sudosos/api';
 import {
-  Alert,
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
   FormField,
   formatMoney,
   formatMoneyParts,
-  type ColorMode,
   type InputProps,
   Input,
   Money,
   Skeleton,
   useColorMode,
 } from '@sudosos/ui';
+import { PaymentDialog } from '../../../components/checkout/PaymentDialog';
+import { createPayment, openStripe, type Payment } from '../../../components/checkout/stripe-checkout';
 import { BalanceRecovery } from './BalanceRecovery';
 import {
   canTopup,
@@ -38,110 +32,6 @@ import {
 } from '../hooks/wallet.pure';
 
 const schema = z.object({ amount: z.string().refine((raw) => cents(raw) !== undefined) });
-
-function paymentAppearance(mode: ColorMode): Appearance {
-  const styles = getComputedStyle(document.documentElement);
-  const color = (token: string) => styles.getPropertyValue(token).trim();
-  return {
-    theme: mode === 'dark' ? 'night' : 'stripe',
-    variables: {
-      colorBackground: color('--surface-card'),
-      accordionItemSpacing: '0px',
-      colorText: color('--surface-foreground'),
-      colorTextSecondary: color('--surface-muted-foreground'),
-      colorTextPlaceholder: color('--surface-muted-foreground'),
-      colorPrimary: color('--brand-accent-text'),
-      colorDanger: color('--status-destructive'),
-    },
-    rules: {
-      '.AccordionItem': {
-        backgroundColor: 'transparent',
-        border: 'none',
-        borderBottom: `1px solid ${color('--surface-border')}`,
-        borderRadius: '0',
-        boxShadow: 'none',
-      },
-      '.Input': { backgroundColor: color('--surface-muted'), boxShadow: 'none' },
-      '.Input:focus': { outline: `2px solid ${color('--brand-accent-text')}` },
-    },
-  };
-}
-
-interface Payment {
-  stripe: Stripe;
-  elements: StripeElements;
-  returnUrl: string;
-  amount: number;
-}
-
-function PaymentDialog({ payment, close, focus }: { payment: Payment; close: () => void; focus: () => void }) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
-  const [busy, setBusy] = useState(false);
-  const [incomplete, setIncomplete] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
-  const mount = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!node) return;
-      const element = payment.elements.create('payment');
-      element.mount(node);
-      return () => element.destroy();
-    },
-    [payment],
-  );
-  async function confirm() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const result = await payment.stripe.confirmPayment({
-        elements: payment.elements,
-        confirmParams: { return_url: payment.returnUrl },
-      });
-      if (result.error.type === 'validation_error') {
-        setIncomplete(true);
-        setBusy(false);
-        return;
-      }
-    } catch {
-    }
-    setUncertain(true);
-    setBusy(false);
-  }
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close();
-      }}
-    >
-      <DialogContent
-        className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          focus();
-        }}
-      >
-        <DialogTitle>{t('pay')}</DialogTitle>
-        <DialogDescription>
-          <Money cents={payment.amount} locale={i18n.language} />
-        </DialogDescription>
-        <div ref={mount} />
-        {incomplete && !uncertain ? <Alert variant="destructive">{t('details')}</Alert> : null}
-        {uncertain ? (
-          <>
-            <Alert variant="warning">{t('unknown')}</Alert>
-            <Button asChild>
-              <a href={payment.returnUrl}>{t('check')}</a>
-            </Button>
-          </>
-        ) : (
-          <Button disabled={busy} aria-busy={busy} onClick={confirm} size="lg">
-            {t(busy ? 'checking' : 'confirm')}
-          </Button>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function EuroInput(props: InputProps) {
   return (
@@ -347,7 +237,7 @@ export function AmountForm({ balance, limits, start, refresh, verification, debt
         </div>
       </fieldset>
       {payment ? (
-        <PaymentDialog payment={payment} focus={() => submit.current?.focus()} close={() => setPayment(undefined)} />
+        <PaymentDialog payment={payment} focus={() => submit.current?.focus()} onClose={() => setPayment(undefined)} />
       ) : null}
     </form>
   );
@@ -382,7 +272,7 @@ export function TopupBlocked() {
 }
 
 export function Checkout({ id, balance, refresh, verification }: Pick<AmountProps, 'balance' | 'refresh' | 'verification'> & { id: number }) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const mode = useColorMode();
   const config = useStripeConfig();
   const account = useUser(id);
@@ -410,19 +300,15 @@ export function Checkout({ id, balance, refresh, verification }: Pick<AmountProp
       const result = await deposit.mutateAsync({
         body: { amount: { amount, currency: 'EUR', precision: 2 } },
       });
-      const stripe = await loadStripe(publicKey);
-      if (!stripe) throw new Error('Stripe unavailable');
       const url = new URL(returnUrl);
       url.searchParams.set('depositId', String(result.id));
-      return {
-        stripe,
-        elements: stripe.elements({
-          clientSecret: result.clientSecret,
-          appearance: paymentAppearance(mode),
-        }),
+      return createPayment({
+        stripe: await openStripe(publicKey, i18n.language),
+        clientSecret: result.clientSecret,
+        colorMode: mode,
         amount,
         returnUrl: url.href,
-      };
+      });
     } catch (error) {
       if (depositError(error) === 'inactive') void account.refetch();
       throw error;
