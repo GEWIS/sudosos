@@ -182,7 +182,7 @@ The cashier picker lists `GET /points-of-sale/:id/associates`. It leaves out `ow
 | `503` | Maintenance notice; staffed keeps the order. |
 | No answer, or `500` | See below. |
 
-**No answer.** The till cannot know whether the sale was saved. It says "Checking whether the sale was saved" and sends the same request with the same order key every 3 seconds until it gets an answer. The server then returns the first sale or records it once. Nobody can start a new order on that till meanwhile.
+**No answer.** The till cannot know whether the sale was saved. It says "Checking whether the transaction was completed" and sends the same request with the same order key every 3 seconds until it gets an answer. The server then returns the first sale or records it once. Nobody can start a new order on that till meanwhile.
 
 - **Staffed:** a `401` while checking asks for a sign-in and goes on with the same key, whoever signs in. "Stop checking" says to look in the history first and clears the order.
 - **Self-service:** after 15 seconds the till locks and says "We could not confirm your purchase. Look on the website before you try again." (`N7`)
