@@ -41,7 +41,7 @@ export default class FineHandoutEvent extends BaseEntity {
   @Column({ type: 'datetime' })
   public referenceDate: Date;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { nullable: false })
   @JoinColumn()
   public readonly createdBy: User;
 }
