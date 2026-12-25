@@ -604,21 +604,17 @@ test.describe('pos/operator-unlock', () => {
     await driver.tap('123582468');
     await driver.expectSignedIn(anna.fullName);
 
-    const refusalPromise = page.waitForResponse(
-      (res) =>
-        (res.url().endsWith(`/api/v1/points-of-sale/${bar.id}`) ||
-          res.url().endsWith('/api/v1/authentication/refresh-token')) &&
-        res.status() === 401,
-    );
+    expect((await driver.storedToken())?.token).toBe(tillToken);
     const pairingPromise = driver.nextPairing();
     await scenario.unpairPos(bar.id);
-    const [refusal, pairing] = await Promise.all([
-      refusalPromise.then(async (res) => ({ status: res.status(), body: await res.json() })),
-      pairingPromise,
-      page.clock.fastForward(61_000),
-    ]);
-    expect(refusal.status).toBe(401);
-    expect(refusal.body).toMatchObject({ code: 'INVALID_TOKEN' });
+    const [pairing] = await Promise.all([pairingPromise, page.clock.fastForward(61_000)]);
+    const refusal = await page.request.get(
+      `${getVerifyEnv().backendUrl}/authentication/refresh-token`,
+      { headers: { Authorization: `Bearer ${tillToken}` } },
+    );
+    expect(refusal.status()).toBe(401);
+    expect(await refusal.json()).toMatchObject({ code: 'INVALID_TOKEN' });
+    await expect(driver.lostPairing()).toBeVisible();
     await driver.expectCode(pairing);
     expect(await driver.storedToken()).toBeNull();
   });
