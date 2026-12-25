@@ -124,7 +124,7 @@ function TillGrid({
           ) : null}
         </div>
       ) : null}
-      <div className="-m-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1">
+      <div className="relative -m-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1">
         {groups.length === 0 ? (
           <p className="py-4 text-center text-base wrap-anywhere text-muted-foreground">
             {t('noMatches', { query: query.trim() })}
