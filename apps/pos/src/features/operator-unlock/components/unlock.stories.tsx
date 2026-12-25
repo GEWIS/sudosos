@@ -290,6 +290,15 @@ export const SinterklaasOnTablet: Story = {
   globals: { season: 'sinterklaas', viewport: { value: 'tillTablet' } },
 };
 
+export const ExamWeeks: Story = { ...Empty, globals: { season: 'exams' } };
+
+export const ExamWeeksDark: Story = { ...Empty, globals: { season: 'exams', mode: 'dark' } };
+
+export const ExamWeeksOnTablet: Story = {
+  ...EmptyOnTablet,
+  globals: { season: 'exams', viewport: { value: 'tillTablet' } },
+};
+
 export const EveryStateKeepsTheKeysInPlace: Story = {
   parameters: {
     a11y: {

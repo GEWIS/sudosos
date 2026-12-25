@@ -189,6 +189,48 @@ const FLOWER_ROWS = [
   Array.from({ length: 86 }, (_, index) => ({ x: index * 14 + (row % 2) * 7 + 3, y, className })),
 );
 
+const RULER_MARKS = `v-14h2v14h4${'v-7h2v7h4'.repeat(4)}`;
+const RULER_PATH = `M0 20V17${RULER_MARKS.repeat(40)}V20Z`;
+
+const PI_PATH = 'M-8-6H8M-4-6V7M4-6V4Q4 7 7 7';
+const SIGMA_PATH = 'M7-8H-7L1 0-7 8H7';
+const INTEGRAL_PATH = 'M5-9Q0-11 0-5V5Q0 11-5 9';
+const LAMBDA_PATH = 'M-6-8Q-3-9-1-4L6 8M0-1-6 8';
+
+const LYING_BOOKS = [
+  { x: 64, width: 168, color: 'fill-season-scene' },
+  { x: 76, width: 150, color: 'fill-season-accent' },
+  { x: 58, width: 160, color: 'fill-[#4E8A62]' },
+  { x: 82, width: 134, color: 'fill-[#8265A7]' },
+];
+const LYING_BOOK_HEIGHT = 19;
+
+const STANDING_BOOKS = [
+  { x: 250, height: 84, color: 'fill-[#4E8A62]', symbol: PI_PATH },
+  { x: 274, height: 94, color: 'fill-season-accent', symbol: SIGMA_PATH },
+  { x: 298, height: 78, color: 'fill-[#8265A7]', symbol: INTEGRAL_PATH },
+  { x: 322, height: 88, color: 'fill-season-scene', symbol: LAMBDA_PATH },
+];
+
+const CODE_LINES = [
+  { x: 10, y: 12, width: 34, color: '#8FB8F0' },
+  { x: 20, y: 21, width: 52, color: '#F0B35F' },
+  { x: 20, y: 30, width: 40, color: '#9AD6A4' },
+  { x: 30, y: 39, width: 58, color: '#8FB8F0' },
+  { x: 30, y: 48, width: 30, color: '#E88F8D' },
+  { x: 20, y: 57, width: 24, color: '#F0B35F' },
+  { x: 10, y: 66, width: 12, color: '#8FB8F0' },
+];
+
+const TREE_NODES = [
+  { x: 55, y: 14 },
+  { x: 31, y: 36 },
+  { x: 79, y: 36 },
+  { x: 17, y: 58 },
+  { x: 45, y: 58 },
+  { x: 93, y: 58 },
+];
+
 const PINES = [
   { x: 92, y: 15, scale: 0.95 },
   { x: 138, y: 34, scale: 0.6 },
@@ -734,6 +776,116 @@ function LiberationScene({ className }: DecorProps) {
   );
 }
 
+function BookStack() {
+  return (
+    <g>
+      {LYING_BOOKS.map(({ x, width, color }, index) => {
+        const y = 150 - (index + 1) * LYING_BOOK_HEIGHT;
+        return (
+          <g key={color} transform={`translate(${x} ${y})`}>
+            <rect className={color} height={LYING_BOOK_HEIGHT} rx="3" width={width} />
+            <path d={`M${width} 3.5H10V15.5H${width}Z`} fill="#F7F1E3" />
+            <path d={`M14 7.5H${width}M14 11.5H${width}`} stroke="#D8CDB4" strokeWidth="1" />
+          </g>
+        );
+      })}
+      {STANDING_BOOKS.map(({ x, height, color, symbol }) => (
+        <g key={x} transform={`translate(${x} ${150 - height})`}>
+          <rect className={color} height={height} rx="2.5" width="22" />
+          <path d={`M3 9H19M3 ${height - 9}H19`} stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="2" />
+          <path
+            d={symbol}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2.2"
+            transform={`translate(11 ${height / 2}) scale(.85)`}
+          />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function BinaryTreeBoard() {
+  return (
+    <g transform="translate(788 54)">
+      <path d="M16 78 6 98M94 78 104 98" stroke="#A0764F" strokeLinecap="round" strokeWidth="4" />
+      <rect fill="#2F4A3F" height="78" rx="3" stroke="#A0764F" strokeWidth="4" width="110" />
+      <path
+        d="M55 14 31 36M55 14 79 36M31 36 17 58M31 36 45 58M79 36 93 58"
+        stroke="#E9F2EC"
+        strokeWidth="1.8"
+      />
+      {TREE_NODES.map(({ x, y }) => (
+        <circle cx={x} cy={y} fill="#2F4A3F" key={`${x}-${y}`} r="6" stroke="#E9F2EC" strokeWidth="1.8" />
+      ))}
+    </g>
+  );
+}
+
+function Laptop() {
+  return (
+    <g transform="translate(932 62)">
+      <rect fill="#5B6676" height="84" rx="5" width="132" />
+      <rect fill="#1D2533" height="74" rx="2" width="122" x="5" y="5" />
+      {CODE_LINES.map(({ x, y, width, color }) => (
+        <rect fill={color} height="4" key={y} rx="2" width={width} x={x} y={y} />
+      ))}
+      <path d="M-14 82H146L140 88H-8Z" fill="#8A95A5" />
+    </g>
+  );
+}
+
+function CoffeeMug() {
+  return (
+    <g transform="translate(1108 112)">
+      <path
+        d="M9-8q-6-7 0-13t0-13M22-8q-6-7 0-13t0-13"
+        fill="none"
+        stroke="#A9B4C1"
+        strokeLinecap="round"
+        strokeOpacity="0.7"
+        strokeWidth="2.5"
+      />
+      <path d="M30 8H36Q44 8 44 16T36 25H29" fill="none" stroke="#D0605E" strokeWidth="5" />
+      <path d="M0 0H32V31Q32 38 25 38H7Q0 38 0 31Z" fill="#D0605E" />
+      <path d="M3 0H29V4H3Z" fill="#5A3A25" />
+    </g>
+  );
+}
+
+function StudyScene({ className }: DecorProps) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)}
+    >
+      <Drift />
+      <svg
+        className={LANDSCAPE_CLASS}
+        viewBox="0 0 1200 170"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <BookStack />
+        <BinaryTreeBoard />
+        <Laptop />
+        <CoffeeMug />
+        <g transform="translate(520 143)">
+          <path d="M0-4H92V4H0Z" fill="#F2B632" />
+          <path d="M92-4 108 0 92 4Z" fill="#F3DEC2" />
+          <path d="M103-1.3 108 0 103 1.3Z" fill="#3B2A20" />
+          <path d="M-12-4H-4V4H-12Z" fill="#E88F9F" />
+          <path d="M-4-4H0V4H-4Z" fill="#A9B4C1" />
+        </g>
+        <path className="fill-season-scene-far" d="M0 150H1200V170H0Z" />
+        <path d="M0 150H1200V154H0Z" fill="#FFFFFF" fillOpacity="0.2" />
+      </svg>
+    </div>
+  );
+}
+
 function EdgeLine({ className, path }: DecorProps & { path: string }) {
   return (
     <svg
@@ -926,6 +1078,21 @@ function FoamFlag({ className }: DecorProps) {
   );
 }
 
+function RulerEdge({ className }: DecorProps) {
+  return <EdgeLine className={className} path={RULER_PATH} />;
+}
+
+function GraduationCap({ className }: DecorProps) {
+  return (
+    <g className={className}>
+      <path d="M4-5V2Q14 7 24 2V-5Z" fill="#2E3D5C" />
+      <path d="M14-15 34-7.5 14 0-6-7.5Z" fill="#40547D" />
+      <path d="M14-7.5 29-5V2" fill="none" stroke="#FFC83D" strokeLinecap="round" strokeWidth="1.4" />
+      <path d="M27.6 1.5H30.4L31 6H27Z" fill="#FFC83D" />
+    </g>
+  );
+}
+
 function BatwingBank({ className }: DecorProps) {
   return <EdgeLine className={className} path={BATWING_BANK_PATH} />;
 }
@@ -1012,6 +1179,13 @@ const SEASON_DECOR = {
     bank: RoofBank,
     cap: RoofCap,
     hat: Mitre,
+  },
+  exams: {
+    weather: Drift,
+    scene: StudyScene,
+    bank: RulerEdge,
+    cap: RulerEdge,
+    hat: GraduationCap,
   },
 } satisfies Record<Season, Record<string, ComponentType<DecorProps>>>;
 

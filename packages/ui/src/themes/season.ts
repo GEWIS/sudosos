@@ -11,6 +11,7 @@ export const SEASONS = [
   'liberationday',
   'halloween',
   'sinterklaas',
+  'exams',
 ] as const;
 
 export type Season = (typeof SEASONS)[number];
@@ -52,6 +53,29 @@ function isSinterklaas(date: Date): boolean {
   return date >= arrival && date < new Date(year, 11, 6);
 }
 
+interface Period {
+  first: string;
+  last: string;
+}
+
+const EXAM_PERIODS: Period[] = [
+  { first: '2026-10-26', last: '2026-11-07' },
+  { first: '2027-01-18', last: '2027-01-30' },
+  { first: '2027-04-05', last: '2027-04-17' },
+  { first: '2027-06-21', last: '2027-07-03' },
+  { first: '2027-11-01', last: '2027-11-13' },
+  { first: '2028-01-24', last: '2028-02-05' },
+  { first: '2028-04-08', last: '2028-04-22' },
+  { first: '2028-06-26', last: '2028-07-08' },
+];
+
+function isInPeriod(date: Date, periods: Period[]): boolean {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const today = `${date.getFullYear()}-${month}-${day}`;
+  return periods.some(({ first, last }) => today >= first && today <= last);
+}
+
 const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   christmas: (date) =>
     (date.getMonth() === 11 && date.getDate() >= 6) ||
@@ -63,6 +87,7 @@ const SEASON_DATES: Record<Season, (date: Date) => boolean> = {
   liberationday: (date) => date.getMonth() === 4 && date.getDate() === 5,
   halloween: (date) => date.getMonth() === 9 && date.getDate() >= 25,
   sinterklaas: isSinterklaas,
+  exams: (date) => isInPeriod(date, EXAM_PERIODS),
 };
 
 const CHOICE_STORAGE_KEY = 'sudosos_season';

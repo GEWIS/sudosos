@@ -29,7 +29,8 @@
     "kingsday": "Koningsdag",
     "liberationday": "Bevrijdingsdag",
     "halloween": "Halloween",
-    "sinterklaas": "Sinterklaas"
+    "sinterklaas": "Sinterklaas",
+    "exams": "Tentamenweken"
   },
   "login": {
     "title": "Inloggen bij Backoffice",

@@ -111,7 +111,8 @@
       "kingsday": "King's Day",
       "liberationday": "Liberation Day",
       "halloween": "Halloween",
-      "sinterklaas": "Sinterklaas"
+      "sinterklaas": "Sinterklaas",
+      "exams": "Exam weeks"
     },
     "reconnect": "Reconnect WebSocket",
     "reconnecting": "Reconnecting",
