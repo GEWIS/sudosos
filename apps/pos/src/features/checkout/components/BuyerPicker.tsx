@@ -1,6 +1,6 @@
 import type { useBuyerSearch, UserSearchResponse } from '@sudosos/api';
-import { Button, cn, Input, Skeleton, useNow } from '@sudosos/ui';
-import { ChevronLeft } from 'lucide-react';
+import { Button, cn, Skeleton, useNow } from '@sudosos/ui';
+import { ChevronLeft, Search } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fullName, mayBuy, recencyTier, saleAge, type RecencyTier } from '../hooks/buyers.pure';
@@ -243,19 +243,36 @@ export function BuyerPicker({
             <ChevronLeft aria-hidden="true" className="size-5" />
             <span>{t('checkout.buyers.back')}</span>
           </Button>
-          <Input
-            aria-label={t('checkout.buyers.search')}
-            autoComplete="off"
-            className="h-12 w-[280px] shrink-0 rounded-[10px] border-2 border-primary bg-card text-base font-medium"
-            enterKeyHint="search"
-            maxLength={MAX_SEARCH_LENGTH}
-            onChange={(event) => onSearch(event.target.value)}
-            onKeyDown={pickFirstRow}
-            placeholder={t('checkout.buyers.search')}
-            ref={focusWhileOpen}
-            spellCheck={false}
-            value={search}
-          />
+          <div className="group relative shrink-0">
+            <Search
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none absolute top-1/2 left-[15px] size-[18px] -translate-y-1/2 transition-colors',
+                search === ''
+                  ? 'text-muted-foreground group-focus-within:text-accent-text'
+                  : 'text-accent-text',
+              )}
+            />
+            <input
+              aria-label={t('checkout.buyers.search')}
+              autoComplete="off"
+              className={cn(
+                'h-12 w-[280px] rounded-[10px] border pr-3 pl-10 text-[15px] text-foreground transition-[border-color,background-color,box-shadow] duration-(--duration-spring) ease-spring outline-none placeholder:text-muted-foreground motion-reduce:transition-none',
+                search === ''
+                  ? 'border-border bg-background focus:border-primary focus:bg-card focus:ring-3 focus:ring-primary/15'
+                  : 'border-primary bg-card ring-3 ring-primary/15',
+              )}
+              enterKeyHint="search"
+              maxLength={MAX_SEARCH_LENGTH}
+              onChange={(event) => onSearch(event.target.value)}
+              onKeyDown={pickFirstRow}
+              placeholder={t('checkout.buyers.search')}
+              ref={focusWhileOpen}
+              spellCheck={false}
+              type="text"
+              value={search}
+            />
+          </div>
           {resetLabel ? (
             <Button
               className="h-12 shrink-0 touch-manipulation rounded-[10px] bg-card px-4 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-transform duration-100 hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100"
