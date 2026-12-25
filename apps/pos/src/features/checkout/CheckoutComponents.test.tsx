@@ -564,7 +564,6 @@ describe('CheckoutView', () => {
       isChargingOther: false,
       sale: { at: 'ordering' },
       panel: { shows: 'order' },
-      live: undefined,
       tiles: [colaTile],
       categories: [],
       filter: { categoryId: null, search: '' },
@@ -608,32 +607,6 @@ describe('CheckoutView', () => {
       ...overrides,
     } as unknown as Checkout;
   }
-
-  it('defaults live indicator to green when panel shows order with undefined live, and warning when not live', () => {
-    render(
-      <Coverable covered={false}>
-        <CheckoutView
-          checkout={makeCheckout({ live: undefined, panel: { shows: 'order' } })}
-          leave={vi.fn()}
-          openLinkCard={vi.fn()}
-          openSettings={vi.fn()}
-        />
-      </Coverable>,
-    );
-    expect(button('Settings').querySelector('.bg-success')).not.toBeNull();
-
-    render(
-      <Coverable covered={false}>
-        <CheckoutView
-          checkout={makeCheckout({ live: false, panel: { shows: 'order' } })}
-          leave={vi.fn()}
-          openLinkCard={vi.fn()}
-          openSettings={vi.fn()}
-        />
-      </Coverable>,
-    );
-    expect(button('Settings').querySelector('.bg-warning')).not.toBeNull();
-  });
 
   it('falls back to order-panel target when flying an added self-service product not yet in DOM', () => {
     const pos = {

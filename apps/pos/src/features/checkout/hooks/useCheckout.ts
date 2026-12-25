@@ -205,7 +205,6 @@ export function useCheckout({
     sale,
     cardPayment,
     panel,
-    live: tillSales.live,
     tiles: visibleProducts(pointOfSale, { ...filter, categoryId }),
     categories,
     filter: { ...filter, categoryId },

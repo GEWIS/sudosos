@@ -1,4 +1,4 @@
-import { Button, cn, PosWaveBackdrop, useFlight, useLongPress } from '@sudosos/ui';
+import { Button, PosWaveBackdrop, useFlight, useLongPress } from '@sudosos/ui';
 import { Settings } from 'lucide-react';
 import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -37,7 +37,6 @@ export function CheckoutView({
   const covered = useIsCovered();
   const { pointOfSale, tiles, categories, filter, left, isSaleRunning, mayChangeOrder } = checkout;
   const selfService = pointOfSale.useAuthentication;
-  const isLive = checkout.panel.shows === 'order' ? (checkout.live ?? true) : checkout.panel.live;
   const orderQuantities = new Map(
     checkout.order.lines.map((line) => [`${line.containerId}:${line.productId}`, line.count]),
   );
@@ -106,13 +105,6 @@ export function CheckoutView({
             {...settingsPress}
           >
             <Settings aria-hidden="true" className="size-[22px]" />
-            <span
-              aria-hidden="true"
-              className={cn(
-                'absolute top-2 right-2 size-2 rounded-full ring-2 ring-card',
-                isLive ? 'bg-success' : 'bg-warning',
-              )}
-            />
           </Button>
           <div
             className="flex min-h-0 flex-1 flex-col gap-4"
