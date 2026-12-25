@@ -1,5 +1,5 @@
 import { Button } from '@sudosos/ui';
-import { CreditCard, LogOut } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useIsCovered } from '../../../layouts/covered';
 import { cartTotalCents } from '../hooks/cart.pure';
@@ -9,6 +9,7 @@ import { OrderHeader } from './OrderHeader';
 import { OrderLines } from './OrderLines';
 import { OrderTotal } from './OrderTotal';
 import { SalesHistory } from './SalesHistory';
+import { SignOutButton } from './SignOutButton';
 
 export interface OrderRailProps {
   checkout: Pick<
@@ -24,6 +25,7 @@ export interface OrderRailProps {
     | 'missingCents'
     | 'mayChangeOrder'
     | 'isSaleRunning'
+    | 'idleMsLeft'
     | 'add'
     | 'remove'
   >;
@@ -124,16 +126,12 @@ export function OrderRail({
           </Button>
         ) : null}
         {onSignOut ? (
-          <Button
-            aria-label={t('checkout.signOut')}
-            className="flex h-[68px] w-[72px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border border-border bg-card p-0 text-foreground transition-[transform,background-color] duration-100 hover:bg-background active:scale-[0.98] motion-reduce:active:scale-100"
+          <SignOutButton
             disabled={isSaleRunning}
-            onClick={onSignOut}
-            variant="outline"
-          >
-            <LogOut aria-hidden="true" className="size-[22px]" />
-            <span className="text-[10.5px] leading-none font-bold">{t('checkout.signOut')}</span>
-          </Button>
+            idleMsLeft={checkout.idleMsLeft}
+            onPress={onSignOut}
+            showsTimer={!isSaleRunning && sale.at !== 'recorded'}
+          />
         ) : null}
       </div>
     </aside>

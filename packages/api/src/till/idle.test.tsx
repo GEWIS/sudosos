@@ -255,6 +255,33 @@ describe('the idle timer', () => {
     });
   });
 
+  describe('when a screen asks how long is left', () => {
+    it('counts down, and starts again at an activity', () => {
+      render({ enabled: true });
+      expect(timer.msLeft()).toBe(30_000);
+      wait(20_000);
+      expect(timer.msLeft()).toBe(10_000);
+      dispatch('pointermove');
+      expect(timer.msLeft()).toBe(30_000);
+    });
+
+    it('answers with the end when that comes first', () => {
+      render({ enabled: true, endsAt: NOW.getTime() + 12_000 });
+      wait(5_000);
+      dispatch('pointerdown');
+      expect(timer.msLeft()).toBe(7_000);
+    });
+
+    it('has no answer while the timer is off or after it locked', () => {
+      render({ enabled: false });
+      expect(timer.msLeft()).toBeNull();
+      render({ enabled: true });
+      wait(30_000);
+      expect(onIdle).toHaveBeenCalledTimes(1);
+      expect(timer.msLeft()).toBeNull();
+    });
+  });
+
   it('removes its listeners and its timeout when it unmounts', () => {
     const added = vi.spyOn(window, 'addEventListener');
     const removed = vi.spyOn(window, 'removeEventListener');

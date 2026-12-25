@@ -316,12 +316,20 @@ test.describe('pos/operator-unlock', () => {
     const annaToken = ((await signIn.json()) as { token: string }).token;
     await driver.expectSignedIn(anna.fullName);
 
+    const scroll = () =>
+      page.evaluate(() => {
+        window.dispatchEvent(new Event('scroll', { bubbles: true }));
+      });
+    await page.clock.fastForward(21_000);
+    await driver.expectSignsOutIn(/in [6-9] seconds$/);
+    await scroll();
+    await driver.expectSignsOutIn(/in (2[6-9]|30) seconds$/);
+
+    await scroll();
     await page.clock.fastForward(29_000);
     await driver.expectSignedIn(anna.fullName);
 
-    await page.evaluate(() => {
-      window.dispatchEvent(new Event('scroll', { bubbles: true }));
-    });
+    await scroll();
     await page.clock.fastForward(29_000);
     await driver.expectSignedIn(anna.fullName);
 

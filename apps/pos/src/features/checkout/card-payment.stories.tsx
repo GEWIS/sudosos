@@ -329,6 +329,7 @@ export const StaffedRailWithCardButton: Story = {
             missingCents: 0,
             mayChangeOrder: true,
             isSaleRunning: false,
+            idleMsLeft: () => null,
             add: () => true,
             remove: noop,
           }}

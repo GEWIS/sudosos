@@ -128,6 +128,8 @@
   "countdown": "Cancel ({{seconds}})",
   "chargeSomeone": "Charge someone",
   "signOut": "Sign out",
+  "signsOutIn_one": "Signs you out in {{count}} second",
+  "signsOutIn_other": "Signs you out in {{count}} seconds",
   "settings": "Settings",
   "linkCard": "Link card"
 }

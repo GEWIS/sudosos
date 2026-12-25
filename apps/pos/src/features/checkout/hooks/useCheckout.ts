@@ -68,7 +68,7 @@ export function useCheckout({
   leave,
 }: Pick<TillWorkspaceProps, 'pointOfSale' | 'person' | 'leave'>) {
   const selfService = current.useAuthentication;
-  const { work } = useTill();
+  const { work, idleMsLeft } = useTill();
   const setWork = useTillWork();
   const isCovered = useIsCovered();
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
@@ -221,6 +221,7 @@ export function useCheckout({
     removed,
     stopped,
     paidByCard,
+    idleMsLeft,
 
     add: ({ containerId, productId }: Pick<CartLine, 'containerId' | 'productId'>): boolean => {
       if (cardPayment.isActive) return false;

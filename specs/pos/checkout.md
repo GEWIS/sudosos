@@ -89,7 +89,7 @@ What shaped the rest:
 | Who records the sale | The member | The name tapped in the cashier picker |
 | After a sale | Locks | Back to "no one", ready for the next order |
 | Bottom-right button | Sign out | Card payment |
-| Idle lock | 30 seconds | None |
+| Idle lock | 30 seconds, counted down on the [Sign out button](./operator-unlock.md#idle-lock-and-its-timer) | None |
 
 ### Products
 
@@ -155,7 +155,7 @@ On a staffed till, locking a buyer sets them as the till's fallback buyer after 
 
 1. Checkout starts a countdown from 3 in the button. The order cannot change meanwhile.
 2. Tapping the button again stops the countdown and returns to the order (`N3`).
-3. At zero the sale is sent. The idle lock waits until there is an answer.
+3. At zero the sale is sent. The idle lock waits until there is an answer, and its timer is hidden meanwhile.
 4. On success: the sound, a short confirmation, and the till locks. The answer holds no balance, so the confirmation shows the new balance only once it is loaded.
 
 Signing out during the countdown cancels it. Once the sale is sent, it cannot be stopped.

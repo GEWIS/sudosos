@@ -137,6 +137,7 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     removed: null,
     stopped: null,
     paidByCard: null,
+    idleMsLeft: () => 24_000,
     add: () => true,
     remove: noop,
     pickBuyer: noop,
@@ -270,6 +271,36 @@ export const SelfServiceChargingOther: Story = {
     expect(orderTotal).not.toHaveTextContent('After purchase');
   },
 };
+
+function aboutToLock(language: SupportedLocale, name: string, description: string): Story {
+  return {
+    render: () =>
+      screen(
+        {
+          ...withOrder,
+          pointOfSale: { ...till, name: 'Bar', useAuthentication: true },
+          buyer: elias,
+          idleMsLeft: () => 7_000,
+        },
+        language,
+        { onPickBuyer: noop, onCheckout: noop },
+      ),
+    play: async ({ canvasElement }) => {
+      const signOut = within(canvasElement).getByRole('button', { name });
+      await expect(signOut).toHaveAccessibleDescription(description);
+      expect(within(signOut).getByTestId('idle-seconds')).toBeVisible();
+      const { width, height } = signOut.getBoundingClientRect();
+      expect([Math.round(width), Math.round(height)]).toEqual([72, 68]);
+    },
+  };
+}
+
+export const SelfServiceAboutToLock = aboutToLock('en', 'Sign out', 'Signs you out in 7 seconds');
+export const SelfServiceAboutToLockInDutch = aboutToLock(
+  'nl',
+  'Uitloggen',
+  'Je wordt over 7 seconden uitgelogd',
+);
 
 export const SelfServiceOnTablet: Story = {
   render: () =>
