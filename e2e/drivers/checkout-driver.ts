@@ -321,6 +321,19 @@ export class CheckoutDriver extends UnlockDriver {
     return this.checkoutPage.getByTestId('card-payment');
   }
 
+  public async tapProductOnceCardPaymentCloses(product: string): Promise<void> {
+    await this.checkoutPage.evaluate((name) => {
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('[data-testid="card-payment"]')) return;
+        observer.disconnect();
+        const target = document.querySelector<HTMLElement>(`[data-product="${name}"]`);
+        target?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+        document.body.dataset.lateTap = target ? 'sent' : 'missed';
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }, product);
+  }
+
   public async startCardPaymentAs(person: CheckoutPerson): Promise<number> {
     await this.payByCardButton().click();
     await expect(this.cashierPicker().getByTestId('cashier-names')).toBeVisible();

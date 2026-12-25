@@ -7,6 +7,11 @@ export interface StoppedSale {
   totalCents: number;
 }
 
+export interface PaidByCard {
+  paymentId: number;
+  totalCents: number;
+}
+
 export interface Draft {
   order: Order;
   sale: SaleState;
@@ -15,6 +20,7 @@ export interface Draft {
   isSending: boolean;
   removed: string[] | null;
   stopped: StoppedSale | null;
+  paidByCard: PaidByCard | null;
   cover: number;
 }
 
@@ -27,6 +33,7 @@ export function emptyDraft(cover: number, sale: SaleState = { at: 'ordering' }):
     isSending: false,
     removed: null,
     stopped: null,
+    paidByCard: null,
     cover,
   };
 }

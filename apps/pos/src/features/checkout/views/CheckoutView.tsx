@@ -9,7 +9,7 @@ import { ProductGrid } from '../components/ProductGrid';
 import { ProductSearch } from '../components/ProductSearch';
 import { TillMessage } from '../components/TillMessage';
 import type { Tile } from '../hooks/products.pure';
-import { isSecondTap, type Tap } from '../hooks/second-tap.pure';
+import { isMeantForClosedScreen, isSecondTap, type Tap } from '../hooks/second-tap.pure';
 import type { Checkout } from '../hooks/useCheckout';
 
 export interface CheckoutViewProps
@@ -52,6 +52,10 @@ export function CheckoutView({
     const { detail, timeStamp, clientX, clientY } = event;
     const isPressedByKey = detail === 0;
     if (isPressedByKey) return;
+    if (isMeantForClosedScreen(checkout.cardPayment.closedByAnswerAt, event)) {
+      event.stopPropagation();
+      return;
+    }
     const last = lastTapRef.current;
     const isOnNewScreen = last !== null && last.screen !== screen?.key;
     if (isOnNewScreen && isSecondTap(last.tap, event)) {

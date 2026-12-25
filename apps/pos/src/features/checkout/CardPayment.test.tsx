@@ -202,6 +202,12 @@ function button(name: string): HTMLButtonElement {
 const tile = (name: string) => host.querySelector<HTMLButtonElement>(`[data-product="${name}"]`)!;
 const click = (target: HTMLElement) => act(() => target.click());
 const press = (name: string) => click(button(name));
+const tap = (target: HTMLElement) =>
+  act(() => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+    target.dispatchEvent(event);
+  });
 const lines = () => host.querySelectorAll('[data-testid="order-line"]').length;
 const text = () => host.textContent ?? '';
 
@@ -321,10 +327,65 @@ describe('S14 guest card payment flow', () => {
     expect(lines()).toBe(0);
     expect(api.addSale).toHaveBeenCalledTimes(1);
     expect(latestPaymentId).toBeNull();
-
-    await flush(2_000);
     expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
     expect(api.setWork).toHaveBeenLastCalledWith('none');
+
+    await flush(4_999);
+    expect(text()).toContain('Card payment received: \u20ac5.35');
+    await flush(1);
+    expect(text()).not.toContain('Card payment received');
+  });
+
+  it('takes the next order right after a paid card and hides the message with its first product', async () => {
+    api.create.mockResolvedValue({ kind: 'created', payment: makePayment(56, 'created') });
+    api.start.mockResolvedValue({ kind: 'started' });
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+    await pushUpdate(makePayment(56, 'paid', true));
+    expect(text()).toContain('Card payment received: \u20ac1.10');
+
+    click(tile('Bitterballen'));
+    expect(lines()).toBe(1);
+    expect(text()).not.toContain('Card payment received');
+    expect(api.setWork).toHaveBeenLastCalledWith('order');
+    expect(button('Pay by card').disabled).toBe(false);
+  });
+
+  it.each([
+    ['paid', 0],
+    ['cancelled', 1],
+  ])('ignores a tap meant for Cancel when the payment is just %s', async (outcome, kept) => {
+    api.create.mockResolvedValue({ kind: 'created', payment: makePayment(57, 'created') });
+    api.start.mockResolvedValue({ kind: 'started' });
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+    await pushUpdate(makePayment(57, outcome, outcome === 'paid'));
+
+    await flush(300);
+    tap(tile('Bitterballen'));
+    expect(lines()).toBe(kept);
+    expect(text().includes('Card payment received')).toBe(outcome === 'paid');
+
+    await flush(300);
+    tap(tile('Bitterballen'));
+    expect(lines()).toBe(kept + 1);
+  });
+
+  it('takes a tap at once after the cashier closes the card payment themselves', () => {
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Back');
+    tap(tile('Bitterballen'));
+    expect(lines()).toBe(2);
   });
 
   it('handles failed cancel -> verifying-cancel -> paid by clearing order and playing success sound', async () => {
@@ -349,7 +410,11 @@ describe('S14 guest card payment flow', () => {
     expect(lines()).toBe(1);
 
     await pushUpdate(makePayment(61, 'paid', true));
-    expect(text()).toContain('Card payment received');
+    expect(text()).toContain('The card was charged anyway');
+    expect(text()).not.toContain('Card payment received');
+    expect(api.setWork).toHaveBeenLastCalledWith('order');
+    await flush(60_000);
+    expect(text()).toContain('The card was charged anyway');
     expect(lines()).toBe(0);
     expect(sounds).toEqual(['/sounds/sale-recorded.wav']);
   });
@@ -583,7 +648,7 @@ describe('S14 guest card payment flow', () => {
     press('Cancel');
     await flush();
     expect(api.cancel).toHaveBeenCalledWith(91);
-    expect(text()).toContain('Card payment received');
+    expect(text()).toContain('The card was charged anyway');
     expect(sounds).toEqual(['/sounds/sale-failed.wav', '/sounds/sale-recorded.wav']);
     expect(lines()).toBe(0);
     expect(api.addSale).toHaveBeenCalledTimes(1);
@@ -686,7 +751,7 @@ describe('S14 guest card payment flow', () => {
 
     await act(async () => finishFirstStart({ kind: 'failed' }));
     expect(text()).toContain('Card payment received');
-    press('Done');
+    expect(host.querySelector('[data-testid="card-payment"]')).toBeNull();
 
     api.create.mockResolvedValueOnce({ kind: 'created', payment: makePayment(96, 'created') });
     api.start.mockReturnValueOnce(

@@ -45,6 +45,7 @@ export type TerminalPaymentState =
       totalCents: number;
       startedAt: number;
       timedOut: boolean;
+      cancelFailed?: true;
     }
   | {
       at: 'declined';
@@ -52,6 +53,7 @@ export type TerminalPaymentState =
       cashier: CardCashier;
       paymentId: number;
       totalCents: number;
+      cancelFailed?: true;
     }
   | {
       at: 'start-failed';
@@ -76,10 +78,41 @@ export type TerminalPaymentState =
       totalCents: number;
       startedAt: number;
     }
-  | { at: 'paid'; reader: CardReader; paymentId: number; totalCents: number }
+  | {
+      at: 'paid';
+      reader: CardReader;
+      paymentId: number;
+      totalCents: number;
+      afterCancel: boolean;
+    }
   | { at: 'refused'; reader: CardReader; reason: CardCreateRefusal };
 
+type StartedState = Extract<TerminalPaymentState, { cashier: CardCashier }>;
+
 export const IDLE_CARD_PAYMENT: TerminalPaymentState = { at: 'idle' };
+
+function triedToCancel(state: StartedState): boolean {
+  switch (state.at) {
+    case 'cancelling':
+    case 'verifying-cancel':
+      return true;
+    case 'waiting':
+    case 'declined':
+      return state.cancelFailed === true;
+    default:
+      return false;
+  }
+}
+
+function paidState(state: StartedState, paymentId: number): TerminalPaymentState {
+  return {
+    at: 'paid',
+    reader: state.reader,
+    paymentId,
+    totalCents: state.totalCents,
+    afterCancel: triedToCancel(state),
+  };
+}
 
 export function resolveReader(
   readers: readonly CardReader[],
@@ -168,12 +201,7 @@ export function applyStartOutcome(
   if (state.at === 'idle' || state.at === 'paid') return state;
   if (state.at !== 'sending') {
     if (outcome.kind === 'already-paid' && 'paymentId' in state && state.paymentId !== null) {
-      return {
-        at: 'paid',
-        reader: state.reader,
-        paymentId: state.paymentId,
-        totalCents: state.totalCents,
-      };
+      return paidState(state, state.paymentId);
     }
     if (outcome.kind === 'cancelled') return IDLE_CARD_PAYMENT;
     return state;
@@ -191,12 +219,7 @@ export function applyStartOutcome(
         timedOut: false,
       };
     case 'already-paid':
-      return {
-        at: 'paid',
-        reader: state.reader,
-        paymentId: state.paymentId,
-        totalCents: state.totalCents,
-      };
+      return paidState(state, state.paymentId);
     case 'cancelled':
       return IDLE_CARD_PAYMENT;
     case 'unavailable':
@@ -267,12 +290,7 @@ export function applyCancelOutcome(
   if (state.at !== 'cancelling') return state;
   if (outcome.kind === 'cancelled') {
     if (outcome.payment.state === 'paid') {
-      return {
-        at: 'paid',
-        reader: state.reader,
-        paymentId: state.paymentId,
-        totalCents: state.totalCents,
-      };
+      return paidState(state, state.paymentId);
     }
     return IDLE_CARD_PAYMENT;
   }
@@ -296,7 +314,12 @@ export function applyTerminalPaymentTick(
 ): TerminalPaymentState {
   if (state.at !== 'waiting' && state.at !== 'verifying-cancel') return state;
   if (!awaitsAnswer(state) || now - state.startedAt < CARD_PAYMENT_TIMEOUT_MS) return state;
-  return { ...state, at: 'waiting', timedOut: true };
+  return {
+    ...state,
+    at: 'waiting',
+    timedOut: true,
+    ...(triedToCancel(state) ? { cancelFailed: true } : {}),
+  };
 }
 
 export function applyTerminalPaymentUpdate(
@@ -317,12 +340,7 @@ export function applyTerminalPaymentUpdate(
 
   switch (payment.state) {
     case 'paid':
-      return {
-        at: 'paid',
-        reader: state.reader,
-        paymentId: state.paymentId,
-        totalCents: state.totalCents,
-      };
+      return paidState(state, state.paymentId);
     case 'cancelled':
       return IDLE_CARD_PAYMENT;
     case 'declined':
@@ -333,6 +351,7 @@ export function applyTerminalPaymentUpdate(
           cashier: state.cashier,
           paymentId: state.paymentId,
           totalCents: state.totalCents,
+          ...(triedToCancel(state) ? { cancelFailed: true } : {}),
         };
       }
       return state;

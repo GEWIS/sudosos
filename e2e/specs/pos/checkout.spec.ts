@@ -559,8 +559,11 @@ test.describe('pos/checkout', () => {
     expect((await restarted).status()).toBe(204);
     await expect(first.cardPaymentView()).toContainText('Waiting for card');
 
+    await first.tapProductOnceCardPaymentCloses('Cola');
     await first.deliverTerminalWebhook(stripeId, 'succeeded');
-    await expect(first.cardPaymentView()).toContainText('Card payment received');
+    await expect(page.getByText('Card payment received: \u20ac13.35')).toBeVisible();
+    await expect(first.cardPaymentView()).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-late-tap', 'sent');
     await expect(first.lines()).toHaveCount(0);
     await expect(first.sales()).toHaveCount(1);
     await first.saveProof(`checkout-s14-paid-${testInfo.project.name}`);

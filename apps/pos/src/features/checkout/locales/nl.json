@@ -117,7 +117,9 @@
     "cancelling": "Betaling annuleren...",
     "verifyingCancel": "Controleren of de kaart is belast...",
     "verifyingCancelHint": "Annuleren kon niet worden afgerond. Status wordt gecontroleerd.",
-    "paid": "Kaartbetaling ontvangen",
+    "paid": "Kaartbetaling ontvangen: {{amount}}",
+    "chargedAnyway": "De kaart is toch belast",
+    "chargedAnywayHint": "Annuleren kwam te laat. De gast heeft betaald.",
     "tryAgain": "Opnieuw proberen",
     "cancel": "Annuleren",
     "done": "Klaar"

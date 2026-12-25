@@ -112,6 +112,7 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
       refetchReaders: noop,
       canPayByCard: false,
       isActive: false,
+      closedByAnswerAt: null,
       begin: noop,
       pickReader: noop,
       pickCashier: noop,
@@ -135,6 +136,7 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     newBalanceCents: null,
     removed: null,
     stopped: null,
+    paidByCard: null,
     add: () => true,
     remove: noop,
     pickBuyer: noop,
@@ -353,6 +355,8 @@ function message(overrides: Partial<Checkout>, language?: SupportedLocale): Stor
   };
 }
 export const SaleRecorded = message({ sale: { at: 'recorded', sale: sales[0]! } });
+export const PaidByCard = message({ paidByCard: { paymentId: 55, totalCents: 330 } });
+export const PaidByCardInDutch = message({ paidByCard: { paymentId: 55, totalCents: 330 } }, 'nl');
 export const CheckStopped = message({ stopped: { buyer: longName, totalCents: 330 } });
 export const CheckStoppedInDutch = message({ stopped: { buyer: longName, totalCents: 330 } }, 'nl');
 
