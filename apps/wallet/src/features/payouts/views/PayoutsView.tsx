@@ -8,7 +8,7 @@ import {
   type PayoutErrorKey,
   type SessionUser,
 } from '@sudosos/api';
-import { Button, PageHeader } from '@sudosos/ui';
+import { Button, DocumentTitle, PageHeader } from '@sudosos/ui';
 import { Link, Navigate, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -92,6 +92,7 @@ function Payouts({ user, canRequest, canCancel }: { user: SessionUser; canReques
       ref={container}
       tabIndex={-1}
     >
+      <DocumentTitle name={t('title')} />
       <PageHeader title={t('title')} />
       <PayoutBalanceCard
         canRequest={canRequest}

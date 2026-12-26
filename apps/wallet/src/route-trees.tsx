@@ -1,6 +1,6 @@
 import { useSessionTheme, type QueryClient, type SessionContextValue } from '@sudosos/api';
 import type { CredentialHandoff } from '@sudosos/auth';
-import { isGewisTheme, useApplyTheme } from '@sudosos/ui';
+import { DocumentTitleProvider, isGewisTheme, useApplyTheme } from '@sudosos/ui';
 import {
   createRootRouteWithContext,
   createRoute,
@@ -27,9 +27,11 @@ function RootLayout() {
   const { resolvedTheme } = useSessionTheme('sudosos-red', isGewisTheme);
   useApplyTheme(resolvedTheme);
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <Outlet />
-    </div>
+    <DocumentTitleProvider>
+      <div className="min-h-screen bg-background text-foreground">
+        <Outlet />
+      </div>
+    </DocumentTitleProvider>
   );
 }
 

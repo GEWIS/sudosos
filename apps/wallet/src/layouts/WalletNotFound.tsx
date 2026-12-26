@@ -6,6 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  DocumentTitle,
   PageHeader,
   Topbar,
 } from '@sudosos/ui';
@@ -22,6 +23,7 @@ export function WalletNotFound() {
   if (status === 'anonymous' || !user) {
     return (
       <div className="flex min-h-screen flex-col">
+        <DocumentTitle name={t('app.notFound.title')} />
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-6">
           <Card>
             <CardHeader>
@@ -43,6 +45,7 @@ export function WalletNotFound() {
   if (status === 'pre-tos') {
     return (
       <div className="flex min-h-screen flex-col">
+        <DocumentTitle name={t('app.notFound.title')} />
         <Topbar
           brand={<BrandLockup label={t('app.name')} />}
           utilities={<WalletMenu showProfile={false} user={user} />}
@@ -68,6 +71,7 @@ export function WalletNotFound() {
   return (
     <AuthenticatedLayout>
       <div className="flex flex-col gap-6">
+        <DocumentTitle name={t('app.notFound.title')} />
         <PageHeader title={t('app.notFound.title')} />
         <Card>
           <CardContent className="flex flex-col items-start gap-4 p-6">

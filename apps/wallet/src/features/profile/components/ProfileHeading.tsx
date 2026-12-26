@@ -1,5 +1,5 @@
 import type { UserResponse } from '@sudosos/api';
-import { Alert, PageHeader } from '@sudosos/ui';
+import { Alert, DocumentTitle, PageHeader } from '@sudosos/ui';
 import { Trans, useTranslation } from 'react-i18next';
 import { contactAddresses } from '../../../lib/contact-addresses';
 import { formatLongDate, type InactiveNotice } from '../hooks/profile-sections.pure';
@@ -17,6 +17,7 @@ export function ProfileHeading({ state, user, notice }: ProfileHeadingProps) {
 
   return (
     <div className="grid gap-3">
+      <DocumentTitle name={t('title')} />
       <PageHeader title={t('title')} />
       {state === 'ready' && notice ? (
         <Alert variant="warning">

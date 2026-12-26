@@ -1,6 +1,6 @@
 import { useSession } from '@sudosos/api';
 import { TermsOfServiceGate } from '@sudosos/auth';
-import { Alert, PageHeader } from '@sudosos/ui';
+import { Alert, DocumentTitle, PageHeader } from '@sudosos/ui';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PayoutRequestDialog } from '../../../components/payouts/PayoutRequestDialog';
@@ -25,6 +25,7 @@ export function TosGateView() {
 
   return (
     <div className="flex flex-col gap-6 rounded-sm outline-none" ref={container} tabIndex={-1}>
+      <DocumentTitle name={t('session.tos.title')} />
       <PageHeader title={t('session.tos.title')} />
       {request && payout.notice ? (
         <Alert role="alert" variant="warning">

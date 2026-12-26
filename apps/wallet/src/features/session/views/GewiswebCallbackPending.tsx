@@ -1,5 +1,5 @@
 import { useAuthTranslation } from '@sudosos/auth';
-import { Card, CardContent, CardHeader, CardTitle } from '@sudosos/ui';
+import { Card, CardContent, CardHeader, CardTitle, DocumentTitle } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +7,7 @@ export function GewiswebCallbackCard({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <Card>
+      <DocumentTitle name={t('session.gewisweb.title')} />
       <CardHeader>
         <CardTitle level={1}>{t('session.gewisweb.title')}</CardTitle>
       </CardHeader>

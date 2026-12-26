@@ -1,6 +1,6 @@
 import { LEDGER_PAGE_SIZE, useLedgerPage, useSession } from '@sudosos/api';
 import { describePage, type LedgerKey } from '@sudosos/ledger';
-import { Alert, Button } from '@sudosos/ui';
+import { Alert, Button, DocumentTitle } from '@sudosos/ui';
 import { useRef } from 'react';
 import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -97,6 +97,7 @@ function Activity({ id }: { id: number }) {
 
   return (
     <>
+      <DocumentTitle name={t('title')} />
       <ActivityCard
         state={ledger.isError ? 'failed' : pastEnd ? 'pastEnd' : ledger.isSuccess ? 'ready' : 'loading'}
         entries={entries}

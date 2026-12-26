@@ -1,6 +1,6 @@
 import { useGewiswebPublicToken } from '@sudosos/api';
 import { GewiswebSignInButton, LocalLoginForm } from '@sudosos/auth';
-import { BeerMugMark, Button, Card, CardContent } from '@sudosos/ui';
+import { BeerMugMark, Button, Card, CardContent, DocumentTitle } from '@sudosos/ui';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +41,7 @@ export function LoginView() {
 
   return (
     <>
+      <DocumentTitle name={t('session.login.pageTitle')} />
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none motion-reduce:hidden"

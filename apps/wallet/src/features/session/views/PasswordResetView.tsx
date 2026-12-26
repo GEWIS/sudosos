@@ -1,5 +1,13 @@
 import { PasswordResetForm, PasswordResetRequestForm } from '@sudosos/auth';
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@sudosos/ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  DocumentTitle,
+} from '@sudosos/ui';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { createFeatureRouteApi } from '../../../route-trees';
@@ -16,6 +24,7 @@ export function PasswordResetView() {
   if (link?.token) {
     return (
       <Card>
+        <DocumentTitle name={t('session.passwordReset.setTitle')} />
         <CardHeader>
           <CardTitle level={1}>{t('session.passwordReset.setTitle')}</CardTitle>
         </CardHeader>
@@ -49,6 +58,7 @@ export function PasswordResetView() {
 
   return (
     <Card>
+      <DocumentTitle name={t('session.passwordReset.requestTitle')} />
       <CardHeader>
         <CardTitle level={1}>{t('session.passwordReset.requestTitle')}</CardTitle>
         <CardDescription>{t('session.passwordReset.requestDescription')}</CardDescription>
