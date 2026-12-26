@@ -11,13 +11,13 @@
 </template>
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router';
 import { onBeforeMount } from 'vue';
 import { useAuthStore } from '@sudosos/sudosos-frontend-common';
 import { useI18n } from 'vue-i18n';
 import router from '@/router';
 import apiService from '@/services/ApiService';
 import { schemaToForm } from '@/utils/formUtils';
+import { takeGewisWebToken } from '@/utils/gewisWebCallback';
 import { takeGewisWebNonce } from '@/utils/gewisWebNonce';
 import { localAuthForm } from '@/utils/validation-schema';
 import AuthLocalForm from '@/modules/auth/components/forms/AuthLocalForm.vue';
@@ -27,11 +27,9 @@ const { t } = useI18n();
 const authStore = useAuthStore();
 const form = schemaToForm(localAuthForm);
 
-const route = useRoute();
-
 onBeforeMount(() => {
-  if (route.query.token !== undefined) {
-    const token = typeof route.query.token === 'string' ? route.query.token : null;
+  const token = takeGewisWebToken(router);
+  if (token !== undefined) {
     const nonce = takeGewisWebNonce();
     if (!token || !nonce) {
       void router.replace({ path: '/error' });
