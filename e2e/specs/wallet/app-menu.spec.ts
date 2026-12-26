@@ -72,6 +72,7 @@ test.describe('wallet app menu', () => {
     await expect(driver.heading('Profile')).toBeVisible();
     expect(driver.pathname()).toBe('/profile');
     await expect(page.getByText('Mila Menu', { exact: true }).last()).toBeVisible();
+    await page.getByRole('button', { name: 'View account details' }).click();
     await expect(page.getByText('menu-profile@sudosos.test')).toBeVisible();
 
     await driver.signOut();

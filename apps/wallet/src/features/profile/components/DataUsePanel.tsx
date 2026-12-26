@@ -1,4 +1,4 @@
-import { Alert, Button, cn, Skeleton } from '@sudosos/ui';
+import { Alert, Button, cn } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { LoaderCircle } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -23,7 +23,7 @@ export interface DataUsePanelProps {
 }
 
 export function DataUsePanel({ terms, consent, dataExport, payouts, onRetryTerms }: DataUsePanelProps) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'profile' });
   const { privacy } = contactAddresses();
   const payoutLink = payouts ? (
     <>
@@ -38,43 +38,43 @@ export function DataUsePanel({ terms, consent, dataExport, payouts, onRetryTerms
     <div className="grid gap-4">
       {consent ? <ConsentSwitch {...consent} /> : null}
       <div className={cn('grid justify-items-start gap-3', consent && 'border-t border-border pt-4')}>
-        <div className="grid gap-1">
-          <p className="font-medium">{t('privacy.yourData')}</p>
-          <p className="leading-6">
-            {dataExport ? (
-              t('privacy.exportDescription')
-            ) : (
-              <>
-                <Trans
-                  t={t}
-                  i18nKey="privacy.data"
-                  values={{ email: privacy }}
-                  components={{ mail: <MailLink email={privacy} /> }}
-                />
-                {payoutLink}
-              </>
-            )}
-          </p>
-        </div>
-        {dataExport ? <DataExportAction dataExport={dataExport} /> : null}
         {dataExport ? (
-          <p className="leading-6">
-            <Trans
-              t={t}
-              i18nKey="privacy.closeAccount"
-              values={{ email: privacy }}
-              components={{ mail: <MailLink email={privacy} /> }}
-            />
-            {payoutLink}
-          </p>
-        ) : null}
+          <DataExport dataExport={dataExport} />
+        ) : (
+          <p className="-mb-2 font-medium">{t('privacy.yourData')}</p>
+        )}
+        <p className="leading-6">
+          <Trans
+            t={t}
+            i18nKey={dataExport ? 'privacy.closeAccount' : 'privacy.data'}
+            values={{ email: privacy }}
+            components={{ mail: <MailLink email={privacy} /> }}
+          />
+          {payoutLink}
+        </p>
       </div>
-      <div className="grid justify-items-start text-sm leading-5 text-muted-foreground">
-        {terms ? <TermsLine terms={terms} onRetry={onRetryTerms} /> : null}
+      <div className="text-sm leading-5 text-muted-foreground">
+        {terms?.state === 'failed' ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-destructive">{t('privacy.termsFailed')}</p>
+            <Button className="h-11" variant="outline" onClick={onRetryTerms}>
+              {t('retry')}
+            </Button>
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-x-5">
           {terms ? (
             <Link className={`${textLinkClass} inline-flex min-h-11 items-center`} to="/terms">
-              {t('privacy.readTerms')}
+              {terms.state === 'ready' ? (
+                <span data-proof-mask="">
+                  {t('privacy.terms', {
+                    version: terms.acceptance.versionNumber,
+                    date: formatLongDate(terms.acceptance.acceptedAt, i18n.language),
+                  })}
+                </span>
+              ) : (
+                t('privacy.readTerms')
+              )}
             </Link>
           ) : null}
           <ExternalLink className="inline-flex min-h-11 items-center" href={PRIVACY_STATEMENT_URL}>
@@ -86,27 +86,40 @@ export function DataUsePanel({ terms, consent, dataExport, payouts, onRetryTerms
   );
 }
 
-function DataExportAction({ dataExport }: { dataExport: DataExportProps }) {
+function DataExport({ dataExport }: { dataExport: DataExportProps }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
+  const introduction = (
+    <div className="grid gap-1">
+      <p className="font-medium">{t('privacy.yourData')}</p>
+      <p className="leading-6">{t('privacy.exportDescription')}</p>
+    </div>
+  );
+  const rowClass = 'flex w-full flex-col items-start gap-3 md:flex-row md:items-center md:justify-between md:gap-4';
   if (dataExport.state === 'loading') {
     return (
-      <Button className="h-11" disabled variant="outline">
-        {t('privacy.downloadData')}
-      </Button>
+      <div className={rowClass}>
+        {introduction}
+        <Button className="h-11 shrink-0" disabled variant="outline">
+          {t('privacy.downloadData')}
+        </Button>
+      </div>
     );
   }
   return (
     <div className="w-full">
-      <Button
-        aria-busy={dataExport.pending || undefined}
-        aria-disabled={dataExport.pending || undefined}
-        className="h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50"
-        onClick={dataExport.pending ? undefined : dataExport.onDownload}
-        variant="outline"
-      >
-        {dataExport.pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
-        {t('privacy.downloadData')}
-      </Button>
+      <div className={rowClass}>
+        {introduction}
+        <Button
+          aria-busy={dataExport.pending || undefined}
+          aria-disabled={dataExport.pending || undefined}
+          className="h-11 shrink-0 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          onClick={dataExport.pending ? undefined : dataExport.onDownload}
+          variant="outline"
+        >
+          {dataExport.pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
+          {t('privacy.downloadData')}
+        </Button>
+      </div>
       {dataExport.failed ? (
         <Alert className="mt-3" variant="destructive">
           {t('privacy.exportFailed')}
@@ -119,34 +132,6 @@ function DataExportAction({ dataExport }: { dataExport: DataExportProps }) {
           </Alert>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-function TermsLine({ terms, onRetry }: { terms: TermsState; onRetry: () => void }) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'profile' });
-  return (
-    <div>
-      {terms.state === 'loading' ? (
-        <div className="grid w-full gap-1 py-0.5 sm:gap-0">
-          <Skeleton className="h-4 w-72 max-w-full" />
-          <Skeleton className="h-4 w-24 sm:hidden" />
-        </div>
-      ) : terms.state === 'failed' ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-destructive">{t('privacy.termsFailed')}</p>
-          <Button className="h-11" variant="outline" onClick={onRetry}>
-            {t('retry')}
-          </Button>
-        </div>
-      ) : (
-        <p data-proof-mask="">
-          {t('privacy.terms', {
-            version: terms.acceptance.versionNumber,
-            date: formatLongDate(terms.acceptance.acceptedAt, i18n.language),
-          })}
-        </p>
-      )}
     </div>
   );
 }

@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { quietControlClass } from './profile-styles';
 
 const rowGridClass =
-  'grid h-16 w-[calc(100%+1.5rem)] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-left md:h-14 md:grid-cols-[13rem_minmax(0,1fr)_auto] md:gap-x-4';
+  'grid h-16 w-[calc(100%+1.5rem)] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-left md:h-14 md:grid-cols-[8.5rem_minmax(0,1fr)_auto] md:gap-x-4 lg:grid-cols-[10rem_minmax(0,1fr)_auto]';
 
-const settingsPanelClass = 'pt-1 pb-5 md:pl-[14rem]';
+const settingsPanelClass = 'pt-1 pb-5';
 
-function keepFocusOnExpandedRow(button: HTMLButtonElement | null) {
+export function keepFocusOnExpandedRow(button: HTMLButtonElement | null) {
   const active = document.activeElement;
   const focusLost = !active || active === document.body || !active.isConnected;
   if (button?.getAttribute('aria-expanded') === 'true' && focusLost) button.focus();

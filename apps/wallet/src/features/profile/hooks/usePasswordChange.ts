@@ -23,6 +23,7 @@ export interface PasswordControl {
 export interface PasswordChange {
   changed: boolean;
   password: PasswordControl;
+  clearChanged: () => void;
 }
 
 export function usePasswordChange(id: number): PasswordChange {
@@ -32,6 +33,7 @@ export function usePasswordChange(id: number): PasswordChange {
 
   return {
     changed,
+    clearChanged: () => setChanged(false),
     password: {
       open,
       pending: changePassword.isPending,

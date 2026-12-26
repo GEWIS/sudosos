@@ -1,10 +1,11 @@
-import { Alert, Button, ConfirmDialog } from '@sudosos/ui';
+import { Alert, ConfirmDialog } from '@sudosos/ui';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UnlinkControl } from '../hooks/useTillActions';
 
-export type UnlinkCardButtonProps = UnlinkControl;
+export type UnlinkCardButtonProps = UnlinkControl & { trigger: ReactElement };
 
-export function UnlinkCardButton({ open, onOpenChange, pending, failed, onConfirm }: UnlinkCardButtonProps) {
+export function UnlinkCardButton({ open, onOpenChange, pending, failed, onConfirm, trigger }: UnlinkCardButtonProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
     <ConfirmDialog
@@ -18,11 +19,7 @@ export function UnlinkCardButton({ open, onOpenChange, pending, failed, onConfir
       onOpenChange={onOpenChange}
       open={open}
       title={t('till.unlink')}
-      trigger={
-        <Button className="h-11" variant="outline">
-          {t('till.unlink')}
-        </Button>
-      }
+      trigger={trigger}
     >
       {failed ? <Alert variant="destructive">{t('saveFailed')}</Alert> : null}
     </ConfirmDialog>

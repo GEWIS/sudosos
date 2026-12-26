@@ -9,7 +9,7 @@ import { SettingsCard, type SettingsCardProps, type ThemeRow } from './SettingsC
 const settings = (betaEnabled: boolean | null, theme: ThemeRow | null = null): SettingsCardProps => ({
   receipts: null,
   dataUse: { consent: null, dataExport: null, payouts: false, terms: null, onRetryTerms: vi.fn() },
-  password: null,
+  security: null,
   theme,
   version: betaEnabled === null ? null : { userId: 1, betaEnabled },
 });

@@ -2,6 +2,7 @@ import { isNoCardLinked, useChangePin, useUnlinkCard } from '@sudosos/api';
 import { useState } from 'react';
 
 export type TillNotice = 'pinChanged' | 'unlinked' | 'noCard';
+export type TillActionSource = 'till' | 'security';
 
 export interface PinControl {
   open: boolean;
@@ -21,29 +22,33 @@ export interface UnlinkControl {
 
 export interface TillActions {
   notice: TillNotice | null;
-  pin: PinControl;
-  unlink: UnlinkControl;
+  pinFor: (source: TillActionSource) => PinControl;
+  unlinkFor: (source: TillActionSource) => UnlinkControl;
+  clearNotice: () => void;
 }
 
 export function useTillActions(id: number): TillActions {
   const changePin = useChangePin(id);
   const unlinkCard = useUnlinkCard(id);
-  const [pinOpen, setPinOpen] = useState(false);
-  const [unlinkOpen, setUnlinkOpen] = useState(false);
+  const [pinSource, setPinSource] = useState<TillActionSource | null>(null);
+  const [unlinkSource, setUnlinkSource] = useState<TillActionSource | null>(null);
   const [notice, setNotice] = useState<TillNotice | null>(null);
 
   return {
     notice,
-    pin: {
-      open: pinOpen,
+    clearNotice: () => setNotice(null),
+    pinFor: (source) => ({
+      open: pinSource === source,
       pending: changePin.isPending,
       failed: changePin.isError,
       onOpenChange: (open) => {
         if (open) {
           changePin.reset();
           setNotice(null);
+          setPinSource(source);
+        } else if (pinSource === source) {
+          setPinSource(null);
         }
-        setPinOpen(open);
       },
       onSubmit: (pin) => {
         if (changePin.isPending) return;
@@ -51,40 +56,42 @@ export function useTillActions(id: number): TillActions {
           { path: { id }, body: { pin } },
           {
             onSuccess: () => {
-              setPinOpen(false);
+              setPinSource(null);
               setNotice('pinChanged');
             },
           },
         );
       },
-    },
-    unlink: {
-      open: unlinkOpen,
+    }),
+    unlinkFor: (source) => ({
+      open: unlinkSource === source,
       pending: unlinkCard.isPending,
       failed: unlinkCard.isError && !isNoCardLinked(unlinkCard.error),
       onOpenChange: (open) => {
         if (open) {
           unlinkCard.reset();
           setNotice(null);
+          setUnlinkSource(source);
+        } else if (unlinkSource === source) {
+          setUnlinkSource(null);
         }
-        setUnlinkOpen(open);
       },
       onConfirm: () => {
         unlinkCard.mutate(
           { path: { id } },
           {
             onSuccess: () => {
-              setUnlinkOpen(false);
+              setUnlinkSource(null);
               setNotice('unlinked');
             },
             onError: (error) => {
               if (!isNoCardLinked(error)) return;
-              setUnlinkOpen(false);
+              setUnlinkSource(null);
               setNotice('noCard');
             },
           },
         );
       },
-    },
+    }),
   };
 }

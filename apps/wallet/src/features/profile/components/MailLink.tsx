@@ -2,9 +2,9 @@ import { cn } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { textLinkClass } from './profile-styles';
 
-export function MailLink({ email, children }: { email: string; children?: ReactNode }) {
+export function MailLink({ email, className, children }: { email: string; className?: string; children?: ReactNode }) {
   return (
-    <a className={textLinkClass} href={`mailto:${email}`}>
+    <a className={cn(textLinkClass, className)} href={`mailto:${email}`}>
       {children ?? email}
     </a>
   );

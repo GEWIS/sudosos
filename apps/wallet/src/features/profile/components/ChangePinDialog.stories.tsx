@@ -19,7 +19,14 @@ const meta: Meta<typeof ChangePinDialog> = {
       </I18nextProvider>
     ),
   ],
-  args: { open: true, onOpenChange: fn(), pending: false, failed: false, onSubmit },
+  args: {
+    open: true,
+    onOpenChange: fn(),
+    pending: false,
+    failed: false,
+    onSubmit,
+    trigger: <button type="button">Change PIN</button>,
+  },
   beforeEach: async () => {
     onSubmit.mockClear();
     await i18n.changeLanguage('en');

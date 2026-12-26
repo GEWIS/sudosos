@@ -5,7 +5,6 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
-import { SettingsRowButton } from './SettingsRow';
 
 const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 const onSubmit = fn();
@@ -27,7 +26,7 @@ const meta: Meta<typeof ChangePasswordDialog> = {
     pending: false,
     failed: false,
     onSubmit,
-    trigger: <SettingsRowButton chevron="right" name="Password" value="For signing in with your email" />,
+    trigger: <button type="button">Change password</button>,
   },
   beforeEach: async () => {
     onSubmit.mockClear();

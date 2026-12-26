@@ -15,6 +15,8 @@
     "validUntil": "Valid until {{date}}",
     "noEmail": "No email address on file. You will not get receipts or reminders until one is added.",
     "more": "View account details",
+    "sheetTitle": "Account details",
+    "email": "Email",
     "nickname": "Nickname",
     "debt": "Balance below €0.00",
     "debtAllowed": "Allowed",
@@ -22,18 +24,14 @@
     "age": "Age check",
     "ofAge": "18 or older",
     "notOfAge": "Not confirmed",
-    "ageFromGewis": "This comes from the GEWIS member administration.",
-    "adminOnly": "Only the administration can change this.",
-    "extend": "To extend your account, email <mail>{{email}}</mail>.",
-    "sourceMember": "Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at <mail>{{email}}</mail>. Changes show here after your next GEWIS sign-in, or within a day.",
-    "sourceOther": "Only the SudoSOS administration can change these details. Email <mail>{{email}}</mail>."
+    "contactMember": "Wrong name, email or age?",
+    "contactLocal": "Wrong details, or extend your account?",
+    "contactOther": "Wrong details?"
   },
   "till": {
     "title": "Paying at the till",
     "memberNumber": "Member number",
     "number": "Number",
-    "instructionMember": "Type this number and your PIN.",
-    "instructionOther": "Press E first, then type <id>{{id}}</id> and your PIN.",
     "changePin": "Change PIN",
     "newPin": "New PIN",
     "repeatPin": "Repeat new PIN",
@@ -66,6 +64,17 @@
     "on": "Wrapped and statistics on",
     "off": "Wrapped and statistics off"
   },
+  "security": {
+    "name": "Security",
+    "and": "and",
+    "parts": {
+      "pin": "PIN",
+      "password": "password",
+      "card": "NFC card"
+    },
+    "pinDescription": "The 4 digits you type at the till.",
+    "cardDescription": "You can link a card again at the till."
+  },
   "privacy": {
     "name": "Privacy",
     "value": "Request your data or close your account",
@@ -75,11 +84,11 @@
     "stopDescription": "Your SudoSOS Wrapped will be deleted. You can turn this on again later.",
     "stop": "Stop",
     "keep": "Keep",
-    "terms": "Terms of Service: version {{version}}, accepted on {{date}}.",
+    "terms": "Terms of Service {{version}}, accepted on {{date}}",
     "readTerms": "Read the terms",
     "termsFailed": "The terms could not be loaded.",
     "data": "Want a copy of your data, or close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00.",
-    "exportDescription": "Download a copy of the personal data SudoSOS holds about you as a JSON file.",
+    "exportDescription": "A copy of your personal data as a JSON file.",
     "downloadData": "Download my data",
     "exportDownloaded": "Your data has been downloaded.",
     "exportFailed": "Your data could not be downloaded. Check your connection and try again.",
@@ -89,7 +98,6 @@
     "statement": "Privacy statement"
   },
   "password": {
-    "name": "Password",
     "value": "For signing in with your email",
     "changePassword": "Change password",
     "currentPassword": "Current password",

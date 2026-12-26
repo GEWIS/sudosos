@@ -221,7 +221,8 @@ async function submitPin(pin: string, repeat = pin) {
 }
 
 function openPinDialog() {
-  act(() => buttonIn(host, 'Change PIN')?.click());
+  openSecurity();
+  act(() => actionButton('Change PIN')?.click());
   expect(dialog()?.querySelector('h2')?.textContent).toBe('Change PIN');
 }
 
@@ -284,6 +285,20 @@ function openRow(name: string) {
   expect(button?.getAttribute('aria-expanded')).toBe('true');
   return document.getElementById(button?.getAttribute('aria-controls') ?? '') ?? dialog();
 }
+const actionButton = (name: string) =>
+  [...(securityPanel()?.querySelectorAll('button') ?? [])].find((item) => item.textContent?.startsWith(name));
+function securityPanel() {
+  const id = (rowButton('Security') ?? rowButton('Beveiliging'))?.getAttribute('aria-controls');
+  return id ? document.getElementById(id) : null;
+}
+function openSecurity() {
+  const button = rowButton('Security');
+  expect(button).toBeDefined();
+  if (button?.getAttribute('aria-expanded') !== 'true') act(() => button?.click());
+  expect(button?.getAttribute('aria-expanded')).toBe('true');
+  return securityPanel();
+}
+const securityStatus = () => securityPanel()?.querySelector('[role=status]');
 function openAccountDetails() {
   const more = buttonIn(host, 'View account details');
   act(() => more?.click());
@@ -292,6 +307,9 @@ function openAccountDetails() {
 const till = () =>
   [...host.querySelectorAll('h2')].find((heading) => ['Paying at the till', 'Betalen aan de kassa'].includes(heading.textContent ?? ''))
     ?.parentElement;
+const tillButton = (name: string) =>
+  [...(till()?.querySelectorAll('button') ?? [])].find((item) => item.textContent === name);
+const tillStatus = () => till()?.querySelector('[role=status]');
 const tillNumber = () => ({
   label: till()?.querySelector('dt')?.textContent,
   value: till()?.querySelector('dd')?.textContent,
@@ -300,15 +318,18 @@ const tillNumber = () => ({
 it('S1: shows a member whose account this is, and the number to type at the till, before any click', () => {
   loaded(member);
   render();
-  expect(text().split('Your details')[0]).toBe('Profile');
+  expect(text().split('Paying at the till')[0]).toBe('Profile');
   expect(text()).toContain('Anna Jansen');
-  expect(text()).toContain('anna@example.test');
+  expect(host.querySelector('p')?.className).toContain('text-4xl leading-10 font-semibold tracking-tight');
+  expect(text()).not.toContain('anna@example.test');
   expect(tillNumber()).toEqual({ label: 'Member number', value: '7001' });
-  expect(till()?.textContent).toContain('Type this number and your PIN.');
+  expect(tillButton('Change PIN')).toBeDefined();
+  expect(tillButton('Unlink card')).toBeDefined();
   expect(text().match(/7001/g)).toHaveLength(1);
   expect(text()).not.toContain('Valid until');
   expect(text()).not.toContain('Balance below');
   expect(rowValue('Email receipts')).toBe('Never');
+  expect(rowValue('Security')).toBe('PIN and NFC card');
   expect(rowButton('Password')).toBeUndefined();
   expect(host.querySelectorAll('input, textarea, select')).toHaveLength(0);
 });
@@ -317,15 +338,14 @@ it('S1: names the GEWIS secretary as the one who changes the details, behind Vie
   loaded(member, [...buyer, consentGrant]);
   render();
   openAccountDetails();
+  expect(text()).toContain('Emailanna@example.test');
   expect(text()).toContain('Balance below €0.00Allowed');
   expect(text()).toContain('18 or older');
-  expect(text()).toContain('This comes from the GEWIS member administration.');
-  expect(text()).toContain('contact the GEWIS secretary at secretary@gewis.nl');
-  expect(mailto('secretary@gewis.nl')).not.toBeNull();
-  expect(text()).not.toContain('To extend your account');
+  const link = mailto('secretary@gewis.nl');
+  expect(link?.textContent).toBe('Wrong name, email or age?');
+  expect(text()).not.toContain('extend your account');
   const panel = openRow('Data use');
-  expect(panel?.textContent).toContain('Terms of Service: version 1.0, accepted on September 2, 2026.');
-  expect(panel?.querySelector('a[href="/terms"]')?.textContent).toBe('Read the terms');
+  expect(panel?.querySelector('a[href="/terms"]')?.textContent).toBe('Terms of Service 1.0, accepted on September 2, 2026');
   expect(mailto('privacy@gewis.nl')).not.toBeNull();
 });
 
@@ -340,25 +360,26 @@ it('never puts a member’s SudoSOS id in the page text or attributes', () => {
   expect(document.body.innerHTML).not.toContain(String(MEMBER_ID));
 });
 
-it('S2: shows a local account holder until when the account is valid, and what only the administration can change', () => {
+it('S2: shows a local account holder until when the account is valid, and who to contact about the details', () => {
   loaded(local);
   render();
   expect(text()).toContain('Valid until March 3, 2027');
   expect(tillNumber()).toEqual({ label: 'Number', value: 'E42' });
-  expect(till()?.textContent).toContain('Press E first, then type 42 and your PIN.');
+  expect(tillButton('Change PIN')).toBeDefined();
   openAccountDetails();
-  expect(text()).toContain('To extend your account, email bacpm@gewis.nl.');
+  expect(text()).toContain('Email');
   expect(text()).toContain('Not allowed');
   expect(text()).toContain('Not confirmed');
-  expect(text()).toContain('Only the SudoSOS administration can change these details. Email bacpm@gewis.nl.');
-  expect(text()).not.toContain('GEWIS member administration');
-  expect(host.querySelectorAll('a[href="mailto:bacpm@gewis.nl"]')).toHaveLength(2);
+  expect(text()).not.toContain('Wrong name, email or age?');
+  expect(mailto('bacpm@gewis.nl')?.textContent).toBe('Wrong details, or extend your account?');
 });
 
-it('tells a local account holder without an email address what they miss', () => {
+it('tells a local account holder without an email address what they miss inside View account details', () => {
   loaded({ ...local, email: '' });
   render();
-  expect(text()).toContain('No email address on file. You will not get receipts or reminders until one is added.');
+  expect(text()).not.toContain('No email address on file');
+  openAccountDetails();
+  expect(text()).toContain('EmailNo email address on file. You will not get receipts or reminders until one is added.');
 });
 
 it('S11: gives an invoice account a Privacy row without consent, data export, terms or password', () => {
@@ -366,7 +387,10 @@ it('S11: gives an invoice account a Privacy row without consent, data export, te
   hooks.tos.mockReturnValue({ data: { ...accepted, status: 'NOT_REQUIRED' }, isPending: false, isError: false });
   render();
   expect(rowButton('Data use')).toBeUndefined();
+  expect(rowValue('Security')).toBe('PIN and NFC card');
   expect(rowButton('Password')).toBeUndefined();
+  openAccountDetails();
+  expect(mailto('bacpm@gewis.nl')?.textContent).toBe('Wrong details?');
   expect(rowValue('Privacy')).toBe('Request your data or close your account');
   const panel = openRow('Privacy');
   expect(panel?.textContent).toContain('Want a copy of your data, or close your account?');
@@ -390,12 +414,10 @@ it('puts the consent switch first in Data use, then the data export and closure 
   const consent = panel?.querySelector('[role=switch]');
   const downloadButton = buttonIn(panel!, 'Download my data');
   const closeCopy = paragraphWith(panel, 'Want to close your account?');
-  const terms = paragraphWith(panel, 'Terms of Service: version 1.0');
-  const readTerms = panel?.querySelector('a[href="/terms"]');
+  const terms = panel?.querySelector('a[href="/terms"]');
   expect(follows(consent, downloadButton)).toBe(true);
   expect(follows(downloadButton, closeCopy)).toBe(true);
   expect(follows(closeCopy, terms)).toBe(true);
-  expect(follows(terms, readTerms)).toBe(true);
   expect(terms?.closest('.text-muted-foreground')).not.toBeNull();
   expect(closeCopy?.className).not.toContain('text-muted-foreground');
 });
@@ -473,7 +495,7 @@ it('offers another try when the profile cannot be loaded, and keeps only the row
   await vi.waitFor(() => expect(rowValue('Colour theme')).toBe('GEPWNAGE yellow'));
 });
 
-it('S13: keeps titles, row names and the till instruction real while the profile loads, with one loading status', () => {
+it('S13: keeps titles and row names real while the profile loads, with one loading status', () => {
   signIn(member, [...buyer, consentGrant], twoOrgansBranding);
   hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
@@ -481,24 +503,26 @@ it('S13: keeps titles, row names and the till instruction real while the profile
   const statuses = host.querySelectorAll('[role=status]');
   expect(statuses).toHaveLength(1);
   expect(statuses[0]?.textContent).toBe('Loading profile');
-  for (const label of ['Profile', 'Your details', 'View account details', 'Paying at the till', 'Type this number and your PIN.', 'My settings', 'Email receipts', 'Data use', 'Colour theme']) {
+  for (const label of ['Profile', 'Your details', 'View account details', 'Paying at the till', 'My settings', 'Email receipts', 'Data use', 'Colour theme']) {
     expect(text()).toContain(label);
   }
   expect(rowButton('Data use')?.disabled).toBe(true);
   expect(buttonIn(host, 'View account details')?.disabled).toBe(true);
+  expect(rowValue('Security')).toBe('PIN and NFC card');
   expect(rowButton('Password')).toBeUndefined();
   expect(text()).not.toContain('7001');
   expect(host.innerHTML).not.toContain(String(MEMBER_ID));
 });
 
-it('never shows a local account’s number while it loads, and keeps the Password row', () => {
+it('never shows a local account’s number while it loads, and keeps the Security row', () => {
   signIn(local, [...localGrants, consentGrant]);
   hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
   hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
   render();
   expect(text()).not.toContain('E42');
-  expect(text()).toContain('Press E first');
-  expect(rowValue('Password')).toBe('For signing in with your email');
+  expect(tillNumber().label).toBe('Number');
+  expect(rowValue('Security')).toBe('PIN, password and NFC card');
+  expect(rowButton('Password')).toBeUndefined();
   expect(rowButton('Data use')?.disabled).toBe(true);
   expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
 });
@@ -511,12 +535,14 @@ it('shows the Dutch profile in natural Dutch', async () => {
   expect(text()).toContain('Geldig tot 3 maart 2027');
   expect(buttonIn(host, 'Accountgegevens bekijken')).toBeDefined();
   expect(tillNumber()).toEqual({ label: 'Nummer', value: 'E42' });
-  expect(text()).toContain('Druk eerst op E, typ dan 42 en je pincode.');
-  expect(buttonIn(host, 'Pincode wijzigen')).toBeDefined();
+  expect(rowValue('Beveiliging')).toBe('Pincode en NFC-pas');
+  openRow('Beveiliging');
+  expect(actionButton('Pincode wijzigen')).toBeDefined();
+  expect(actionButton('Wachtwoord wijzigen')).toBeUndefined();
   expect(text()).toContain('Mijn instellingen');
   expect(rowValue('Bonnen per e-mail')).toBe('Nooit');
   const panel = openRow('Privacy');
-  expect(panel?.textContent).toContain('Algemene voorwaarden: versie 1.0, geaccepteerd op 2 september 2026.');
+  expect(panel?.textContent).toContain('Algemene voorwaarden 1.0, geaccepteerd op 2 september 2026');
 });
 
 it('S3: changes the PIN, closes the dialog, says so and returns focus to Change PIN', async () => {
@@ -534,8 +560,8 @@ it('S3: changes the PIN, closes the dialog, says so and returns focus to Change 
   const [request] = requests('PUT', `/users/${MEMBER_ID}/authenticators/pin`);
   expect(await request?.json()).toEqual({ pin: '1357' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(till()?.querySelector('[role=status]')?.textContent).toBe('Your PIN has changed. Use it at the till from now on.');
-  await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(host, 'Change PIN')));
+  expect(securityStatus()?.textContent).toBe('Your PIN has changed. Use it at the till from now on.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(actionButton('Change PIN')));
 });
 
 it('S4: refuses a PIN that is not four digits, and a repeat that differs, without sending anything', async () => {
@@ -566,7 +592,7 @@ it('S14: keeps both PINs typed when the save fails, and a second try succeeds', 
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(requests('PUT', `/users/${MEMBER_ID}/authenticators/pin`)).toHaveLength(2);
-  expect(till()?.querySelector('[role=status]')?.textContent).toContain('Your PIN has changed.');
+  expect(securityStatus()?.textContent).toContain('Your PIN has changed.');
 });
 
 it('S9: unlinks a card after confirming, then says no card is linked on a second try', async () => {
@@ -576,18 +602,19 @@ it('S9: unlinks a card after confirming, then says no card is linked on a second
     respond(403, { code: 'NO_SAVED_NFC', message: 'No saved NFC.' }),
   );
   render();
-  act(() => buttonIn(host, 'Unlink card')?.click());
+  openSecurity();
+  act(() => actionButton('Unlink card')?.click());
   expect(dialog()?.textContent).toContain(
     'Unlink your NFC card? You can no longer pay by tapping it until you link a card again at the till.',
   );
   expect(buttonIn(dialog()!, 'Cancel')).toBeDefined();
   await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(till()?.querySelector('[role=status]')?.textContent).toBe('Card unlinked.');
-  act(() => buttonIn(host, 'Unlink card')?.click());
+  expect(securityStatus()?.textContent).toBe('Card unlinked.');
+  act(() => actionButton('Unlink card')?.click());
   await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(till()?.querySelector('[role=status]')?.textContent).toBe('No card is linked to your account.');
+  expect(securityStatus()?.textContent).toBe('No card is linked to your account.');
   expect(requests('DELETE', `/users/${MEMBER_ID}/authenticators/nfc`)).toHaveLength(2);
 });
 
@@ -595,19 +622,55 @@ it('keeps the unlink dialog open with the save-failure copy when unlinking fails
   loaded(member);
   api.mockImplementationOnce(async () => respond(403, 'Forbidden'));
   render();
-  act(() => buttonIn(host, 'Unlink card')?.click());
+  openSecurity();
+  act(() => actionButton('Unlink card')?.click());
   await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
   await vi.waitFor(() =>
     expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe('That did not save. Check your connection and try again.'),
   );
-  expect(till()?.querySelector('[role=status]')?.textContent).toBe('');
+  expect(securityStatus()?.textContent).toBe('');
 });
 
 it('offers no unlink without the grant to delete the card', () => {
   loaded(member, buyer.filter((entry) => entry.action !== 'delete'));
   render();
-  expect(buttonIn(host, 'Change PIN')).toBeDefined();
-  expect(buttonIn(host, 'Unlink card')).toBeUndefined();
+  openSecurity();
+  expect(rowValue('Security')).toBe('PIN');
+  expect(actionButton('Change PIN')).toBeDefined();
+  expect(actionButton('Unlink card')).toBeUndefined();
+  expect(tillButton('Change PIN')).toBeDefined();
+  expect(tillButton('Unlink card')).toBeUndefined();
+});
+
+it('changes the PIN from Paying at the till, shows the status in the card, and returns focus', async () => {
+  loaded(member);
+  render();
+  const trigger = tillButton('Change PIN');
+  expect(trigger).toBeDefined();
+  act(() => trigger?.click());
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Change PIN');
+  await submitPin('1357');
+  const [request] = requests('PUT', `/users/${MEMBER_ID}/authenticators/pin`);
+  expect(await request?.json()).toEqual({ pin: '1357' });
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(tillStatus()?.textContent).toBe('Your PIN has changed. Use it at the till from now on.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(tillButton('Change PIN')));
+});
+
+it('unlinks a card from Paying at the till, shows the status in the card, and returns focus', async () => {
+  loaded(member);
+  api.mockImplementationOnce(async () => respond(204));
+  render();
+  const trigger = tillButton('Unlink card');
+  expect(trigger).toBeDefined();
+  act(() => trigger?.click());
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Unlink card');
+  await act(async () => buttonIn(dialog()!, 'Unlink')?.click());
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(tillStatus()?.textContent).toBe('Card unlinked.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(tillButton('Unlink card')));
 });
 
 const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role=radio]')];
@@ -770,6 +833,41 @@ it('moves focus to the open row when a phone sheet becomes an inline panel', asy
   expect(document.activeElement).toBe(rowButton('Email receipts'));
 });
 
+it('opens View account details in a sheet on a phone and returns focus', async () => {
+  wide = false;
+  loaded({ ...member, nickname: 'Annie' });
+  render();
+  const more = buttonIn(host, 'View account details');
+  expect(more?.getAttribute('aria-haspopup')).toBe('dialog');
+  act(() => more?.click());
+  expect(more?.getAttribute('aria-expanded')).toBe('true');
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Account details');
+  expect(dialog()?.textContent).toContain('Emailanna@example.test');
+  expect(dialog()?.textContent).toContain('NicknameAnnie');
+  expect(dialog()?.textContent).toContain('Balance below €0.00Allowed');
+  expect(dialog()?.textContent).toContain('18 or older');
+  expect(dialog()?.querySelector('a[href="mailto:secretary@gewis.nl"]')?.textContent).toBe('Wrong name, email or age?');
+
+  act(() => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(host, 'View account details')));
+});
+
+it('moves focus to View account details when a phone sheet becomes an inline panel', async () => {
+  wide = false;
+  loaded(member);
+  render();
+  act(() => buttonIn(host, 'View account details')?.click());
+  await vi.waitFor(() => expect(dialog()?.contains(document.activeElement)).toBe(true));
+  wide = true;
+  act(() => widthListeners.forEach((listener) => listener()));
+  expect(dialog()).toBeNull();
+  const more = buttonIn(host, 'View account details');
+  expect(more?.getAttribute('aria-expanded')).toBe('true');
+  expect(host.textContent).toContain('Balance below €0.00Allowed');
+  expect(document.activeElement).toBe(more);
+});
+
 it('keeps one setting open at a time on a laptop', async () => {
   loaded(member, buyer, twoOrgansBranding);
   render();
@@ -845,14 +943,15 @@ async function submitPassword(password: string, repeat = password, currentPasswo
 }
 
 function openPasswordDialog() {
-  act(() => rowButton('Password')?.click());
+  openSecurity();
+  act(() => actionButton('Change password')?.click());
   expect(dialog()?.querySelector('h2')?.textContent).toBe('Change password');
 }
 
-it('S5: gives a local account with the grant a Password row that opens a form with three fields and the rule line', () => {
+it('S5: gives a local account with the grant a Security row with a password action that opens a form with three fields and the rule line', () => {
   loaded(local, localGrants);
   render();
-  expect(rowValue('Password')).toBe('For signing in with your email');
+  expect(rowValue('Security')).toBe('PIN, password and NFC card');
   openPasswordDialog();
   const [current, first, second] = dialogInputs();
   expect(dialogInputs()).toHaveLength(3);
@@ -883,7 +982,7 @@ it('S5: refuses a weak password and a repeat that differs without sending anythi
   expect(requests('PUT', `/users/42/authenticators/local`)).toHaveLength(0);
 });
 
-it('S5: changes the password, closes the dialog, says so and returns focus to the Password row', async () => {
+it('S5: changes the password, closes the dialog, says so and returns focus to the password action', async () => {
   loaded(local, localGrants);
   render();
   openPasswordDialog();
@@ -891,8 +990,8 @@ it('S5: changes the password, closes the dialog, says so and returns focus to th
   const [request] = requests('PUT', '/users/42/authenticators/local');
   expect(await request?.json()).toEqual({ currentPassword: 'Old!Pass1', password: 'Str0ng!Pass' });
   await vi.waitFor(() => expect(dialog()).toBeNull());
-  expect(rowButton('Password')?.parentElement?.querySelector('[role=status]')?.textContent).toBe('Your password has changed.');
-  await vi.waitFor(() => expect(document.activeElement).toBe(rowButton('Password')));
+  expect(securityStatus()?.textContent).toBe('Your password has changed.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(actionButton('Change password')));
 });
 
 it('S5: shows an incorrect-password alert on 403 INVALID_CURRENT_PASSWORD', async () => {
@@ -927,7 +1026,9 @@ it('S6: A GEWIS member sees no sign-in section', () => {
   loaded(member, localGrants);
   render();
   expect(rowButton('Password')).toBeUndefined();
-  expect(buttonIn(host, 'Change password')).toBeUndefined();
+  openSecurity();
+  expect(actionButton('Change PIN')).toBeDefined();
+  expect(actionButton('Change password')).toBeUndefined();
   expect(host.querySelectorAll('input[type=password]')).toHaveLength(0);
 });
 
@@ -1113,15 +1214,16 @@ it('S8: puts the consent switch back on and says so when withdrawing fails', asy
   expect(consentSwitch()?.getAttribute('aria-describedby')).toBe(alert?.id);
 });
 
-it('shows the password row and the consent switch in Dutch', async () => {
+it('shows the security row and the consent switch in Dutch', async () => {
   loaded({ ...local, extensiveDataProcessing: true }, [...localGrants, consentGrant]);
   await i18n.changeLanguage('nl');
   render();
-  expect(rowValue('Wachtwoord')).toBe('Voor inloggen met je e-mailadres');
+  expect(rowValue('Beveiliging')).toBe('Pincode, wachtwoord en NFC-pas');
   expect(rowValue('Gegevensgebruik')).toBe('Wrapped en statistieken aan');
   openRow('Gegevensgebruik');
   expect(text()).toContain('SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken');
-  act(() => rowButton('Wachtwoord')?.click());
+  openRow('Beveiliging');
+  act(() => actionButton('Wachtwoord wijzigen')?.click());
   expect(dialog()?.textContent).toContain('Herhaal nieuw wachtwoord');
 });
 

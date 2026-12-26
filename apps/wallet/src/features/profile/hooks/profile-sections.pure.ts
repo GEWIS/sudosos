@@ -41,7 +41,7 @@ export function profileSections(user: ProfileUser, permissions: readonly Permiss
     accountKind,
     showValidUntil: accountKind === 'local' && !!user.expiryDate,
     showTill: user.type !== 'ORGAN' && can(permissions, 'update', 'own', 'Authenticator', 'pin'),
-    showUnlink: can(permissions, 'delete', 'own', 'Authenticator', 'nfcCode'),
+    showUnlink: user.type !== 'ORGAN' && can(permissions, 'delete', 'own', 'Authenticator', 'nfcCode'),
     showReceipts: can(permissions, 'get', 'own', 'UserNotificationPreference', '*'),
     receiptsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
     showPassword: accountKind === 'local' && can(permissions, 'update', 'own', 'Authenticator', 'password'),

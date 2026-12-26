@@ -50,21 +50,42 @@ test('S1: A GEWIS member sees their details and learns where to change them', as
 
   const details = p.card('Your details');
   await expect(details.getByText('Anna Jansen', { exact: true })).toBeVisible();
-  await expect(details.getByText(anna, { exact: true })).toBeVisible();
+  await expect(details.getByText(anna, { exact: true })).toHaveCount(0);
   await expect(p.tillNumberLabel()).toHaveText('Member number');
   await expect(p.tillNumber()).toHaveText(String(MEMBER_NUMBER));
-  await expect(p.card('Paying at the till')).toContainText('Type this number and your PIN.');
+  await expect(p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true })).toBeVisible();
+  await expect(p.card('Paying at the till').getByRole('button', { name: 'Unlink card', exact: true })).toBeVisible();
   await expect(page.getByText(String(MEMBER_NUMBER), { exact: true })).toHaveCount(1);
+  await p.expectSetting('Security', 'PIN and NFC card');
   await expect(details.getByRole('term')).toHaveCount(0);
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await p.proof('profile-s1-member');
 
   await p.openAccountDetails();
-  await expect(details).toContainText(
-    `Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at ${SECRETARY}.`,
+  await expect(p.detail('Email')).toContainText(anna);
+  await expect(details.getByRole('link', { name: 'Wrong name, email or age?', exact: true })).toHaveAttribute(
+    'href',
+    `mailto:${SECRETARY}`,
   );
-  await expect(details.getByRole('link', { name: SECRETARY })).toHaveAttribute('href', `mailto:${SECRETARY}`);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const detailsSheet = p.dialog('Account details');
+  await expect(detailsSheet).toBeVisible();
+  await p.settle();
+  const sheetBox = (await detailsSheet.boundingBox())!;
+  expect(sheetBox.x).toBe(0);
+  expect(sheetBox.width).toBe(390);
+  expect(sheetBox.y + sheetBox.height).toBeCloseTo(844, 0);
+  await expect(detailsSheet.getByText(anna, { exact: true })).toBeVisible();
+  await expect(detailsSheet.getByRole('link', { name: 'Wrong name, email or age?', exact: true })).toHaveAttribute(
+    'href',
+    `mailto:${SECRETARY}`,
+  );
+  await detailsSheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(detailsSheet).toHaveCount(0);
+  await expect(details.getByRole('button', { name: 'View account details', exact: true })).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   const text = await page.locator('body').innerText();
   expect(text).not.toContain(`E${user.id}`);
@@ -82,13 +103,12 @@ test('S1: A GEWIS member sees their details and learns where to change them', as
   await expect(page.getByRole('heading', { name: 'Je gegevens', level: 2 })).toBeVisible();
   const longName = page.getByText(`${firstName} ${lastName}`, { exact: true }).filter({ visible: true });
   await expect(longName).toHaveCount(1);
-  await expect(page.getByText('Typ dit nummer en je pincode.', { exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Profiel wordt geladen' })).toHaveCount(0);
   expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
   await p.proof('profile-s1-member-nl-dark-320', { currentWidthOnly: true });
 });
 
-test('S2: A local account holder sees which details only the administration can change', async ({ profile: p, page }) => {
+test('S2: A local account holder sees until when the account is valid and learns who to contact', async ({ profile: p, page }) => {
   await page.clock.setFixedTime(new Date(PROOF_TIME));
   const email = 'local@example.test';
   const user = await p.arrange(email, { type: 'LOCAL_USER', firstName: 'Lotte', lastName: 'Lokaal' });
@@ -100,18 +120,17 @@ test('S2: A local account holder sees which details only the administration can 
   await expect(p.card('Your details').getByText(`Valid until ${longDate(expiryDate)}`, { exact: true })).toBeVisible();
   await expect(p.tillNumberLabel()).toHaveText('Number');
   await expect(p.tillNumber()).toHaveText(`E${user.id}`);
-  await expect(p.card('Paying at the till')).toContainText(`Press E first, then type ${user.id} and your PIN.`);
-  await p.expectSetting('Password', 'For signing in with your email');
+  await p.expectSetting('Security', 'PIN, password and NFC card');
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await p.proof('profile-s2-local');
 
   await p.openAccountDetails();
   const details = p.card('Your details');
-  await expect(details).toContainText(`To extend your account, email ${FINANCIAL}.`);
-  await expect(details.getByRole('link', { name: FINANCIAL }).first()).toHaveAttribute('href', `mailto:${FINANCIAL}`);
   await expect(p.detail('Balance below €0.00')).toContainText('Not allowed');
-  await expect(p.detail('Balance below €0.00')).toContainText('Only the administration can change this.');
-  await expect(details).toContainText(`Only the SudoSOS administration can change these details. Email ${FINANCIAL}.`);
+  await expect(details.getByRole('link', { name: 'Wrong details, or extend your account?', exact: true })).toHaveAttribute(
+    'href',
+    `mailto:${FINANCIAL}`,
+  );
 });
 
 test('S3: A member changes their PIN and the new one works', async ({ profile: p, page }) => {
@@ -136,8 +155,8 @@ test('S3: A member changes their PIN and the new one works', async ({ profile: p
   await p.enterPins('1357');
   expect((await p.savePin()).status()).toBe(204);
   await expect(dialog).toHaveCount(0);
-  await expect(p.tillStatus()).toHaveText(PIN_CHANGED);
-  await expect(p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true })).toBeFocused();
+  await expect(await p.securityStatus()).toHaveText(PIN_CHANGED);
+  await expect(p.securityAction('Change PIN')).toBeFocused();
 
   expect((await p.credentials(anna, { pin: '1357' })).pinMatches).toBe(true);
   expect((await p.credentials(anna, { pin: '2468' })).pinMatches).toBe(false);
@@ -179,7 +198,7 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.loaded();
 
   const recorded = p.recordApiRequests();
-  await p.expectSetting('Password', 'For signing in with your email');
+  await p.expectSetting('Security', 'PIN, password and NFC card');
   await p.openPasswordDialog();
   const dialog = p.dialog('Change password');
   await expect(p.passwordField('Current password')).toBeVisible();
@@ -201,7 +220,7 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.enterPasswords(user.password, newPassword);
   expect((await p.savePassword()).status()).toBe(204);
   await expect(dialog).toHaveCount(0);
-  await expect(p.passwordStatus()).toHaveText(PASSWORD_CHANGED);
+  await expect(await p.securityStatus()).toHaveText(PASSWORD_CHANGED);
   await expect(p.changePasswordButton()).toBeFocused();
   expect((await p.credentials(email, { password: newPassword })).passwordMatches).toBe(true);
 
@@ -222,13 +241,15 @@ test('S6: A GEWIS member sees no sign-in section', async ({ profile: p, page }) 
   await p.loaded();
 
   await expect(p.settingsRow('Password')).toHaveCount(0);
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await p.openSetting('Security');
+  await expect(p.securityAction('Change PIN')).toBeVisible();
   await expect(page.getByRole('button', { name: /password/i })).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
 
   await p.openSetting('Data use');
   const settings = p.card('My settings');
   const exportCopy = settings.getByText(/^Want to close your account\?/);
-  const terms = settings.getByText(/^Terms of Service: version/);
+  const terms = settings.getByRole('link', { name: /^Terms of Service \S+, accepted on/ });
   await expect(p.downloadDataButton()).toBeVisible();
   await expect(terms).toBeVisible();
   const exportBox = (await exportCopy.boundingBox())!;
@@ -325,13 +346,13 @@ test('S9: A member unlinks a lost card', async ({ profile: p }) => {
 
   expect((await p.unlink()).status()).toBe(204);
   await expect(p.dialog('Unlink card')).toHaveCount(0);
-  await expect(p.tillStatus()).toHaveText('Card unlinked.');
+  await expect(await p.securityStatus()).toHaveText('Card unlinked.');
 
   const second = await p.unlink();
   expect(second.status()).toBe(403);
   expect(await second.json()).toMatchObject({ code: 'NO_SAVED_NFC' });
   await expect(p.dialog('Unlink card')).toHaveCount(0);
-  await expect(p.tillStatus()).toHaveText('No card is linked to your account.');
+  await expect(await p.securityStatus()).toHaveText('No card is linked to your account.');
 
   expect(await p.credentials(anna)).toMatchObject({ hasNfc: false, nfcCode: null });
 });
@@ -347,12 +368,14 @@ test('S10: An inactive member can still read and use their profile', async ({ pr
     `Your account is inactive. You can see your history and pay off a debt, but you cannot buy at the till or add money. If this is wrong, email ${FINANCIAL}.`,
   );
   await expect(p.tillNumber()).toHaveText(String(MEMBER_NUMBER));
-  await expect(p.cardTitles()).toHaveText(['Your details', 'Paying at the till', 'My settings']);
+  await expect(p.cardTitles()).toHaveText(['Paying at the till', 'Your details', 'My settings']);
 
-  await p.openPinDialog();
+  await p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true }).click();
+  await expect(p.dialog('Change PIN')).toBeVisible();
   await p.enterPins('1357');
   expect((await p.savePin()).status()).toBe(204);
-  await expect(p.tillStatus()).toHaveText(PIN_CHANGED);
+  await expect(p.card('Paying at the till').getByRole('status')).toHaveText(PIN_CHANGED);
+  await expect(p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true })).toBeFocused();
   expect((await p.credentials(anna, { pin: '1357' })).pinMatches).toBe(true);
 });
 
@@ -366,9 +389,9 @@ test('S11: An invoice account sees only what applies to it', async ({ profile: p
 
   await expect(p.tillNumber()).toHaveText(`E${user.id}`);
   await expect(page.getByRole('textbox')).toHaveCount(0);
-  await expect(p.card('Paying at the till')).toContainText(`Press E first, then type ${user.id} and your PIN.`);
   await expect(p.settingsRow('Data use')).toHaveCount(0);
   await expect(p.settingsRow('Password')).toHaveCount(0);
+  await p.expectSetting('Security', 'PIN and NFC card');
   await p.expectSetting('Privacy', 'Request your data or close your account');
   await p.openSetting('Privacy');
   const settings = p.card('My settings');
@@ -400,13 +423,13 @@ test('S13: The profile shows placeholders while it loads and does not move', asy
 
   const loading = page.getByRole('status').filter({ hasText: 'Loading profile' });
   await expect(loading).toHaveCount(1);
-  const titles = ['Your details', 'Paying at the till', 'My settings'];
+  const titles = ['Paying at the till', 'Your details', 'My settings'];
   await expect(p.cardTitles()).toHaveText(titles);
   await expect(p.card('Your details').getByRole('button', { name: 'View account details' })).toBeDisabled();
   await expect(p.card('Your details')).not.toContainText(anna);
   await expect(p.card('Paying at the till')).not.toContainText(String(MEMBER_NUMBER));
-  await expect(p.card('Paying at the till')).toContainText('Type this number and your PIN.');
   await expect(p.settingsRow('Data use')).toBeDisabled();
+  await expect(p.settingsRow('Security')).toBeVisible();
   await expect(p.settingsRow('Colour theme')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
 
@@ -451,7 +474,7 @@ test('S14: A failed save keeps what the member typed', async ({ profile: p, page
 
   expect((await p.savePin()).status()).toBe(204);
   await expect(dialog).toHaveCount(0);
-  await expect(p.tillStatus()).toHaveText(PIN_CHANGED);
+  await expect(await p.securityStatus()).toHaveText(PIN_CHANGED);
   expect(puts).toBe(2);
   expect((await p.credentials(anna, { pin: '1357' })).pinMatches).toBe(true);
 });
@@ -480,8 +503,8 @@ test('S15: Unlocked organ themes auto-apply by tier, persist via user settings, 
 
   await p.openProfile();
   await p.loaded();
-  const changePin = p.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true });
-  const colour = () => changePin.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const title = p.card('My settings').getByRole('heading', { name: 'My settings', exact: true });
+  const colour = () => title.evaluate((element) => getComputedStyle(element).color);
   const yellowColour = await colour();
 
   await p.expectSetting('Colour theme', 'GEPWNAGE yellow');
@@ -543,6 +566,28 @@ test('S16: A member reads when they get a receipt before opening anything', asyn
   const receipts = p.settingsRow('Email receipts');
   await expect(receipts).toHaveAttribute('aria-expanded', 'false');
   await p.expectSetting('Email receipts', OWN_ONLY);
+
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }, { width: 768, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    const tillBox = (await p.card('Paying at the till').boundingBox())!;
+    const detailsBox = (await p.card('Your details').boundingBox())!;
+    const settingsBox = (await p.card('My settings').boundingBox())!;
+    expect(detailsBox.y).toBeGreaterThan(tillBox.y + tillBox.height);
+    expect(settingsBox.x).toBeGreaterThan(tillBox.x + tillBox.width);
+    expect(
+      await page.getByTestId('profile-page').evaluate((element) => element.scrollHeight <= element.clientHeight),
+    ).toBe(true);
+    for (const name of ['Security', 'Data use', 'Email receipts']) {
+      await p.expectFooterStaysPut(() => p.openSetting(name));
+    }
+    await p.expectFooterStaysPut(() => receipts.click());
+  }
+
+  for (const viewport of [{ width: 680, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect(page.getByRole('contentinfo')).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await p.openSetting('Email receipts');
   await expect(p.receiptsAnswer(OWN_ONLY)).toBeChecked();

@@ -215,6 +215,26 @@ export class ProfileDriver extends WalletSessionDriver {
     await expect(row).toHaveAttribute('aria-expanded', 'true');
   }
 
+  async openSecurity() {
+    const row = this.settingsRow('Security');
+    if ((await row.getAttribute('aria-haspopup')) === 'dialog') {
+      if (await this.dialog('Security').isVisible()) return;
+      await row.click();
+      await expect(this.dialog('Security')).toBeVisible();
+      return;
+    }
+    if ((await row.getAttribute('aria-expanded')) !== 'true') {
+      await row.click();
+      await expect(row).toHaveAttribute('aria-expanded', 'true');
+    }
+  }
+
+  securityAction(name: string) {
+    return this.dialog('Security').getByRole('button', { name, exact: true }).or(
+      this.card('My settings').getByRole('button', { name, exact: true }),
+    );
+  }
+
   dialog(name?: string) {
     return this.tab.getByRole('dialog', name === undefined ? undefined : { name, exact: true });
   }
@@ -224,7 +244,8 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   async openPinDialog() {
-    await this.card('Paying at the till').getByRole('button', { name: 'Change PIN', exact: true }).click();
+    await this.openSecurity();
+    await this.securityAction('Change PIN').click();
     await expect(this.dialog('Change PIN')).toBeVisible();
   }
 
@@ -246,7 +267,8 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   async unlink(): Promise<Response> {
-    await this.card('Paying at the till').getByRole('button', { name: 'Unlink card', exact: true }).click();
+    await this.openSecurity();
+    await this.securityAction('Unlink card').click();
     const dialog = this.dialog('Unlink card');
     await expect(dialog).toBeVisible();
     const [response] = await Promise.all([
@@ -261,10 +283,11 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   changePasswordButton() {
-    return this.settingsRow('Password');
+    return this.securityAction('Change password');
   }
 
   async openPasswordDialog() {
+    await this.openSecurity();
     await this.changePasswordButton().click();
     await expect(this.dialog('Change password')).toBeVisible();
   }
@@ -287,8 +310,12 @@ export class ProfileDriver extends WalletSessionDriver {
     return response;
   }
 
-  passwordStatus() {
-    return this.card('My settings').getByRole('status');
+  async securityStatus() {
+    const sheet = this.dialog('Security');
+    if (await sheet.isVisible()) return sheet.getByRole('status');
+    const id = await this.settingsRow('Security').getAttribute('aria-controls');
+    if (!id) throw new Error('Security panel is not open');
+    return this.tab.locator(`[id="${id}"]`).getByRole('status');
   }
 
   consentSwitch() {
@@ -310,9 +337,6 @@ export class ProfileDriver extends WalletSessionDriver {
     return response;
   }
 
-  tillStatus() {
-    return this.card('Paying at the till').getByRole('status');
-  }
 
   receiptsAnswer(label: string) {
     return this.tab.getByRole('radiogroup', { name: 'Email receipts' }).getByRole('radio', { name: label, exact: true });
@@ -366,6 +390,15 @@ export class ProfileDriver extends WalletSessionDriver {
     return response;
   }
 
+  async expectFooterStaysPut(action: () => Promise<void>) {
+    const footer = this.tab.getByRole('contentinfo');
+    const before = await footer.boundingBox();
+    await expect(footer).toBeInViewport({ ratio: 1 });
+    await action();
+    await settlePage(this.tab);
+    expect(await footer.boundingBox(), 'the footer does not move').toEqual(before);
+  }
+
   async settle() {
     await settlePage(this.tab);
   }
@@ -378,6 +411,12 @@ export class ProfileDriver extends WalletSessionDriver {
       maskTimestamps = false,
     }: { currentWidthOnly?: boolean; fullPage?: boolean; maskTimestamps?: boolean } = {},
   ) {
+    const viewport = this.tab.viewportSize()!;
+    const hidden = await this.tab.getByTestId('profile-page').evaluate((page) => page.scrollHeight - page.clientHeight);
+    if (fullPage && hidden > 0) {
+      await this.tab.setViewportSize({ width: viewport.width, height: viewport.height + hidden });
+    }
     await saveProof(this.tab, name, { fullPage, phone: !currentWidthOnly, maskTimestamps });
+    await this.tab.setViewportSize(viewport);
   }
 }

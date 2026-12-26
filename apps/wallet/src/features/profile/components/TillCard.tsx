@@ -1,17 +1,20 @@
-import { Alert, Card, CardTitle, cn } from '@sudosos/ui';
+import { Alert, Button, Card, CardTitle, cn } from '@sudosos/ui';
+import { KeyRound, Nfc } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
-import type { TillActions, UnlinkControl } from '../hooks/useTillActions';
+import { useTranslation } from 'react-i18next';
+import type { PinControl, TillNotice, UnlinkControl } from '../hooks/useTillActions';
 import { ChangePinDialog } from './ChangePinDialog';
 import { InlineSkeleton } from './InlineSkeleton';
 import { profileCardClass } from './profile-styles';
 import { UnlinkCardButton } from './UnlinkCardButton';
 
-export interface TillCardProps extends Omit<TillActions, 'unlink'> {
+export interface TillCardProps {
   state: 'loading' | 'ready';
   number: string;
   isMember: boolean;
+  pin: PinControl | null;
   unlink: UnlinkControl | null;
+  notice: TillNotice | null;
 }
 
 const TYPICAL_MEMBER_NUMBER = '0000';
@@ -39,54 +42,65 @@ function HiddenUnderSkeleton({
   );
 }
 
+export function TillNoticeAlert({ notice }: { notice: TillNotice }) {
+  const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
+  if (notice === 'pinChanged') return <Alert role="none" variant="success">{t('till.pinChanged')}</Alert>;
+  if (notice === 'unlinked') return <Alert role="none" variant="success">{t('till.unlinked')}</Alert>;
+  return <Alert role="none" variant="info">{t('till.noCard')}</Alert>;
+}
+
 export function TillCard({ state, number, isMember, pin, unlink, notice }: TillCardProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const loading = state === 'loading';
 
   return (
-    <Card className={cn(profileCardClass, 'flex flex-col')}>
+    <Card className={profileCardClass}>
       <CardTitle>{t('till.title')}</CardTitle>
-      <div className="@container flex flex-1 flex-col">
-        <div className="flex flex-1 flex-col justify-between gap-5 @min-[34rem]:flex-row @min-[34rem]:items-end">
-          {loading || number ? (
-            <div className="flex flex-col gap-1" aria-busy={loading || undefined}>
-              <dl>
-                <dt className="sr-only">{t(isMember ? 'till.memberNumber' : 'till.number')}</dt>
-                <dd className="flex h-10 items-center text-4xl leading-10 font-semibold tracking-tight tabular-nums">
-                  <HiddenUnderSkeleton className="h-8" loading={loading}>
-                    {loading ? sameWidthPlaceholder(number) : number}
-                  </HiddenUnderSkeleton>
-                </dd>
-              </dl>
-              <p className="leading-6">
-                {isMember ? (
-                  t('till.instructionMember')
-                ) : (
-                  <Trans
-                    t={t}
-                    i18nKey="till.instructionOther"
-                    values={{ id: number.slice(1) }}
-                    components={{ id: <HiddenUnderSkeleton className="h-4" loading={loading} /> }}
-                  />
-                )}
-              </p>
+      {loading || number ? (
+        <div className="grid gap-3" aria-busy={loading || undefined}>
+          <dl className="min-w-0">
+            <dt className="sr-only">{t(isMember ? 'till.memberNumber' : 'till.number')}</dt>
+            <dd className="flex h-10 items-center text-4xl leading-10 font-semibold tracking-tight tabular-nums">
+              <HiddenUnderSkeleton className="h-8" loading={loading}>
+                {loading ? sameWidthPlaceholder(number) : number}
+              </HiddenUnderSkeleton>
+            </dd>
+          </dl>
+          {pin || unlink ? (
+            <div className="flex flex-wrap gap-2">
+              {pin ? (
+                <ChangePinDialog
+                  {...pin}
+                  open={pin.open && !loading}
+                  trigger={
+                    <Button className="min-h-11 px-3" disabled={loading} variant="outline">
+                      <KeyRound aria-hidden="true" className="size-4" />
+                      {t('till.changePin')}
+                    </Button>
+                  }
+                />
+              ) : null}
+              {unlink ? (
+                <UnlinkCardButton
+                  {...unlink}
+                  open={unlink.open && !loading}
+                  trigger={
+                    <Button className="min-h-11 px-3" disabled={loading} variant="outline">
+                      <Nfc aria-hidden="true" className="size-4" />
+                      {t('till.unlink')}
+                    </Button>
+                  }
+                />
+              ) : null}
             </div>
           ) : null}
-          <div className="flex shrink-0 gap-3 @max-[19rem]:flex-col @min-[19rem]:@max-[34rem]:[&>*]:flex-1">
-            {unlink ? <UnlinkCardButton {...unlink} /> : null}
-            <ChangePinDialog {...pin} />
-          </div>
+          {!loading && notice ? (
+            <div role="status">
+              <TillNoticeAlert notice={notice} />
+            </div>
+          ) : null}
         </div>
-        {loading ? null : (
-          <div role="status">
-            {notice ? (
-              <Alert className="mt-4" role="none" variant={notice === 'noCard' ? 'info' : 'success'}>
-                {t(`till.${notice}`)}
-              </Alert>
-            ) : null}
-          </div>
-        )}
-      </div>
+      ) : null}
     </Card>
   );
 }
