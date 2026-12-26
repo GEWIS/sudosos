@@ -130,12 +130,19 @@ test.describe('wallet/session', () => {
     await expect(driver.heading('1 Definitions')).toBeVisible();
     await expect(driver.button('Accept and continue')).toBeInViewport();
     await expect(driver.consentCheckbox()).toBeInViewport();
+    const headerSlot = page.locator('[data-page-shell-header]');
+    const footerSlot = page.locator('[data-page-shell-footer]');
     const footer = page.getByRole('contentinfo');
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
     await expect(footer).toBeInViewport({ ratio: 1 });
+    await new AppShellDriver(page).saveProofScreenshot('session-s3-tos.png');
+
+    const desktop = page.viewportSize()!;
     const footerBefore = (await footer.boundingBox())!;
     const main = page.getByRole('main');
     const scrollMetrics = await main.evaluate((element) => {
-      element.scrollTop = 200;
+      element.scrollTop = 240;
       return {
         pageScrolls: document.documentElement.scrollHeight > window.innerHeight,
         windowScrollY: window.scrollY,
@@ -148,12 +155,31 @@ test.describe('wallet/session', () => {
     expect(scrollMetrics.windowScrollY).toBe(0);
     expect(scrollMetrics.mainScrollHeight).toBeGreaterThan(scrollMetrics.mainClientHeight);
     expect(scrollMetrics.mainScrollTop).toBeGreaterThan(0);
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
     expect((await footer.boundingBox())?.y).toBe(footerBefore.y);
-    await expect(driver.button('Accept and continue')).toBeInViewport();
+
     await main.evaluate((element) => {
       element.scrollTop = 0;
     });
-    await new AppShellDriver(page).saveProofScreenshot('session-s3-tos.png');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+
+    await main.evaluate((element) => {
+      element.scrollTop = 240;
+    });
+    await expect(headerSlot).toHaveAttribute('data-state', 'hidden');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(driver.button('Accept and continue')).toBeInViewport();
+
+    await main.evaluate((element) => {
+      element.scrollTop = 100;
+    });
+    await expect(footerSlot).toHaveAttribute('data-state', 'hidden');
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(driver.button('Accept and continue')).toBeInViewport();
+    await page.setViewportSize(desktop);
 
     const preAcceptToken = await driver.storedToken();
     expect(decodeJwt(preAcceptToken ?? '').acceptedToS).toBe('NOT_ACCEPTED');
