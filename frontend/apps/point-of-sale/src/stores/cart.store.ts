@@ -181,7 +181,7 @@ export const useCartStore = defineStore('cart', {
             to: container.owner.id,
             container: {
               id: container.id,
-              revision: container.revision as number,
+              revision: container.revision,
             },
             subTransactionRows: row,
             totalPriceInclVat: {

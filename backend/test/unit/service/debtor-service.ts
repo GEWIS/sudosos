@@ -29,6 +29,7 @@ import { expect } from 'chai';
 import { addTransfer } from '../../helpers/transaction-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import Fine from '../../../src/entity/fine/fine';
+import { parseFineDescriptionBalance } from '../../../src/migrations/1797900000000-fine-reference-balance';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { calculateBalance, calculateFine } from '../../helpers/balance';
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
@@ -803,6 +804,9 @@ describe('DebtorService', (): void => {
       expect(f.transfer.amountInclVat.getAmount()).to.equal(f.amount.getAmount());
       const balString = '-€' + (b.amount.getAmount() / 100).toFixed(2).substring(1);
       expect(f.transfer.description).to.equal(`Fine for balance of ${balString} on ${date.toLocaleDateString()}.`);
+      expect(f.referenceBalance.getAmount()).to.equal(b.amount.getAmount());
+      // The migration backfills older fines from this description, so it must read it back exactly
+      expect(parseFineDescriptionBalance(f.transfer.description)).to.equal(b.amount.getAmount());
     }
 
     it('should correctly create fines with reference date', async () => {
@@ -1063,6 +1067,37 @@ describe('DebtorService', (): void => {
       expect(report.waivedAmount.getAmount()).to.equal(ctx.waiveFinesParams.amount.amount);
     });
 
+  });
+
+  describe('asFineResponse', () => {
+    it('should include fineHandoutEventId and referenceDate when the event is present', () => {
+      const fine = ctx.fines[0];
+      const response = DebtorService.asFineResponse(fine);
+      expect(response.fineHandoutEventId).to.equal(fine.fineHandoutEvent.id);
+      expect(response.referenceDate).to.equal(fine.fineHandoutEvent.referenceDate.toISOString());
+
+      const fallbackEvent = {
+        id: 77,
+        referenceDate: new Date('2025-03-15T00:00:00Z'),
+      } as any;
+      const fineWithoutEvent = Object.assign(new Fine(), fine, { fineHandoutEvent: undefined });
+      const fallbackResponse = DebtorService.asFineResponse(fineWithoutEvent, fallbackEvent);
+      expect(fallbackResponse.fineHandoutEventId).to.equal(77);
+      expect(fallbackResponse.referenceDate).to.equal('2025-03-15T00:00:00.000Z');
+    });
+    it('should include referenceBalance only when it is known', () => {
+      const fine = ctx.fines[0];
+      const withBalance = Object.assign(new Fine(), fine, { referenceBalance: dinero({ amount: -2750 }) });
+      expect(DebtorService.asFineResponse(withBalance).referenceBalance)
+        .to.deep.equal(dinero({ amount: -2750 }).toObject());
+
+      const zeroBalance = Object.assign(new Fine(), fine, { referenceBalance: dinero({ amount: 0 }) });
+      expect(DebtorService.asFineResponse(zeroBalance).referenceBalance)
+        .to.deep.equal(dinero({ amount: 0 }).toObject());
+
+      const withoutBalance = Object.assign(new Fine(), fine, { referenceBalance: null });
+      expect(DebtorService.asFineResponse(withoutBalance)).to.not.have.property('referenceBalance');
+    });
   });
 
 });

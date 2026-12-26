@@ -32,6 +32,7 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import BannerService from '../service/banner-service';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ServerStatusResponse } from './response/server-status-response';
+import { InternalServerErrorResponse, RootErrorResponse, sendError } from './response/error-response';
 import TermsOfServiceService from '../service/terms-of-service-service';
 
 export default class RootController extends BaseController {
@@ -71,6 +72,7 @@ export default class RootController extends BaseController {
         GET: {
           policy: async () => Promise.resolve(true),
           handler: this.getLatestTOS.bind(this),
+          restrictions: { availableDuringMaintenance: true },
         },
       },
     };
@@ -84,8 +86,8 @@ export default class RootController extends BaseController {
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
    * @return {PaginatedBannerResponse} 200 - All existing banners
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {RootErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllBanners(req: Request, res: Response): Promise<void> {
     this.logger.trace('banner.list_public', { ip: req.ip });
@@ -97,7 +99,7 @@ export default class RootController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<RootErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -111,7 +113,7 @@ export default class RootController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('banner.list_public.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -121,7 +123,7 @@ export default class RootController extends BaseController {
    * @operationId ping
    * @tags root - Operations of the root controller
    * @return {ServerStatusResponse} 200 - Success
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async ping(req: Request, res: Response): Promise<void> {
     this.logger.trace('root.ping', { ip: req.ip });
@@ -133,7 +135,7 @@ export default class RootController extends BaseController {
         maintenanceMode,
       } as ServerStatusResponse);
     } catch (e) {
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -143,7 +145,7 @@ export default class RootController extends BaseController {
    * @operationId getLatestTermsOfService
    * @tags terms-of-service - Operations of terms of service controller
    * @return {TermsOfServiceResponse} 200 - The requested terms of service version
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getLatestTOS(req: Request, res: Response): Promise<void> {
     try {
@@ -151,7 +153,7 @@ export default class RootController extends BaseController {
       res.json(TermsOfServiceService.asTermsOfServiceResponse(tos));
     } catch (error) {
       this.logger.error('terms_of_service.get_latest.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

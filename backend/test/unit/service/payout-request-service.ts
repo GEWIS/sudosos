@@ -189,6 +189,39 @@ describe('PayoutRequestService', () => {
       expect(await ids(PayoutRequestState.CANCELLED)).to.deep.equal([request.id]);
       expect(await ids(PayoutRequestState.CREATED)).to.deep.equal([]);
     });
+
+    it('should return the latest status in asBasePayoutRequestResponse regardless of order', () => {
+      const baseDate = new Date('2026-01-01T12:00:00Z');
+      const newerDate = new Date('2026-01-01T12:00:01Z');
+      const statuses = [
+        { id: 3, createdAt: newerDate, state: PayoutRequestState.APPROVED },
+        { id: 1, createdAt: baseDate, state: PayoutRequestState.CREATED },
+        { id: 2, createdAt: baseDate, state: PayoutRequestState.DENIED },
+      ] as PayoutRequestStatus[];
+      const payoutRequest = {
+        id: 1,
+        createdAt: baseDate,
+        updatedAt: newerDate,
+        amount: ctx.dineroTransformer.from(100),
+        requestedBy: ctx.users[0],
+        approvedBy: undefined,
+        payoutRequestStatus: statuses,
+        pdf: undefined,
+      } as unknown as PayoutRequest;
+
+      expect(PayoutRequestService.asBasePayoutRequestResponse(payoutRequest).status)
+        .to.equal(PayoutRequestState.APPROVED);
+      expect(statuses.map((s) => s.id)).to.deep.equal([3, 1, 2]);
+
+      const tiedStatuses = [
+        { id: 10, createdAt: baseDate, state: PayoutRequestState.CANCELLED },
+        { id: 5, createdAt: baseDate, state: PayoutRequestState.CREATED },
+      ] as PayoutRequestStatus[];
+      expect(PayoutRequestService.asBasePayoutRequestResponse({
+        ...payoutRequest,
+        payoutRequestStatus: tiedStatuses,
+      } as unknown as PayoutRequest).status).to.equal(PayoutRequestState.CANCELLED);
+    });
   });
 
   describe('getSinglePayoutRequest', () => {

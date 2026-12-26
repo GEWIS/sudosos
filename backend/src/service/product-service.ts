@@ -25,13 +25,19 @@
  */
 
 import {
+  And,
+  EntityManager,
+  Equal,
   FindManyOptions,
   FindOptionsRelations,
-  FindOptionsWhere, In, IsNull,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
   Raw,
-
 } from 'typeorm';
-import { DineroObject } from 'dinero.js';
+import { Dinero, DineroObject } from 'dinero.js';
 import {
   BaseProductResponse,
   ProductResponse,
@@ -44,13 +50,14 @@ import User from '../entity/user/user';
 import CreateProductParams, { UpdateProductParams } from '../controller/request/product-request';
 import { PaginationParameters } from '../helpers/pagination';
 import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
+import { asBoolean, asDinero, asNumber, asString } from '../helpers/validators';
 // eslint-disable-next-line import/no-cycle
 import ContainerService from './container-service';
 import { UpdateContainerParams } from '../controller/request/container-request';
 import AuthenticationService from './authentication-service';
 import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
+import { runInTransaction } from '../database/with-manager';
 
 /**
  * Define product filtering parameters used to filter query results.
@@ -72,35 +79,30 @@ export interface ProductFilterParameters {
    * Filter based on the product category id.
    */
   categoryId?: number;
-  // /**
-  //  * Filter based on the product category name.
-  //  */
-  // categoryName?: string;
+  /**
+   * Filter based on the product category name.
+   */
+  categoryName?: string;
   /**
    * Filter based on the VAT group id.
    */
   vatGroupId?: number;
   /**
-   * Filter based on created at attribute.
+   * Filter based on a partial match of the product name.
    */
-  createdAt?: Date;
-  /**
-   * Filter based on updated at attribute.
-   */
-  updatedAt?: Date;
-  // /**
-  //  * Filter based on product name.
-  //  * TODO Maybe make this fuzzy? i.e, products like:
-  //  */
-  // productName?: string;
+  productName?: string;
   /**
    * Filter based on product price.
    */
-  priceInclVat?: number;
+  priceInclVat?: Dinero;
   /**
    * Filter based on alcohol percentage.
    */
   alcoholPercentage?: number;
+  /**
+   * Filter by whether the product contains alcohol (alcoholPercentage > 0).
+   */
+  alcoholic?: boolean;
   /**
    * Filter on featured products
    */
@@ -115,38 +117,47 @@ export interface ProductFilterParameters {
   priceList?: boolean;
 
   returnContainers?: boolean;
-  
+
   /**
    * Whether to allow deleted products
    */
   allowDeleted?: boolean;
 }
 
-// TODO Add filtering to get products query
 /**
  * Parse product filter parameters from the query string of an HTTP GET request. Throws when
  * `productRevision` is provided without a `productId`, since filtering by revision requires
  * knowing which product's revision history to look in.
  */
-export function parseGetProductFilters(req: RequestWithToken): ProductFilterParameters {
-  if (req.query.productRevision && !req.query.productId) {
+export function parseGetProductFilters(
+  req: RequestWithToken,
+  options: { includeOwnerId?: boolean } = {},
+): ProductFilterParameters {
+  const { includeOwnerId = true } = options;
+
+  if (req.query.productRevision !== undefined && req.query.productId === undefined) {
     throw new Error('Cannot filter on a revision, when there is no id given');
+  }
+
+  const productRevision = asNumber(req.query.productRevision);
+  if (productRevision !== undefined && !Number.isSafeInteger(productRevision)) {
+    throw new TypeError(`Input '${req.query.productRevision}' is not an integer.`);
   }
 
   const filters: ProductFilterParameters = {
     productId: asNumber(req.query.productId),
-    productRevision: asNumber(req.query.productRevision),
-    ownerId: asNumber(req.query.fromId),
+    productRevision,
+    ownerId: includeOwnerId ? asNumber(req.query.ownerId) : undefined,
     categoryId: asNumber(req.query.categoryId),
-    // categoryName: asString(req.query.categoryName),
-    createdAt: asDate(req.query.createdAt),
-    updatedAt: asDate(req.query.updatedAt),
-    // productName: asString(req.query.productName),
-    priceInclVat: asNumber(req.query.priceInclVat),
+    categoryName: asString(req.query.categoryName),
+    vatGroupId: asNumber(req.query.vatGroupId),
+    productName: asString(req.query.productName),
+    priceInclVat: asDinero(req.query.priceInclVat),
     alcoholPercentage: asNumber(req.query.alcoholPercentage),
-    featured: Boolean(req.query.featured),
-    preferred: Boolean(req.query.preferred),
-    priceList: Boolean(req.query.priceList),
+    alcoholic: asBoolean(req.query.alcoholic),
+    featured: asBoolean(req.query.featured),
+    preferred: asBoolean(req.query.preferred),
+    priceList: asBoolean(req.query.priceList),
   };
 
   return filters;
@@ -210,8 +221,7 @@ export default class ProductService {
     };
   }
 
-  private static revisionSubQuery(revision?: number): string {
-    if (revision) return `${revision}`;
+  private static revisionSubQuery(): string {
     return Product
       .getRepository()
       .createQueryBuilder('product')
@@ -231,74 +241,94 @@ export default class ProductService {
   /**
    * Creates a new product.
    *
-   * If approve is false, then the newly created product resides in the
-   * Product table and has no revision, but it does have an updated product.
-   * To confirm the product the updated product has to be confirmed and a revision will be created.
-   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param product - The product to be created.
+   * @param manager - The manager of the caller's transaction, if any.
+   * @returns The first revision of the product, or undefined if the owner does not exist.
    */
-  public static async createProduct(product: CreateProductParams)
+  public static async createProduct(product: CreateProductParams, manager?: EntityManager)
     : Promise<ProductRevision | undefined> {
-    const owner = await User.findOne(UserService.getOptions({ id: product.ownerId }));
+    return runInTransaction(manager, async (m) => {
+      const owner = await m.findOne(User, UserService.getOptions({ id: product.ownerId }));
 
-    if (!owner) return undefined;
+      if (!owner) return undefined;
 
-    const base = Object.assign(new Product(), {
-      owner,
+      const base = Object.assign(new Product(), {
+        owner,
+      });
+
+      // Save the product.
+      await m.save(base);
+
+      const update: UpdateProductParams = {
+        priceInclVat: product.priceInclVat,
+        category: product.category,
+        vat: product.vat,
+        alcoholPercentage: product.alcoholPercentage,
+        name: product.name,
+        id: base.id,
+        featured: product.featured,
+        preferred: product.preferred,
+        priceList: product.priceList,
+      };
+
+      return this.updateProduct(update, m);
     });
-
-    // Save the product.
-    await base.save();
-
-    const update: UpdateProductParams = {
-      priceInclVat: product.priceInclVat,
-      category: product.category,
-      vat: product.vat,
-      alcoholPercentage: product.alcoholPercentage,
-      name: product.name,
-      id: base.id,
-      featured: product.featured,
-      preferred: product.preferred,
-      priceList: product.priceList,
-    };
-
-    return this.updateProduct(update);
   }
 
-  public static async updateProduct(update: UpdateProductParams): Promise<ProductRevision | undefined> {
-    const base = await Product.findOne({ where: { id: update.id } });
-    const product = { ...base };
+  /**
+   * Updates a product by creating a new revision, and propagates the new revision
+   * to the containers (and through them the points of sale) that hold the product.
+   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * @param update - The product update
+   * @param manager - The manager of the caller's transaction, if any.
+   */
+  public static async updateProduct(update: UpdateProductParams, manager?: EntityManager): Promise<ProductRevision | undefined> {
+    return runInTransaction(manager, async (m) => {
+      const base = await m.findOne(Product, { where: { id: update.id } });
+      const product = { ...base };
 
-    // Set base product, then the oldest settings and then the newest.
-    const productRevision: ProductRevision = Object.assign(new ProductRevision(), {
-      product,
-      // Apply the update.
-      ...update,
-      // Increment revision.
-      revision: base.currentRevision ? base.currentRevision + 1 : 1,
-      // Fix dinero
-      priceInclVat: DineroTransformer.Instance.from(update.priceInclVat.amount),
+      // The display flags are optional in the request: an omitted flag keeps its current value.
+      const previous = base.currentRevision
+        ? await m.findOne(ProductRevision, { where: { productId: base.id, revision: base.currentRevision } })
+        : null;
+
+      // Set base product, then the oldest settings and then the newest.
+      const productRevision: ProductRevision = Object.assign(new ProductRevision(), {
+        product,
+        // Apply the update.
+        ...update,
+        featured: update.featured ?? previous?.featured ?? false,
+        preferred: update.preferred ?? previous?.preferred ?? false,
+        priceList: update.priceList ?? previous?.priceList ?? false,
+        // Increment revision.
+        revision: base.currentRevision ? base.currentRevision + 1 : 1,
+        // Fix dinero
+        priceInclVat: DineroTransformer.Instance.from(update.priceInclVat.amount),
+      });
+
+      // First save the revision.
+      await m.save(productRevision);
+
+      // Increment current revision.
+      base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
+      await m.save(base);
+      await this.propagateProductUpdate(base.id, m);
+
+      const options = await this.getOptions({ productId: base.id });
+      return m.findOne(ProductRevision, { ...options });
     });
-
-    // First save the revision.
-    await ProductRevision.save(productRevision);
-
-    // Increment current revision.
-    // eslint-disable-next-line no-param-reassign
-    base.currentRevision = base.currentRevision ? base.currentRevision + 1 : 1;
-    await base.save();
-    await this.propagateProductUpdate(base.id);
-
-    const options = await this.getOptions({ productId: base.id });
-    return ProductRevision.findOne({ ...options });
   }
 
   /**
    * Given a set of containers, update those containers
    * (for example when one of their products are updated/deleted)
+   * @param containers - The containers to revise
+   * @param manager - The manager of the caller's transaction.
    * @private
    */
-  private static async executePropagation(containers: ContainerRevision[]) {
+  private static async executePropagation(containers: ContainerRevision[], manager: EntityManager) {
     // Deleted containers might still be given, so we filter these manually to prevent unnecessary updates
     const cont = containers.filter((c) => c.container && c.container.deletedAt == null);
     for (const c of cont) {
@@ -308,7 +338,7 @@ export default class ProductService {
         name: c.name,
         id: c.containerId,
       };
-      await ContainerService.updateContainer(update);
+      await ContainerService.updateContainer(update, manager);
     }
   }
 
@@ -318,53 +348,62 @@ export default class ProductService {
    * All containers that contain the previous version of this product
    * will be revised to include the new revision.
    *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
    * @param productId - The product to propagate
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async propagateProductUpdate(productId: number) {
-    const product = await Product.findOne({ where: { id: productId } });
-    if (!product) return;
+  public static async propagateProductUpdate(productId: number, manager?: EntityManager): Promise<void> {
+    return runInTransaction(manager, async (m) => {
+      const product = await m.findOne(Product, { where: { id: productId } });
+      if (!product) return;
 
-    // Retrieve all outdated containers with this product where any of those product revisions are lower than
-    // the current product revision
-    const outdated = await ContainerRevision.createQueryBuilder('containerRevision')
-      .innerJoin('containerRevision.container', 'container',
-        'container.currentRevision = containerRevision.revision AND container.deletedAt IS NULL')
-      .innerJoin('containerRevision.products', 'productRevision',
-        'productRevision.productId = :productId AND productRevision.revision < :revision',
-        { productId, revision: product.currentRevision })
-      .getMany();
-    if (outdated.length === 0) return;
+      // Retrieve all outdated containers with this product where any of those product revisions are lower than
+      // the current product revision
+      const outdated = await m.createQueryBuilder(ContainerRevision, 'containerRevision')
+        .innerJoin('containerRevision.container', 'container',
+          'container.currentRevision = containerRevision.revision AND container.deletedAt IS NULL')
+        .innerJoin('containerRevision.products', 'productRevision',
+          'productRevision.productId = :productId AND productRevision.revision < :revision',
+          { productId, revision: product.currentRevision })
+        .getMany();
+      if (outdated.length === 0) return;
 
-    const containers = await ContainerRevision.find({
-      where: outdated.map((c) => ({ containerId: c.containerId, revision: c.revision })),
-      relations: { products: true },
-      withDeleted: true,
+      const containers = await m.find(ContainerRevision, {
+        where: outdated.map((c) => ({ containerId: c.containerId, revision: c.revision })),
+        relations: { products: true },
+        withDeleted: true,
+      });
+
+      await this.executePropagation(containers, m);
     });
-
-    return this.executePropagation(containers);
   }
 
   /**
-   * (Soft) delete a product
-   * @param productId
+   * (Soft) delete a product, and remove it from the containers that hold it.
+   *
+   * Runs in a database transaction, joining the caller's when `manager` belongs to one.
+   * @param productId - The product to delete
+   * @param manager - The manager of the caller's transaction, if any.
    */
-  public static async deleteProduct(productId: number): Promise<void> {
-    const options = await this.getOptions({ productId, returnContainers: true });
-    const productRevision = await ProductRevision.findOne(options);
-    if (productRevision == null) {
-      throw new Error('Product not found!');
-    }
+  public static async deleteProduct(productId: number, manager?: EntityManager): Promise<void> {
+    return runInTransaction(manager, async (m) => {
+      const options = await this.getOptions({ productId, returnContainers: true });
+      const productRevision = await m.findOne(ProductRevision, options);
+      if (productRevision == null) {
+        throw new Error('Product not found!');
+      }
 
-    const { containers } = productRevision;
-    containers.forEach((c => c.products = c.products.filter((p) => p.productId !== productId)));
-    // Make sure to filter out deleted and non-current containers
-    const current = containers
-      .filter((c) => c.container.deletedAt == null && c.revision === c.container.currentRevision)
-      .filter((c, index, self) => (
-        index === self.findIndex((c2) => c.container.id === c2.container.id)));
-    await this.executePropagation(current);
+      const { containers } = productRevision;
+      containers.forEach((c => c.products = c.products.filter((p) => p.productId !== productId)));
+      // Make sure to filter out deleted and non-current containers
+      const current = containers
+        .filter((c) => c.container.deletedAt == null && c.revision === c.container.currentRevision)
+        .filter((c, index, self) => (
+          index === self.findIndex((c2) => c.container.id === c2.container.id)));
+      await this.executePropagation(current, m);
 
-    await Product.softRemove(productRevision.product);
+      await m.softRemove(productRevision.product);
+    });
   }
 
   /**
@@ -378,11 +417,9 @@ export default class ProductService {
       categoryId: 'category.id',
       categoryName: 'category.name',
       vatGroupId: 'vat.id',
-      createdAt: 'product.createdAt',
-      updatedAt: 'productrevision.updatedAt',
-      productName: 'productrevision.name',
-      priceInclVat: 'productrevision.priceInclVat',
-      alcoholPercentage: 'productrevision.alcoholpercentage',
+      productName: '%name%',
+      priceInclVat: 'priceInclVat',
+      alcoholPercentage: 'alcoholPercentage',
       featured: 'featured',
       preferred: 'preferred',
       priceList: 'priceList',
@@ -406,18 +443,21 @@ export default class ProductService {
     if (user) {
       const organIds = (await new AuthenticationService().getMemberAuthenticators(user)).map((u) => u.id);
       owner = { id: In(organIds) };
-    } else if (params.ownerId) {
+    } else if (params.ownerId !== undefined) {
       owner = { id: params.ownerId };
     }
 
-    let revisionFilter: any = {};
-    // Do not filter on revision if we are getting a specific POS
-    revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.productRevision)})`);
+    let revisionFilter: FindOptionsWhere<ProductRevision> = {};
+    if (params.productRevision !== undefined) {
+      revisionFilter.revision = params.productRevision;
+    } else {
+      revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery()})`);
+    }
 
     let productDeleted: any = { deletedAt: IsNull() };
     if (params.allowDeleted === true) productDeleted = {};
-    
-    let where: FindOptionsWhere<ProductRevision> = {
+
+    const where: FindOptionsWhere<ProductRevision> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
       ...revisionFilter,
       product: {
@@ -425,6 +465,13 @@ export default class ProductService {
         owner,
       },
     };
+
+    if (params.alcoholic !== undefined) {
+      const alcoholCondition = params.alcoholic ? MoreThan(0) : LessThanOrEqual(0);
+      where.alcoholPercentage = where.alcoholPercentage !== undefined
+        ? And(Equal(where.alcoholPercentage as number), alcoholCondition)
+        : alcoholCondition;
+    }
 
     const options: FindManyOptions<ProductRevision> = {
       where,

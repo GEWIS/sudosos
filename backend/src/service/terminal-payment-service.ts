@@ -36,6 +36,7 @@ import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
 import { parseUserToBaseResponse } from '../helpers/revision-to-response';
+import User from '../entity/user/user';
 
 /**
  * The relations needed to turn a TerminalPayment into a
@@ -112,8 +113,12 @@ export default class TerminalPaymentService extends WithManager {
    * whether the transaction is OK.
    * @param params
    */
-  public async verifyTerminalPaymentRequest(params: CreateTerminalPaymentRequest) {
-    return this.transactionService.verifyTransaction(params.transaction);
+  public async verifyTerminalPaymentRequest(
+    params: CreateTerminalPaymentRequest,
+    actor?: User,
+    posTokenPosId?: number,
+  ) {
+    return this.transactionService.verifyTransaction(params.transaction, false, actor, posTokenPosId);
   }
 
   /**

@@ -105,15 +105,21 @@ export default class TokenHandler {
    * Refreshes the given token to extend it's expiry time.
    * @param token the token string to be refreshed.
    * @param nonce - the cryptographically secure nonce to be used.
+   * @param resolvedPayload - optional freshly derived payload replacing the old JWT claims.
    */
-  public async refreshToken(token: string, nonce: string): Promise<string> {
+  public async refreshToken(
+    token: string,
+    nonce: string,
+    resolvedPayload?: JsonWebToken,
+  ): Promise<string> {
     const payload = await this.verifyToken(token) as any;
     const expiry = payload.exp - payload.iat;
-    delete payload.iat;
-    delete payload.exp;
-    delete payload.nbf;
-    delete payload.jti;
-    return this.signToken(payload, nonce, expiry);
+    const nextPayload: any = resolvedPayload ? { ...resolvedPayload } : { ...payload };
+    delete nextPayload.iat;
+    delete nextPayload.exp;
+    delete nextPayload.nbf;
+    delete nextPayload.jti;
+    return this.signToken(nextPayload, nonce, expiry);
   }
 
   /**

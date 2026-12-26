@@ -22,14 +22,16 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource } from 'typeorm';
+import { DataSource, Not } from 'typeorm';
 import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
+import MemberUser from '../../../src/entity/user/member-user';
 import BalanceService from '../../../src/service/balance-service';
 import Product from '../../../src/entity/product/product';
+import ProductService from '../../../src/service/product-service';
 import Transaction from '../../../src/entity/transactions/transaction';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Database, { AppDataSource } from '../../../src/database/database';
@@ -37,18 +39,25 @@ import Swagger from '../../../src/start/swagger';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
 import Container from '../../../src/entity/container/container';
+import { PointOfSaleResponse } from '../../../src/controller/response/point-of-sale-response';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import seedDatabase from '../../seed';
+import RbacSeeder from '../../seed/rbac-seeder';
 import { verifyUserResponse } from '../validators';
 import RoleManager from '../../../src/rbac/role-manager';
 import { TransactionResponse } from '../../../src/controller/response/transaction-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { TransferResponse } from '../../../src/controller/response/transfer-response';
 import Transfer from '../../../src/entity/transactions/transfer';
+import TransferService, { TransferCategory } from '../../../src/service/transfer-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
+import OrganSetting from '../../../src/entity/organ-setting';
+import UserSetting from '../../../src/entity/user-setting';
+import UserSettingsStore from '../../../src/user-settings/user-settings-store';
+import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
 import {
@@ -65,13 +74,16 @@ import {
 import UpdateLocalRequest from '../../../src/controller/request/update-local-request';
 import { AcceptTosRequest } from '../../../src/controller/request/accept-tos-request';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
+import UserService, { AcceptTosResult } from '../../../src/service/user-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import { UserTosResponse } from '../../../src/controller/response/terms-of-service-response';
+import { UserDataExportResponse } from '../../../src/controller/response/user-data-export-response';
 import { CreateUserRequest, UpdateUserRequest } from '../../../src/controller/request/user-request';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import { StripeFactory } from '../../../src/service/stripe-service';
 import { StripeDepositResponse } from '../../../src/controller/response/stripe-response';
-import { TransactionReportResponse } from '../../../src/controller/response/transaction-report-response';
-import { TransactionFilterParameters } from '../../../src/service/transaction-service';
 import UpdateNfcRequest from '../../../src/controller/request/update-nfc-request';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -82,18 +94,37 @@ import { ReportResponse } from '../../../src/controller/response/report-response
 import TransactionService from '../../../src/service/transaction-service';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import { toMySQLString } from '../../../src/helpers/timestamps';
+import { encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import sinon from 'sinon';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
+import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import AuthenticationService from '../../../src/service/authentication-service';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import Permission from '../../../src/entity/rbac/permission';
 import Wrapped from '../../../src/entity/wrapped';
+import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
 import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
+import Notifier from '../../../src/notifications';
+import { NotificationTypes } from '../../../src/notifications/notification-types';
+import NotificationLog from '../../../src/entity/notifications/notification-log';
+import { NotificationChannels } from '../../../src/entity/notifications/user-notification-preference';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import SubTransaction from '../../../src/entity/transactions/sub-transaction';
+import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
+import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
+import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
+import Invoice from '../../../src/entity/invoices/invoice';
+import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import PaymentRequestService from '../../../src/service/payment-request-service';
+import { REDACTED_TEXT, REDACTED_USER } from '../../../src/service/user-data-export-service';
 
 const { expect, request } = chai;
 
@@ -415,6 +446,46 @@ describe('UserController', (): void => {
       expect(filteredUsers).length.to.be.gt(0);
       expect(searchRes.body.records.length).to.equal(filteredUsers.length);
     });
+    it('should filter by ofAge without requiring active', async () => {
+      const resTrue = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resTrue.status).to.equal(200);
+      const ofAgeUsers = resTrue.body.records as UserResponse[];
+      expect(ofAgeUsers.length).to.be.gt(0);
+      expect(ofAgeUsers.every((u) => u.ofAge === true)).to.be.true;
+
+      const resFalse = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'false', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resFalse.status).to.equal(200);
+      const underageUsers = resFalse.body.records as UserResponse[];
+      expect(underageUsers.every((u) => u.ofAge === false)).to.be.true;
+    });
+    it('should filter by deleted without requiring active', async () => {
+      const res = await request(ctx.app)
+        .get('/users')
+        .query({ deleted: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const deletedUsers = res.body.records as UserResponse[];
+      expect(deletedUsers.some((u) => u.id === ctx.deletedUser.id)).to.be.true;
+      expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
+    });
+    it('should document deleted, organ, assignedRoleIds, and valid UserType values in Swagger', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/users'].get.parameters as Array<{
+        name: string;
+        schema?: { enum?: string[] };
+      }>;
+      const names = params.map((p) => p.name);
+      expect(names).to.include.members(['deleted', 'organ', 'assignedRoleIds', 'type']);
+      const typeParam = params.find((p) => p.name === 'type');
+      expect(typeParam?.schema?.enum).to.include(UserType.INTEGRATION);
+      expect(typeParam?.schema?.enum).to.not.include('AUTOMATIC_INVOICE');
+    });
   });
 
   describe('GET /users/nfc/:id', () => {
@@ -435,7 +506,10 @@ describe('UserController', (): void => {
         .get('/users/nfc/12345')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Unknown nfc code');
+      expect(res.body).to.deep.equal({
+        code: 'NFC_NOT_FOUND',
+        message: 'Unknown NFC code.',
+      });
     });
     it('should return an HTTP 403 if not admin', async () => {
       const user = ctx.users[0];
@@ -474,7 +548,10 @@ describe('UserController', (): void => {
           .get(`/users/nfc/${nfc.nfcCode}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('Unknown nfc code');
+        expect(res.body).to.deep.equal({
+          code: 'NFC_NOT_FOUND',
+          message: 'Unknown NFC code.',
+        });
       } finally {
         await NfcAuthenticator.delete({ userId: ctx.deletedUser.id });
       }
@@ -633,11 +710,43 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
-    it('should give an HTTP 404 when admin requests deleted user', async () => {
+    it('should return HTTP 200 with deleted: true when admin requests deleted user', async () => {
       const res = await request(ctx.app)
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(404);
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel(
+        'UserResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      const body = res.body as UserResponse;
+      expect(body.id).to.equal(ctx.deletedUser.id);
+      expect(body.deleted).to.be.true;
+    });
+    it('should redact email on deleted user when token lacks email permission', async () => {
+      const originalEmail = ctx.deletedUser.email;
+      ctx.deletedUser.email = 'deleted-audit@gewis.nl';
+      await User.save(ctx.deletedUser);
+      try {
+        const adminRes = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(adminRes.status).to.equal(200);
+        expect((adminRes.body as UserResponse).deleted).to.be.true;
+        expect((adminRes.body as UserResponse).email).to.equal('deleted-audit@gewis.nl');
+
+        const posRes = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}`)
+          .set('Authorization', `Bearer ${ctx.posToken}`);
+        expect(posRes.status).to.equal(200);
+        expect((posRes.body as UserResponse).deleted).to.be.true;
+        expect((posRes.body as UserResponse).email).to.be.undefined;
+      } finally {
+        ctx.deletedUser.email = originalEmail;
+        await User.save(ctx.deletedUser);
+      }
     });
     it('should give an HTTP 403 when the token belongs to a deleted user', async () => {
       // Exercises the default database check of TokenMiddleware
@@ -646,7 +755,10 @@ describe('UserController', (): void => {
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${deletedUserToken}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('Invalid token supplied.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TOKEN',
+        message: 'Invalid token supplied.',
+      });
     });
     it('should include email when admin requests a user (all relation)', async () => {
       const res = await request(ctx.app)
@@ -804,6 +916,26 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
     });
 
+    it('should give HTTP 400 when too long email', async () => {
+      const userObj = { ...ctx.user, email: `${'a'.repeat(56)}@gewis.nl` };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
+    it('should give HTTP 400 when too long nickname', async () => {
+      const userObj = { ...ctx.user, nickname: 'a'.repeat(65) };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
     it('should give HTTP 400 when no firstName', async () => {
       const userObj = { ...ctx.user };
       delete userObj.firstName;
@@ -853,6 +985,51 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(userObj);
       expect(res.status).to.equal(400);
+    });
+
+    it('should give HTTP 409 when creating a local user with an email already used by another local account', async () => {
+      const email = 'duplicate-local@gewis.nl';
+      const firstRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(firstRes.status).to.equal(201);
+
+      const secondRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_ADMIN, email });
+      expect(secondRes.status).to.equal(409);
+
+      const caseConflictRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email: 'Duplicate-Local@GEWIS.nl' });
+      expect(caseConflictRes.status).to.equal(409);
+
+      const memberRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.MEMBER, email });
+      expect(memberRes.status).to.equal(201);
+    });
+
+    it('should allow creating a local user with an email only used by a soft-deleted local account', async () => {
+      const email = 'deleted-local-reuse@gewis.nl';
+      await User.save({
+        firstName: 'DeletedLocal',
+        email,
+        type: UserType.LOCAL_USER,
+        deleted: true,
+        active: false,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(res.status).to.equal(201);
     });
   });
 
@@ -996,6 +1173,39 @@ describe('UserController', (): void => {
         .send({ active: undefined });
       expect(res.status).to.equal(400);
     });
+    it('should give HTTP 409 when updating a local user email to one already in use by another local user', async () => {
+      const first = await User.save({
+        firstName: 'LocalOne',
+        email: 'local-one@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const second = await User.save({
+        firstName: 'LocalTwo',
+        email: 'local-two@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const conflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email });
+      expect(conflict.status).to.equal(409);
+
+      const caseConflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(caseConflict.status).to.equal(409);
+
+      const unchanged = await request(ctx.app)
+        .patch(`/users/${first.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(unchanged.status).to.equal(200);
+    });
     it('should return 403 when user tries to update own firstName (only admins can)', async () => {
       const res = await request(ctx.app)
         .patch(`/users/${ctx.users[0].id}`)
@@ -1017,6 +1227,76 @@ describe('UserController', (): void => {
       expect(user.extensiveDataProcessing).to.deep.equal(!processing);
       verifyUserResponse(spec, user);
     });
+    it('should expose productSelfService on GET and PATCH /users/:id for organ accounts', async () => {
+      const initial = ctx.organ.productSelfService;
+      try {
+        const patchRes = await request(ctx.app)
+          .patch(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ productSelfService: !initial });
+        expect(patchRes.status).to.equal(200);
+        expect(patchRes.body.productSelfService).to.equal(!initial);
+        const spec = await Swagger.importSpecification();
+        verifyUserResponse(spec, patchRes.body as UserResponse);
+
+        const getRes = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(getRes.status).to.equal(200);
+        expect(getRes.body.productSelfService).to.equal(!initial);
+        verifyUserResponse(spec, getRes.body as UserResponse);
+      } finally {
+        ctx.organ.productSelfService = initial;
+        await ctx.organ.save();
+      }
+    });
+    it('should return HTTP 400 when attempting to set deleted to true via PATCH', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ deleted: true });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'DELETE_VIA_PATCH_FORBIDDEN',
+        message: 'Cannot delete a user via PATCH; use DELETE /users/:id.',
+      });
+    });
+    it('should return HTTP 400 on an empty PATCH body without crashing', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({});
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+    });
+    it('should return HTTP 400 for an invalid or overly long email on PATCH', async () => {
+      const invalidRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: 'not-an-email' });
+      expect(invalidRes.status).to.equal(400);
+      expect(invalidRes.body).to.deep.equal({
+        code: 'INVALID_FIELD',
+        message: 'Invalid email.',
+      });
+
+      const longRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: `${'a'.repeat(60)}@gewis.nl` });
+      expect(longRes.status).to.equal(400);
+      expect(longRes.body).to.deep.equal({
+        code: 'INVALID_FIELD',
+        message: 'The email field is too long.',
+      });
+    });
+    it('should return HTTP 404 when patching a soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.deletedUser.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ firstName: 'StillDeleted' });
+      expect(res.status).to.equal(404);
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1025,6 +1305,7 @@ describe('UserController', (): void => {
       lastName: 'Balance',
       type: UserType.LOCAL_USER,
       active: true,
+      canGoIntoDebt: true,
     } as User));
 
     it('should give HTTP 403 when user is not an admin', async () => {
@@ -1041,11 +1322,37 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
 
-      // User does not exist anymore
+      const deletedUser = await User.findOne({ where: { id: user.id } });
+      expect(deletedUser.deleted).to.be.true;
+      expect(deletedUser.active).to.be.false;
+      expect(deletedUser.canGoIntoDebt).to.be.false;
+
+      // Deleted user remains readable for auditing with deleted: true
       res = await request(ctx.app)
         .get(`/users/${user.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as UserResponse).deleted).to.be.true;
+      expect((res.body as UserResponse).active).to.be.false;
+      expect((res.body as UserResponse).canGoIntoDebt).to.be.false;
+    });
+
+    it('should give HTTP 404 when deleting an already soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .delete(`/users/${ctx.deletedUser.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+    });
+
+    it('should remove the user NFC authenticator when deleting a user', async () => {
+      const user = await createUserWithoutBalance();
+      await NfcAuthenticator.save({ userId: user.id, nfcCode: 'deletedUserNfcToRemove' });
+
+      const res = await request(ctx.app)
+        .delete(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+      expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
     });
 
     it('should give HTTP 400 if user has a non-zero balance', async () => {
@@ -1057,10 +1364,39 @@ describe('UserController', (): void => {
         .delete(`/users/${userId}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Cannot delete user with non-zero balance.');
+      expect(res.body).to.deep.equal({
+        code: 'NON_ZERO_BALANCE',
+        message: 'Cannot delete user with non-zero balance.',
+      });
 
       const user = await User.findOne({ where: { id: userId } });
       expect(user.deleted).to.be.false;
+    });
+
+    it('should give HTTP 409 while a deposit to the user is processing', async () => {
+      const user = await createUserWithoutBalance();
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: 'pi_delete_user_processing', amount: DineroTransformer.Instance.from(1000),
+      });
+      const deposit = await StripeDeposit.save({ stripePaymentIntent, to: user });
+      const retrieve = sinon.stub().resolves({ status: 'processing' });
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns({ paymentIntents: { retrieve } } as any);
+
+      try {
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('DEPOSIT_PENDING');
+        expect(res.body.message).to.include(String(deposit.id));
+        expect(ctx.specification.validateModel('OpenDepositsErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        factoryStub.restore();
+      }
+
+      const dbUser = await User.findOne({ where: { id: user.id } });
+      expect(dbUser.deleted).to.be.false;
+      expect(dbUser.active).to.be.true;
     });
 
     it('should give HTTP 404 if admin and user does not exist', async () => {
@@ -1138,6 +1474,48 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+    it('should filter user products by alcoholic query parameter', async () => {
+      const created = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'User Zero Alcohol Drink',
+        featured: false,
+        preferred: false,
+        priceList: true,
+        ownerId: 1,
+        priceInclVat: {
+          amount: 100,
+          currency: 'EUR',
+          precision: 2,
+        },
+      });
+
+      try {
+        const alcRes = await request(ctx.app)
+          .get('/users/1/products')
+          .query({ alcoholic: 'true', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(alcRes.status).to.equal(200);
+        const alcRecords = alcRes.body.records as { id: number; alcoholPercentage: number }[];
+        expect(alcRecords.length).to.be.greaterThan(0);
+        alcRecords.forEach((p) => expect(p.alcoholPercentage).to.be.greaterThan(0));
+        expect(alcRecords.some((p) => p.id === created.productId)).to.be.false;
+
+        const nonAlcRes = await request(ctx.app)
+          .get('/users/1/products')
+          .query({ alcoholic: 'false', take: 500 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(nonAlcRes.status).to.equal(200);
+        const nonAlcRecords = nonAlcRes.body.records as { id: number; alcoholPercentage: number }[];
+        expect(nonAlcRecords.length).to.be.greaterThan(0);
+        nonAlcRecords.forEach((p) => expect(p.alcoholPercentage).to.equal(0));
+        expect(nonAlcRecords.some((p) => p.id === created.productId)).to.be.true;
+      } finally {
+        await ProductRevision.delete({ productId: created.productId });
+        await Product.delete({ id: created.productId });
+      }
+    });
   });
 
   describe('GET /users/:id/containers', () => {
@@ -1183,9 +1561,73 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+    it('should filter user containers by containerName and public and return 400 on invalid filters', async () => {
+      const allRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(allRes.status).to.equal(200);
+      const allRecords = allRes.body.records as { id: number; name: string; public: boolean }[];
+      expect(allRecords.length).to.be.greaterThan(0);
+
+      const expectedPublicIds = allRecords.filter((c) => c.public).map((c) => c.id);
+      const expectedPrivateIds = allRecords.filter((c) => !c.public).map((c) => c.id);
+
+      const publicRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ public: 'true', ownerId: 'ignored-invalid-id', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(publicRes.status).to.equal(200);
+      const publicRecords = publicRes.body.records as { id: number; public: boolean }[];
+      expect(publicRecords.map((c) => c.id)).to.have.members(expectedPublicIds);
+      publicRecords.forEach((c) => expect(c.public).to.be.true);
+
+      const privateRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ public: 'false', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(privateRes.status).to.equal(200);
+      const privateRecords = privateRes.body.records as { id: number; public: boolean }[];
+      expect(privateRecords.map((c) => c.id)).to.have.members(expectedPrivateIds);
+      privateRecords.forEach((c) => expect(c.public).to.be.false);
+
+      const target = allRecords[0];
+      const needle = target.name.slice(1, Math.min(target.name.length, 6));
+      const nameRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ containerName: needle })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(nameRes.status).to.equal(200);
+      const nameRecords = nameRes.body.records as { id: number; name: string }[];
+      expect(nameRecords.some((c) => c.id === target.id)).to.be.true;
+      nameRecords.forEach((c) => expect(c.name.toLowerCase()).to.include(needle.toLowerCase()));
+
+      const badRes = await request(ctx.app)
+        .get('/users/1/containers')
+        .query({ containerName: ['a', 'b'] })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badRes.status).to.equal(400);
+      expect(badRes.body.code).to.equal('INVALID_FILTER');
+    });
   });
 
   describe('GET /users/:id/pointsofsale', () => {
+    it('lists the operator-owned tills in the till switcher', async () => {
+      const till = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.type === UserType.LOCAL_ADMIN);
+      const operator = await User.findOneByOrFail({ id: till.owner.id });
+      const token = await signTokenFor(operator, ctx.tokenHandler, 'operator', [], till.id);
+      const res = await request(ctx.app)
+        .get(`/users/${operator.id}/pointsofsale`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records.map((p: PointOfSaleResponse) => p.id)).to.include(till.id);
+
+      const denied = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/pointsofsale`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(denied.status).to.equal(403);
+    });
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/users/1/pointsofsale')
@@ -1309,122 +1751,6 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(404);
     });
   });
-  describe('GET /users/:id/transactions/report', () => {
-    it('should return the correct model', async () => {
-      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-        await createTransactions(debtor.id, creditor.id, 3);
-        const parameters: TransactionFilterParameters = {
-          fromDate: new Date(2000, 0, 0),
-          tillDate: new Date(2050, 0, 0),
-          toId: creditor.id,
-        };
-
-        const res = await request(ctx.app)
-          .get(`/users/${creditor.id}/transactions/report`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .query(parameters);
-        expect(res.status).to.equal(200);
-        const validation = ctx.specification.validateModel(
-          'TransactionReportResponse',
-          res.body,
-          false,
-          true,
-        );
-        expect(validation.valid).to.be.true;
-      });
-    });
-    it('should create a transaction report', async () => {
-      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-        const transactions = await createTransactions(debtor.id, creditor.id, 3);
-        const parameters: TransactionFilterParameters = {
-          fromDate: new Date(2000, 0, 0),
-          tillDate: new Date(2050, 0, 0),
-          toId: creditor.id,
-        };
-
-        const res = await request(ctx.app)
-          .get(`/users/${creditor.id}/transactions/report`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .query(parameters);
-        expect(res.status).to.equal(200);
-        const report = res.body as TransactionReportResponse;
-
-        const productSum = report.data.entries.reduce((sum, current) => {
-          return sum += current.totalInclVat.amount;
-        }, 0);
-        const catSum = report.data.categories.reduce((sum, current) => {
-          return sum += current.totalInclVat.amount;
-        }, 0);
-        const vatSum = report.data.vat.reduce((sum, current) => {
-          return sum += current.totalInclVat.amount;
-        }, 0);
-
-        expect(productSum).to.equal(report.totalInclVat.amount);
-        expect(catSum).to.equal(report.totalInclVat.amount);
-        expect(vatSum).to.equal(report.totalInclVat.amount);
-        expect(report.totalInclVat.amount).to.eq(transactions.total);
-      });
-    });
-    it('should validate transaction filters', async () => {
-      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-        const parameters: TransactionFilterParameters = {
-          fromDate: 'string' as unknown as Date,
-          tillDate: new Date(2050, 0, 0),
-          toId: creditor.id,
-        };
-
-        const res = await request(ctx.app)
-          .get(`/users/${creditor.id}/transactions/report`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .query(parameters);
-        expect(res.status).to.equal(400);
-      });
-    });
-    it('should thrown an HTTP 404 if user is undefined', async () => {
-      const parameters: TransactionFilterParameters = {
-        fromDate: new Date(2000, 0, 0),
-        tillDate: new Date(2050, 0, 0),
-        toId: 1,
-      };
-      const count = await User.count();
-      const id = count + 1;
-      const user = await User.findOne({ where: { id } });
-      expect(user).to.be.null;
-      const res = await request(ctx.app)
-        .get(`/users/${id}/transactions/report`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query(parameters);
-      expect(res.status).to.equal(404);
-    });
-    it('should thrown an HTTP 400 if to and form are both undefined', async () => {
-      const parameters: TransactionFilterParameters = {
-        fromDate: new Date(2000, 0, 0),
-        tillDate: new Date(2050, 0, 0),
-      };
-
-      const res = await request(ctx.app)
-        .get('/users/1/transactions/report')
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query(parameters);
-      expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Need to provide either a toId or a fromId.');
-    });
-    it('should thrown an HTTP 400 if both to and from are defined', async () => {
-      const parameters: TransactionFilterParameters = {
-        fromDate: new Date(2000, 0, 0),
-        tillDate: new Date(2050, 0, 0),
-        toId: 1,
-        fromId: 1,
-      };
-
-      const res = await request(ctx.app)
-        .get('/users/1/transactions/report')
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query(parameters);
-      expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Need to provide either a toId or a fromId.');
-    });
-  });
   describe('GET /users/:id/transfers', () => {
     it('should return correct model', async () => {
       const user = ctx.users[0];
@@ -1464,6 +1790,32 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/:id/financialmutations', () => {
+    describe('organ permissions', () => {
+      beforeAll(async () => {
+        await new RbacSeeder().seed(['Transfer', 'Transaction'].map((entity) => ({
+          name: `Organ ${entity} reader`,
+          permissions: { [entity]: { get: { organ: new Set(['*']) } } },
+          assignmentCheck: async () => true,
+        })));
+      });
+
+      it.each([
+        { roles: [], status: 403 },
+        { roles: ['Organ Transfer reader'], status: 403 },
+        { roles: ['Organ Transaction reader'], status: 403 },
+        { roles: ['Organ Transfer reader', 'Organ Transaction reader'], status: 200 },
+      ])('should return $status with organ roles $roles', async ({ roles, status }) => {
+        const { user } = await ctx.tokenHandler.verifyToken(ctx.userToken);
+        const token = await ctx.tokenHandler.signToken({
+          user, organs: [ctx.organ], roles: ['User', ...roles],
+        }, '1');
+        const res = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}/financialmutations`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(status);
+      });
+    });
+
     it('should return correct model', async () => {
       const user = ctx.users[0];
       const res = await request(ctx.app)
@@ -1554,6 +1906,113 @@ describe('UserController', (): void => {
       expect(pagination.skip).to.equal(skip);
       expect(pagination.count).to.equal(userTransactions.length + userTransfers.length);
       expect(mutations.length).to.be.at.most(take);
+    });
+    describe('kind filter', () => {
+      const get = (userId: number, query: string) => request(ctx.app)
+        .get(`/users/${userId}/financialmutations?${query}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      it('should only return transactions for kind=transaction', async () => {
+        const user = ctx.users[0];
+        const [, expected] = await new TransactionService().getTransactions({}, {}, user);
+        expect(expected).to.be.greaterThan(0);
+
+        const res = await get(user.id, 'kind=transaction&take=1000');
+        expect(res.status).to.equal(200);
+        const body = res.body as PaginatedFinancialMutationResponse;
+        expect(body._pagination.count).to.equal(expected);
+        expect(body.records).to.have.lengthOf(expected);
+        body.records.forEach((r) => expect(r.type).to.equal('transaction'));
+      });
+
+      it('should only return transfers of one category', async () => {
+        const user = ctx.users[0];
+        const [, expected] = await new TransferService()
+          .getTransfers({ category: TransferCategory.MANUAL_CREATION }, {}, user);
+        expect(expected).to.be.greaterThan(0);
+
+        const res = await get(user.id, 'kind=manualCreation&take=1000');
+        expect(res.status).to.equal(200);
+        const body = res.body as PaginatedFinancialMutationResponse;
+        expect(body._pagination.count).to.equal(expected);
+        body.records.forEach((r) => {
+          expect(r.type).to.equal('transfer');
+          expect((r.mutation as TransferResponse).from).to.be.undefined;
+        });
+      });
+
+      it('should accept a repeated kind parameter', async () => {
+        const user = ctx.users[0];
+        const [, transactions] = await new TransactionService().getTransactions({}, {}, user);
+        const [, transfers] = await new TransferService().getTransfers({
+          category: [TransferCategory.MANUAL_CREATION, TransferCategory.MANUAL_DELETION],
+        }, {}, user);
+
+        const res = await get(user.id, 'kind=transaction&kind=manualCreation&kind=manualDeletion&take=1000');
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination.count).to.equal(transactions + transfers);
+        expect(ctx.specification.validateModel('PaginatedFinancialMutationResponse', res.body, false, false).valid)
+          .to.be.true;
+      });
+
+      it('should count only filtered mutations when paginating', async () => {
+        const user = ctx.users[0];
+        const all = await get(user.id, 'kind=transfer&take=1000');
+        const page = await get(user.id, 'kind=transfer&take=2&skip=1');
+        expect(page.status).to.equal(200);
+        expect(page.body._pagination.count).to.equal(all.body._pagination.count);
+        expect(all.body._pagination.count).to.be.greaterThan(3);
+        expect(page.body.records.map((r: FinancialMutationResponse) => r.mutation.id))
+          .to.deep.equal(all.body.records.slice(1, 3).map((r: FinancialMutationResponse) => r.mutation.id));
+      });
+
+      it.each([
+        'kind=purchase',
+        'kind=transaction&kind=purchase',
+        'kind=',
+      ])('should return 400 for an invalid kind (%s)', async (query) => {
+        const res = await get(ctx.users[0].id, query);
+        expect(res.status).to.equal(400);
+      });
+    });
+    describe('cursor', () => {
+      const get = (userId: number, query: Record<string, unknown>) => request(ctx.app)
+        .get(`/users/${userId}/financialmutations`)
+        .query(query)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const ids = (body: PaginatedFinancialMutationResponse) => body.records.map((r) => `${r.type}:${r.mutation.id}`);
+
+      it('should return the page after the cursor', async () => {
+        const user = ctx.users[0];
+        const all = await get(user.id, { take: 1000 });
+        const first = await get(user.id, { take: 2 });
+        expect(first.status).to.equal(200);
+        expect(first.body._pagination.nextCursor).to.be.a('string');
+
+        const next = await get(user.id, { take: 2, cursor: first.body._pagination.nextCursor });
+        expect(next.status).to.equal(200);
+        expect(ids(next.body)).to.deep.equal(ids(all.body).slice(2, 4));
+        expect(next.body._pagination.count).to.equal(all.body._pagination.count);
+        expect(all.body._pagination.nextCursor).to.be.null;
+        expect(ctx.specification.validateModel('PaginatedFinancialMutationResponse', next.body, false, false).valid)
+          .to.be.true;
+      });
+
+      it.each([
+        { cursor: 'abc' },
+        { cursor: encodeFinancialMutationCursor({ type: 'transfer', id: 999999 }) },
+        { cursor: encodeFinancialMutationCursor({ type: 'transfer', id: 1 }), skip: 0 },
+      ])('should return 400 for $cursor with skip $skip', async (query) => {
+        const res = await get(ctx.users[0].id, query);
+        expect(res.status).to.equal(400);
+      });
+    });
+    it('should allow reading financial mutations for a deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/financialmutations`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.be.an('array');
     });
   });
 
@@ -1646,7 +2105,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('User already accepted this ToS version.');
+      expect(res.body).to.deep.equal({
+        code: 'ALREADY_ACCEPTED',
+        message: 'User already accepted this ToS version.',
+      });
     });
     it('should return 400 if version is not the current version', async () => {
       const res = await request(ctx.app)
@@ -1657,7 +2119,10 @@ describe('UserController', (): void => {
           version: '0.1',
         } as AcceptTosRequest);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Given version is not the current Terms of Service version.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_CURRENT_VERSION',
+        message: 'Given version is not the current Terms of Service version.',
+      });
     });
     it('should return 400 if version is missing', async () => {
       const res = await request(ctx.app)
@@ -1665,6 +2130,38 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ extensiveDataProcessing: true });
       expect(res.status).to.equal(400);
+    });
+    it('should return 404 with USER_NOT_FOUND when user does not exist', async () => {
+      const stub = sinon.stub(UserService, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
+      try {
+        const res = await request(ctx.app)
+          .post('/users/acceptToS')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send(body);
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        });
+      } finally {
+        stub.restore();
+      }
+    });
+    it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
+      const stub = sinon.stub(UserService, 'acceptToS').rejects(new Error('Database error'));
+      try {
+        const res = await request(ctx.app)
+          .post('/users/acceptToS')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send(body);
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+      } finally {
+        stub.restore();
+      }
     });
   });
 
@@ -1697,6 +2194,39 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
+    it('should return TOS status and acceptance history of a deleted user if admin', async () => {
+      const currentVersion = await TermsOfServiceService.getCurrentVersion();
+      await TermsOfServiceAcceptance.save({
+        userId: ctx.deletedUser.id,
+        versionNumber: currentVersion,
+      });
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}/tos`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const body = res.body as UserTosResponse;
+        expect(body.status).to.equal(TermsOfServiceStatus.ACCEPTED);
+        expect(body.currentVersion).to.equal(currentVersion);
+        expect(body.acceptances.map((a) => a.versionNumber)).to.include(currentVersion);
+      } finally {
+        await TermsOfServiceAcceptance.delete({ userId: ctx.deletedUser.id, versionNumber: currentVersion });
+      }
+    });
+    it('should return 403 when getting TOS status of a deleted user if not admin', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/tos`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return 404 for a point of sale user', async () => {
+      const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE } });
+      expect(posUser).to.not.be.null;
+      const res = await request(ctx.app)
+        .get(`/users/${posUser.id}/tos`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+    });
     it('should return 404 for a non-existent user', async () => {
       const res = await request(ctx.app)
         .get('/users/9999999/tos')
@@ -1705,20 +2235,73 @@ describe('UserController', (): void => {
     });
   });
 
-  describe('PUT /users/{id}/authenticator/pin', () => {
-    it('should return an HTTP 204 if authorized', async () => {
+  describe('GET /users/{id}/authenticators', () => {
+    it('should return configured authenticator flags for own account', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'statusCheckNfcUid' });
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: '1000',
-        };
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.status).to.equal(204);
+          .get(`/users/${user.id}/authenticators`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.deep.equal({
+          pin: false,
+          nfc: true,
+          local: false,
+          key: false,
+          ldap: false,
+        });
       });
+    });
+    it('should return HTTP 403 when querying another user without permission', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/authenticators`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 404 for a nonexistent user as admin', async () => {
+      const res = await request(ctx.app)
+        .get('/users/999999999/authenticators')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+    });
+    it('should return HTTP 200 when admin queries authenticators of a soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/authenticators`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({
+        pin: false,
+        nfc: false,
+        local: false,
+        key: false,
+        ldap: false,
+      });
+    });
+  });
+  describe('PUT /users/{id}/authenticator/pin', () => {
+    it('should return an HTTP 204 if authorized', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+          const updatePinRequest: UpdatePinRequest = {
+            pin: '1000',
+          };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.status).to.equal(204);
+          expect(notifyStub.calledOnce).to.be.true;
+          expect(notifyStub.firstCall.args[0].type).to.equal(NotificationTypes.ChangedPin);
+          expect(notifyStub.firstCall.args[0].userId).to.equal(user.id);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
     it('should return an 403 if unauthorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
@@ -1738,16 +2321,16 @@ describe('UserController', (): void => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: 'wrong',
-        };
-        const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors[0]).to.include(INVALID_PIN().value);
-        expect(res.status).to.equal(400);
+        for (const pin of ['wrong', '-123', '0x1F', '+123', '1e20', ' 123', '123', '12345']) {
+          const updatePinRequest: UpdatePinRequest = { pin };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.body.valid, pin).to.be.false;
+          expect(res.body.errors[0], pin).to.include(INVALID_PIN().value);
+          expect(res.status, pin).to.equal(400);
+        }
       });
     });
     it('should return an 404 if the user does not exists', async () => {
@@ -1895,6 +2478,70 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(403);
       });
     });
+    it('should return an HTTP 204 when a member unlinks their own nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        expect(user.type).to.equal(UserType.MEMBER);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'memberOwnNfc' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+    it('should return an HTTP 403 when a user unlinks the nfc of another user', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (user: User, other: User) => {
+        await NfcAuthenticator.save({ userId: other.id, nfcCode: 'otherUsersNfc' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+        const res = await request(ctx.app)
+          .delete(`/users/${other.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(403);
+        expect(await NfcAuthenticator.count({ where: { userId: other.id } })).to.equal(1);
+      });
+    });
+    it('should allow an admin to unlink nfc from a soft-deleted user', async () => {
+      const deleted = await User.save(Object.assign(new User(), {
+        firstName: 'DeletedNfc',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: false,
+        deleted: true,
+        tosRequired: false,
+      } as User));
+      await NfcAuthenticator.save({ userId: deleted.id, nfcCode: 'legacyDeletedUserNfc' });
+
+      const res = await request(ctx.app)
+        .delete(`/users/${deleted.id}/authenticator/nfc`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+      expect(await NfcAuthenticator.count({ where: { userId: deleted.id } })).to.equal(0);
+    });
+    it('should return an HTTP 403 when a point of sale unlinks a user nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'posTargetNfc' });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${ctx.posToken}`);
+        expect(res.status).to.equal(403);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(1);
+      });
+    });
+    it('should return an HTTP 204 when an admin unlinks a user nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'adminTargetNfc' });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
   });
   describe('DELETE /users/{id}/authenticator/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -1971,6 +2618,8 @@ describe('UserController', (): void => {
   describe('PUT /users/{id}/authenticator/local', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        user.type = UserType.LOCAL_USER;
+        await user.save();
         // Use adminToken — production MEMBER users don't have Authenticator.update.own(password)
         // (only LOCAL_USER via "Local User" role has password update)
         const updateLocalRequest: UpdateLocalRequest = {
@@ -1981,6 +2630,20 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(updateLocalRequest);
         expect(res.status).to.equal(204);
+      });
+    });
+    it('should return an HTTP 400 when target user is not a local user type', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        expect(user.type).to.equal(UserType.MEMBER);
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticator/local`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ password: 'P4ssword1!@' });
+        expect(res.status).to.equal(400);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_USER_TYPE',
+          message: 'Local password can only be set for local user accounts.',
+        });
       });
     });
     it('should return an HTTP 400 if the password is weak', async () => {
@@ -2012,6 +2675,131 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(updateLocalRequest);
       expect(res.status).to.equal(403);
+    });
+    describe('changing your own password', () => {
+      const currentPassword = 'Curr3ntPassword!@';
+      const newPassword = 'N3wPassword!@';
+
+      async function asLocalUserWithPassword(
+        password: string | undefined,
+        fn: (user: User, token: string) => Promise<void>,
+      ) {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          user.type = UserType.LOCAL_USER;
+          await user.save();
+          if (password) {
+            await new AuthenticationService().setUserAuthenticationHash(user, password, LocalAuthenticator);
+          }
+          await fn(user, await signTokenFor(user, ctx.tokenHandler));
+        });
+      }
+
+      async function storedPasswordMatches(user: User, password: string): Promise<boolean> {
+        const auth = await LocalAuthenticator.findOne({ where: { userId: user.id } });
+        return new AuthenticationService().compareHash(password, auth.hash);
+      }
+
+      it('should return an HTTP 204 and change the password when the current password is correct', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 403 when the current password is missing', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'CURRENT_PASSWORD_REQUIRED',
+            message: 'The current password is required to change your password.',
+          });
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 403 when the current password is empty', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword: '' } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'CURRENT_PASSWORD_REQUIRED',
+            message: 'The current password is required to change your password.',
+          });
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 400 when currentPassword is not a string', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword: 12345 });
+          expect(res.status).to.equal(400);
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 403 when the current password is wrong', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword, currentPassword: 'Wr0ngPassword!@' } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'INVALID_CURRENT_PASSWORD',
+            message: 'The current password is incorrect.',
+          });
+          expect(await storedPasswordMatches(user, currentPassword)).to.be.true;
+        });
+      });
+      it('should still require the current password when a local admin changes their own password', async () => {
+        await inUserContext(await (await UserFactory()).clone(1), async (admin: User) => {
+          admin.type = UserType.LOCAL_ADMIN;
+          await admin.save();
+          await new AuthenticationService().setUserAuthenticationHash(admin, currentPassword, LocalAuthenticator);
+          const ownAdminToken = await signTokenFor(admin, ctx.tokenHandler);
+
+          const res = await request(ctx.app)
+            .put(`/users/${admin.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${ownAdminToken}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(403);
+          expect(res.body).to.deep.equal({
+            code: 'CURRENT_PASSWORD_REQUIRED',
+            message: 'The current password is required to change your password.',
+          });
+          expect(await storedPasswordMatches(admin, currentPassword)).to.be.true;
+        });
+      });
+      it('should return an HTTP 204 without a current password when none is set yet', async () => {
+        await asLocalUserWithPassword(undefined, async (user, token) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+        });
+      });
+      it('should not ask an admin for the current password of another user', async () => {
+        await asLocalUserWithPassword(currentPassword, async (user) => {
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/local`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ password: newPassword } as UpdateLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await storedPasswordMatches(user, newPassword)).to.be.true;
+        });
+      });
     });
   });
   describe('POST /users/{id}/authenticator/key', () => {
@@ -2134,6 +2922,13 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(403);
       });
     });
+    it('should return an HTTP 200 when admin requests roles of a soft-deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/roles`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body).to.be.an('array');
+    });
   });
   describe('GET /users/{id}/deposits', () => {
     it('should return all processing deposits', async () => {
@@ -2157,7 +2952,10 @@ describe('UserController', (): void => {
         .get('/users/999999999/deposits')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Unknown user ID.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'Unknown user ID.',
+      });
     });
   });
   describe('getAttributes function', () => {
@@ -2295,7 +3093,10 @@ describe('UserController', (): void => {
         .send({ amount: amount.toObject() })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Amount to waive cannot be zero or negative.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_WAIVE_AMOUNT',
+        message: 'Amount to waive cannot be zero or negative.',
+      });
     });
     it('should return 400 if amount to waive is negative', async () => {
       const user = ctx.users.find((u) => u.currentFines != null);
@@ -2307,7 +3108,10 @@ describe('UserController', (): void => {
         .send({ amount: amount.toObject() })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Amount to waive cannot be zero or negative.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_WAIVE_AMOUNT',
+        message: 'Amount to waive cannot be zero or negative.',
+      });
     });
     it('should return 400 if amount to waive is more than the user\'s fines', async () => {
       const user = ctx.users.find((u) => u.currentFines != null);
@@ -2320,7 +3124,10 @@ describe('UserController', (): void => {
         .send({ amount: amount.toObject() })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Amount to waive cannot be more than the total amount of fines.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_WAIVE_AMOUNT',
+        message: 'Amount to waive cannot be more than the total amount of fines.',
+      });
     });
     it('should return 400 if user has no fines', async () => {
       const user = ctx.users.find((u) => u.currentFines == null);
@@ -2329,14 +3136,20 @@ describe('UserController', (): void => {
         .post(`/users/${user.id}/fines/waive`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('User has no fines.');
+      expect(res.body).to.deep.equal({
+        code: 'NO_FINES',
+        message: 'User has no fines.',
+      });
     });
     it('should return 404 if user does not exist', async () => {
       const res = await request(ctx.app)
         .post('/users/999999999/fines/waive')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Unknown user ID.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'Unknown user ID.',
+      });
     });
     it('should return 404 if user is not admin', async () => {
       const user = ctx.users.find((u) => u.currentFines != null);
@@ -2846,7 +3659,10 @@ describe('UserController', (): void => {
         .delete('/users/999999999/roles/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('user not found');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return 404 if role does not exist', async () => {
@@ -2855,7 +3671,10 @@ describe('UserController', (): void => {
           .delete(`/users/${user.id}/roles/999999999`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('role not found');
+        expect(res.body).to.deep.equal({
+          code: 'ROLE_NOT_FOUND',
+          message: 'Role not found.',
+        });
       });
     });
   });
@@ -2885,7 +3704,10 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ roleId: 999999999 });
         expect(res.status).to.equal(404);
-        expect(res.body).to.equal('role not found');
+        expect(res.body).to.deep.equal({
+          code: 'ROLE_NOT_FOUND',
+          message: 'Role not found.',
+        });
       });
     });
 
@@ -2896,6 +3718,103 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ roleId: 1 });
         expect(res.status).to.equal(403);
+      });
+    });
+
+    it('should return an HTTP 400 and assign nothing if the body has no roleId', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({});
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(await AssignedRole.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+
+    it('should return an HTTP 404 if the user is deleted', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Role for deleted user', systemDefault: false } as Role);
+        await User.update(user.id, { deleted: true });
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: role.id });
+        expect(res.status).to.equal(404);
+        expect(res.body.code).to.equal('USER_NOT_FOUND');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
+        await Role.remove(role);
+      });
+    });
+
+    it('should return an HTTP 403 ROLE_ESCALATION when the role grants more than the requester has', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (assigner: User, target: User) => {
+        const assignerRole = await Role.save({ name: 'Role assigners', systemDefault: false } as Role);
+        await Permission.save([{ roleId: assignerRole.id, entity: 'Roles', action: 'create', relation: 'all', attributes: ['*'] }]);
+        const powerful = await Role.save({ name: 'Powerful role', systemDefault: false } as Role);
+        await Permission.save([{ roleId: powerful.id, entity: 'Transfer', action: 'create', relation: 'all', attributes: ['*'] }]);
+
+        const token = await ctx.tokenHandler.signToken({
+          user: assigner, roles: [assignerRole.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+        }, 'nonce');
+
+        // Assigning the role to someone else, or to oneself, is refused alike.
+        for (const userId of [target.id, assigner.id]) {
+          const res = await request(ctx.app)
+            .post(`/users/${userId}/roles`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ roleId: powerful.id });
+          expect(res.status).to.equal(403);
+          expect(res.body.code).to.equal('ROLE_ESCALATION');
+          expect(await AssignedRole.findOne({ where: { userId, roleId: powerful.id } })).to.be.null;
+        }
+
+        // A role within the requester's own permissions can be assigned.
+        const res = await request(ctx.app)
+          .post(`/users/${target.id}/roles`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ roleId: assignerRole.id });
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.ROLE_ASSIGN, entityId: String(assignerRole.id) },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.ROLE);
+        expect(entry.actor.id).to.equal(assigner.id);
+        expect(entry.changes).to.deep.equal({ userId: target.id });
+
+        await Role.remove([assignerRole, powerful]);
+      });
+    });
+
+    it('should return an HTTP 400 SYSTEM_DEFAULT_ROLE when assigning a system default role', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const systemRole = await Role.findOne({ where: { systemDefault: true } });
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/roles`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ roleId: systemRole.id });
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('SYSTEM_DEFAULT_ROLE');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: systemRole.id } })).to.be.null;
+      });
+    });
+
+    it('should return an HTTP 409 ROLE_MANAGEMENT_LOCKOUT when unassigning the last manager via DELETE', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const role = await Role.save({ name: 'Last HTTP managers', systemDefault: false } as Role);
+        await Permission.save([{ roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'] }]);
+        await AssignedRole.save({ roleId: role.id, userId: user.id });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/roles/${role.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
+        expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
+        await Role.remove(role);
       });
     });
   });
@@ -2935,6 +3854,36 @@ describe('UserController', (): void => {
     await WrappedOrganMember.createQueryBuilder().delete().execute();
     await Wrapped.createQueryBuilder().delete().execute();
   };
+
+  describe('PATCH /users/:id when withdrawing consent', () => {
+    it('rolls back consent and Wrapped on cleanup failure, then withdraws both on retry', async () => {
+      const { id } = ctx.users[0];
+      await User.update(id, { extensiveDataProcessing: true });
+      await saveWrapped(id, 2021);
+      const withdraw = () => request(ctx.app)
+        .patch(`/users/${id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ extensiveDataProcessing: false });
+
+      const cleanup = WrappedService.prototype.deleteWrappedForUser;
+      const failingCleanup = sinon.stub(WrappedService.prototype, 'deleteWrappedForUser')
+        .callsFake(async function (this: WrappedService, userId: number) {
+          await cleanup.call(this, userId);
+          throw new Error('Simulated cleanup failure');
+        });
+      try {
+        expect((await withdraw()).status).to.equal(500);
+        expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.true;
+        expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(1);
+      } finally {
+        failingCleanup.restore();
+      }
+
+      expect((await withdraw()).status).to.equal(200);
+      expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.false;
+      expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(0);
+    });
+  });
 
   describe('GET /users/:id/wrapped', () => {
     beforeEach(deleteWrapped);
@@ -2992,7 +3941,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Wrapped not found for user');
+      expect(res.body).to.deep.equal({
+        code: 'WRAPPED_NOT_FOUND',
+        message: 'Wrapped not found for user.',
+      });
     });
 
     it('should return 400 when the year is not a number', async () => {
@@ -3071,6 +4023,844 @@ describe('UserController', (): void => {
     });
   });
 
+  describe('GET /users/{id}/export', () => {
+    afterEach(deleteWrapped);
+
+    const getExport = (userId: number, token: string) => request(ctx.app)
+      .get(`/users/${userId}/export`)
+      .set('Authorization', `Bearer ${token}`);
+
+    it('should export all personal data of the own user', async () => {
+      const user = ctx.users[0];
+      await saveWrapped(user.id, 2023);
+      const dashboardTheme = { organId: ctx.organ.id, organName: ctx.organ.firstName };
+      await new UserSettingsStore().setSetting(user.id, 'dashboardTheme', dashboardTheme);
+      const notification = await NotificationLog.save(Object.assign(new NotificationLog(), {
+        user, handler: NotificationChannels.EMAIL, type: NotificationTypes.UserDebtNotification,
+      }));
+
+      const res = await getExport(user.id, ctx.userToken);
+      await UserSetting.delete({ userId: user.id });
+      await NotificationLog.delete({ id: notification.id });
+
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel('UserDataExportResponse', res.body, false, true).valid).to.be.true;
+      const body = res.body as UserDataExportResponse;
+      expect(body.user.id).to.equal(user.id);
+      expect(body.roles).to.include('User');
+      expect(body.settings.dashboardTheme).to.deep.equal(dashboardTheme);
+      expect(body.wrapped.map((w) => w.year)).to.deep.equal([2023]);
+      expect(body.notifications).to.deep.equal([{
+        type: NotificationTypes.UserDebtNotification,
+        handler: NotificationChannels.EMAIL,
+        createdAt: notification.createdAt.toISOString(),
+      }]);
+
+      const balance = await new BalanceService().getBalance(user.id);
+      expect(body.balance.id).to.equal(user.id);
+      expect(body.balance.amount).to.deep.equal(balance.amount);
+
+      const deposits = await StripeDeposit.find({ where: { to: { id: user.id } } });
+      expect(body.deposits.map((d) => d.id)).to.deep.equalInAnyOrder(deposits.map((d) => d.id));
+
+      const purchases = await Transaction.find({ where: { from: { id: user.id } } });
+      expect(purchases).to.not.be.empty;
+      expect(body.transactions.map((t) => t.id)).to.deep.equalInAnyOrder(purchases.map((t) => t.id));
+
+      const transfers = await Transfer.find({ where: [{ fromId: user.id }, { toId: user.id }] });
+      expect(transfers).to.not.be.empty;
+      expect(body.transfers.map((t) => t.id)).to.deep.equalInAnyOrder(transfers.map((t) => t.id));
+    });
+
+    it('should export the same transactions as the transaction endpoint, with other persons redacted', async () => {
+      const user = ctx.users[0];
+      const res = await getExport(user.id, ctx.userToken);
+      expect(res.status).to.equal(200);
+
+      const service = new TransactionService();
+      const exported = (res.body as UserDataExportResponse).transactions;
+      expect(exported).to.not.be.empty;
+
+      const userTypes = new Map(
+        (await User.find({ select: { id: true, type: true } })).map((u) => [u.id, u.type]),
+      );
+      const expectedRef = (ref: UserResponse | { id: number }) => {
+        const type = userTypes.get(ref.id);
+        const keep = ref.id === user.id
+          || type === UserType.ORGAN
+          || type === UserType.POINT_OF_SALE
+          || type === UserType.INTEGRATION;
+        return keep ? ref : REDACTED_USER;
+      };
+
+      await Promise.all(exported.map(async (transaction) => {
+        const raw = JSON.parse(JSON.stringify(
+          await service.asTransactionResponse(await service.getSingleTransaction(transaction.id)),
+        ));
+        raw.from = expectedRef(raw.from);
+        raw.createdBy = expectedRef(raw.createdBy);
+        raw.subTransactions = raw.subTransactions.map((sub: typeof transaction.subTransactions[number]) => ({
+          ...sub,
+          to: expectedRef(sub.to),
+        }));
+        expect(transaction).to.deep.equal(raw);
+      }));
+    });
+
+    it('should not export authentication secrets', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'exportSecretNfcCode' });
+
+        const res = await getExport(user.id, userToken);
+
+        expect(res.status).to.equal(200);
+        expect((res.body as UserDataExportResponse).authenticators.nfc).to.be.true;
+        expect(JSON.stringify(res.body)).to.not.include('exportSecretNfcCode');
+      });
+    });
+
+    it('should return 403 when exporting another user', async () => {
+      const res = await getExport(ctx.users[1].id, ctx.userToken);
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return 403 for a seller who may read but not export other users', async () => {
+      const sellerToken = await signTokenFor(ctx.users[1], ctx.tokenHandler, 'nonce', [ctx.organ]);
+      const read = await request(ctx.app)
+        .get(`/users/${ctx.users[2].id}`)
+        .set('Authorization', `Bearer ${sellerToken}`);
+      expect(read.status).to.equal(200);
+
+      const res = await getExport(ctx.users[2].id, sellerToken);
+      expect(res.status).to.equal(403);
+    });
+
+    it('should export another user if admin', async () => {
+      const res = await getExport(ctx.users[1].id, ctx.adminToken);
+      expect(res.status).to.equal(200);
+      expect((res.body as UserDataExportResponse).user.id).to.equal(ctx.users[1].id);
+    });
+
+    it('should export a deleted user if admin', async () => {
+      const res = await getExport(ctx.deletedUser.id, ctx.adminToken);
+      expect(res.status).to.equal(200);
+      expect((res.body as UserDataExportResponse).user.deleted).to.be.true;
+    });
+
+    it('should return 400 for an organ', async () => {
+      const res = await getExport(ctx.organ.id, ctx.adminToken);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
+    });
+
+    it('should return 400 for invoice users, which the treasurer manages', async () => {
+      const invoiceUser = await User.findOne({ where: { type: UserType.INVOICE, deleted: false } });
+      expect(invoiceUser).to.not.be.null;
+
+      const res = await getExport(invoiceUser.id, ctx.adminToken);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
+    });
+
+    it('should export a local admin, also when they ask for their own data', async () => {
+      const localAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN, deleted: false, id: Not(ctx.users[6].id) } });
+      expect(localAdmin).to.not.be.null;
+      expect(ctx.users[6].type).to.equal(UserType.LOCAL_ADMIN);
+
+      const [otherRes, ownRes] = await Promise.all([
+        getExport(localAdmin.id, ctx.adminToken),
+        // ctx.adminToken belongs to ctx.users[6], a local admin.
+        getExport(ctx.users[6].id, ctx.adminToken),
+      ]);
+      expect(otherRes.status).to.equal(200);
+      expect(ownRes.status).to.equal(200);
+      expect((otherRes.body as UserDataExportResponse).user.id).to.equal(localAdmin.id);
+      expect((ownRes.body as UserDataExportResponse).user.id).to.equal(ctx.users[6].id);
+    });
+
+    it('should return 404 for a point of sale user', async () => {
+      const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE } });
+      const res = await getExport(posUser.id, ctx.adminToken);
+      expect(res.status).to.equal(404);
+    });
+
+    it('should return 404 for a nonexistent user', async () => {
+      const res = await getExport(999999999, ctx.adminToken);
+      expect(res.status).to.equal(404);
+    });
+
+    it('should redact other natural persons while keeping organs and records intact', async () => {
+      const subject = await User.save(Object.assign(new User(), {
+        firstName: 'Subject',
+        lastName: 'Member',
+        type: UserType.MEMBER,
+        email: 'export-subject@example.com',
+        active: true,
+        tosRequired: false,
+      } as User));
+      const canary = await User.save(Object.assign(new User(), {
+        firstName: 'CanaryFirst',
+        lastName: 'WitnessLast',
+        nickname: 'CanaryNick',
+        type: UserType.MEMBER,
+        email: 'canary-witness@example.com',
+        active: true,
+        tosRequired: false,
+      } as User));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: canary.id,
+        user: canary,
+        memberId: 987654,
+      }));
+      const subjectToken = await signTokenFor(subject, ctx.tokenHandler);
+
+      // Organ membership + Wrapped organ entry (should NOT be redacted).
+      await OrganMembership.save(Object.assign(new OrganMembership(), {
+        userId: subject.id,
+        user: subject,
+        organId: ctx.organ.id,
+        organ: ctx.organ,
+        index: 0,
+      }));
+      await saveWrapped(subject.id, 2023);
+      await WrappedOrganMember.save(Object.assign(new WrappedOrganMember(), {
+        userId: subject.id,
+        user: subject,
+        organId: ctx.organ.id,
+        organ: ctx.organ,
+        year: 2023,
+        ordinalTransactionCreated: 0,
+        ordinalTurnoverCreated: 0,
+        transactionsCreated: 1,
+        turnoverCreated: Dinero({ amount: 100 }),
+        customersServed: 1,
+        sellerCount: 1,
+      }));
+
+      // Transaction: canary charges subject; one sub-transaction to canary, one to organ.
+      const tx = await Transaction.save(Object.assign(new Transaction(), {
+        from: subject,
+        createdBy: canary,
+        pointOfSale: ctx.pointOfSaleRevisions[0],
+      }));
+      const subCanary = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: tx,
+        to: canary,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: subCanary,
+        product: ctx.productRevisions[0],
+        amount: 1,
+      }));
+      const subOrgan = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: tx,
+        to: ctx.organ,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: subOrgan,
+        product: ctx.productRevisions[0],
+        amount: 1,
+      }));
+
+      // Payout request approved by canary.
+      const payoutRequest = await PayoutRequest.save(Object.assign(new PayoutRequest(), {
+        requestedBy: subject,
+        approvedBy: canary,
+        amount: Dinero({ amount: 500 }),
+        bankAccountNumber: 'NL91ABNA0417164300',
+        bankAccountName: 'Subject Member',
+      }));
+      await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
+        payoutRequest,
+        state: PayoutRequestState.APPROVED,
+      }));
+
+      // Invoice addressed to subject with status changed by canary.
+      const invoiceTransfer = await Transfer.save(Object.assign(new Transfer(), {
+        to: subject,
+        toId: subject.id,
+        amountInclVat: Dinero({ amount: 250 }),
+        description: 'Invoice transfer',
+      }));
+      const invoice = await Invoice.save(Object.assign(new Invoice(), {
+        to: subject,
+        toId: subject.id,
+        transfer: invoiceTransfer,
+        addressee: 'Subject Member',
+        attention: 'Attn: CanaryFirst',
+        reference: 'INV-CANARY-1',
+        street: 'Main St 1',
+        postalCode: '5612AB',
+        city: 'Eindhoven',
+        country: 'NL',
+        description: 'Invoice mentioning CanaryNick',
+      }));
+      await InvoiceStatus.save(Object.assign(new InvoiceStatus(), {
+        invoice,
+        changedBy: canary,
+        state: InvoiceState.SENT,
+      }));
+
+      // Seller payout for subject with canary name in reference and transfer description.
+      const sellerPayoutTransfer = await Transfer.save(Object.assign(new Transfer(), {
+        from: subject,
+        fromId: subject.id,
+        amountInclVat: Dinero({ amount: 350 }),
+        description: 'Seller payout: Q1 payout for CanaryFirst',
+      }));
+      const sellerPayout = await SellerPayout.save(Object.assign(new SellerPayout(), {
+        requestedBy: subject,
+        transfer: sellerPayoutTransfer,
+        amount: Dinero({ amount: 350 }),
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-04-01T00:00:00.000Z'),
+        reference: 'Q1 payout for CanaryFirst',
+      }));
+
+      // Manual transfers in both directions.
+      const fromCanary = await Transfer.save(Object.assign(new Transfer(), {
+        from: canary,
+        fromId: canary.id,
+        to: subject,
+        toId: subject.id,
+        amountInclVat: Dinero({ amount: 100 }),
+        description: 'CanaryFirst paid you back for pizza',
+      }));
+      const toCanary = await Transfer.save(Object.assign(new Transfer(), {
+        from: subject,
+        fromId: subject.id,
+        to: canary,
+        toId: canary.id,
+        amountInclVat: Dinero({ amount: 100 }),
+        description: 'Paid back CanaryFirst WitnessLast',
+      }));
+
+      // Payment request created and externally fulfilled by canary.
+      const paymentRequest = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: canary,
+        amount: Dinero({ amount: 300 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Top up collected by CanaryFirst',
+      }));
+      await new PaymentRequestService(AppDataSource.manager).markFulfilledExternally(
+        paymentRequest,
+        'cash handed to CanaryFirst',
+        canary,
+      );
+      // Unpaid (cancelled and pending) payment requests for subject created by canary.
+      const cancelledPr = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: canary,
+        cancelledAt: new Date(),
+        cancelledBy: canary,
+        amount: Dinero({ amount: 200 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Cancelled, CanaryFirst entered the wrong amount',
+      }));
+      const pendingPr = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: canary,
+        amount: Dinero({ amount: 250 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Pending, ask CanaryNick',
+      }));
+
+      // Subject-created transaction charging canary, plus a sub-transaction crediting subject (sale).
+      const createdTx = await Transaction.save(Object.assign(new Transaction(), {
+        from: canary,
+        createdBy: subject,
+        pointOfSale: ctx.pointOfSaleRevisions[0],
+      }));
+      const saleSub = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: createdTx,
+        to: subject,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: saleSub,
+        product: ctx.productRevisions[0],
+        amount: 2,
+      }));
+      // Self-sale sub-transaction on subject's own purchase should be excluded from `sales`.
+      const selfSaleSub = await SubTransaction.save(Object.assign(new SubTransaction(), {
+        transaction: tx,
+        to: subject,
+        container: ctx.containerRevisions[0],
+      }));
+      await SubTransactionRow.save(Object.assign(new SubTransactionRow(), {
+        subTransaction: selfSaleSub,
+        product: ctx.productRevisions[0],
+        amount: 1,
+      }));
+
+      // Audit log entries: one by subject with canary PII in `changes`, one by canary (must not appear).
+      const subjectAudit = await AuditLogEntry.save(Object.assign(new AuditLogEntry(), {
+        actor: subject,
+        actorName: 'Subject Member',
+        action: AuditAction.PAYMENT_REQUEST_CREATE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: 'audit-entity-1',
+        changes: { summary: 'CanaryFirst WitnessLast canary-witness@example.com' },
+      }));
+      const canaryAudit = await AuditLogEntry.save(Object.assign(new AuditLogEntry(), {
+        actor: canary,
+        actorName: 'CanaryFirst WitnessLast',
+        action: AuditAction.INVOICE_UPDATE,
+        entityType: AuditEntityType.INVOICE,
+        entityId: String(invoice.id),
+        changes: { state: 'SENT' },
+      }));
+
+      // Payment requests created by subject: one for canary (redacted), one for organ (kept), one for self (excluded).
+      const prForCanary = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: canary,
+        createdBy: subject,
+        cancelledAt: new Date(),
+        cancelledBy: subject,
+        amount: Dinero({ amount: 400 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Created for another member',
+      }));
+      const prForOrgan = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: ctx.organ,
+        createdBy: subject,
+        amount: Dinero({ amount: 450 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Created for an organ',
+      }));
+      const prForSelf = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: subject,
+        createdBy: subject,
+        amount: Dinero({ amount: 150 }),
+        expiresAt: new Date(Date.now() + 86400_000),
+        description: 'Created for self',
+      }));
+
+      const res = await getExport(subject.id, subjectToken);
+      expect(res.status).to.equal(200);
+
+      const body = res.body as UserDataExportResponse;
+      const serialized = JSON.stringify(body);
+      expect(serialized).to.not.include('CanaryFirst');
+      expect(serialized).to.not.include('WitnessLast');
+      expect(serialized).to.not.include('CanaryNick');
+      expect(serialized).to.not.include('canary-witness@example.com');
+      expect(serialized).to.not.include('987654');
+      expect(serialized).to.not.include(`by ${canary.id}`);
+
+      // Recursively ensure no user-shaped object still carries canary.id.
+      const seenUserIds: number[] = [];
+      const collectUserIds = (value: unknown): void => {
+        if (!value || typeof value !== 'object') return;
+        if (Array.isArray(value)) {
+          value.forEach(collectUserIds);
+          return;
+        }
+        const rec = value as Record<string, unknown>;
+        if (typeof rec.id === 'number' && 'firstName' in rec && 'lastName' in rec) {
+          seenUserIds.push(rec.id);
+        }
+        Object.values(rec).forEach(collectUserIds);
+      };
+      collectUserIds(body);
+      expect(seenUserIds).to.not.include(canary.id);
+
+      // Verify each record is still present and explicitly redacted (no false passes).
+      expect(body.transactions).to.have.lengthOf(1);
+      expect(body.transactions[0].createdBy).to.deep.equal(REDACTED_USER);
+      const exportedSubs = body.transactions[0].subTransactions;
+      expect(exportedSubs.find((s) => s.id === subCanary.id)?.to).to.deep.equal(REDACTED_USER);
+      expect(exportedSubs.find((s) => s.id === subOrgan.id)?.to.id).to.equal(ctx.organ.id);
+
+      expect(body.payoutRequests).to.have.lengthOf(1);
+      expect(body.payoutRequests[0].approvedBy).to.deep.equal(REDACTED_USER);
+
+      const exportedInvoiceTransfer = body.transfers.find((t) => t.id === invoiceTransfer.id);
+      expect(exportedInvoiceTransfer?.invoice?.currentState.changedBy).to.deep.equal(REDACTED_USER);
+      expect(exportedInvoiceTransfer?.invoice?.attention).to.equal(REDACTED_TEXT);
+      expect(exportedInvoiceTransfer?.invoice?.description).to.equal(REDACTED_TEXT);
+      expect(exportedInvoiceTransfer?.invoice?.addressee).to.equal('Subject Member');
+      expect(exportedInvoiceTransfer?.invoice?.reference).to.equal('INV-CANARY-1');
+
+      // The linked invoice transfer keeps its system-generated description.
+      expect(exportedInvoiceTransfer?.description).to.equal('Invoice transfer');
+
+      // Seller payout: reference and its copy in transfer.description are redacted.
+      const exportedSellerPayoutTransfer = body.transfers.find((t) => t.id === sellerPayoutTransfer.id);
+      expect(exportedSellerPayoutTransfer?.sellerPayout?.id).to.equal(sellerPayout.id);
+      expect(exportedSellerPayoutTransfer?.sellerPayout?.reference).to.equal(REDACTED_TEXT);
+      expect(exportedSellerPayoutTransfer?.description).to.equal(`Seller payout: ${REDACTED_TEXT}`);
+
+      // Manual transfers: counterparty and admin-typed description are both redacted.
+      const exportedFromCanary = body.transfers.find((t) => t.id === fromCanary.id);
+      const exportedToCanary = body.transfers.find((t) => t.id === toCanary.id);
+      expect(exportedFromCanary?.from).to.deep.equal(REDACTED_USER);
+      expect(exportedFromCanary?.description).to.equal(REDACTED_TEXT);
+      expect(exportedToCanary?.to).to.deep.equal(REDACTED_USER);
+      expect(exportedToCanary?.description).to.equal(REDACTED_TEXT);
+
+      const exportedPrTransfer = body.transfers.find((t) => t.paymentRequest?.uuid === paymentRequest.id);
+      expect(exportedPrTransfer?.paymentRequest?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPrTransfer?.paymentRequest?.fulfilledBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPrTransfer?.paymentRequest?.description).to.equal(REDACTED_TEXT);
+      expect(exportedPrTransfer?.description).to.equal(
+        `PaymentRequest ${paymentRequest.id} fulfilled externally by Redacted: ${REDACTED_TEXT}`,
+      );
+
+      // Organs must NOT be redacted.
+      expect(body.organs.map((o) => o.id)).to.include(ctx.organ.id);
+      expect(body.wrapped[0].organs[0].organ.id).to.equal(ctx.organ.id);
+
+      // Step 3: createdTransactions and sales (minimal shape, no buyer or product rows).
+      const expectedTotal = ctx.productRevisions[0].priceInclVat.multiply(2).toObject();
+      expect(body.createdTransactions).to.have.lengthOf(1);
+      expect(Object.keys(body.createdTransactions[0])).to.have.members([
+        'id', 'createdAt', 'pointOfSale', 'totalPriceInclVat',
+      ]);
+      expect(body.createdTransactions[0].id).to.equal(createdTx.id);
+      expect(body.createdTransactions[0].pointOfSale.id).to.equal(ctx.pointOfSaleRevisions[0].pointOfSale.id);
+      expect(body.createdTransactions[0].totalPriceInclVat).to.deep.equal(expectedTotal);
+
+      expect(body.sales).to.have.lengthOf(1);
+      expect(Object.keys(body.sales[0])).to.have.members([
+        'id', 'createdAt', 'pointOfSale', 'totalPriceInclVat',
+      ]);
+      expect(body.sales[0].id).to.equal(saleSub.id);
+      expect(body.sales[0].pointOfSale.id).to.equal(ctx.pointOfSaleRevisions[0].pointOfSale.id);
+      expect(body.sales[0].totalPriceInclVat).to.deep.equal(expectedTotal);
+
+      // Step 4: auditLog (only subject's entries, without `changes` or `actor`).
+      expect(body.auditLog).to.have.lengthOf(1);
+      expect(Object.keys(body.auditLog[0])).to.have.members([
+        'action', 'entityType', 'entityId', 'createdAt',
+      ]);
+      expect(body.auditLog[0].action).to.equal(AuditAction.PAYMENT_REQUEST_CREATE);
+      expect(body.auditLog[0].entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(body.auditLog[0].entityId).to.equal('audit-entity-1');
+
+      // Step 4+: paymentRequests includes paid, cancelled, pending, and self-created requests for subject.
+      expect(body.paymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
+        paymentRequest.id,
+        cancelledPr.id,
+        pendingPr.id,
+        prForSelf.id,
+      ]);
+      const exportedCancelledPr = body.paymentRequests.find((pr) => pr.uuid === cancelledPr.id);
+      expect(exportedCancelledPr?.status).to.equal('CANCELLED');
+      expect(exportedCancelledPr?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedCancelledPr?.cancelledBy).to.deep.equal(REDACTED_USER);
+      const exportedPendingPr = body.paymentRequests.find((pr) => pr.uuid === pendingPr.id);
+      expect(exportedPendingPr?.status).to.equal('PENDING');
+      expect(exportedPendingPr?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPendingPr?.cancelledBy).to.be.null;
+      expect(exportedPendingPr?.fulfilledBy).to.be.null;
+      const exportedPaidPr = body.paymentRequests.find((pr) => pr.uuid === paymentRequest.id);
+      expect(exportedPaidPr?.status).to.equal('PAID');
+      expect(exportedPaidPr?.createdBy).to.deep.equal(REDACTED_USER);
+      expect(exportedPaidPr?.fulfilledBy).to.deep.equal(REDACTED_USER);
+      const exportedSelfPr = body.paymentRequests.find((pr) => pr.uuid === prForSelf.id);
+      expect(exportedSelfPr?.createdBy.id).to.equal(subject.id);
+      // Descriptions someone else typed are redacted; the subject's own are kept.
+      [exportedCancelledPr, exportedPendingPr, exportedPaidPr].forEach((pr) => {
+        expect(pr?.description).to.equal(REDACTED_TEXT);
+      });
+      expect(exportedSelfPr?.description).to.equal('Created for self');
+
+      // Step 4: createdPaymentRequests (`for` redacted for person, kept for organ, self excluded).
+      expect(body.createdPaymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
+        prForCanary.id,
+        prForOrgan.id,
+      ]);
+      const exportedPrCanary = body.createdPaymentRequests.find((pr) => pr.uuid === prForCanary.id);
+      expect(exportedPrCanary?.status).to.equal('CANCELLED');
+      expect(exportedPrCanary?.for).to.deep.equal(REDACTED_USER);
+      const exportedPrOrgan = body.createdPaymentRequests.find((pr) => pr.uuid === prForOrgan.id);
+      expect(exportedPrOrgan?.for.id).to.equal(ctx.organ.id);
+
+      // Clean up canary fixtures so other tests in this suite stay isolated.
+      await AuditLogEntry.delete({ id: subjectAudit.id });
+      await AuditLogEntry.delete({ id: canaryAudit.id });
+      await PaymentRequest.delete({ id: prForCanary.id });
+      await PaymentRequest.delete({ id: prForOrgan.id });
+      await PaymentRequest.delete({ id: prForSelf.id });
+      await PaymentRequest.delete({ id: cancelledPr.id });
+      await PaymentRequest.delete({ id: pendingPr.id });
+      await InvoiceStatus.delete({ invoice: { id: invoice.id } });
+      await Invoice.delete({ id: invoice.id });
+      await Transfer.delete({ id: invoiceTransfer.id });
+      await SellerPayout.delete({ id: sellerPayout.id });
+      await Transfer.delete({ id: sellerPayoutTransfer.id });
+      await Transfer.delete({ id: fromCanary.id });
+      await Transfer.delete({ id: toCanary.id });
+      await Transfer.delete({ id: exportedPrTransfer.id });
+      await PaymentRequest.delete({ id: paymentRequest.id });
+      await PayoutRequestStatus.delete({ payoutRequest: { id: payoutRequest.id } });
+      await PayoutRequest.delete({ id: payoutRequest.id });
+      await Transaction.delete({ id: createdTx.id });
+      await Transaction.delete({ id: tx.id });
+      await WrappedOrganMember.delete({ userId: subject.id });
+      await Wrapped.delete({ userId: subject.id });
+      await OrganMembership.delete({ userId: subject.id });
+      await MemberUser.delete({ userId: canary.id });
+      await User.delete({ id: subject.id });
+      await User.delete({ id: canary.id });
+    });
+  });
+
+  describe('PATCH /users/:id/settings themeChoice', () => {
+    afterEach(async () => {
+      await UserSetting.delete({ userId: ctx.users[0].id });
+    });
+
+    it('should default to auto', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'auto' });
+    });
+
+    it('should store an organ choice', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'organ', organId: ctx.organ.id } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'organ', organId: ctx.organ.id });
+    });
+
+    it('should drop organId when the mode is not organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'default', organId: ctx.organ.id } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'default' });
+    });
+
+    it('should return HTTP 400 for an organ choice without organId', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'organ' } });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for a non-positive organId', async () => {
+      for (const organId of [0, -1]) {
+        const res = await request(ctx.app)
+          .patch(`/users/${ctx.users[0].id}/settings`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ themeChoice: { mode: 'organ', organId } });
+
+        expect(res.status).to.equal(400);
+      }
+    });
+
+    it('should return HTTP 400 when themeChoice is null', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: null });
+
+      expect(res.status).to.equal(400);
+      expect(await UserSetting.count({ where: { userId: ctx.users[0].id, key: 'themeChoice' } })).to.equal(0);
+    });
+
+    it('should return HTTP 400 for an unknown mode', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'beta' } });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should keep dashboardTheme untouched for the legacy dashboard', async () => {
+      await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ dashboardTheme: { organId: 1, organName: 'Legacy' } });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'auto' } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.dashboardTheme).to.deep.equal({ organId: 1, organName: 'Legacy' });
+    });
+  });
+
+  async function organMemberToken(): Promise<string> {
+    const member = await User.save(Object.assign(new User(), {
+      firstName: 'Organ', lastName: 'Member', type: UserType.MEMBER, active: true, tosRequired: false,
+    } as User));
+    return signTokenFor(member, ctx.tokenHandler, 'nonce', [ctx.organ]);
+  }
+
+  describe('GET /users/:id/organ-settings', () => {
+    afterEach(async () => {
+      await OrganSetting.clear();
+    });
+
+    it('should return HTTP 200 and the defaults for an organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ theme: null, themeTier: 'committee' });
+      expect(ctx.specification.validateModel('OrganSettingsResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    it('should return HTTP 403 for a member of the organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${await organMemberToken()}`);
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 400 for a user that is not an organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 404 for a user that does not exist', async () => {
+      const res = await request(ctx.app)
+        .get('/users/99999/organ-settings')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+    });
+
+    it('should return HTTP 404 for a soft-deleted organ', async () => {
+      const deletedOrgan = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted Organ', lastName: '', type: UserType.ORGAN, active: false, deleted: true, tosRequired: false,
+      } as User));
+
+      const res = await request(ctx.app)
+        .get(`/users/${deletedOrgan.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      await User.delete({ id: deletedOrgan.id });
+    });
+
+    it('should return HTTP 404 for a point of sale user', async () => {
+      const posUser = await User.save(Object.assign(new User(), {
+        firstName: 'POS', lastName: '', type: UserType.POINT_OF_SALE, active: true, tosRequired: false,
+      } as User));
+
+      const res = await request(ctx.app)
+        .get(`/users/${posUser.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      await User.delete({ id: posUser.id });
+    });
+  });
+
+  describe('PATCH /users/:id/organ-settings', () => {
+    afterEach(async () => {
+      await OrganSetting.clear();
+    });
+
+    it('should return HTTP 200 and update the theme and tier', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy', themeTier: 'fraternity' });
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
+      expect(await new OrganSettingsStore().getAllSettings(ctx.organ.id))
+        .to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
+    });
+
+    it('should remove the theme when set to null', async () => {
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: null });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.theme).to.be.null;
+    });
+
+    it('should reset themeTier to committee when set to null', async () => {
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ themeTier: null });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeTier).to.equal('committee');
+      expect(await OrganSetting.count({ where: { organId: ctx.organ.id, key: 'themeTier' } })).to.equal(0);
+    });
+
+    it('should return HTTP 400 for a theme key that is not a slug', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'Grolsch Green' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for an unknown tier', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ themeTier: 'board' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for a user that is not an organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 403 for a member of the organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${await organMemberToken()}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 403 for a regular user', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(403);
+    });
+  });
+
   describe('GET /users/:id/settings', () => {
     it('should return HTTP 200 and all user settings with defaults', async () => {
       const user = ctx.users[0];
@@ -3117,7 +4907,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return HTTP 403 if user tries to access another user\'s settings', async () => {
@@ -3249,7 +5042,10 @@ describe('UserController', (): void => {
         .send({ betaEnabled: true });
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return HTTP 403 if user tries to update another user\'s settings', async () => {
@@ -3331,7 +5127,10 @@ describe('UserController', (): void => {
         .send({ userType: 'MEMBER' });
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('User not found.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
     });
 
     it('should return HTTP 403 if user has insufficient permissions', async () => {
@@ -3356,7 +5155,10 @@ describe('UserController', (): void => {
         .send({ userType: 'MEMBER' });
 
       expect(res.status).to.equal(422);
-      expect(res.body).to.equal('It is not possible to change the user type for users of this type.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_USER_TYPE_CHANGE',
+        message: 'It is not possible to change the user type for users of this type.',
+      });
     });
 
     it('should return HTTP 422 if trying to update to invalid type', async () => {
@@ -3369,7 +5171,8 @@ describe('UserController', (): void => {
         .send({ userType: 'Organ' });
 
       expect(res.status).to.equal(422);
-      expect(res.body).to.contain('User type can only be changed to [');
+      expect(res.body.code).to.equal('INVALID_USER_TYPE_CHANGE');
+      expect(res.body.message).to.contain('User type can only be changed to [');
     });
 
     it('should return HTTP 409 if user is already of type', async () => {
@@ -3382,7 +5185,10 @@ describe('UserController', (): void => {
         .send({ userType: 'MEMBER' });
 
       expect(res.status).to.equal(409);
-      expect(res.body).to.equal('User is already of this type.');
+      expect(res.body).to.deep.equal({
+        code: 'USER_ALREADY_HAS_TYPE',
+        message: 'User is already of this type.',
+      });
     });
 
     it('should return HTTP 400 if user has no email set', async () => {
@@ -3409,6 +5215,29 @@ describe('UserController', (): void => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.equal('Cannot change to MEMBER since no memberId is associated to this user.');
+    });
+
+    it('should return HTTP 409 when converting a member to LOCAL_USER if email is already used by a local account', async () => {
+      await User.save({
+        firstName: 'ExistingLocal',
+        email: 'convert-conflict@gewis.nl',
+        type: UserType.LOCAL_ADMIN,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const member = await User.save({
+        firstName: 'ConvertMember',
+        email: 'Convert-Conflict@GEWIS.nl',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .patch(`/users/${member.id}/usertype`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userType: UserType.LOCAL_USER });
+      expect(res.status).to.equal(409);
     });
   });
 
@@ -3458,6 +5287,196 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect((res.body as UserResponse[]).length).to.be.at.most(1);
+    });
+  });
+
+  describe('Lesser token restrictions', () => {
+    /**
+     * Signs a lesser (posId) token for the given user id with roles that pass the
+     * RBAC policies, so the restriction middleware behaviour is exercised in
+     * isolation from authorization. The payload is a plain object: signToken
+     * JSON-stringifies it, and a loaded User entity can carry circular
+     * relations (e.g. currentFines) at this point in the suite.
+     */
+    const lesserToken = (userId: number): Promise<string> => ctx.tokenHandler.signToken(
+      { user: { id: userId } as User, roles: ['Super admin'], acceptedToS: TermsOfServiceStatus.ACCEPTED, posId: 1 },
+      '39',
+    );
+
+    it('should reject lesser tokens on the PIN reset endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .put(`/users/${ctx.users[1].id}/authenticator/pin`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ pin: '1000' } as UpdatePinRequest);
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
+    });
+
+    it('should reject lesser tokens on the key reset endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .post(`/users/${ctx.users[1].id}/authenticator/key`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
+    });
+
+    it('should reject lesser tokens on the local password endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .put(`/users/${ctx.users[1].id}/authenticator/local`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password: 'P4ssword1!@' } as UpdateLocalRequest);
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
+    });
+
+    it('should allow lesser tokens for their own account on GET /users/{id}/transactions', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/transactions`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+    });
+
+    it('should reject lesser tokens for another account on GET /users/{id}/transactions', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/transactions`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_OWN_ONLY',
+        message: 'You have a lesser token, but this endpoint only accepts requests for your own account.',
+      });
+    });
+
+    it('should allow full tokens for another account on GET /users/{id}/transactions', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/transactions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+    });
+  });
+
+  describe('GET /users search by GEWIS member ID', () => {
+    let memberExact: User;
+    let memberPrefix: User;
+    let memberNonPrefix: User;
+    let localUser: User;
+
+    beforeAll(async () => {
+      memberExact = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlMemberOne',
+        lastName: 'SearchTest',
+        email: 'ctrl.member1@example.test',
+        type: UserType.MEMBER,
+        active: true,
+        deleted: false,
+      }));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: memberExact.id,
+        user: memberExact,
+        memberId: 4201,
+      }));
+
+      memberPrefix = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlMemberTwo',
+        lastName: 'SearchTest',
+        email: 'ctrl.member2@example.test',
+        type: UserType.MEMBER,
+        active: true,
+        deleted: false,
+      }));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: memberPrefix.id,
+        user: memberPrefix,
+        memberId: 4209,
+      }));
+
+      memberNonPrefix = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlMemberThree',
+        lastName: 'SearchTest',
+        email: 'ctrl.member3@example.test',
+        type: UserType.MEMBER,
+        active: true,
+        deleted: false,
+      }));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: memberNonPrefix.id,
+        user: memberNonPrefix,
+        memberId: 14201,
+      }));
+
+      localUser = await User.save(Object.assign(new User(), {
+        firstName: 'CtrlLocalUser',
+        lastName: 'SearchTest',
+        email: 'ctrl.local@example.test',
+        type: UserType.LOCAL_USER,
+        active: true,
+        deleted: false,
+      }));
+    });
+
+    afterAll(async () => {
+      await MemberUser.delete([memberExact.id, memberPrefix.id, memberNonPrefix.id]);
+      await User.delete([memberExact.id, memberPrefix.id, memberNonPrefix.id, localUser.id]);
+    });
+
+    it('should return matching member for exact numeric GEWIS ID', async () => {
+      const res = await request(ctx.app)
+        .get('/users')
+        .query({ search: '4201', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const ids = (res.body.records as UserResponse[]).map((u) => u.id);
+      expect(ids).to.include(memberExact.id);
+      expect(ids).to.not.include(memberPrefix.id);
+      expect(ids).to.not.include(memberNonPrefix.id);
+      expect(ids).to.not.include(localUser.id);
+    });
+
+    it('should return matching member for lowercase and uppercase m-number', async () => {
+      for (const query of ['m4201', 'M4201']) {
+        const res = await request(ctx.app)
+          .get('/users')
+          .query({ search: query, take: 100 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        const ids = (res.body.records as UserResponse[]).map((u) => u.id);
+        expect(ids).to.include(memberExact.id);
+        expect(ids).to.not.include(memberPrefix.id);
+        expect(ids).to.not.include(memberNonPrefix.id);
+        expect(ids).to.not.include(localUser.id);
+      }
+    });
+
+    it('should return matching members for numeric and m-prefixed GEWIS ID prefixes', async () => {
+      for (const query of ['420', 'm42']) {
+        const res = await request(ctx.app)
+          .get('/users')
+          .query({ search: query, take: 100 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        const ids = (res.body.records as UserResponse[]).map((u) => u.id);
+        expect(ids).to.include(memberExact.id);
+        expect(ids).to.include(memberPrefix.id);
+        expect(ids).to.not.include(memberNonPrefix.id);
+        expect(ids).to.not.include(localUser.id);
+      }
     });
   });
 });

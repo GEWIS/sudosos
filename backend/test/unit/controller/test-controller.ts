@@ -94,7 +94,10 @@ describe('TestController', () => {
 
       expect(notifyStub.calledOnce).to.be.true;
       expect(res.status.calledOnceWith(500)).to.be.true;
-      expect(res.json.calledOnceWith('Internal server error.')).to.be.true;
+      expect(res.json.calledOnceWith({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      })).to.be.true;
     });
   });
 });

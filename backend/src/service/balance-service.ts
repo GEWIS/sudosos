@@ -80,6 +80,16 @@ export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined
   return input;
 }
 
+/**
+ * A row count for LIMIT or OFFSET, which some drivers cannot bind as a parameter.
+ * @throws {TypeError} when the value is not a non-negative integer
+ */
+function asSqlCount(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) throw new TypeError(`Invalid row count '${value}'.`);
+  return n;
+}
+
 export default class BalanceService extends WithManager {
   /**
    * Parse the given SQL date to a ISO date. This custom conversion is necessary, because
@@ -218,8 +228,7 @@ export default class BalanceService extends WithManager {
   public async getBalances({
     ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, allowDeleted, inactive,
   }: GetBalanceParameters, pagination: PaginationParameters = {}): Promise<[BalanceResponse[], number]> {
-    // Return the empty response if request has no ids.
-    if (ids?.length === 0) {
+    if (ids?.length === 0 || userTypes?.length === 0) {
       return [[], 0];
     }
 
@@ -230,7 +239,9 @@ export default class BalanceService extends WithManager {
 
     const balanceSubquery = () => {
       let result = '( '
-      + 'SELECT b.userId as userId, b.amount as amount, t1.createdAt as lastTransactionDate, t2.createdAt as lastTransferDate '
+      + 'SELECT b.userId as userId, b.amount as amount, '
+      + 'b.lastTransactionId as lastTransactionId, t1.createdAt as lastTransactionDate, '
+      + 'b.lastTransferId as lastTransferId, t2.createdAt as lastTransferDate '
       + 'from balance b '
       + 'left join `transaction` t1 on b.lastTransactionId=t1.id '
       + 'left join `transfer` t2 on b.lastTransferId=t2.id ';
@@ -289,7 +300,8 @@ export default class BalanceService extends WithManager {
         + 'inner join sub_transaction st on t.id=st.transactionId '
         + 'inner join sub_transaction_row str on st.id=str.subTransactionId '
         + 'inner join product_revision pr on str.productRevision=pr.revision and str.productProductId=pr.productId '
-        + 'where t.createdAt > COALESCE(b.lastTransactionDate, 0) ';
+        + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
+        + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't.fromId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't.createdAt', d);
     query += 'UNION ALL '
@@ -298,19 +310,22 @@ export default class BalanceService extends WithManager {
         + 'inner join `transaction` t on t.id=st2.transactionId '
         + 'inner join sub_transaction_row str2 on st2.id=str2.subTransactionId '
         + 'inner join product_revision pr2 on str2.productRevision=pr2.revision and str2.productProductId=pr2.productId '
-        + 'where t.createdAt > COALESCE(b.lastTransactionDate, 0) ';
+        + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
+        + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 'st2.toId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't.createdAt', d);
     query += 'UNION ALL '
         + 'select t2.fromId as `id`, t2.amountInclVat*-1 as `totalValue`, null as `transactionId`, t2.id as `transferId` from transfer t2 '
         + `left join ${balanceSubquery()} b on t2.fromId=b.userId `
-        + 'where t2.createdAt > COALESCE(b.lastTransferDate, 0) ';
+        + 'where (b.lastTransferDate IS NULL OR t2.createdAt > b.lastTransferDate '
+        + 'OR (t2.createdAt = b.lastTransferDate AND t2.id > b.lastTransferId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't2.fromId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't2.createdAt', d);
     query += 'UNION ALL '
         + 'select t3.toId as `id`, t3.amountInclVat as `totalValue`, null as `transactionId`, t3.id as `transferId` from transfer t3 '
         + `left join ${balanceSubquery()} b on t3.toId=b.userId `
-        + 'where t3.createdAt > COALESCE(b.lastTransferDate, 0) ';
+        + 'where (b.lastTransferDate IS NULL OR t3.createdAt > b.lastTransferDate '
+        + 'OR (t3.createdAt = b.lastTransferDate AND t3.id > b.lastTransferId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't3.toId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't3.createdAt', d);
     query += ') as moneys on moneys.id=user.id '
@@ -343,24 +358,39 @@ export default class BalanceService extends WithManager {
       + 'left join `member_user` mu on mu.userId = userBalance.id '
       + `where u.type not in ('${UserType.POINT_OF_SALE}') `;
 
-    if (minBalance !== undefined) query += `and userBalance.amount >= ${minBalance.getAmount()} `;
-    if (maxBalance !== undefined) query += `and userBalance.amount <= ${maxBalance.getAmount()} `;
+    const where = (clause: string, value: unknown) => {
+      query += clause;
+      parameters.push(value);
+    };
+    if (minBalance !== undefined) where('and userBalance.amount >= ? ', minBalance.getAmount());
+    if (maxBalance !== undefined) where('and userBalance.amount <= ? ', maxBalance.getAmount());
     if (hasFine === false) query += 'and f.fine is null ';
     if (hasFine === true) query += 'and f.fine is not null ';
-    if (minFine !== undefined) query += `and f.fine >= ${minFine.getAmount()} `;
-    if (maxFine !== undefined) query += `and f.fine <= ${maxFine.getAmount()} `;
-    if (userTypes !== undefined) query += `and u.type in (${userTypes.map((t) => `'${t}'`).join(',')}) `;
+    if (minFine !== undefined) where('and f.fine >= ? ', minFine.getAmount());
+    if (maxFine !== undefined) where('and f.fine <= ? ', maxFine.getAmount());
+    if (userTypes !== undefined) {
+      query += `and u.type in (${userTypes.map(() => '?').join(',')}) `;
+      parameters.push(...userTypes);
+    }
     if (!allowDeleted) query += 'and u.deleted = 0 ';
     if (inactive) query += 'and u.active = 0 ';
 
-    if (orderBy !== undefined) query += `order by ${orderBy} ${orderDirection ?? ''} `;
+    // Column and direction names cannot be bound as parameters, so only known values get in.
+    if (orderBy !== undefined) {
+      if (!Object.values(BalanceOrderColumn).includes(orderBy)) throw new TypeError(`Invalid order column '${orderBy}'.`);
+      const direction = orderDirection?.toUpperCase();
+      if (direction !== undefined && direction !== 'ASC' && direction !== 'DESC') {
+        throw new TypeError(`Invalid order direction '${orderDirection}'.`);
+      }
+      query += `order by ${orderBy} ${direction ?? ''} `;
+    }
 
     const take = pagination.skip || pagination.take ? pagination.take || defaultPagination() : pagination.take;
     const skip = pagination.skip;
 
     let recordsQuery = `${query}`;
-    if (take) recordsQuery += `limit ${take} `;
-    if (skip) recordsQuery += `offset ${skip} `;
+    if (take) recordsQuery += `limit ${asSqlCount(take)} `;
+    if (skip) recordsQuery += `offset ${asSqlCount(skip)} `;
 
     // Query through the manager, not its connection, so a caller inside a database
     // transaction sees its own uncommitted transfers and transactions.

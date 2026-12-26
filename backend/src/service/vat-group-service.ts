@@ -87,6 +87,7 @@ export function parseGetVatGroupsFilters(req: RequestWithToken): VatGroupFilterP
     name: req.query.name as string,
     percentage: asNumber(req.query.percentage),
     deleted: asBoolean(req.query.deleted),
+    hidden: asBoolean(req.query.hidden),
   };
 }
 
@@ -134,6 +135,7 @@ export default class VatGroupService {
       name: 'name',
       percentage: 'percentage',
       deleted: 'deleted',
+      hidden: 'hidden',
     };
 
     return {

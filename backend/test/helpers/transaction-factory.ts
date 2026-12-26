@@ -38,6 +38,7 @@ import { In } from 'typeorm';
 import { AppDataSource } from '../../src/database/database';
 import { toMySQLString } from '../../src/helpers/timestamps';
 import ProductService from '../../src/service/product-service';
+import User from '../../src/entity/user/user';
 import ContainerService from '../../src/service/container-service';
 import VatGroup from '../../src/entity/vat-group';
 import ProductCategory from '../../src/entity/product/product-category';
@@ -109,7 +110,7 @@ Promise<PointOfSaleWithContainersResponse> {
   return PointOfSaleService.revisionToResponse(revisions[0]) as PointOfSaleWithContainersResponse;
 }
 
-async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
+export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
   const [revisions] = await PointOfSaleService.getPointsOfSale(
     {
       ownerId,
@@ -204,6 +205,9 @@ export async function createValidTransactionRequest(byId: number, toId: number) 
 export async function createTransactionRequest(debtorId: number,
   creditorId: number, transactionCount: number) {
   const transactions: TransactionRequest[] = [];
+  // Create the seller's POS once, before the requests run in parallel: creating it runs
+  // in a database transaction, and SQLite cannot run two transactions at once.
+  await getPOSOwnedBy(creditorId);
   await Promise.all(Array(transactionCount).fill(0, 0).map(async () => {
     const t = await createValidTransactionRequest(
       debtorId, creditorId,
@@ -215,13 +219,14 @@ export async function createTransactionRequest(debtorId: number,
 
 export async function requestToTransaction(
   transactionRequests: TransactionRequest[],
+  actor?: User,
 ) {
   const transactions: Array<{ tId: number; amount: number }> = [];
   let total = 0;
   await Promise.all(
     transactionRequests.map(async (t) => {
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(t);
+      const verification = await transactionService.verifyTransaction(t, false, actor);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in factory');
       }

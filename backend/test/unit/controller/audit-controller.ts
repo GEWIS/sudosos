@@ -160,7 +160,10 @@ describe('AuditController', () => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
 
     it('should filter on the mutated object', async () => {
@@ -272,6 +275,8 @@ describe('AuditController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
 
     [
@@ -290,6 +295,8 @@ describe('AuditController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+        expect(res.body.message).to.be.a('string');
       });
     });
   });

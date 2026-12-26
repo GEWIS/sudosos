@@ -114,7 +114,10 @@ describe('TransactionSummaryController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
     });
 
     it('should return 403 if not admin', async () => {

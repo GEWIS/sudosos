@@ -27,18 +27,22 @@ export function convertToPositional<T extends Record<string, unknown>>(
   sql: string,
   params: T,
 ): { sql: string; values: Array<T[keyof T]> } {
-  const paramNames: string[] = [];
-  // Collect names as they appear in SQL (including repeats)
-  const newSql = sql.replace(/:(\w+)/g, (_match, name) => {
-    paramNames.push(name);
-    return '?';
-  });
-  // Build array by order of appearance
-  const values = paramNames.map(name => {
+  const values: unknown[] = [];
+  // `:...name` is TypeORM's array spread: one placeholder per element.
+  const newSql = sql.replace(/:(\.\.\.)?(\w+)/g, (_match, spread, name) => {
     if (!(name in params)) {
       throw new Error(`Missing param: ${name}`);
     }
-    return params[name];
-  }) as Array<T[keyof T]>;
-  return { sql: newSql, values };
+    const value = params[name];
+    if (!spread) {
+      values.push(value);
+      return '?';
+    }
+    if (!Array.isArray(value) || value.length === 0) {
+      throw new Error(`Param ${name} must be a non-empty array.`);
+    }
+    values.push(...value);
+    return value.map(() => '?').join(', ');
+  });
+  return { sql: newSql, values: values as Array<T[keyof T]> };
 }

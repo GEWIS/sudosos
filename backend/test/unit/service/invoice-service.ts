@@ -185,6 +185,36 @@ describe('InvoiceService', () => {
       expect(defaults.city).to.eq('Eindhoven');
       expect(defaults.country).to.eq('Netherlands');
     });
+
+    it('should return the default invoice parameters for an organ user', async () => {
+      const organ = User.create({
+        firstName: 'BAC',
+        lastName: '',
+        type: UserType.ORGAN,
+      });
+      await organ.save();
+
+      const invoiceUser = InvoiceUser.create({
+        userId: organ.id,
+        street: 'Groene Loper 5',
+        postalCode: '5612 AE',
+        city: 'Eindhoven',
+        country: 'Netherlands',
+        automatic: false,
+      });
+      await invoiceUser.save();
+
+      const defaults = await AppDataSource.manager.transaction(async (manager) => {
+        return new InvoiceService(manager).getDefaultInvoiceParams(organ.id);
+      });
+
+      expect(defaults).to.not.be.undefined;
+      expect(defaults.addressee).to.eq('BAC');
+      expect(defaults.street).to.eq('Groene Loper 5');
+      expect(defaults.postalCode).to.eq('5612 AE');
+      expect(defaults.city).to.eq('Eindhoven');
+      expect(defaults.country).to.eq('Netherlands');
+    });
   });
   describe('createTransfer function', () => {
     it('should return a correct Transfer', async () => {
@@ -1119,6 +1149,108 @@ describe('InvoiceService', () => {
           expect(response.deltaAmount.amount).to.equal(200);
           expect(response.actualAmount.amount).to.equal(cents + 200);
           expect(response.expectedAmount.amount).to.equal(cents);
+        },
+      );
+    });
+  });
+
+  describe('getEligibleTransactions', () => {
+    it('should exclude already-invoiced transactions and return only uninvoiced ones', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const transactionRequests: TransactionRequest[] =
+            await createTransactionRequest(debtor.id, creditor.id, 3);
+          const { transactions } = await requestToTransaction(transactionRequests);
+
+          const toInvoice = transactions.slice(0, 2);
+          const uninvoiced = transactions[2];
+
+          const createInvoiceRequest: CreateInvoiceParams = {
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-42',
+            byId: creditor.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: debtor.id,
+            date: new Date(),
+            transactionIDs: toInvoice.map((t) => t.tId),
+            amount: {
+              amount: toInvoice.reduce((acc, curr) => acc + curr.amount, 0),
+              currency: 'EUR',
+              precision: 2,
+            },
+          };
+
+          await AppDataSource.manager.transaction(async (manager) => {
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+          });
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+          });
+
+          expect(eligible).to.not.equal(false);
+          const eligibleList = eligible as TransactionResponse[];
+          expect(eligibleList.map((t) => t.id)).to.deep.equal([uninvoiced.tId]);
+          expect(eligibleList[0].from.id).to.equal(debtor.id);
+          expect(eligibleList[0].subTransactions[0].to.id).to.equal(creditor.id);
+        },
+      );
+    });
+
+    it('should return an empty array when all transactions are already invoiced', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const transactionRequests: TransactionRequest[] =
+            await createTransactionRequest(debtor.id, creditor.id, 2);
+          const { transactions } = await requestToTransaction(transactionRequests);
+
+          const createInvoiceRequest: CreateInvoiceParams = {
+            city: 'city',
+            country: 'country',
+            postalCode: 'postalCode',
+            street: 'street',
+            reference: 'BAC-43',
+            byId: creditor.id,
+            addressee: 'Addressee',
+            description: 'Description',
+            forId: debtor.id,
+            date: new Date(),
+            transactionIDs: transactions.map((t) => t.tId),
+            amount: {
+              amount: transactions.reduce((acc, curr) => acc + curr.amount, 0),
+              currency: 'EUR',
+              precision: 2,
+            },
+          };
+
+          await AppDataSource.manager.transaction(async (manager) => {
+            return new InvoiceService(manager).createInvoice(createInvoiceRequest);
+          });
+
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+          });
+
+          expect(eligible).to.deep.equal([]);
+        },
+      );
+    });
+
+    it('should return an empty array when the user has no transactions', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(1),
+        async (debtor: User) => {
+          const eligible = await new InvoiceService().getEligibleTransactions({
+            forId: debtor.id,
+          });
+
+          expect(eligible).to.deep.equal([]);
         },
       );
     });

@@ -220,7 +220,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       const user = ctx.users[0];
       const preference = ctx.userNotificationPreferences
         .filter(p => p.id !== undefined)
-        .find(p => p.userId === user.id);
+        .find(p => p.userId === user.id && !p.isMandatory);
 
       const res = await new UserNotificationPreferenceService().updateUserNotificationPreference(
         { userNotificationPreferenceId: preference.id, enabled: !preference.enabled },
@@ -232,6 +232,26 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
   });
 
   describe('syncAllUserNotificationPreferences function', async (): Promise<void> => {
+    it('initializes new accounts on first read and preserves preferences across concurrent syncs', async () => {
+      const user = await (await UserFactory({ firstName: 'New member', type: UserType.MEMBER, active: true, tosRequired: true } as User)).get();
+      const service = new UserNotificationPreferenceService();
+      const list = () => service.getPaginatedUserNotificationPreference({ userId: user.id });
+      const [first, concurrent] = await Promise.all([list(), list(), service.syncAllUserNotificationPreferences()]);
+      expect(first.records).to.deep.equal(concurrent.records);
+      expect(first.records).to.have.length(Object.values(NotificationTypes).length * Object.values(NotificationChannels).length);
+      expect(first.records.every(row => !row.enabled)).to.be.true;
+
+      const choice = first.records.find(row => row.type === NotificationTypes.TransactionNotificationSelf);
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: choice.id, enabled: true });
+      // Existing accounts may predate a newly introduced type.
+      await UserNotificationPreference.delete({ userId: user.id, type: NotificationTypes.TransactionNotificationChargedByOther });
+      await Promise.all([list(), service.syncAllUserNotificationPreferences()]);
+      const { records } = await list();
+      expect(records).to.have.length(first.records.length);
+      expect(records.find(row => row.id === choice.id)).to.include({ enabled: true });
+      expect(records.find(row => row.type === NotificationTypes.TransactionNotificationChargedByOther)).to.include({ enabled: false });
+    });
+
     it('should sync all users who miss notification preferences', async () => {
       const newUser = await (await UserFactory({
         firstName: 'TestUser',

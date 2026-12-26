@@ -57,6 +57,31 @@ describe('transaction.html', () => {
       expect(html).to.include('Test Product');
     });
 
+    it('should escape user-controlled names and product descriptions', () => {
+      const payload = '<img src="file:///etc/passwd">';
+      const html = createTransactionPdf({
+        transactionId: '1',
+        fromUserFirstName: payload,
+        fromUserLastName: 'Doe',
+        fromId: '1',
+        createdByUserFirstName: 'Jane',
+        createdByUserLastName: payload,
+        date: '01-01-2024',
+        items: [{
+          description: '<script>fetch(\'http://169.254.169.254/\')</script>',
+          qty: 1,
+          unit: '€1,00',
+          unitPriceExclVat: 0.83,
+          vatRate: 21,
+        }],
+      });
+
+      expect(html).to.not.include(payload);
+      expect(html).to.not.include('<script>fetch');
+      expect(html).to.include('&lt;img src=&quot;file:///etc/passwd&quot;&gt;');
+      expect(html).to.include('&lt;script&gt;fetch(&#39;http://169.254.169.254/&#39;)&lt;/script&gt;');
+    });
+
     it('should generate HTML for transaction with multiple items and different VAT rates', () => {
       const options: ITransactionPdf = {
         transactionId: '456',

@@ -59,9 +59,20 @@ export default class JsonWebToken {
   public acceptedToS?: TermsOfServiceStatus;
 
   /**
-   * The roles that are assigned to the specific user.
+   * The names of the roles that are assigned to the specific user. Permission
+   * checks match roles by name. When the token carries {@link roleIds}, the
+   * token middleware replaces these with the current names of those roles on
+   * every request.
    */
   public roles: string[];
+
+  /**
+   * The ids of the roles in {@link roles} when the token was signed. Ids are
+   * never reused, so a role that is deleted, or a new role that takes the name
+   * of a deleted or renamed one, never grants its permissions to this token.
+   * Absent in tokens signed before ids were added.
+   */
+  public roleIds?: number[];
 
   /**
    * Whether this token should still be able to access

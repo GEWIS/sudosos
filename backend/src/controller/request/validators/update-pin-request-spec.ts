@@ -35,7 +35,7 @@ import { INVALID_PIN } from './validation-errors';
  * @param p
  */
 const validPin = async (p: string) => {
-  if (!(p.toString().length === 4) || !Number.isInteger(Number(p))) {
+  if (typeof p !== 'string' || !/^\d{4}$/.test(p)) {
     return toFail(INVALID_PIN());
   }
   return toPass(p);

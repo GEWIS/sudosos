@@ -150,6 +150,31 @@ describe('BalanceController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+
+    it('should return 200 when admin requests balance of a soft-deleted user', async () => {
+      const targetUser = ctx.users[1];
+      targetUser.deleted = true;
+      await targetUser.save();
+      try {
+        const res = await request(ctx.app)
+          .get(`/balances/${targetUser.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+
+        const validation = ctx.specification
+          .validateModel('BalanceResponse', res.body, false, true);
+        expect(validation.valid).to.be.true;
+        expect(res.body.id).to.equal(targetUser.id);
+
+        const nonAdminRes = await request(ctx.app)
+          .get(`/balances/${targetUser.id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(nonAdminRes.status).to.equal(403);
+      } finally {
+        targetUser.deleted = false;
+        await targetUser.save();
+      }
+    });
   });
 
   describe('GET /balance/all', () => {
@@ -454,6 +479,23 @@ describe('BalanceController', (): void => {
         .get('/balances/summary')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
+    });
+    it('should return 400 when date is missing', async () => {
+      const res = await request(ctx.app)
+        .get('/balances/summary')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('MISSING_DATE');
+      expect(res.body.message).to.be.a('string');
+    });
+    it('should return 400 when date is malformed', async () => {
+      const res = await request(ctx.app)
+        .get('/balances/summary')
+        .query({ date: 'not-a-date' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_DATE');
+      expect(res.body.message).to.be.a('string');
     });
   });
 });

@@ -42,7 +42,6 @@ import { UserType } from '../user/user';
  * - **LOCAL_USER**: Local users with limited permissions
  * - **LOCAL_ADMIN**: Local administrators with elevated privileges
  * - **ORGAN**: Organization accounts with specific permissions
- * - **VOUCHER**: Voucher accounts with restricted access
  * - **INVOICE**: Invoice-related accounts
  * - **POINT_OF_SALE**: Point of sale system accounts
  *

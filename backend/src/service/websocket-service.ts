@@ -29,7 +29,7 @@ import QRService from './qr-service';
 import AuthenticationResponse from '../controller/response/authentication-response';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
@@ -52,6 +52,12 @@ const SYSTEM_ROOM = 'system';
 interface SocketData {
   user: User;
   token: JsonWebToken;
+}
+
+interface FreshUserAuth {
+  user: User;
+  roles: string[];
+  organs: User[];
 }
 
 /**
@@ -387,7 +393,7 @@ export default class WebSocketService {
       const token = await this.tokenHandler.verifyToken(tokenString);
       const user = await User.findOne(UserService.getOptions({ id: token.user.id, allowPos: true }));
 
-      if (user) {
+      if (user && !(user.type === UserType.LOCAL_ADMIN && !user.active)) {
         client.data.user = user;
         client.data.token = token;
         this.logger.trace('websocket.client_connected', { clientId: client.id, authenticated: true, userId: user.id });
@@ -404,7 +410,7 @@ export default class WebSocketService {
    * @param client - The socket client to set up handlers for.
    */
   private setupConnectionHandlers(client: Socket): void {
-    client.on('subscribe', async (room: string) => {
+    client.on('subscribe', async (room: unknown) => {
       await this.handleSubscribe(client, room);
     });
 
@@ -426,7 +432,12 @@ export default class WebSocketService {
    * @param client - The socket client requesting subscription.
    * @param room - The room name to subscribe to.
    */
-  private async handleSubscribe(client: Socket, room: string): Promise<void> {
+  private async handleSubscribe(client: Socket, room: unknown): Promise<void> {
+    if (typeof room !== 'string') {
+      client.emit('error', { message: 'Room must be a string.' });
+      return;
+    }
+
     // Public rooms don't require authentication
     if (room === SYSTEM_ROOM) {
       this.logger.trace('websocket.room_join', { clientId: client.id, room });
@@ -454,17 +465,17 @@ export default class WebSocketService {
         return;
       }
 
-      // Parse room for context
-      const parsedRoom = parseRoom(room);
-      const context: WebSocketRequestContext = {
-        user: socketData.user,
-        token: socketData.token,
-        room,
-        parsedRoom: parsedRoom || undefined,
-      };
-
       // Check policy
-      const authorized = await registration.policy(context);
+      let authorized = false;
+      try {
+        authorized = await this.isAuthorizedForRoom(socketData as SocketData, room, registration);
+      } catch (error) {
+        this.logger.error('websocket.subscribe.policy_failed', {
+          clientId: client.id, userId: socketData.user.id, room,
+        }, error);
+        client.emit('error', { message: 'Failed to check room authorization.' });
+        return;
+      }
       if (!authorized) {
         this.logger.warn('websocket.room_subscription_rejected', {
           clientId: client.id, userId: socketData.user.id, room, reason: 'policy',
@@ -515,6 +526,12 @@ export default class WebSocketService {
       return;
     }
 
+    if (!(await this.isSocketAuthValid(socketData))) {
+      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id, reason: 'expired' });
+      client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
+      return;
+    }
+
     const qr = await new QRService().get(sessionId);
     if (!qr || qr.status !== QRAuthenticatorStatus.PENDING || qr.pointOfSale.user.id !== socketData.user.id) {
       this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id });
@@ -540,12 +557,32 @@ export default class WebSocketService {
    * @param qr - The QR authenticator containing the session ID.
    * @param token - The authentication response token to send.
    */
-  public emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): void {
+  public async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
     this.logger.info('websocket.emit_qr_confirmed', { userId: token.user.id ?? 'unknown' });
-    this.io.to(`qr-session-${qr.sessionId}`).emit('qr-confirmed', {
-      sessionId: qr.sessionId,
-      token,
-    });
+    const room = `qr-session-${qr.sessionId}`;
+    // The event carries a login token, so only sockets whose own login is still valid get it.
+    const sockets = await this.io.in(room).fetchSockets();
+    await Promise.all(sockets.map(async (socket) => {
+      if (await this.isSocketAuthValid(socket.data as Partial<SocketData>)) {
+        socket.emit('qr-confirmed', { sessionId: qr.sessionId, token });
+      } else {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socket.data?.user?.id, room });
+        void socket.leave(room);
+      }
+    }));
+  }
+
+  /**
+   * Sockets stay connected after their token expires, so every check must ask.
+   */
+  private static isTokenExpired(token: JsonWebToken): boolean {
+    return token.exp !== undefined && token.exp * 1000 <= Date.now();
+  }
+
+  private async isSocketAuthValid(socketData: Partial<SocketData>): Promise<boolean> {
+    if (!socketData.user || !socketData.token || WebSocketService.isTokenExpired(socketData.token)) return false;
+    const user = await User.findOne(UserService.getOptions({ id: socketData.user.id, allowPos: true }));
+    return !!user && !(user.type === UserType.LOCAL_ADMIN && !user.active);
   }
 
   /**
@@ -585,9 +622,118 @@ export default class WebSocketService {
     }
 
     this.logger.trace('websocket.emit', { eventType, rooms: Array.from(roomsToEmit) });
-    roomsToEmit.forEach(room => {
+    const contexts = new Map<number, Promise<FreshUserAuth | null>>();
+    for (const room of roomsToEmit) {
+      await this.emitToRoom(room, eventType, eventData, contexts);
+    }
+  }
+
+  /**
+   * Loads the user's current record, role names, and organ memberships, or null
+   * when the user no longer exists, is deleted, or is an inactive local admin.
+   * Room policies check this instead of the token the socket connected with, so
+   * a role or organ membership that was removed after the socket connected no
+   * longer grants access.
+   * @param userId - the authenticated user's id.
+   */
+  private async loadFreshUserAuth(userId: number): Promise<FreshUserAuth | null> {
+    const user = await User.findOne(UserService.getOptions({ id: userId, allowPos: true }));
+    if (!user || (user.type === UserType.LOCAL_ADMIN && !user.active)) return null;
+    const organs = await this.roleManager.getUserOrgans(user);
+    const froles = await this.roleManager.getRoles(user, false, organs);
+    const roles = froles.filter((r) => r).map((r) => r.name);
+    return { user, roles, organs };
+  }
+
+  /**
+   * Combines a socket's own token claims (such as posId and exp) with the
+   * user's freshly loaded user record, roles, and organ memberships.
+   * @param socketData - the data of an authenticated socket.
+   * @param auth - the freshly loaded user authorization state.
+   */
+  private buildFreshSocketData(socketData: SocketData, auth: FreshUserAuth): SocketData {
+    return {
+      user: auth.user,
+      token: {
+        ...socketData.token,
+        user: auth.user,
+        roles: auth.roles,
+        organs: auth.organs,
+      },
+    };
+  }
+
+  /**
+   * Check a room's policy for a socket against the socket user's current roles.
+   * @param socketData - the data of an authenticated socket.
+   * @param room - the room name.
+   * @param registration - the room's registration.
+   * @param userAuth - the user's fresh authorization state, when already resolved.
+   */
+  private async isAuthorizedForRoom(
+    socketData: SocketData,
+    room: string,
+    registration: RoomRegistration,
+    userAuth?: Promise<FreshUserAuth | null>,
+  ): Promise<boolean> {
+    if (!registration.policy) return true;
+    if (WebSocketService.isTokenExpired(socketData.token)) return false;
+    const auth = await (userAuth ?? this.loadFreshUserAuth(socketData.user.id));
+    if (!auth) return false;
+    const fresh = this.buildFreshSocketData(socketData, auth);
+    const context: WebSocketRequestContext = {
+      user: fresh.user,
+      token: fresh.token,
+      room,
+      parsedRoom: parseRoom(room) || undefined,
+    };
+    return registration.policy(context);
+  }
+
+  /**
+   * Emit an event to a room. For a room with a policy, the policy is checked
+   * again for every socket in it, because a socket joins once but its user's
+   * roles can change afterwards. A socket that no longer passes is removed from
+   * the room instead of receiving the event.
+   * @param room - the room name.
+   * @param eventType - the event type.
+   * @param eventData - the event data.
+   * @param contexts - the fresh user auth per user id, shared between rooms of one emit.
+   */
+  private async emitToRoom<T>(
+    room: string, eventType: string, eventData: T, contexts: Map<number, Promise<FreshUserAuth | null>>,
+  ): Promise<void> {
+    const registration = this.roomPolicyRegistry.findRegistration(room);
+    if (!registration?.policy) {
       this.io.to(room).emit(eventType, eventData);
-    });
+      return;
+    }
+
+    const sockets = await this.io.in(room).fetchSockets();
+    await Promise.all(sockets.map(async (socket) => {
+      const socketData = socket.data as Partial<SocketData>;
+      let authorized = false;
+      let policyError = false;
+      if (socketData.user && socketData.token) {
+        const userId = socketData.user.id;
+        if (!contexts.has(userId)) contexts.set(userId, this.loadFreshUserAuth(userId));
+        try {
+          authorized = await this.isAuthorizedForRoom(
+            socketData as SocketData, room, registration, contexts.get(userId),
+          );
+        } catch (error) {
+          policyError = true;
+          this.logger.error('websocket.emit.policy_failed', { room, clientId: socket.id }, error);
+        }
+      }
+
+      if (authorized) {
+        socket.emit(eventType, eventData);
+      } else if (!policyError) {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socketData.user?.id, room });
+        void socket.leave(room);
+      }
+    }));
   }
 
   /**
@@ -615,8 +761,8 @@ export default class WebSocketService {
    * Delegates to the singleton instance.
    * @throws Error if WebSocketService has not been initialized.
    */
-  public static emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): void {
-    this.getInstance().emitQRConfirmed(qr, token);
+  public static async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
+    await this.getInstance().emitQRConfirmed(qr, token);
   }
 
   /**

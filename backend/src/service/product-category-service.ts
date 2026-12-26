@@ -26,13 +26,14 @@
 
 import { FindManyOptions, IsNull, Raw } from 'typeorm';
 import ProductCategory from '../entity/product/product-category';
+import ProductRevision from '../entity/product/product-revision';
 import {
   ProductCategoryResponse,
 } from '../controller/response/product-category-response';
 import ProductCategoryRequest from '../controller/request/product-category-request';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 
 /**
  * Define productCategory filtering parameters used to filter query results.
@@ -56,6 +57,25 @@ export interface ProductCategoryFilterParameters {
   onlyLeaf?: boolean;
 }
 
+export const PRODUCT_CATEGORY_DELETE_ERROR_CODES = [
+  'PRODUCT_CATEGORY_NOT_FOUND',
+  'PRODUCT_CATEGORY_HAS_CHILDREN',
+  'PRODUCT_CATEGORY_IN_USE',
+] as const;
+
+export type ProductCategoryDeleteErrorCode = typeof PRODUCT_CATEGORY_DELETE_ERROR_CODES[number];
+
+export class ProductCategoryDeleteError extends Error {
+  public constructor(
+    public readonly code: ProductCategoryDeleteErrorCode,
+    message: string,
+    public readonly status: 404 | 409,
+  ) {
+    super(message);
+    this.name = 'ProductCategoryDeleteError';
+  }
+}
+
 /**
  * Service class for the `product category` entity.
  */
@@ -74,6 +94,7 @@ export default class ProductCategoryService extends WithManager {
       createdAt: productCategory.createdAt.toISOString(),
       updatedAt: productCategory.updatedAt.toISOString(),
       parent: productCategory.parent ? ProductCategoryService.asProductCategoryResponse(productCategory.parent) : undefined,
+      deletedAt: productCategory.deletedAt ? productCategory.deletedAt.toISOString() : undefined,
     };
   }
 
@@ -92,8 +113,7 @@ export default class ProductCategoryService extends WithManager {
 
     const options: FindManyOptions<ProductCategory> = {
       where: {
-        // Only IDs that are not found in the "parentId" column (so those IDs are not parents, i.e. are leafs)
-        id: filters.onlyLeaf ? Raw((columnAlias) => `${columnAlias} NOT IN (SELECT DISTINCT parentId FROM product_category WHERE parentId IS NOT NULL)`) : undefined,
+        id: filters.onlyLeaf ? Raw((columnAlias) => `${columnAlias} NOT IN (SELECT DISTINCT parentId FROM product_category WHERE parentId IS NOT NULL AND deletedAt IS NULL)`) : undefined,
         parent: filters.onlyRoot ? IsNull() : undefined,
         ...QueryFilter.createFilterWhereClause(filterMapping, filters),
       },
@@ -115,15 +135,18 @@ export default class ProductCategoryService extends WithManager {
   public static async postProductCategory(
     request: ProductCategoryRequest,
   ): Promise<ProductCategory> {
-    const parentCategory = request.parentCategoryId
+    const parentCategory = request.parentCategoryId != null
       ? await ProductCategory.findOne({ where: { id: request.parentCategoryId } })
-      : undefined;
+      : null;
 
     const category = new ProductCategory();
-    category.name = request.name;
-    category.parent = parentCategory;
+    category.name = request.name != null ? request.name.trim() : request.name;
+    category.parent = parentCategory ?? null;
     await ProductCategory.save(category);
-    return category;
+    return ProductCategory.findOne({
+      where: { id: category.id },
+      relations: { parent: true },
+    });
   }
 
   /**
@@ -134,39 +157,127 @@ export default class ProductCategoryService extends WithManager {
   public static async patchProductCategory(
     id: number, request: ProductCategoryRequest,
   ): Promise<ProductCategory> {
-    const category = await ProductCategory.findOne({ where: { id } });
+    const category = await ProductCategory.findOne({
+      where: { id },
+      relations: { parent: true },
+    });
     if (!category) return null;
-    const productCategory = Object.assign(category, request);
-    await ProductCategory.save(productCategory);
-    return productCategory;
+
+    category.name = request.name != null ? request.name.trim() : request.name;
+
+    if ('parentCategoryId' in request && request.parentCategoryId !== undefined) {
+      if (request.parentCategoryId === null) {
+        category.parent = null;
+      } else {
+        const parentCategory = await ProductCategory.findOne({
+          where: { id: request.parentCategoryId },
+        });
+        category.parent = parentCategory ?? null;
+      }
+    }
+
+    await ProductCategory.save(category);
+    return ProductCategory.findOne({
+      where: { id: category.id },
+      relations: { parent: true },
+    });
   }
 
   /**
-   * Deletes a ProductCategory from the database.
+   * Soft-deletes a ProductCategory. The row stays, so product revisions, reports and wrapped
+   * statistics that reference it keep working.
+   *
+   * Refuses when the category is the parent of a category that is not deleted, or when a
+   * product that is not deleted uses it in its current revision. Old revisions and deleted
+   * products do not block deletion.
    * @param id - The id of the productCategory that needs to be deleted.
+   * @throws {ProductCategoryDeleteError} when the category does not exist or is still in use.
    */
   public static async deleteProductCategory(id: number): Promise<ProductCategory> {
-    const productCategory = await ProductCategory.findOne({ where: { id }, relations: { children: true } });
-    if (!productCategory || productCategory.children.length > 0) {
-      return null;
-    }
-    await ProductCategory.delete(id);
-    return productCategory;
+    return runInTransaction(undefined, async (m) => {
+      const productCategory = await m.findOne(ProductCategory, { where: { id } });
+      if (!productCategory) {
+        throw new ProductCategoryDeleteError('PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.', 404);
+      }
+
+      const children = await m.count(ProductCategory, { where: { parent: { id } } });
+      if (children > 0) {
+        throw new ProductCategoryDeleteError(
+          'PRODUCT_CATEGORY_HAS_CHILDREN', 'Productcategory still has child categories.', 409,
+        );
+      }
+
+      const products = await m.createQueryBuilder(ProductRevision, 'revision')
+        .innerJoin('revision.product', 'product',
+          'product.currentRevision = revision.revision AND product.deletedAt IS NULL')
+        .where('revision.category = :id', { id })
+        .getCount();
+      if (products > 0) {
+        throw new ProductCategoryDeleteError(
+          'PRODUCT_CATEGORY_IN_USE', 'Productcategory is still used by products.', 409,
+        );
+      }
+
+      return m.softRemove(productCategory);
+    });
   }
 
   /**
-   * Verifies whether the productCategory request translates to a valid productCategory
+   * Verifies whether the productCategory request translates to a valid productCategory.
    * @param {ProductCategoryRequest.model} request
    * - the productCategory request to verify
+   * @param {number} excludeId
+   * - optional category id being updated (excluded from uniqueness and checked for cycles)
    * @returns {boolean} - whether productCategory is ok or not
    */
-  public static async verifyProductCategory(request: ProductCategoryRequest):
-  Promise<boolean> {
-    return request.name != null && request.name !== ''
-        && request.name.length <= 64
-        && !(await ProductCategory.findOne({ where: { name: request.name } }))
-        && !!(request.parentCategoryId !== undefined
-          ? await ProductCategory.findOne({ where: { id: request.parentCategoryId } })
-          : true);
+  public static async verifyProductCategory(
+    request: ProductCategoryRequest,
+    excludeId?: number,
+  ): Promise<boolean> {
+    const trimmedName = typeof request.name === 'string' ? request.name.trim() : '';
+    if (trimmedName.length === 0 || trimmedName.length > 64) {
+      return false;
+    }
+
+    const existing = await ProductCategory.findOne({ where: { name: trimmedName } });
+    if (existing && existing.id !== excludeId) {
+      return false;
+    }
+
+    if (request.parentCategoryId !== undefined && request.parentCategoryId !== null) {
+      if (excludeId !== undefined && request.parentCategoryId === excludeId) {
+        return false;
+      }
+
+      const parent = await ProductCategory.findOne({
+        where: { id: request.parentCategoryId },
+        relations: { parent: true },
+      });
+      if (!parent) {
+        return false;
+      }
+
+      if (excludeId !== undefined) {
+        const visited = new Set<number>([parent.id]);
+        let ancestor = parent.parent;
+        while (ancestor) {
+          if (ancestor.id === excludeId) {
+            return false;
+          }
+          if (visited.has(ancestor.id)) {
+            break;
+          }
+          visited.add(ancestor.id);
+          // eslint-disable-next-line no-await-in-loop
+          const loaded = await ProductCategory.findOne({
+            where: { id: ancestor.id },
+            relations: { parent: true },
+          });
+          ancestor = loaded?.parent ?? null;
+        }
+      }
+    }
+
+    return true;
   }
 }

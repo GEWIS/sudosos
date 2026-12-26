@@ -60,6 +60,7 @@ export default class FineSeeder extends WithManager {
       userFineGroup,
       transfer: fineTransfer,
       amount: amountInclVat,
+      referenceBalance: dinero({ amount: -2500 }),
     });
     fineTransfer.fine = fine;
 
@@ -98,6 +99,7 @@ export default class FineSeeder extends WithManager {
       userFineGroup,
       transfer: fineTransfer,
       amount: amountInclVat,
+      referenceBalance: dinero({ amount: -2500 }),
     });
     fineTransfer.fine = fine;
 
@@ -170,6 +172,7 @@ export default class FineSeeder extends WithManager {
         userFineGroup,
         transfer,
         amount: amountInclVat,
+        referenceBalance: calculateBalance(u, transactions, subTransactions, transfers, firstReferenceDate).amount,
       });
       transfer.fine = fine;
       fineTransfers.push(transfer);

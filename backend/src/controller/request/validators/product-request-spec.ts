@@ -32,7 +32,7 @@ import {
   ValidationError,
 } from '../../../helpers/specification-validation';
 import ProductCategory from '../../../entity/product/product-category';
-import stringSpec from './string-spec';
+import { catalogNameSpec } from './string-spec';
 import { INVALID_PRODUCT_PRICE } from './validation-errors';
 import VatGroup from '../../../entity/vat-group';
 import { ownerIsOrgan } from './general-validators';
@@ -41,6 +41,9 @@ import { DineroObjectRequest } from '../dinero-request';
 const validAlcohol = (alcoholPercentage: number) => {
   if (alcoholPercentage < 0) {
     return toFail(new ValidationError('Alcohol percentage must be non-negative'));
+  }
+  if (alcoholPercentage > 100) {
+    return toFail(new ValidationError('Alcohol percentage must be at most 100'));
   }
   return toPass(alcoholPercentage);
 };
@@ -70,7 +73,7 @@ const validPrice = (priceInclVat: DineroObjectRequest) => {
 
 const baseProductRequestSpec: <T extends BaseProductParams>()
 => Specification<T, ValidationError> = () => [
-  [stringSpec(), 'name', new ValidationError('Name:')],
+  [catalogNameSpec(), 'name', new ValidationError('Name:')],
   [[validPrice], 'priceInclVat', new ValidationError('priceInclVat:')],
   [[validCategory], 'category', new ValidationError('category:')],
   [[validVatGroup], 'vat', new ValidationError('vat:')],

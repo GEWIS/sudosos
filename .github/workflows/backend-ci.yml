@@ -35,7 +35,6 @@ jobs:
       - run: pnpm run backend:lint
 
   build:
-    needs: [lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +52,6 @@ jobs:
         with: { name: build, path: out.tar.gz, retention-days: 1 }
 
   client-freshness:
-    needs: [lint]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,52 +67,71 @@ jobs:
         run: git diff --exit-code packages/sudosos-client/src || (echo "::error::packages/sudosos-client/src is stale -- run 'pnpm generate:client' and commit" && exit 1)
       - run: pnpm --filter @gewis/sudosos-client build
 
-  coverage:
-    name: "${{ matrix.job-name }}"
+  test-better-sqlite3:
+    name: test-better-sqlite3
     needs: [build]
     runs-on: ubuntu-latest
-    container:
-      image: node:24
-    services:
-      mariadb:
-        image: mariadb:lts
-        env:
-          MARIADB_RANDOM_ROOT_PASSWORD: true
-          MARIADB_DATABASE: sudosos-ci
-          MARIADB_USER: sudosos-ci
-          MARIADB_PASSWORD: sudosos-ci
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - job-name: coverage-mariadb
-            typeorm-connection: mariadb
-            typeorm-host: mariadb
-            typeorm-port: 3306
-            typeorm-username: sudosos-ci
-            typeorm-password: sudosos-ci
-            typeorm-database: sudosos-ci
-            typeorm-synchronize: "false"
-          - job-name: test-better-sqlite3
-            typeorm-connection: better-sqlite3
-            typeorm-host: ""
-            typeorm-port: ""
-            typeorm-username: ""
-            typeorm-password: ""
-            typeorm-database: local.sqlite
-            typeorm-synchronize: "true"
     env:
       NAME: sudosos-test
       NODE_ENV: development
       API_BASEPATH: /v1
       GEWISWEB_JWT_SECRET: ChangeMe
-      TYPEORM_CONNECTION: ${{ matrix.typeorm-connection }}
-      TYPEORM_HOST: ${{ matrix.typeorm-host }}
-      TYPEORM_PORT: ${{ matrix.typeorm-port }}
-      TYPEORM_USERNAME: ${{ matrix.typeorm-username }}
-      TYPEORM_PASSWORD: ${{ matrix.typeorm-password }}
-      TYPEORM_DATABASE: ${{ matrix.typeorm-database }}
-      TYPEORM_SYNCHRONIZE: ${{ matrix.typeorm-synchronize }}
+      TYPEORM_CONNECTION: better-sqlite3
+      TYPEORM_DATABASE: ':memory:'
+      TYPEORM_SYNCHRONIZE: "true"
+      TYPEORM_LOGGING: false
+      ENABLE_LDAP: true
+      STRIPE_PUBLIC_KEY: ${{ secrets.STRIPE_SUDOSOS_TEST_KEY }}
+      STRIPE_PRIVATE_KEY: ${{ secrets.STRIPE_SUDOSOS_TEST_KEY }}
+      STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_TEST_SECRET }}
+      SKIP_SQLITE_DEFAULTS: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: mkdir -p backend/config && openssl genrsa -out backend/config/jwt.key 2048 && chmod 0777 backend/config/jwt.key
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with: { name: build }
+      - name: Extract build artifact
+        run: tar -xzf out.tar.gz -C backend
+      - run: pnpm --filter sudosos-backend run test-js-ci
+
+  coverage-mariadb:
+    name: coverage-mariadb
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:lts
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+          MARIADB_DATABASE: sudosos-ci
+          MARIADB_USER: sudosos-ci
+          MARIADB_PASSWORD: sudosos-ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+          --tmpfs /var/lib/mysql
+    env:
+      NAME: sudosos-test
+      NODE_ENV: development
+      API_BASEPATH: /v1
+      GEWISWEB_JWT_SECRET: ChangeMe
+      TYPEORM_CONNECTION: mariadb
+      TYPEORM_HOST: 127.0.0.1
+      TYPEORM_PORT: 3306
+      TYPEORM_USERNAME: sudosos-ci
+      TYPEORM_PASSWORD: sudosos-ci
+      TYPEORM_DATABASE: sudosos-ci
+      TYPEORM_TEST_WORKERS: "4"
+      MARIADB_ADMIN_USER: root
+      MARIADB_ADMIN_PASSWORD: ci
+      TYPEORM_SYNCHRONIZE: "false"
       TYPEORM_LOGGING: false
       ENABLE_LDAP: true
       STRIPE_PUBLIC_KEY: ${{ secrets.STRIPE_SUDOSOS_TEST_KEY }}
@@ -124,27 +141,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - run: npm install -g pnpm@12.8.1+sha512.f64ba907507f5ceafe06c8d38e6052d0179444580ec1279ddd5bfc11cb48aa8a2644b66598e07e761da84872a9fc57d5f902b87fa49d024198d558612aabbe45
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: mkdir -p backend/config && openssl genrsa -out backend/config/jwt.key 2048 && chmod 0777 backend/config/jwt.key
-      - name: Download build artifact
-        if: matrix.typeorm-connection == 'better-sqlite3'
-        uses: actions/download-artifact@v4
-        with: { name: build }
-      - name: Extract build artifact
-        if: matrix.typeorm-connection == 'better-sqlite3'
-        run: tar -xzf out.tar.gz -C backend
       - run: pnpm --filter sudosos-backend run swagger:validate
-        if: matrix.typeorm-connection == 'mariadb'
-      - run: pnpm --filter sudosos-backend run test-js-ci
-        if: matrix.typeorm-connection == 'better-sqlite3'
-      - run: pnpm --filter sudosos-backend run coverage-ci-migrate
-        if: matrix.typeorm-connection == 'mariadb'
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        if: ${{ matrix.typeorm-connection == 'mariadb' }}
+      - run: pnpm --filter sudosos-backend exec ts-node test/helpers/prepare-worker-databases.ts
+      - run: pnpm --filter sudosos-backend exec vitest run --coverage
       - name: Fetch target branch coverage from artifacts
         id: fetch-coverage-base
-        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && matrix.typeorm-connection == 'mariadb'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
         continue-on-error: true # best-effort: no baseline exists yet before backend-coverage-baseline.yml has ever run (e.g. this repo's first PR)
         uses: dawidd6/action-download-artifact@v6
         with:
@@ -156,7 +163,7 @@ jobs:
           path: backend/reports/coverage-base
       - name: Check for base coverage artifact
         id: base-coverage
-        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && matrix.typeorm-connection == 'mariadb'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
         run: |
           if [ -f backend/reports/coverage-base/coverage-summary.json ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -164,14 +171,13 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Comment code coverage on PR
-        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && matrix.typeorm-connection == 'mariadb' && steps.base-coverage.outputs.exists == 'true'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && steps.base-coverage.outputs.exists == 'true'
         uses: sidx1024/report-nyc-coverage-github-action@v1.2.7
         with:
           comment_template_file: .github/coverage-template.md
           coverage_file: backend/reports/coverage/coverage-summary.json
           base_coverage_file: backend/reports/coverage-base/coverage-summary.json
-          sources_base_path: "/__w/sudosos/sudosos/backend/"
+          sources_base_path: ${{ github.workspace }}/backend/
       - name: Upload code coverage report
-        if: ${{ matrix.typeorm-connection == 'mariadb' }}
         uses: actions/upload-artifact@v4
         with: { name: coverage, path: backend/reports/coverage/, retention-days: 7 }

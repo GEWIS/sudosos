@@ -54,7 +54,6 @@ import { asNumber } from '../helpers/validators';
  *
  * Excluded types and why:
  * - `ORGAN` -- committee account, no human counterpart for share-link UX.
- * - `VOUCHER` -- promotional credit, not a payer.
  * - `POINT_OF_SALE` -- synthetic POS account, no human.
  * - `INTEGRATION` -- bot/service account, no human.
  *
@@ -505,7 +504,7 @@ export default class PaymentRequestService extends WithManager {
       toId: request.for.id,
       description: `${descriptionPrefix}${trimmedReason}`,
       fromId: undefined,
-    });
+    }, request);
 
     request.paidAt = new Date();
     request.fulfilledBy = actor;
@@ -564,7 +563,7 @@ export default class PaymentRequestService extends WithManager {
       toId: request.for.id,
       description: paymentIntent.stripeId,
       fromId: undefined,
-    });
+    }, request);
 
     return this.markPaid(request);
   }

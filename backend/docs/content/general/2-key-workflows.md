@@ -23,6 +23,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - product revisions exist and match the request
 - container/POS configuration matches (what is available where)
 - debt rules (`canGoIntoDebt` for the buyer)
+- the buyer is not an organ and is never one of the sellers (`TransactionService.verifyTransaction`)
 - POS token restrictions for “lesser” POS tokens
 
 **Who receives the money**
@@ -73,7 +74,9 @@ flowchart TD
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposit` (create a Stripe payment intent; checks min/max top-up rules)
+- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 422 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
+- `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
+- Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
 - `GET /stripe/public` (frontend fetches Stripe public key and return URL)
 
@@ -86,6 +89,7 @@ flowchart TD
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
+- account closure: `UserService.closeUser` cancels the recipient's unpaid deposits at Stripe before deleting them. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /writeoffs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
@@ -129,7 +133,7 @@ flowchart TD
 **Entities touched**
 - `PaymentRequest` (UUID pk, immutable amount, derived status)
 - `PaymentRequestAttempt` (join table) links a `PaymentRequest` to each `StripePaymentIntent` it spawned — one request can have many intents (retries)
-- on success: the standard Stripe deposit `Transfer` (void → user) already created by the deposit flow also settles the payment request
+- Each credit records its source in `Transfer.paymentRequest`. An external fulfilment and a later successful Stripe attempt can both credit the same request. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
 
 **Lifecycle (derived status)**
 - `PENDING` → `PAID` when a linked Stripe intent succeeds.
@@ -191,6 +195,30 @@ flowchart TD
 **Critical checks**
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
 - `POST /fines/handout` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
+
+## Personal data export (GDPR access request)
+
+**Trigger + actor**
+- A member or local user asks for all data SudoSOS holds about them (GDPR Art. 15 and 20). They download it themselves, or an admin downloads it for them.
+
+**API surface**
+- `GET /users/:id/export` returns a `UserDataExportResponse`. The RBAC resource is `UserDataExport`, separate from `User`, so a role that may read other users (such as sellers) cannot export them.
+- The `User` role may export its own data. The admin role may export anyone.
+- Only `MEMBER`, `LOCAL_USER` and `LOCAL_ADMIN` users can be exported (`DataExportUserTypes`). Other types return 400. Deleted users can still be exported by an admin.
+
+**What is included**
+- Profile, authenticator status (never secrets), roles, organ memberships, settings, notification preferences and terms of service history.
+- Current balance, purchases, transfers, online deposits (also ones that never completed), payout requests, payment requests for and by the user, Wrapped, and the log of notifications sent.
+- Transactions the user rang up for someone else, and sales credited to the user as container owner. These only hold id, date, point of sale and total, without buyer or products.
+- Audit log entries the user performed, without `changes`.
+
+**Redaction** (`redactOtherUsers` in `user-data-export-service.ts`)
+- Every user reference that is not the subject or an `ORGAN`, `POINT_OF_SALE` or `INTEGRATION` account becomes `Redacted` with id 0. Unknown ids and user types are redacted too.
+- Free text typed by someone else is replaced with `Redacted`: the description of a manual transfer (one not linked to any record), the description of a payment request the subject did not create, the reason of an external payment request fulfilment the subject did not do, invoice `attention` and `description`, seller payout `reference`, and the reference suffix (or full non-standard description) of a seller payout transfer.
+
+**Not included**
+- Terminal payments that never got a final transaction, and files the user uploaded (`BaseFile.createdBy`).
+- Sales of organs the user is a member of, since those hold other people's purchases.
 
 ## Next pages
 

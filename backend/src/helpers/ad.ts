@@ -87,9 +87,14 @@ export async function bindUser(manager: EntityManager,
 /**
  * Makes and bind an LDAP connection.
  */
-export async function getLDAPConnection(): Promise<Client> {
+export async function getLDAPConnection(): Promise<Client | undefined> {
   const logger: Logger = log4js.getLogger('LDAP');
   applyConfiguredLogLevel(logger);
+
+  if (!Config.get().ldap.enabled) {
+    logger.trace('ldap.disabled');
+    return undefined;
+  }
 
   const ldapSettings = getLDAPSettings();
 

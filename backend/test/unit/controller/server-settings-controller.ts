@@ -19,7 +19,7 @@
  */
 
 import { defaultContext, DefaultContext, finishTestDB } from '../../helpers/test-helpers';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { json } from 'body-parser';
 import ServerSettingsController from '../../../src/controller/server-settings-controller';
@@ -120,7 +120,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ enabled: true });
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 500 if database error', async () => {
       const store = ServerSettingsStore.getInstance();
@@ -134,11 +137,56 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ enabled: !enabled });
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       stub.restore();
       expect(store.getSetting('maintenanceMode')).to.equal(enabled);
       await expect(store.getSettingFromDatabase('maintenanceMode')).to.eventually.equal(enabled);
+    });
+    it('should allow disabling maintenance mode without accepted ToS', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const previous = await store.getSettingFromDatabase('maintenanceMode');
+      const unacceptedAdminToken = await ctx.tokenHandler.signToken(
+        {
+          user: ctx.admin,
+          roles: ['Super admin'],
+          overrideMaintenance: true,
+          acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
+        },
+        'nonce-unaccepted',
+      );
+      await store.setSetting('maintenanceMode', true);
+      try {
+        const res = await request(ctx.app)
+          .put('/server-settings/maintenance-mode')
+          .set('Authorization', `Bearer ${unacceptedAdminToken}`)
+          .send({ enabled: false });
+        expect(res.status).to.equal(204);
+      } finally {
+        await store.setSetting('maintenanceMode', previous);
+      }
+    });
+    it('should reject tokens belonging to an inactive LOCAL_ADMIN', async () => {
+      const inactiveAdmin = await User.save({
+        firstName: 'Expired',
+        lastName: 'Admin',
+        type: UserType.LOCAL_ADMIN,
+        active: false,
+        tosRequired: true,
+      } as User);
+      const token = await signTokenFor(inactiveAdmin, ctx.tokenHandler, 'nonce-expired-admin');
+      try {
+        const res = await request(ctx.app)
+          .put('/server-settings/maintenance-mode')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ enabled: true });
+        expect(res.status).to.equal(403);
+      } finally {
+        await User.delete(inactiveAdmin.id);
+      }
     });
   });
 
@@ -161,7 +209,10 @@ describe('ServerSettingsController', () => {
         .get('/server-settings/wrapped-enabled')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       stub.restore();
     });
@@ -198,7 +249,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ enabled: true });
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 500 if database error', async () => {
       const store = ServerSettingsStore.getInstance();
@@ -212,7 +266,10 @@ describe('ServerSettingsController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ enabled: !enabled });
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       stub.restore();
       expect(store.getSetting('wrappedEnabled')).to.equal(enabled);

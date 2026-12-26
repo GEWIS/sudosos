@@ -25,7 +25,7 @@
  */
 
 import { UserType } from '../../entity/user/user';
-import { SupportedLanguage } from '../../entity/user-setting';
+import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
 
 export default interface BaseUserRequest {
   firstName: string;
@@ -95,7 +95,7 @@ export interface UpdateInvoiceUserRequest {
 
 /**
  * @typedef {object} AddRoleRequest
- * @property {number} roleId.required - Role to add to the user.
+ * @property {integer} roleId.required - Role to add to the user.
  */
 export interface AddRoleRequest {
   roleId: number;
@@ -106,11 +106,13 @@ export interface AddRoleRequest {
  * @property {boolean} betaEnabled - Whether beta features are enabled
  * @property {object} dashboardTheme - Dashboard theme configuration with organId and organName, or null
  * @property {string} language - enum:nl-NL,en-US - ISO language code or undefined
+ * @property {ThemeChoice} themeChoice - The theme the user picked in the wallet
  */
 export interface PatchUserSettingsRequest {
   betaEnabled?: boolean;
   dashboardTheme?: { organId: number; organName: string } | null;
   language?: SupportedLanguage | undefined;
+  themeChoice?: ThemeChoice;
 }
 
 /**

@@ -28,9 +28,11 @@ import { ValidationError } from '../../../helpers/specification-validation';
 
 export const INVALID_PRODUCT_ID = (id: number) => new ValidationError(`ID (${id}) is not a valid product id.`);
 
-export const INVALID_PRODUCT_PRICE = () => new ValidationError('Price must be greater than zero');
+export const INVALID_PRODUCT_PRICE = () => new ValidationError('Price must be non-negative');
 
 export const INVALID_CONTAINER_ID = (id: number) => new ValidationError(`ID (${id}) is not a valid container id.`);
+
+export const CONTAINER_NOT_PUBLIC = (id: number) => new ValidationError(`Container (${id}) is not public and not owned by the owner of the point of sale.`);
 
 export const CONTAINER_VALIDATION_FAIL = () => new ValidationError('Container validation failed:');
 

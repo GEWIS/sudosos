@@ -121,6 +121,14 @@ describe('RootController', async (): Promise<void> => {
       expect(pagination.count).to.equal(ctx.banners.length);
       expect(banners.length).to.be.at.most(take);
     });
+    it('should return 400 INVALID_FILTER for invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/open/banners')
+        .query({ take: 'invalid' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
+    });
   });
 
   describe('GET /ping', () => {
@@ -148,7 +156,10 @@ describe('RootController', async (): Promise<void> => {
         .get('/ping');
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
       stub.restore();
     });
     it('should return an HTTP 500 if something is wrong', async function () {
@@ -221,6 +232,20 @@ describe('RootController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
     });
 
+    it('should remain accessible while maintenance mode is enabled', async () => {
+      const tosResponse: TermsOfService = { versionNumber: '1.0', date: new Date('2026-06-06'), content: '# TOS' };
+      tosStub = sinon.stub(TermsOfServiceService, 'getLatestTermsOfService').resolves(tosResponse);
+      const store = ServerSettingsStore.getInstance();
+      await store.setSetting('maintenanceMode', true);
+      try {
+        const res = await request(ctx.app)
+          .get('/terms-of-service/latest');
+        expect(res.status).to.equal(200);
+      } finally {
+        await store.setSetting('maintenanceMode', false);
+      }
+    });
+
     it('should return 500 when the service throws an error', async () => {
       tosStub = sinon.stub(TermsOfServiceService, 'getLatestTermsOfService')
         .rejects(new Error('No terms of service versions found'));
@@ -229,7 +254,10 @@ describe('RootController', async (): Promise<void> => {
         .get('/terms-of-service/latest');
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 });

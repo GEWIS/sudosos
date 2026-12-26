@@ -209,7 +209,10 @@ describe('DebtorController', () => {
         .get('/fines')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -247,7 +250,10 @@ describe('DebtorController', () => {
         .get(`/fines/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -412,7 +418,10 @@ describe('DebtorController', () => {
         .delete(`/fines/single/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'FINE_NOT_FOUND',
+        message: 'Fine not found.',
+      });
     });
     it('should return 403 if not admin', async () => {
       const fine = ctx.fines[1];
@@ -420,7 +429,10 @@ describe('DebtorController', () => {
         .delete(`/fines/single/${fine.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -473,7 +485,10 @@ describe('DebtorController', () => {
         .delete(`/fines/handout/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'FINE_HANDOUT_EVENT_NOT_FOUND',
+        message: 'Fine handout event not found.',
+      });
     });
 
     it('should return 403 if not admin', async () => {
@@ -482,7 +497,10 @@ describe('DebtorController', () => {
         .delete(`/fines/handout/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
   });
 
@@ -796,7 +814,7 @@ describe('DebtorController', () => {
         .query({ fromDate, toDate, fileType: 'PDF' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('application/pdf');
-      expect(res.headers['content-disposition']).to.match(/\.pdf"$/);
+      expect(res.headers['content-disposition']).to.match(/\.pdf"; filename\*=UTF-8''[^;]*\.pdf$/);
     });
     it('should return raw HTML without compiling when fileType is HTML', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
@@ -808,7 +826,7 @@ describe('DebtorController', () => {
         .query({ fromDate, toDate, fileType: 'HTML' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.match(/^text\/html/);
-      expect(res.headers['content-disposition']).to.match(/\.html"$/);
+      expect(res.headers['content-disposition']).to.match(/\.html"; filename\*=UTF-8''[^;]*\.html$/);
       expect(compileStub).to.not.have.been.called;
     });
     it('should default to PDF if fileType is omitted', async () => {

@@ -392,6 +392,20 @@ describe('WrappedService', (): void => {
       expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250], ['Drinks', 150]]);
     });
 
+    it('should keep the name of a deleted product category', async () => {
+      await buy(ctx.alice, new Date(YEAR, 5, 1, 12), [[ctx.snack, 1]]);
+      await ProductCategory.getRepository().softDelete(ctx.snack.category.id);
+
+      try {
+        await update();
+
+        const { categories } = await wrappedOf(ctx.alice);
+        expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250]]);
+      } finally {
+        await ProductCategory.getRepository().restore(ctx.snack.category.id);
+      }
+    });
+
     it('should count the transactions per hour of the day', async () => {
       await buy(ctx.alice, new Date(YEAR, 5, 1, 14, 0), [[ctx.beer, 1]]);
       await buy(ctx.alice, new Date(YEAR, 5, 1, 14, 30), [[ctx.beer, 1]]);

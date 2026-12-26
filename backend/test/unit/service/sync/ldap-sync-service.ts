@@ -31,6 +31,7 @@ import LdapSyncService from '../../../../src/service/sync/user/ldap-sync-service
 import Config from '../../../../src/config';
 import { expect } from 'chai';
 import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authenticator';
+import OrganMembership from '../../../../src/entity/organ/organ-membership';
 import sinon from 'sinon';
 import { Client, EqualityFilter } from 'ldapts';
 import { LDAPResponse, LDAPResult, LDAPUser } from '../../../../src/helpers/ad';
@@ -38,6 +39,9 @@ import { INTEGRATION_USER, inUserContext, ORGAN_USER, UserFactory } from '../../
 import ADService from '../../../../src/service/ad-service';
 import RBACService from '../../../../src/service/rbac-service';
 import Role from '../../../../src/entity/rbac/role';
+import BalanceService from '../../../../src/service/balance-service';
+import UserService from '../../../../src/service/user-service';
+import { OpenDepositsError } from '../../../../src/errors';
 
 export function stubGroupSearch(stub: sinon.SinonStub, baseDN: string, returns: any, stubs: sinon.SinonStub[]) {
   stub.withArgs(baseDN, {
@@ -104,7 +108,7 @@ describe('LdapSyncService', () => {
   });
 
   describe('guard function', () => {
-    it('should return true if the user is of type ORGAN or INTEGRATION', async () => {
+    it('should return false for unbound ORGAN, INTEGRATION, and LOCAL_USER accounts', async () => {
       await inUserContext(
         await (await UserFactory()).clone(3),
         async (organ: User, integration: User, local: User) => {
@@ -116,9 +120,28 @@ describe('LdapSyncService', () => {
           await User.save(local);
 
           const ldapSyncService = new LdapSyncService(ctx.roleManager);
+          expect(await ldapSyncService.guard(organ)).to.be.false;
+          expect(await ldapSyncService.guard(integration)).to.be.false;
+          expect(await ldapSyncService.guard(local)).to.be.false;
+        },
+      );
+    });
+    it('should return true for ORGAN and INTEGRATION accounts with an LDAPAuthenticator', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (organ: User, integration: User) => {
+          organ.type = UserType.ORGAN;
+          integration.type = UserType.INTEGRATION;
+          await User.save([organ, integration]);
+
+          await AppDataSource.manager.save(LDAPAuthenticator, [
+            { UUID: Buffer.from('aa01', 'hex'), user: organ },
+            { UUID: Buffer.from('aa02', 'hex'), user: integration },
+          ]);
+
+          const ldapSyncService = new LdapSyncService(ctx.roleManager);
           expect(await ldapSyncService.guard(organ)).to.be.true;
           expect(await ldapSyncService.guard(integration)).to.be.true;
-          expect(await ldapSyncService.guard(local)).to.be.false;
         },
       );
     });
@@ -142,17 +165,26 @@ describe('LdapSyncService', () => {
 
   describe('ldap functions', () => {
     let ldapSyncService: LdapSyncService;
-
-    beforeAll(async () => {
-      ldapSyncService = new LdapSyncService(ctx.roleManager);
-    });
-
-    afterAll(async () => {
-      await ldapSyncService.post();
-    });
+    let searchStub: sinon.SinonStub;
+    let unbindStub: sinon.SinonStub;
 
     beforeEach(() => {
-      stubs.push(sinon.stub(Client.prototype, 'bind').resolves(null));
+      searchStub = sinon.stub();
+      unbindStub = sinon.stub().resolves();
+      const fakeClient = {
+        search: searchStub,
+        unbind: unbindStub,
+      } as unknown as Client;
+      ldapSyncService = new LdapSyncService(
+        ctx.roleManager,
+        undefined,
+        undefined,
+        async () => fakeClient,
+      );
+    });
+
+    afterEach(async () => {
+      await ldapSyncService.post();
     });
     
 
@@ -172,8 +204,7 @@ describe('LdapSyncService', () => {
           async (member: User) => {
             const UUID = Buffer.from('4321', 'hex');
             expect(await ldapSyncService.guard(member)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, member);
@@ -188,8 +219,7 @@ describe('LdapSyncService', () => {
             const UUID = Buffer.from('4444', 'hex');
             await addLDAPAuthenticator(UUID, member);
 
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [{ member }] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [{ member }] }, []);
             await ldapSyncService.pre();
 
             expect(await ldapSyncService.sync(member)).to.be.true;
@@ -213,12 +243,11 @@ describe('LdapSyncService', () => {
             });
 
             const displayName = `${organ.firstName} Updated`;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, {
+            stubGUIDSearch(searchStub, UUID, {
               searchReferences: [], searchEntries: [{
                 displayName,
               }],
-            }, stubs);
+            }, []);
 
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ)).to.be.true;
@@ -254,12 +283,11 @@ describe('LdapSyncService', () => {
             };
 
             const displayName = `${organ.firstName} Updated`;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, {
+            stubGUIDSearch(searchStub, UUID, {
               searchReferences: [], searchEntries: [{
                 displayName,
               }],
-            }, stubs);
+            }, []);
 
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ, true)).to.be.true;
@@ -291,12 +319,11 @@ describe('LdapSyncService', () => {
             });
 
             const displayName = `${organ.firstName} Updated`;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, {
+            stubGUIDSearch(searchStub, UUID, {
               searchReferences: [], searchEntries: [{
                 displayName,
               }],
-            }, stubs);
+            }, []);
 
             await ldapSyncService.pre();
             expect(await ldapSyncService.sync(organ)).to.be.true;
@@ -322,8 +349,7 @@ describe('LdapSyncService', () => {
           async (member: User) => {
             const UUID = Buffer.from((member.id.toString().length % 2 ? '0' : '') + member.id.toString(), 'hex');
             expect(await ldapSyncService.guard(member)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, member);
@@ -335,18 +361,25 @@ describe('LdapSyncService', () => {
           },
         );
       });
-      it('should set INTEGRATION and ORGAN users to deleted and inactive', async () => {
+      it('should set INTEGRATION and ORGAN users with zero balance to deleted and inactive', async () => {
         await inUserContext(
           await (await UserFactory(await ORGAN_USER())).clone(1),
           async (organ: User) => {
             const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
-            expect(await ldapSyncService.guard(organ)).to.be.true;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            expect(await ldapSyncService.guard(organ)).to.be.false;
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, organ);
+            expect(await ldapSyncService.guard(organ)).to.be.true;
             expect(await ldapSyncService.sync(organ)).to.be.false;
+
+            const [member] = await (await UserFactory()).clone(1);
+            await AppDataSource.manager.save(OrganMembership, {
+              userId: member.id,
+              organId: organ.id,
+              index: 0,
+            });
 
             await ldapSyncService.down(organ);
             const auth = await LDAPAuthenticator.findOne({ where: { UUID } });
@@ -355,6 +388,118 @@ describe('LdapSyncService', () => {
             const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+            const membership = await AppDataSource.manager.findOne(OrganMembership, {
+              where: { organId: organ.id, userId: member.id },
+            });
+            expect(membership).to.be.null;
+          },
+        );
+      });
+
+      it('should deactivate ORGAN user with positive balance without deleting', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            await AppDataSource.manager.update(User, organ.id, { active: true, canGoIntoDebt: true });
+
+            const [member] = await (await UserFactory()).clone(1);
+            await AppDataSource.manager.save(OrganMembership, {
+              userId: member.id,
+              organId: organ.id,
+              index: 0,
+            });
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
+              .resolves({ amount: { amount: 500, currency: 'EUR', precision: 2 } } as any);
+            stubs.push(balanceStub);
+
+            await ldapSyncService.down(organ);
+
+            expect(await LDAPAuthenticator.findOne({ where: { UUID } })).to.be.null;
+            expect(await AppDataSource.manager.findOne(OrganMembership, {
+              where: { organId: organ.id, userId: member.id },
+            })).to.be.null;
+
+            const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.false;
+            expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+          },
+        );
+      });
+
+      it('should deactivate ORGAN user with negative balance without deleting', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            await AppDataSource.manager.update(User, organ.id, { active: true, canGoIntoDebt: true });
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
+              .resolves({ amount: { amount: -250, currency: 'EUR', precision: 2 } } as any);
+            stubs.push(balanceStub);
+
+            await ldapSyncService.down(organ);
+
+            const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.false;
+            expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+          },
+        );
+      });
+
+      it('should soft-delete a deactivated ORGAN user on a subsequent down once balance is zero', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            await AppDataSource.manager.update(User, organ.id, { active: true, canGoIntoDebt: true });
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance');
+            stubs.push(balanceStub);
+            balanceStub.resolves({ amount: { amount: 100, currency: 'EUR', precision: 2 } } as any);
+
+            await ldapSyncService.down(organ);
+            let dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.false;
+            expect(dbUser.active).to.be.false;
+
+            balanceStub.resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
+            await ldapSyncService.down(dbUser);
+            dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
+            expect(dbUser.deleted).to.be.true;
+            expect(dbUser.active).to.be.false;
+            expect(dbUser.canGoIntoDebt).to.be.false;
+          },
+        );
+      });
+
+      it('should deactivate ORGAN user with zero balance when an open deposit blocks deletion', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+
+            const balanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
+              .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
+            stubs.push(balanceStub);
+
+            const closeUserStub = sinon.stub(UserService, 'closeUser');
+            stubs.push(closeUserStub);
+            closeUserStub.withArgs(organ.id, true, sinon.match.any).rejects(new OpenDepositsError([42]));
+            closeUserStub.withArgs(organ.id, false, sinon.match.any).resolves(organ);
+
+            await ldapSyncService.down(organ);
+
+            expect(closeUserStub.calledWithExactly(organ.id, true, AppDataSource.manager)).to.be.true;
+            expect(closeUserStub.calledWithExactly(organ.id, false, AppDataSource.manager)).to.be.true;
           },
         );
       });
@@ -365,8 +510,7 @@ describe('LdapSyncService', () => {
           async (member: User) => {
             const UUID = Buffer.from((member.id.toString().length % 2 ? '0' : '') + member.id.toString(), 'hex');
             expect(await ldapSyncService.guard(member)).to.be.false;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, member);
@@ -384,12 +528,12 @@ describe('LdapSyncService', () => {
           await (await UserFactory(await ORGAN_USER())).clone(1),
           async (organ: User) => {
             const UUID = Buffer.from((organ.id.toString().length % 2 ? '0' : '') + organ.id.toString(), 'hex');
-            expect(await ldapSyncService.guard(organ)).to.be.true;
-            const stub = sinon.stub(Client.prototype, 'search');
-            stubGUIDSearch(stub, UUID, { searchReferences: [], searchEntries: [] }, stubs);
+            expect(await ldapSyncService.guard(organ)).to.be.false;
+            stubGUIDSearch(searchStub, UUID, { searchReferences: [], searchEntries: [] }, []);
             await ldapSyncService.pre();
 
             await addLDAPAuthenticator(UUID, organ);
+            expect(await ldapSyncService.guard(organ)).to.be.true;
             expect(await ldapSyncService.sync(organ)).to.be.false;
 
             const originalDeleted = organ.deleted;
@@ -399,11 +543,43 @@ describe('LdapSyncService', () => {
             const auth = await LDAPAuthenticator.findOne({ where: { UUID } });
             expect(auth).to.not.be.null;
 
+            expect(organ.deleted).to.eq(originalDeleted);
+            expect(organ.active).to.eq(originalActive);
+
             const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.active).to.eq(originalActive);
           },
         );
+      });
+    });
+
+    describe('pre and post functions', () => {
+      it('should throw in pre when createClient returns undefined', async () => {
+        const failingSyncService = new LdapSyncService(
+          ctx.roleManager,
+          undefined,
+          undefined,
+          async () => undefined,
+        );
+        try {
+          await failingSyncService.pre();
+          expect.fail('Expected pre() to throw');
+        } catch (error) {
+          expect(error.message).to.include('Failed to establish LDAP connection');
+        }
+      });
+
+      it('should unbind in post and safely no-op when called without an active client', async () => {
+        await ldapSyncService.post();
+        expect(unbindStub.called).to.be.false;
+
+        await ldapSyncService.pre();
+        await ldapSyncService.post();
+        expect(unbindStub.calledOnce).to.be.true;
+
+        await ldapSyncService.post();
+        expect(unbindStub.calledOnce).to.be.true;
       });
     });
 
@@ -480,6 +656,79 @@ describe('LdapSyncService', () => {
           expect(mockAdService.updateRoleMembership.calledWith(sinon.match.any, rolesMock[0] as unknown as LDAPResponse, sinon.match.any)).to.be.true;
           expect(mockAdService.updateRoleMembership.calledWith(sinon.match.any, rolesMock[1] as unknown as LDAPResponse, sinon.match.any)).to.be.true;
           expect(mockAdService.updateRoleMembership.calledWith(sinon.match.any, rolesMock[2] as unknown as LDAPResponse, sinon.match.any)).to.be.false;
+        });
+        it('should skip system default roles even when an AD group matches their name', async () => {
+          const rolesMock = [
+            { cn: 'customRole', objectGUID: 'guid1' },
+            { cn: 'MEMBER', objectGUID: 'guid2' },
+          ];
+
+          const roles: Role[] = [
+            { name: 'customRole', systemDefault: false } as unknown as Role,
+            { name: 'MEMBER', systemDefault: true } as unknown as Role,
+          ];
+
+          const stub = sinon.stub(RBACService, 'getRoles');
+          stub.resolves([roles, roles.length]);
+          stubs.push(stub);
+
+          mockAdService.getLDAPGroups.resolves(rolesMock);
+          // @ts-ignore
+          await ldapSyncService.fetchUserRoles();
+
+          expect(mockAdService.updateRoleMembership.calledOnceWith(
+            sinon.match.any,
+            rolesMock[0] as unknown as LDAPResponse,
+            sinon.match.any,
+          )).to.be.true;
+          expect(mockAdService.updateRoleMembership.calledWith(
+            sinon.match.any,
+            rolesMock[1] as unknown as LDAPResponse,
+            sinon.match.any,
+          )).to.be.false;
+        });
+        it('should record the AD group of matched roles and clear it once the group is no longer matched', async () => {
+          const managedRole = await Role.save(Object.assign(new Role(), { name: 'LDAP synced role' }));
+          const unmatchedRole = await Role.save(Object.assign(new Role(), { name: 'Local only role' }));
+          const systemRole = await Role.save(Object.assign(new Role(), {
+            name: 'LDAP system default role',
+            systemDefault: true,
+          }));
+          try {
+            mockAdService.getLDAPGroups.resolves([
+              { cn: managedRole.name, objectGUID: 'guid1' },
+              { cn: systemRole.name, objectGUID: 'guid2' },
+            ]);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
+            expect((await Role.findOne({ where: { id: unmatchedRole.id } })).ldapGroup).to.be.null;
+            expect((await Role.findOne({ where: { id: systemRole.id } })).ldapGroup).to.be.null;
+
+            mockAdService.getLDAPGroups.resolves([]);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.be.null;
+          } finally {
+            await Role.remove([managedRole, unmatchedRole, systemRole]);
+          }
+        });
+        it('should keep the recorded AD groups when the AD groups cannot be fetched', async () => {
+          const managedRole = await Role.save(Object.assign(new Role(), {
+            name: 'LDAP synced role',
+            ldapGroup: 'LDAP synced role',
+          }));
+          try {
+            mockAdService.getLDAPGroups.resolves(undefined);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
+          } finally {
+            await Role.remove(managedRole);
+          }
         });
       });
       describe('fetchServiceAccounts function', () => {

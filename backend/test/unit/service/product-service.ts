@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import bodyParser from 'body-parser';
@@ -26,7 +26,9 @@ import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
-import ProductService, { ProductFilterParameters } from '../../../src/service/product-service';
+import ProductService, { parseGetProductFilters, ProductFilterParameters } from '../../../src/service/product-service';
+import { RequestWithToken } from '../../../src/middleware/token-middleware';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import Product from '../../../src/entity/product/product';
 import {
   ProductResponse,
@@ -38,7 +40,7 @@ import CreateProductParams, { UpdateProductParams } from '../../../src/controlle
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ProductImage from '../../../src/entity/file/product-image';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import { CreateContainerParams } from '../../../src/controller/request/container-request';
 import ContainerService from '../../../src/service/container-service';
 import { CreatePointOfSaleParams } from '../../../src/controller/request/point-of-sale-request';
@@ -272,6 +274,187 @@ describe('ProductService', async (): Promise<void> => {
 
       returnsAllRevisions(records, products);
     });
+    it('should filter products by fuzzy productName', async () => {
+      const targetRev = ctx.productRevisions.find(
+        (rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision && rev.name.length >= 3,
+      );
+      const needle = targetRev.name.slice(1, Math.min(targetRev.name.length, 4));
+
+      const [revisions] = await ProductService.getProducts({ productName: needle });
+      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+
+      const expected = ctx.productRevisions
+        .filter((rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision)
+        .filter((rev) => rev.name.toLowerCase().includes(needle.toLowerCase()));
+
+      returnsAllRevisions(records, expected);
+    });
+    it('should filter products by exact categoryName and combined categoryId', async () => {
+      const targetRev = ctx.productRevisions.find(
+        (rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision && rev.category.name.length >= 2,
+      );
+
+      const [revisions] = await ProductService.getProducts({ categoryName: targetRev.category.name });
+      const records = revisions.map((r) => ProductService.revisionToResponse(r));
+
+      const expected = ctx.productRevisions
+        .filter((rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision)
+        .filter((rev) => rev.category.name === targetRev.category.name);
+
+      returnsAllRevisions(records, expected);
+
+      const partialName = targetRev.category.name.slice(0, -1);
+      const [partialMatches] = await ProductService.getProducts({ categoryName: partialName });
+      expect(partialMatches.some((r) => r.category.name === targetRev.category.name)).to.be.false;
+
+      const [combined] = await ProductService.getProducts({
+        categoryId: targetRev.category.id,
+        categoryName: 'definitely-non-matching-category-name',
+      });
+      expect(combined).to.be.empty;
+    });
+    it('should filter products by priceInclVat and alcoholPercentage', async () => {
+      const targetRev = ctx.productRevisions.find(
+        (rev) => rev.product.deletedAt == null && rev.revision === rev.product.currentRevision,
+      );
+
+      const [byPrice] = await ProductService.getProducts({
+        priceInclVat: DineroTransformer.Instance.from(targetRev.priceInclVat.getAmount()),
+      });
+      expect(byPrice).to.not.be.empty;
+      byPrice.forEach((r) => expect(r.priceInclVat.getAmount()).to.equal(targetRev.priceInclVat.getAmount()));
+
+      // alcoholPercentage is DECIMAL(5,2): MariaDB rounds the seeded value on save, SQLite does not.
+      // Read back what the database actually stored instead of using the in-memory seed value.
+      const { alcoholPercentage } = await ProductRevision.findOne({
+        where: { product: { id: targetRev.product.id }, revision: targetRev.revision },
+      });
+      const storedAlcohol = Number(alcoholPercentage);
+      const [byAlcohol] = await ProductService.getProducts({
+        alcoholPercentage: storedAlcohol,
+      });
+      expect(byAlcohol).to.not.be.empty;
+      byAlcohol.forEach((r) => expect(Number(r.alcoholPercentage)).to.equal(storedAlcohol));
+    });
+    it('should filter products by boolean flags only when explicitly specified', async () => {
+      const [allRevs] = await ProductService.getProducts({});
+      const [featuredTrue] = await ProductService.getProducts({ featured: true });
+      const [featuredFalse] = await ProductService.getProducts({ featured: false });
+
+      featuredTrue.forEach((r) => expect(r.featured).to.be.true);
+      featuredFalse.forEach((r) => expect(r.featured).to.be.false);
+      expect(featuredTrue.length + featuredFalse.length).to.equal(allRevs.length);
+    });
+    it('should filter products by alcoholic boolean parameter', async () => {
+      const created = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'Non-Alcoholic Test Drink',
+        featured: false,
+        preferred: false,
+        priceList: true,
+        ownerId: ctx.users[0].id,
+        priceInclVat: {
+          amount: 100,
+          currency: 'EUR',
+          precision: 2,
+        },
+      });
+
+      try {
+        const [allRevs] = await ProductService.getProducts({});
+        const [alcoholicTrue] = await ProductService.getProducts({ alcoholic: true });
+        const [alcoholicFalse] = await ProductService.getProducts({ alcoholic: false });
+
+        expect(alcoholicTrue).to.not.be.empty;
+        expect(alcoholicFalse).to.not.be.empty;
+        alcoholicTrue.forEach((r) => expect(Number(r.alcoholPercentage)).to.be.greaterThan(0));
+        alcoholicFalse.forEach((r) => expect(Number(r.alcoholPercentage)).to.equal(0));
+        expect(alcoholicFalse.some((r) => r.productId === created.productId)).to.be.true;
+        expect(alcoholicTrue.some((r) => r.productId === created.productId)).to.be.false;
+        expect(alcoholicTrue.length + alcoholicFalse.length).to.equal(allRevs.length);
+
+        const [contradictory] = await ProductService.getProducts({
+          alcoholPercentage: 0,
+          alcoholic: true,
+        });
+        expect(contradictory).to.be.empty;
+      } finally {
+        await ProductRevision.delete({ productId: created.productId });
+        await Product.delete({ id: created.productId });
+      }
+    });
+    it('should parse product query filters correctly in parseGetProductFilters', () => {
+      const emptyReq = { query: {} } as unknown as RequestWithToken;
+      const emptyFilters = parseGetProductFilters(emptyReq);
+      expect(emptyFilters.alcoholic).to.be.undefined;
+      expect(emptyFilters.featured).to.be.undefined;
+      expect(emptyFilters.preferred).to.be.undefined;
+      expect(emptyFilters.priceList).to.be.undefined;
+      expect(emptyFilters.productName).to.be.undefined;
+
+      const req = {
+        query: {
+          productId: '5',
+          productRevision: '2',
+          ownerId: '3',
+          categoryId: '4',
+          categoryName: 'Drink',
+          vatGroupId: '1',
+          productName: 'Pils',
+          priceInclVat: '150',
+          alcoholPercentage: '5.2',
+          alcoholic: 'true',
+          featured: 'true',
+          preferred: 'false',
+          priceList: '1',
+        },
+      } as unknown as RequestWithToken;
+      const parsed = parseGetProductFilters(req);
+      expect(parsed.productId).to.equal(5);
+      expect(parsed.productRevision).to.equal(2);
+      expect(parsed.ownerId).to.equal(3);
+      expect(parsed.categoryId).to.equal(4);
+      expect(parsed.categoryName).to.equal('Drink');
+      expect(parsed.vatGroupId).to.equal(1);
+      expect(parsed.productName).to.equal('Pils');
+      expect(parsed.priceInclVat.getAmount()).to.equal(150);
+      expect(parsed.alcoholPercentage).to.equal(5.2);
+      expect(parsed.alcoholic).to.be.true;
+      expect(parsed.featured).to.be.true;
+      expect(parsed.preferred).to.be.false;
+      expect(parsed.priceList).to.be.true;
+
+      expect(() => parseGetProductFilters({
+        query: { productRevision: '2' },
+      } as unknown as RequestWithToken)).to.throw('Cannot filter on a revision, when there is no id given');
+
+      expect(() => parseGetProductFilters({
+        query: { productName: ['a', 'b'] },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      expect(() => parseGetProductFilters({
+        query: { productId: '1', productRevision: 'Infinity' },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      expect(() => parseGetProductFilters({
+        query: { productId: '1', productRevision: '1.5' },
+      } as unknown as RequestWithToken)).to.throw(TypeError);
+
+      const withoutOwner = parseGetProductFilters({
+        query: { ownerId: 'not-a-number', productName: 'Pils' },
+      } as unknown as RequestWithToken, { includeOwnerId: false });
+      expect(withoutOwner.ownerId).to.be.undefined;
+      expect(withoutOwner.productName).to.equal('Pils');
+    });
+    it('should not fall back to currentRevision when productRevision is 0', async () => {
+      const [revisions] = await ProductService.getProducts({
+        productId: ctx.products[0].id,
+        productRevision: 0,
+      });
+      expect(revisions).to.be.empty;
+    });
     it('should adhere to pagination', async () => {
       const take = 5;
       const skip = 3;
@@ -285,6 +468,7 @@ describe('ProductService', async (): Promise<void> => {
     it('should return all products involving a single user and its memberAuthenticator users', async () => {
       const usersOwningAProd = [...new Set(ctx.products.map((prod) => prod.owner))];
       const owner = usersOwningAProd[0];
+      const organ = usersOwningAProd.find((u) => u.type === UserType.ORGAN && u.id !== owner.id);
 
       // Sanity check
       const memberAuthenticators = await OrganMembership.find({
@@ -299,9 +483,9 @@ describe('ProductService', async (): Promise<void> => {
         expect(prod.owner.id).to.equal(owner.id);
       });
 
-      await new AuthenticationService().setMemberAuthenticator([owner], usersOwningAProd[1]);
+      await new AuthenticationService().setMemberAuthenticator([owner], organ);
 
-      const ownerIds = [owner, usersOwningAProd[1]].map((o) => o.id);
+      const ownerIds = [owner, organ].map((o) => o.id);
       [revisions] = await ProductService.getProducts({}, {}, owner);
       records = revisions.map((r) => ProductService.revisionToResponse(r));
       expect(records.length).to.be.greaterThan(originalLength);
@@ -428,7 +612,7 @@ describe('ProductService', async (): Promise<void> => {
       await ProductRevision.delete({ productId: product.id });
       await Product.delete({ id: product.id });
     });
-    it('should propagate to containers when a second update bumps the revision before the first propagates', async () => {
+    it('should propagate to containers that are more than one product revision behind', async () => {
       const containerRevisions = await ContainerRevision.find({
         relations: { products: true },
         withDeleted: true,
@@ -462,27 +646,14 @@ describe('ProductService', async (): Promise<void> => {
         },
       });
 
-      const original = ProductService.propagateProductUpdate.bind(ProductService);
-      let releaseA: () => void;
-      const gate = new Promise<void>((r) => { releaseA = r; });
-      let signalReached: () => void;
-      const reached = new Promise<void>((r) => { signalReached = r; });
-
-      // Pause the first propagation until the second update has fully completed.
+      // Skip the propagation of the first update, so the containers end up two product revisions behind.
       const stub = sinon.stub(ProductService, 'propagateProductUpdate');
       stub.callThrough();
-      stub.onFirstCall().callsFake(async (id: number) => {
-        signalReached();
-        await gate;
-        return original(id);
-      });
+      stub.onFirstCall().resolves();
 
       try {
-        const updateA = ProductService.updateProduct(update('Interleaved Product A'));
-        await reached;
+        await ProductService.updateProduct(update('Interleaved Product A'));
         await ProductService.updateProduct(update('Interleaved Product B'));
-        releaseA();
-        await updateA;
       } finally {
         stub.restore();
       }
@@ -496,7 +667,7 @@ describe('ProductService', async (): Promise<void> => {
       const productInContainer = currentContainer.products.find((p) => p.productId === product.productId);
       expect(productInContainer.revision).to.eq(base.currentRevision);
       expect(productInContainer.name).to.eq('Interleaved Product B');
-      // We update here by only 1 revision as we immediately get both product updates
+      // Only the second update propagated, so the container got one new revision
       expect(currentContainer.revision).to.eq(oldContainerRevisionNumber + 1);
       expect(currentContainer.products.map((p) => p.productId))
         .to.deep.equalInAnyOrder(containerRevision.products
@@ -660,6 +831,115 @@ describe('ProductService', async (): Promise<void> => {
     });
   });
 
+  describe('transactions', () => {
+    it('should roll back the product and container revisions when the point of sale propagation fails', async () => {
+      const ownerId = (await User.findOne({ where: { deleted: false } })).id;
+      const productRevision = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'Rollback product',
+        ownerId,
+        featured: false,
+        preferred: false,
+        priceList: false,
+        priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
+      });
+      const containerRev = await ContainerService.createContainer({
+        name: 'Rollback container', ownerId, products: [productRevision.productId], public: true,
+      });
+      const pos = await PointOfSaleService.createPointOfSale({
+        containers: [containerRev.containerId], name: 'Rollback POS', useAuthentication: true, ownerId,
+      });
+
+      const productBefore = await Product.findOne({ where: { id: productRevision.productId } });
+      const containerBefore = await Container.findOne({ where: { id: containerRev.containerId } });
+      const posBefore = await PointOfSale.findOne({ where: { id: pos.pointOfSaleId } });
+
+      // The second hop of the propagation fails.
+      const stub = sinon.stub(PointOfSaleService, 'updatePointOfSale').rejects(new Error('propagation failed'));
+      try {
+        await expect(ProductService.updateProduct({
+          id: productRevision.productId,
+          alcoholPercentage: 0,
+          category: 1,
+          vat: 1,
+          name: 'Rollback product update',
+          featured: false,
+          preferred: false,
+          priceList: false,
+          priceInclVat: { amount: 60, currency: 'EUR', precision: 2 },
+        })).to.eventually.be.rejectedWith('propagation failed');
+      } finally {
+        stub.restore();
+      }
+
+      const productAfter = await Product.findOne({ where: { id: productRevision.productId } });
+      const containerAfter = await Container.findOne({ where: { id: containerRev.containerId } });
+      const posAfter = await PointOfSale.findOne({ where: { id: pos.pointOfSaleId } });
+      expect(productAfter.currentRevision).to.equal(productBefore.currentRevision);
+      expect(containerAfter.currentRevision).to.equal(containerBefore.currentRevision);
+      expect(posAfter.currentRevision).to.equal(posBefore.currentRevision);
+      expect(await ProductRevision.count({ where: { productId: productRevision.productId } }))
+        .to.equal(productBefore.currentRevision);
+      expect(await ContainerRevision.count({ where: { containerId: containerRev.containerId } }))
+        .to.equal(containerBefore.currentRevision);
+
+      // Cleanup
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.pointOfSaleId });
+      await PointOfSale.delete({ id: pos.pointOfSaleId });
+      await ContainerRevision.delete({ containerId: containerRev.containerId });
+      await Container.delete({ id: containerRev.containerId });
+      await ProductRevision.delete({ productId: productRevision.productId });
+      await Product.delete({ id: productRevision.productId });
+    });
+    it('should not delete the product or revise any container when a later propagation fails', async () => {
+      const ownerId = (await User.findOne({ where: { deleted: false } })).id;
+      const productRevision = await ProductService.createProduct({
+        alcoholPercentage: 0,
+        category: 1,
+        vat: 1,
+        name: 'Rollback delete product',
+        ownerId,
+        featured: false,
+        preferred: false,
+        priceList: false,
+        priceInclVat: { amount: 50, currency: 'EUR', precision: 2 },
+      });
+      const containerA = await ContainerService.createContainer({
+        name: 'Rollback container A', ownerId, products: [productRevision.productId], public: true,
+      });
+      const containerB = await ContainerService.createContainer({
+        name: 'Rollback container B', ownerId, products: [productRevision.productId], public: true,
+      });
+
+      // The first container is revised, the second fails.
+      const stub = sinon.stub(ContainerService, 'updateContainer');
+      stub.callThrough();
+      stub.onSecondCall().rejects(new Error('propagation failed'));
+      try {
+        await expect(ProductService.deleteProduct(productRevision.productId))
+          .to.eventually.be.rejectedWith('propagation failed');
+      } finally {
+        stub.restore();
+      }
+      expect(stub.callCount).to.equal(2);
+
+      const dbProduct = await Product.findOne({ where: { id: productRevision.productId }, withDeleted: true });
+      expect(dbProduct.deletedAt).to.be.null;
+      for (const container of [containerA, containerB]) {
+        const base = await Container.findOne({ where: { id: container.containerId } });
+        expect(base.currentRevision).to.equal(container.revision);
+      }
+
+      // Cleanup
+      await ContainerRevision.delete({ containerId: In([containerA.containerId, containerB.containerId]) });
+      await Container.delete({ id: In([containerA.containerId, containerB.containerId]) });
+      await ProductRevision.delete({ productId: productRevision.productId });
+      await Product.delete({ id: productRevision.productId });
+    });
+  });
+
   describe('deleteProduct function', () => {
     it('should soft delete product and propagate to containers', async () => {
       const stub = sinon.stub(ContainerService, 'updateContainer').callsFake(async (params): Promise<ContainerRevision> => {
@@ -695,14 +975,16 @@ describe('ProductService', async (): Promise<void> => {
       for (let i = 0; i < stub.callCount; i += 1) {
         const call = stub.getCall(i);
         const container = containerRevisions[i];
-        expect(call.args).to.deep.equalInAnyOrder([{
+        // The second argument is the manager of the delete's transaction.
+        expect(call.args[1]).to.be.instanceOf(EntityManager);
+        expect(call.args[0]).to.deep.equalInAnyOrder({
           id: container.containerId,
           name: container.name,
           public: container.container.public,
           products: container.products
             .filter((p) => p.productId !== product.id)
             .map((p) => p.productId),
-        }]);
+        });
       }
       // Revert state
       await dbProduct.recover();

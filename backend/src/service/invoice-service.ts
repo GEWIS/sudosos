@@ -29,6 +29,7 @@ import {
   FindOptionsRelations,
   FindOptionsWhere,
   In,
+  IsNull,
   Raw,
 } from 'typeorm';
 import InvoiceStatus, { InvoiceState } from '../entity/invoices/invoice-status';
@@ -373,15 +374,15 @@ export default class InvoiceService extends WithManager {
   public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
     const user = await this.manager.findOne(User, { where: { id: userId } });
 
-    // Only load defaults for invoice users.
-    if (!user || user.type !== UserType.INVOICE) return undefined;
+    // Only load defaults for invoice and organ users.
+    if (!user || ![UserType.INVOICE, UserType.ORGAN].includes(user.type)) return undefined;
 
     const invoiceUser = await this.manager.findOne(InvoiceUser, { where: { userId }, relations: {
       user: true,
     } });
     if (!invoiceUser) return undefined;
 
-    const addressee = `${user.firstName} ${user.lastName}`;
+    const addressee = `${user.firstName} ${user.lastName}`.trim();
 
     const { city, country, postalCode, street } = invoiceUser;
     return {
@@ -417,28 +418,19 @@ export default class InvoiceService extends WithManager {
 
     const [tRecords] = await transactionService.getTransactions({ fromId: forId, fromDate, tillDate }, {});
     const tIds = tRecords.map((t) => t.id);
+    if (tIds.length === 0) return [];
+
     const paidByTerminal = new Set(tRecords.filter((t) => t.paidByTerminal).map((t) => t.id));
 
-
-    // TODO: Remove after TransactionService migration to `getOptions`
-    const relations: FindOptionsRelations<Transaction> = {
-      subTransactions: {
-        subTransactionRows: {
-          invoice: true,
-          product: {
-            vat: true,
-          },
-        },
-        container: true,
+    const transactions = await this.manager.find(Transaction, {
+      where: {
+        id: In(tIds),
+        subTransactions: { subTransactionRows: { invoiceId: IsNull() } },
       },
-      pointOfSale: true,
-    };
+      relations: TransactionService.getRelations(),
+      withDeleted: true,
+    });
 
-    const transactions = await this.manager.find(Transaction, { where: { id: In(tIds),
-      subTransactions: { subTransactionRows: { invoice: false } } },
-    relations,
-    withDeleted: true });
-    
     const response: Promise<TransactionResponse>[] = [];
     transactions.forEach((t) => response.push(
       transactionService.asTransactionResponse(t, undefined, undefined, paidByTerminal.has(t.id)),
@@ -455,20 +447,10 @@ export default class InvoiceService extends WithManager {
     : Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
-    const relations: FindOptionsRelations<Transaction> = {
-      subTransactions: {
-        subTransactionRows: {
-          invoice: true,
-          product: {
-            vat: true,
-          },
-        },
-        container: true,
-      },
-      pointOfSale: true,
-    };
-
-    const transactions = await this.manager.find(Transaction, { where: { id: In(transactionIDs) }, relations });
+    const transactions = await this.manager.find(Transaction, {
+      where: { id: In(transactionIDs) },
+      relations: TransactionService.getRelations({ includeInvoice: true }),
+    });
     if (transactions.length !== transactionIDs.length) throw new Error('Transaction not found');
 
     await this.checkIfInvoiced(transactions);
@@ -565,7 +547,7 @@ export default class InvoiceService extends WithManager {
       stateFilter.invoiceStatus = {
         // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: Raw((raw) => `${raw} = '${params.latestState}'`),
+        state: params.latestState,
       };
     }
 

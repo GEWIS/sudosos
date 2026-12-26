@@ -20,7 +20,6 @@ const t = i18n.global.t;
 export enum USER_TYPES {
   MEMBER = 'MEMBER',
   ORGAN = 'ORGAN',
-  VOUCHER = 'VOUCHER',
   LOCAL_USER = 'LOCAL_USER',
   LOCAL_ADMIN = 'LOCAL_ADMIN',
   INVOICE = 'INVOICE',
@@ -41,6 +40,7 @@ export const userUpsertSchema = yup.object({
 });
 
 export const editPasswordSchema = yup.object({
+  currentPassword: yup.string().required(),
   password: yup.string().required(),
   passwordConfirm: yup
     .string()
@@ -100,7 +100,6 @@ export const userTypes: Ref<Array<{ name: string; value: string }>> = ref([
   ...userTypesCreate.value,
   { name: 'MEMBER', value: USER_TYPES.MEMBER },
   { name: 'ORGAN', value: USER_TYPES.ORGAN },
-  { name: 'VOUCHER', value: USER_TYPES.VOUCHER },
   { name: 'INTEGRATION', value: USER_TYPES.INTEGRATION },
 ]);
 

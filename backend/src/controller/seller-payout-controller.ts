@@ -37,7 +37,9 @@ import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
 import { PdfUrlResponse } from './response/simple-file-response';
+import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
+import { InternalServerErrorResponse, SellerPayoutErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
 
 /**
@@ -46,6 +48,9 @@ import { asBoolean } from '../helpers/validators';
  * {@link internal/reports!SalesReportService | SalesReportService} at creation time, so
  * `GET /seller-payouts/<id>/report` re-runs the report live for drift detection and
  * `PATCH /seller-payouts/<id>` is the lever for reconciling once drift is found.
+ *
+ * Members of the requesting organ (Seller role) may read that organ's payouts, reports and
+ * PDFs; creating, updating, deleting and forcing a PDF re-render require the `all` relation.
  */
 export default class SellerPayoutController extends BaseController {
   private logger: Logger = log4js.getLogger('SellerPayoutController');
@@ -59,7 +64,7 @@ export default class SellerPayoutController extends BaseController {
     return {
       '/': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.returnAllSellerPayouts.bind(this),
         },
         POST: {
@@ -70,7 +75,7 @@ export default class SellerPayoutController extends BaseController {
       },
       '/:id(\\d+)': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.returnSingleSellerPayout.bind(this),
         },
         PATCH: {
@@ -85,13 +90,15 @@ export default class SellerPayoutController extends BaseController {
       },
       '/:id(\\d+)/report': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.getSellerPayoutReport.bind(this),
         },
       },
       '/:id(\\d+)/report/pdf': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*']),
+          // Forcing re-renders a stored PDF, so only those who can see all seller payouts may do it.
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get',
+            asBoolean(req.query.force) ? 'all' : await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
           handler: this.getSellerPayoutReportPdf.bind(this),
         },
       },
@@ -110,7 +117,8 @@ export default class SellerPayoutController extends BaseController {
    * @param {integer} take.query - Number of write-offs to return
    * @param {integer} skip.query - Number of write-offs to skip
    * @return {PaginatedSellerPayoutResponse} 200 - Requested seller payouts
-   * @return {string} 500 - Internal server error
+   * @return {SellerPayoutErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllSellerPayouts(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('seller_payout.list');
@@ -122,7 +130,7 @@ export default class SellerPayoutController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -134,7 +142,7 @@ export default class SellerPayoutController extends BaseController {
       res.json(toResponse(records.map(SellerPayoutService.asSellerPayoutResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('seller_payout.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -146,8 +154,8 @@ export default class SellerPayoutController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout that should be returned
    * @return {SellerPayoutResponse} 200 - Single seller payout with given ID
-   * @return {string} 404 - Seller payout not found
-   * @return {string} 500 - Internal server error
+   * @return {SellerPayoutErrorResponse} 404 - Seller payout not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSingleSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('seller_payout.get', { id: req.params.id });
@@ -157,14 +165,14 @@ export default class SellerPayoutController extends BaseController {
       const service = new SellerPayoutService();
       const [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId: id });
       if (!sellerPayout) {
-        res.status(404).json('Seller Payout not found.');
+        sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
 
       res.json(SellerPayoutService.asSellerPayoutResponse(sellerPayout));
     } catch (error) {
       this.logger.error('seller_payout.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -176,8 +184,8 @@ export default class SellerPayoutController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout that should be returned
    * @return {ReportResponse} 200 - The sales report that belongs to the given seller payout
-   * @return {string} 404 - SellerPayout not found.
-   * @return {string} 500 - Internal server error.
+   * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async getSellerPayoutReport(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -188,7 +196,7 @@ export default class SellerPayoutController extends BaseController {
       const service = new SellerPayoutService();
       const [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId });
       if (!sellerPayout) {
-        res.status(404).json('Seller Payout not found.');
+        sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
 
@@ -200,7 +208,7 @@ export default class SellerPayoutController extends BaseController {
       res.json(ReportService.reportToResponse(report));
     } catch (error) {
       this.logger.error('seller_payout.get_report.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -213,8 +221,9 @@ export default class SellerPayoutController extends BaseController {
    * @param {integer} id.path.required - ID of the seller payout that should be returned
    * @param {boolean} force.query - Force the generation of the PDF
    * @return {PdfUrlResponse} 200 - The requested report
-   * @return {string} 404 - SellerPayout not found.
-   * @return {string} 500 - Internal server error.
+   * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
+   * @return {SellerPayoutErrorResponse} 502 - PDF generation failed.
    */
   public async getSellerPayoutReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -226,7 +235,7 @@ export default class SellerPayoutController extends BaseController {
       const service = new SellerPayoutService();
       const [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId });
       if (!sellerPayout) {
-        res.status(404).json('Seller Payout not found.');
+        sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
 
@@ -235,10 +244,10 @@ export default class SellerPayoutController extends BaseController {
     } catch (error) {
       this.logger.error('seller_payout.get_report_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<SellerPayoutErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -250,8 +259,8 @@ export default class SellerPayoutController extends BaseController {
    * @security JWT
    * @param {CreateSellerPayoutRequest} request.body.required - New seller payout
    * @return {SellerPayoutResponse} 200 - The created seller payout
-   * @return {string} 400 - Validation error.
-   * @return {string} 500 - Internal server error.
+   * @return {SellerPayoutErrorResponse} 400 - Validation error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateSellerPayoutRequest;
@@ -260,30 +269,30 @@ export default class SellerPayoutController extends BaseController {
     try {
       const requestedBy = await User.findOne({ where: { id: body.requestedById, deleted: false } });
       if (!requestedBy) {
-        res.status(400).json('RequestedBy user not found.');
+        sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
         return;
       }
 
       const startDate = new Date(body.startDate);
       if (isNaN(startDate.getTime())) {
-        res.status(400).json('StartDate is not a valid date.');
+        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE', 'StartDate is not a valid date.');
         return;
       }
       const endDate = new Date(body.endDate);
       if (isNaN(endDate.getTime())) {
-        res.status(400).json('EndDate is not a valid date.');
+        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE', 'EndDate is not a valid date.');
         return;
       }
       if (startDate.getTime() > endDate.getTime()) {
-        res.status(400).json('EndDate cannot be before startDate.');
+        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'EndDate cannot be before startDate.');
         return;
       }
       if (startDate > new Date()) {
-        res.status(400).json('StartDate cannot be in the future.');
+        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'StartDate cannot be in the future.');
         return;
       }
       if (endDate > new Date()) {
-        res.status(400).json('EndDate cannot be in the future.');
+        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'EndDate cannot be in the future.');
         return;
       }
 
@@ -292,7 +301,7 @@ export default class SellerPayoutController extends BaseController {
         requestedById: requestedBy.id, fromDate: startDate, tillDate: endDate,
       });
       if (requestedByPayouts.length > 0) {
-        res.status(400).json(`New seller payout time window overlaps with the time windows of SellerPayouts ${requestedByPayouts.map((r) => `"${r.id}"`).join(', ')}.`);
+        sendError<SellerPayoutErrorResponse>(res, 400, 'OVERLAPPING_WINDOW', `New seller payout time window overlaps with the time windows of SellerPayouts ${requestedByPayouts.map((r) => `"${r.id}"`).join(', ')}.`);
         return;
       }
 
@@ -315,7 +324,7 @@ export default class SellerPayoutController extends BaseController {
       res.json(SellerPayoutService.asSellerPayoutResponse(payout));
     } catch (error) {
       this.logger.error('seller_payout.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -328,9 +337,9 @@ export default class SellerPayoutController extends BaseController {
    * @param {integer} id.path.required - ID of the seller payout that should be updated
    * @param {UpdateSellerPayoutRequest} request.body.required - Updated seller payout
    * @return {SellerPayoutResponse} 200 - The updated seller payout
-   * @return {string} 400 - Validation error.
-   * @return {string} 404 - Seller payout not found.
-   * @return {string} 500 - Internal server error.
+   * @return {ValidationResponse} 400 - Validation error.
+   * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async updateSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateSellerPayoutRequest;
@@ -342,7 +351,7 @@ export default class SellerPayoutController extends BaseController {
       const service = new SellerPayoutService();
       let [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId: sellerPayoutId });
       if (!sellerPayout) {
-        res.status(404).json('Seller Payout not found.');
+        sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
 
@@ -363,7 +372,7 @@ export default class SellerPayoutController extends BaseController {
       res.json(SellerPayoutService.asSellerPayoutResponse(sellerPayout));
     } catch (error) {
       this.logger.error('seller_payout.update.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -375,8 +384,8 @@ export default class SellerPayoutController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout that should be updated
    * @return {string} 204 - Success
-   * @return {string} 404 - Seller payout not found.
-   * @return {string} 500 - Internal server error.
+   * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async deleteSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -387,7 +396,7 @@ export default class SellerPayoutController extends BaseController {
       const service = new SellerPayoutService();
       let [[sellerPayout]] = await service.getSellerPayouts({ sellerPayoutId: sellerPayoutId });
       if (!sellerPayout) {
-        res.status(404).json('Seller Payout not found.');
+        sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
 
@@ -404,7 +413,26 @@ export default class SellerPayoutController extends BaseController {
       res.status(204).json(null);
     } catch (error) {
       this.logger.error('seller_payout.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
+  }
+
+  /**
+   * Determine the caller's relation to the requested seller payout(s).
+   * - `/:id` routes: 'organ' if the caller is a member of the payout's `requestedBy` organ.
+   * - `GET /`: 'organ' if the list is filtered on `requestedById` and the caller is a member
+   *   of that organ. An unfiltered list stays 'all'.
+   * @return 'organ' or 'all'
+   */
+  static async getRelation(req: RequestWithToken): Promise<string> {
+    if (req.params.id !== undefined) {
+      const [[payout]] = await new SellerPayoutService().getSellerPayouts({ sellerPayoutId: Number(req.params.id) });
+      if (payout && userTokenInOrgan(req, payout.requestedBy.id)) return 'organ';
+      return 'all';
+    }
+
+    const requestedById = Number(req.query.requestedById);
+    if (Number.isInteger(requestedById) && userTokenInOrgan(req, requestedById)) return 'organ';
+    return 'all';
   }
 }

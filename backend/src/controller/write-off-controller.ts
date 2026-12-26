@@ -40,6 +40,13 @@ import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { AppDataSource } from '../database/database';
+import { OpenDepositsError } from '../errors';
+import {
+  InternalServerErrorResponse,
+  OpenDepositsErrorResponse,
+  WriteOffErrorResponse,
+  sendError,
+} from './response/error-response';
 
 /**
  * Controller for the `/writeoffs` endpoints in the {@link write-offs | write-offs}
@@ -97,8 +104,8 @@ export default class WriteOffController extends BaseController {
    * @param {string} fromDate.query - Start date for selected write-offs (inclusive)
    * @param {string} tillDate.query - End date for selected write-offs (exclusive)
    * @return {PaginatedWriteOffResponse} 200 - All existing write-offs
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {WriteOffErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllWriteOffs(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('write_off.list');
@@ -110,7 +117,7 @@ export default class WriteOffController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<WriteOffErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -122,7 +129,7 @@ export default class WriteOffController extends BaseController {
       res.json(toResponse(writeOffs.map(WriteOffService.asWriteOffResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('write_off.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -134,7 +141,8 @@ export default class WriteOffController extends BaseController {
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
    * @security JWT
    * @return {WriteOffResponse} 200 - Single write off with given id
-   * @return {string} 404 - Nonexistent write off id
+   * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleWriteOff(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -145,14 +153,14 @@ export default class WriteOffController extends BaseController {
       const options = WriteOffService.getOptions({ writeOffId });
       const writeOff = await WriteOff.findOne({ ...options });
       if (!writeOff) {
-        res.status(404).json('Unknown write off ID.');
+        sendError<WriteOffErrorResponse>(res, 404, 'WRITE_OFF_NOT_FOUND', 'Unknown write off ID.');
         return;
       }
 
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
       this.logger.error('write_off.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -164,8 +172,10 @@ export default class WriteOffController extends BaseController {
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
    * @return {WriteOffResponse} 200 - The created write off.
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error.
+   * @return {WriteOffErrorResponse} 400 - Validation error
+   * @return {WriteOffErrorResponse} 404 - User not found
+   * @return {OpenDepositsErrorResponse} 409 - A Stripe deposit to the user is processing or paid but not yet credited (`DEPOSIT_PENDING`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as WriteOffRequest;
@@ -174,13 +184,13 @@ export default class WriteOffController extends BaseController {
     try {
       const user = await User.findOne({ where: { id: body.toId, deleted: false } });
       if (!user) {
-        res.status(404).json('User not found.');
+        sendError<WriteOffErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
         return;
       }
 
       const balance = await new BalanceService().getBalance(user.id);
       if (balance.amount.amount > 0) {
-        res.status(400).json('User has balance, cannot create write off');
+        sendError<WriteOffErrorResponse>(res, 400, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
         return;
       }
 
@@ -197,8 +207,12 @@ export default class WriteOffController extends BaseController {
 
       res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
+      if (error instanceof OpenDepositsError) {
+        sendError<OpenDepositsErrorResponse>(res, 409, 'DEPOSIT_PENDING', error.message);
+        return;
+      }
       this.logger.error('write_off.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -211,9 +225,9 @@ export default class WriteOffController extends BaseController {
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
    * @param {boolean} force.query - Whether to force regeneration of the pdf
    * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {string} 404 - Nonexistent write off id
-   * @return {string} 500 - Internal server error
-   * @return {string} 502 - PDF generation failed
+   * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {WriteOffErrorResponse} 502 - PDF generation failed
    */
   public async getWriteOffPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -226,7 +240,7 @@ export default class WriteOffController extends BaseController {
         transfer: true,
       } });
       if (!writeOff) {
-        res.status(404).json('Write Off not found.');
+        sendError<WriteOffErrorResponse>(res, 404, 'WRITE_OFF_NOT_FOUND', 'Write Off not found.');
         return;
       }
 
@@ -236,10 +250,10 @@ export default class WriteOffController extends BaseController {
     } catch (error) {
       this.logger.error('write_off.get_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<WriteOffErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

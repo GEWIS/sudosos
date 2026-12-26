@@ -37,7 +37,10 @@ import BannerImage from '../entity/file/banner-image';
 import Pdf from '../entity/file/pdf-file';
 import { AppDataSource } from '../database/database';
 import { EntityManager } from 'typeorm';
+import log4js from 'log4js';
 import Config from '../config';
+
+const logger = log4js.getLogger('FileService');
 
 /**
  *  Possible storage methods that can be used
@@ -100,7 +103,7 @@ export default class FileService {
   /**
    * Remove the given file from storage
    */
-  private async removeFile(file: BaseFile) {
+  public async removeFile(file: BaseFile): Promise<void> {
     await this.fileStorage.deleteFile(file);
   }
 
@@ -190,49 +193,92 @@ export default class FileService {
   }
 
   /**
-   * Upload an entity image to the given entity and replace the old one, if it exists
+   * Upload an entity image to the given entity and replace the old one, if it exists.
+   * The new file is written before the database is updated, and the old file is only removed after commit,
+   * so a storage or database failure keeps the existing image intact.
    */
   public async uploadEntityImage(
+    entity: Product, uploadedFile: UploadedFile, createdBy: User,
+  ): Promise<ProductImage>;
+  public async uploadEntityImage(
+    entity: Banner, uploadedFile: UploadedFile, createdBy: User,
+  ): Promise<BannerImage>;
+  public async uploadEntityImage(
     entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
-  ): Promise<ProductImage> {
-    let entityImage = entity.image;
-
-    if (entityImage == null) {
-      entityImage = Object.assign(new BaseFile(), {
-        downloadName: uploadedFile.name,
-        createdBy,
-        location: '',
-      });
-      await ProductImage.save(entityImage);
-    } else {
-      // If the file does exist, we first have to remove it from storage
-      await this.removeFile(entityImage);
-      // Storage derives the extension from the download name, so it must match the new file.
-      entityImage.downloadName = uploadedFile.name;
-    }
-    // Store the new file in storage.
-    entityImage = await this.createFile(entityImage, uploadedFile.data);
-
-    // Save the file name as the download name.
-    entityImage.downloadName = path.parse(entityImage.location).base;
-    // eslint-disable-next-line no-param-reassign
-    entity.image = entityImage;
+  ): Promise<ProductImage | BannerImage>;
+  public async uploadEntityImage(
+    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
+  ): Promise<ProductImage | BannerImage> {
+    let ImageType: typeof ProductImage | typeof BannerImage;
     if (entity instanceof Product) {
-      await ProductImage.save(entityImage);
+      ImageType = ProductImage;
     } else if (entity instanceof Banner) {
-      await BannerImage.save(entityImage);
+      ImageType = BannerImage;
     } else {
       throw new Error('Given entity is not a Product or a Banner');
     }
-    await entity.save();
-    return entityImage;
+
+    const old = entity.image;
+    // Storage derives the extension from the uploaded file name.
+    const location = await this.fileStorage.saveFile(uploadedFile.name, uploadedFile.data);
+    const nextImage = Object.assign(new ImageType(), { createdBy }, old, {
+      location,
+      downloadName: path.parse(location).base,
+    });
+
+    try {
+      await AppDataSource.transaction(async (manager) => {
+        await manager.save(ImageType, nextImage);
+        if (!old) {
+          // eslint-disable-next-line no-param-reassign
+          entity.image = nextImage;
+          await manager.save(entity.constructor as new () => Product | Banner, entity);
+        }
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-param-reassign
+      entity.image = old;
+      try {
+        await this.fileStorage.deleteFile(nextImage);
+      } catch (cleanupError) {
+        logger.warn('Failed to clean up uploaded entity image after database error', {
+          location: nextImage.location,
+          cleanupError,
+        });
+      }
+      throw error;
+    }
+
+    // eslint-disable-next-line no-param-reassign
+    entity.image = nextImage;
+
+    if (old && old.location && old.location !== nextImage.location) {
+      try {
+        await this.removeFile(old);
+      } catch (cleanupError) {
+        logger.warn('Failed to remove replaced entity image from storage', {
+          location: old.location,
+          cleanupError,
+        });
+      }
+    }
+
+    return nextImage;
   }
 
   /**
-   * Delete entity file from database
+   * Delete entity file from database and storage.
+   * Removes the database row before deleting the file so a DB failure cannot leave a dangling reference.
    */
   public async deleteEntityFile(entityFile: ProductImage | BannerImage) {
-    await this.removeFile(entityFile);
     await entityFile.remove();
+    try {
+      await this.removeFile(entityFile);
+    } catch (cleanupError) {
+      logger.warn('Failed to remove entity file from storage after database deletion', {
+        location: entityFile.location,
+        cleanupError,
+      });
+    }
   }
 }

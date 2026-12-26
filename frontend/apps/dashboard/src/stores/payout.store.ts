@@ -43,12 +43,14 @@ export const usePayoutStore = defineStore('payout', {
       q: { status?: string; fromDate?: string; tillDate?: string },
     ): Promise<PaginatedBasePayoutRequestResponse> {
       const { status, fromDate, tillDate } = q;
-      return apiService.payouts.getAllPayoutRequests({ status, fromDate, tillDate, take, skip }).then((res) => {
-        res.data.records.forEach((payout: BasePayoutRequestResponse) => {
-          this.payouts[payout.id] = payout;
+      return apiService.payouts
+        .getAllPayoutRequests({ status: status ? [status] : undefined, fromDate, tillDate, take, skip })
+        .then((res) => {
+          res.data.records.forEach((payout: BasePayoutRequestResponse) => {
+            this.payouts[payout.id] = payout;
+          });
+          return res.data;
         });
-        return res.data;
-      });
     },
     async fetchPayout(id: number): Promise<PayoutRequestResponse> {
       return apiService.payouts.getSinglePayoutRequest({ id }).then((res) => {
@@ -94,7 +96,7 @@ export const usePayoutStore = defineStore('payout', {
       });
     },
     async fetchPending(): Promise<number> {
-      return apiService.payouts.getAllPayoutRequests({ status: 'CREATED', take: 0, skip: 0 }).then((res) => {
+      return apiService.payouts.getAllPayoutRequests({ status: ['CREATED'], take: 0, skip: 0 }).then((res) => {
         this.pending = res.data._pagination.count;
         return this.pending;
       });

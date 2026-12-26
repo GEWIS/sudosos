@@ -26,4 +26,5 @@
 
 export { DeletedUserError } from './deleted-user-error';
 export { NotImplementedError } from './not-implemented-error';
+export { OpenDepositsError } from './open-deposits-error';
 export { PdfError } from './pdf-error';

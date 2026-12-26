@@ -18,6 +18,7 @@
  *  @license
  */
 
+import { escapeHtml } from './escape';
 import { createBasePdf } from './base.html';
 
 export interface IFineReportPdf {
@@ -37,7 +38,7 @@ export function createFineReportPdf(options: IFineReportPdf): string {
   const meta = `
     <div class="card">
       <h3>Report Period</h3>
-      <p>From ${options.fromDate} till ${options.toDate}</p>
+      <p>From ${escapeHtml(options.fromDate)} till ${escapeHtml(options.toDate)}</p>
     </div>
     <div class="card">
       <h3>Total</h3>
@@ -120,7 +121,7 @@ export function createFineReportPdf(options: IFineReportPdf): string {
     pageTitle: 'Fine Report PDF',
     headerTitle: 'Fine Report',
     headerRightTitle: 'Report Period',
-    headerRightSub: `${options.fromDate} - ${options.toDate}`,
+    headerRightSub: `${escapeHtml(options.fromDate)} - ${escapeHtml(options.toDate)}`,
     meta,
     details,
   });

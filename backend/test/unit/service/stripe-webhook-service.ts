@@ -53,7 +53,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
     users: User[],
     stripeDeposits: StripeDeposit[],
     terminalPayments: TerminalPayment[],
-    stripeWebhookService: StripeWebhookService,
     dineroTransformer: DineroTransformer,
   };
 
@@ -67,7 +66,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
     const { stripeDeposits } = await new DepositSeeder().seed(users);
     const { terminalPayments } = await new TerminalPaymentSeeder().seed(users);
 
-    const stripeWebhookService = new StripeWebhookService();
     const dineroTransformer = DineroTransformer.Instance;
 
     ctx = {
@@ -75,7 +73,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       users,
       stripeDeposits,
       terminalPayments,
-      stripeWebhookService,
       dineroTransformer,
     };
   });
@@ -87,6 +84,47 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
   afterEach(() => {
     stubs.forEach((stub) => stub.restore());
     stubs.splice(0, stubs.length);
+  });
+
+  it('rolls back a stale deposit settlement without replacing the original transfer', async () => {
+    const intent = await StripePaymentIntent.save({ stripeId: 'pi_stale_deposit', amount: ctx.dineroTransformer.from(2000) });
+    const deposit = await StripeDeposit.save({ stripePaymentIntent: intent, to: ctx.users[0] });
+    const service = new StripeService();
+    const first = await service.getPaymentIntent(intent.stripeId);
+    const stale = await service.getPaymentIntent(intent.stripeId);
+    const settle = (paymentIntent: StripePaymentIntent) => ctx.connection.transaction((manager) =>
+      new StripeService(manager).handleStripeDepositPaid(paymentIntent));
+
+    const before = await Transfer.count();
+    await settle(first);
+    const original = await StripeService.getStripeDeposit(deposit.id, { transfer: true });
+    await expect(settle(stale)).to.be.rejectedWith('Deposit already settled');
+
+    const reloaded = await StripeService.getStripeDeposit(deposit.id, { transfer: true });
+    expect(reloaded.transfer.id).to.equal(original.transfer.id);
+    expect(await Transfer.count()).to.equal(before + 1);
+  });
+
+  it('credits a deposit that settles after its recipient was deleted and flags it for a refund', async () => {
+    const recipient = await User.save({
+      firstName: 'Late', lastName: 'Credit', type: UserType.MEMBER, active: false, deleted: true,
+    } as User);
+    const intent = await StripePaymentIntent.save({ stripeId: 'pi_deleted_recipient', amount: ctx.dineroTransformer.from(1500) });
+    const deposit = await StripeDeposit.save({ stripePaymentIntent: intent, to: recipient });
+
+    const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeService'));
+    const errorStub = sinon.stub(loggerProto, 'error');
+    stubs.push(errorStub);
+
+    await AppDataSource.manager.transaction((manager) => new StripeWebhookService(manager)
+      .createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED));
+
+    const settled = await StripeService.getStripeDeposit(deposit.id, { transfer: true });
+    expect(settled.transfer.toId).to.equal(recipient.id);
+    expect(settled.transfer.amountInclVat.getAmount()).to.equal(1500);
+    expect(errorStub).to.have.been.calledWith('stripe_deposit.deleted_recipient', sinon.match({
+      depositId: deposit.id, userId: recipient.id, transferId: settled.transfer.id,
+    }));
   });
 
   describe('createNewPaymentIntentStatus', () => {
@@ -200,14 +238,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
         .to.eventually.be.rejectedWith(`Status ${state} already exists.`);
     });
-    it('should not create "SUCCEEDED" state when "FAILED" already exists', async () => {
-      const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
-        .some((s) => s.state === StripePaymentIntentState.FAILED)))[0];
-      const state = StripePaymentIntentState.SUCCEEDED;
-
-      await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
-        .to.eventually.be.rejectedWith('Cannot create status SUCCEEDED, because FAILED already exists');
-    });
     it('should not create "SUCCEEDED" state when "CANCELLED" already exists', async () => {
       const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
         .some((s) => s.state === StripePaymentIntentState.CANCELLED)))[0];
@@ -216,14 +246,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
         .to.eventually.be.rejectedWith('Cannot create status SUCCEEDED, because CANCELLED already exists');
     });
-    it('should not create "FAILED" state when "SUCCEEDED" already exists', async () => {
-      const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
-        .some((s) => s.state === StripePaymentIntentState.SUCCEEDED)))[0];
-      const state = StripePaymentIntentState.FAILED;
-
-      await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
-        .to.eventually.be.rejectedWith('Cannot create status FAILED, because SUCCEEDED already exists');
-    });
     it('should not create "CANCELLED" state when "SUCCEEDED" already exists', async () => {
       const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
         .some((s) => s.state === StripePaymentIntentState.SUCCEEDED)))[0];
@@ -231,14 +253,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
 
       await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
         .to.eventually.be.rejectedWith('Cannot create status CANCELLED, because SUCCEEDED already exists');
-    });
-    it('should not create "CANCELLED" state when "FAILED" already exists', async () => {
-      const deposit = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses
-        .some((s) => s.state === StripePaymentIntentState.FAILED)))[0];
-      const state = StripePaymentIntentState.CANCELLED;
-
-      await expect(AppDataSource.manager.transaction(async (manager) => new StripeWebhookService(manager).createNewPaymentIntentStatus(deposit.stripePaymentIntent.id, state)))
-        .to.eventually.be.rejectedWith('Cannot create status CANCELLED, because FAILED already exists');
     });
     it('should throw when paymentIntent does not exist', async () => {
       const id = ctx.stripeDeposits.length + ctx.terminalPayments.length + 100;
@@ -290,6 +304,11 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
   });
 
   describe('handleWebhookEvent', async () => {
+    const handleWebhookEvent = (event: Stripe.Event) => AppDataSource.manager.transaction(async (manager) => {
+      const intent = await new StripeService(manager).getPaymentIntent((event.data.object as Stripe.PaymentIntent).id);
+      await new StripeWebhookService(manager).handleWebhookEvent(event, intent);
+    });
+
     const testHandleWebhookEvent = async (id: number, state: StripePaymentIntentState) => {
       const beforeStripeDeposit = await StripeService.getStripeDeposit(id);
 
@@ -328,7 +347,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         },
       } as Stripe.Event;
 
-      await expect(ctx.stripeWebhookService.handleWebhookEvent(event)).to.eventually.be.fulfilled;
+      await expect(handleWebhookEvent(event)).to.eventually.be.fulfilled;
 
       const afterStripeDeposit = await StripeService.getStripeDeposit(id);
       expect(afterStripeDeposit.stripePaymentIntent.paymentIntentStatuses.length)
@@ -345,16 +364,87 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await testHandleWebhookEvent(id, StripePaymentIntentState.PROCESSING);
     });
     it('should correctly handle payment_intent.succeeded', async () => {
-      const { id } = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses.length === 2))[2];
+      const { id } = ctx.stripeDeposits.filter((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses.length === 2)[1];
       await testHandleWebhookEvent(id, StripePaymentIntentState.SUCCEEDED);
     });
     it('should correctly handle payment_intent.payment_failed', async () => {
-      const { id } = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses.length === 2))[3];
+      const { id } = ctx.stripeDeposits.filter((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses.length === 2)[2];
       await testHandleWebhookEvent(id, StripePaymentIntentState.FAILED);
     });
     it('should correctly handle payment_intent.payment_cancelled', async () => {
       const { id } = (ctx.stripeDeposits.filter((d) => d.stripePaymentIntent.paymentIntentStatuses.length === 1))[3];
       await testHandleWebhookEvent(id, StripePaymentIntentState.CANCELLED);
+    });
+    describe('after a failed attempt on the same intent', () => {
+      let sequence = 0;
+      const seedDeposit = async (states: StripePaymentIntentState[], transfer?: Transfer) => {
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId: `pi_retry_${sequence++}`,
+          amount: ctx.dineroTransformer.from(2500),
+          paymentIntentStatuses: states.map((state) => ({ state })),
+        });
+        return StripeDeposit.save({ to: ctx.users[0], stripePaymentIntent, transfer });
+      };
+      const event = (type: string, deposit: StripeDeposit) => ({
+        type,
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: deposit.stripePaymentIntent.stripeId } as any },
+      } as Stripe.Event);
+      const states = async (id: number) => (await StripeService.getStripeDeposit(id))
+        .stripePaymentIntent.paymentIntentStatuses.map((s) => s.state).sort();
+
+      it('credits a later success', async () => {
+        const deposit = await seedDeposit([StripePaymentIntentState.CREATED, StripePaymentIntentState.FAILED]);
+
+        await expect(handleWebhookEvent(event('payment_intent.succeeded', deposit))).to.eventually.be.fulfilled;
+
+        const settled = await StripeService.getStripeDeposit(deposit.id, { transfer: { to: true }, to: true });
+        expect(settled.transfer, 'the success is credited').to.not.be.null;
+        expect(settled.transfer.to.id).to.equal(ctx.users[0].id);
+        expect(ctx.dineroTransformer.to(settled.transfer.amountInclVat)).to.equal(2500);
+        expect(await states(deposit.id)).to.deep.equal([
+          StripePaymentIntentState.CREATED, StripePaymentIntentState.SUCCEEDED, StripePaymentIntentState.FAILED,
+        ]);
+        expect(StripeService.asStripeDepositReceiptResponse(settled).status).to.equal('POSTED');
+      });
+
+      it('credits a success only once when it is delivered again', async () => {
+        const deposit = await seedDeposit([StripePaymentIntentState.FAILED]);
+        const before = await Transfer.count();
+
+        await handleWebhookEvent(event('payment_intent.succeeded', deposit));
+        await handleWebhookEvent(event('payment_intent.succeeded', deposit));
+
+        expect(await Transfer.count()).to.equal(before + 1);
+      });
+
+      it('records a failure delivered after the success without touching the credit', async () => {
+        const deposit = await seedDeposit([StripePaymentIntentState.PROCESSING]);
+        await handleWebhookEvent(event('payment_intent.succeeded', deposit));
+        const { transfer } = await StripeService.getStripeDeposit(deposit.id, { transfer: true });
+        const before = await Transfer.count();
+
+        await expect(handleWebhookEvent(event('payment_intent.payment_failed', deposit))).to.eventually.be.fulfilled;
+
+        const after = await StripeService.getStripeDeposit(deposit.id, { transfer: true, to: true });
+        expect(after.transfer.id).to.equal(transfer.id);
+        expect(await Transfer.count()).to.equal(before);
+        expect(await states(deposit.id)).to.include(StripePaymentIntentState.FAILED);
+        expect(StripeService.asStripeDepositReceiptResponse(after).status).to.equal('POSTED');
+      });
+
+      it('records a later cancellation', async () => {
+        const deposit = await seedDeposit([StripePaymentIntentState.FAILED]);
+
+        await expect(handleWebhookEvent(event('payment_intent.canceled', deposit))).to.eventually.be.fulfilled;
+
+        const after = await StripeService.getStripeDeposit(deposit.id, { transfer: true, to: true });
+        expect(after.transfer).to.be.null;
+        expect(await states(deposit.id)).to.deep.equal([
+          StripePaymentIntentState.FAILED, StripePaymentIntentState.CANCELLED,
+        ]);
+        expect(StripeService.asStripeDepositReceiptResponse(after).status).to.equal('CANCELLED');
+      });
     });
     it('should correctly do nothing when type is not listed', async () => {
       const { id } = ctx.stripeDeposits[ctx.stripeDeposits.length - 1];
@@ -370,7 +460,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         },
       } as unknown as Stripe.Event;
 
-      await expect(ctx.stripeWebhookService.handleWebhookEvent(event)).to.be.eventually.fulfilled;
+      await expect(handleWebhookEvent(event)).to.be.eventually.fulfilled;
       const afterStripeDeposit = await StripeService.getStripeDeposit(id);
 
       expect(afterStripeDeposit.stripePaymentIntent.paymentIntentStatuses.length)
@@ -396,7 +486,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeController'));
       const errorStub = sinon.stub(loggerProto, 'error');
       try {
-        await expect(ctx.stripeWebhookService.handleWebhookEvent(event)).to.eventually.be.fulfilled;
+        await expect(handleWebhookEvent(event)).to.eventually.be.fulfilled;
 
         expect(errorStub).to.have.been.called;
         const loggedError = errorStub.getCalls()

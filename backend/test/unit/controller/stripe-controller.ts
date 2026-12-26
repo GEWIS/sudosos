@@ -94,7 +94,8 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       tosRequired: true,
     });
 
-    const { stripeDeposits } = await new DepositSeeder().seed([localUser, adminUser]);
+    // Only for the admin: open deposits of the local user would count against its balance cap.
+    const { stripeDeposits } = await new DepositSeeder().seed([adminUser]);
 
     // start app
     const app = express();
@@ -200,7 +201,8 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
 
       expect(res.status).to.equal(422);
       expect(res.body).to.deep.equal({
-        error: 'Top-up amount is too low',
+        code: 'AMOUNT_TOO_LOW',
+        message: 'Top-up amount is too low.',
       });
     });
     it('should return an HTTP 422 if deposit request amount is too high', async () => {
@@ -211,7 +213,8 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
 
       expect(res.status).to.equal(422);
       expect(res.body).to.deep.equal({
-        error: 'Top-up amount is too high',
+        code: 'AMOUNT_TOO_HIGH',
+        message: 'Top-up amount is too high.',
       });
     });
     it('should return an HTTP 401 if no Bearer token provided', async () => {

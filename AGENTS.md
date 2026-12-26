@@ -33,7 +33,7 @@ SudoSOS is GEWIS' point-of-sale and internal financial system. It records purcha
 
 SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code and explore ideas, but comments, issues, and PR descriptions must be in the contributor's own voice, and every contribution must be understood by the contributor. For agents this means:
 
-- **Never post prose under the user's name.** Do not write or post PR descriptions, issue bodies, review replies, or other GitHub comments on the user's behalf. When opening a PR, fill in the title and checklist structure only and leave the description for the user. If the user asks for help, give notes in chat that they rewrite themselves.
+- **Never post prose under the user's name.** Do not write or post PR descriptions (`# Description`), issue bodies, review replies, or other GitHub comments on the user's behalf. When opening a PR, fill in the title, checklist structure, and optionally the collapsed `<details><summary>AI summary (optional)</summary>` block in `.github/PULL_REQUEST_TEMPLATE.md` with concise factual notes (what changed, key files, verification run). Always leave `# Description` for the user to write in their own voice. If the user asks for help, give notes in chat that they rewrite themselves.
 - **Never tick the AI Contribution Policy checkbox** in the PR template or issue forms. Only the contributor can confirm they followed the policy.
 - **Keep the contributor able to explain the change.** After making changes, say what changed and why, and call out non-obvious decisions, so the contributor can review and own them.
 

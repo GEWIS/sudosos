@@ -38,6 +38,8 @@ import BalanceService from '../service/balance-service';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { PdfError } from '../errors';
 import { asBoolean } from '../helpers/validators';
+import { getRequestBody } from '../helpers/request-body';
+import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -66,7 +68,8 @@ export default class PayoutRequestController extends BaseController {
           handler: this.returnAllPayoutRequests.bind(this),
         },
         POST: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'create', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
+          body: { modelName: 'PayoutRequestRequest' },
+          policy: async (req) => this.roleManager.can(req.token.roles, 'create', PayoutRequestController.postRelation(req), 'PayoutRequest', ['*']),
           handler: this.createPayoutRequest.bind(this),
         },
       },
@@ -86,6 +89,7 @@ export default class PayoutRequestController extends BaseController {
       },
       '/:id(\\d+)/status': {
         POST: {
+          body: { modelName: 'PayoutRequestStatusRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
           handler: this.updatePayoutRequestStatus.bind(this),
         },
@@ -93,17 +97,20 @@ export default class PayoutRequestController extends BaseController {
     };
   }
 
-  static async getRelation(req: RequestWithToken): Promise<string> {
-    if (req.body.forId != null) {
-      if (req.body.forId == req.token.user.id) {
-        return 'own';
-      } else {
-        return 'all';
-      }
-    }
+  /**
+   * Relation for creating a payout request, based on the requester in the body.
+   */
+  static postRelation(req: RequestWithToken): string {
+    const body = getRequestBody<PayoutRequestRequest>(req);
+    return body.forId === req.token.user.id ? 'own' : 'all';
+  }
 
-    const { id } = req.params;
-    const payoutRequest = await PayoutRequest.findOne({ where: { id: parseInt(id, 10) }, relations: {
+  /**
+   * Relation for an existing payout request, based only on the `:id` in the path.
+   */
+  static async getRelation(req: RequestWithToken): Promise<string> {
+    const id = parseInt(req.params.id, 10);
+    const payoutRequest = await PayoutRequest.findOne({ where: { id }, relations: {
       requestedBy: true,
     } });
     return (payoutRequest != null && payoutRequest.requestedBy.id === req.token.user.id) ? 'own' : 'all';
@@ -119,14 +126,12 @@ export default class PayoutRequestController extends BaseController {
    * @param {integer | Array<integer>} approvedById.query - ID of user(s) who approved a payout
    * @param {string} fromDate.query - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {string} status.query - Status of the payout requests (OR relation)
-   * @array
-   * @items.type {string}
+   * @param {Array<string>} status.query - Status of the payout requests (OR relation)
    * @param {integer} take.query - How many payout requests the endpoint should return
    * @param {integer} skip.query - How many payout requests should be skipped (for pagination)
    * @return {PaginatedBasePayoutRequestResponse} 200 - All existing payout requests
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {PayoutRequestErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPayoutRequests(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payout_request.list');
@@ -137,7 +142,7 @@ export default class PayoutRequestController extends BaseController {
       filters = parseGetPayoutRequestsFilters(req);
       pagination = parseRequestPagination(req);
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -146,7 +151,7 @@ export default class PayoutRequestController extends BaseController {
       const records = data.map((o) => PayoutRequestService.asBasePayoutRequestResponse(o));
       res.status(200).json(toResponse(records, count, pagination));
     } catch (e) {
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.list.failed', e);
     }
   }
@@ -159,7 +164,8 @@ export default class PayoutRequestController extends BaseController {
    * @param {integer} id.path.required - The ID of the payout request object that should be returned
    * @security JWT
    * @return {PayoutRequestResponse} 200 - Single payout request with given id
-   * @return {string} 404 - Nonexistent payout request id
+   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -170,13 +176,13 @@ export default class PayoutRequestController extends BaseController {
       payoutRequest = await PayoutRequestService
         .getSinglePayoutRequest(parseInt(parameters.id, 10));
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.get.failed', e);
       return;
     }
 
     if (payoutRequest === undefined) {
-      res.status(404).json('Unknown payout request ID.');
+      sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
       return;
     }
 
@@ -191,8 +197,9 @@ export default class PayoutRequestController extends BaseController {
    * @param {PayoutRequestRequest} request.body.required - New payout request
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The created payout request.
-   * @return {string} 400 - Validation error
-   * @return {string} 400 - User does not exist
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {PayoutRequestErrorResponse} 400 - Validation error or user does not exist
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as PayoutRequestRequest;
@@ -201,13 +208,13 @@ export default class PayoutRequestController extends BaseController {
     try {
       const user = await User.findOne({ where: { id: body.forId } });
       if (!user) {
-        res.status(400).json('Unknown user ID.');
+        sendError<PayoutRequestErrorResponse>(res, 400, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
 
       const balance = await new BalanceService().getBalance(user.id);
       if (balance.amount.amount < body.amount.amount) {
-        res.status(400).json('Insufficient balance.');
+        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
 
@@ -222,7 +229,7 @@ export default class PayoutRequestController extends BaseController {
 
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.create.failed', e);
     }
   }
@@ -236,8 +243,11 @@ export default class PayoutRequestController extends BaseController {
    * @param {PayoutRequestStatusRequest} request.body.required - New state of payout request
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Nonexistent payout request id
+   * @return {ValidationResponse} 400 - Validation error
+   * @return {PayoutRequestErrorResponse} 400 - Validation error
+   * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
+   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updatePayoutRequestStatus(req: RequestWithToken, res: Response): Promise<void> {
     const parameters = req.params;
@@ -251,31 +261,31 @@ export default class PayoutRequestController extends BaseController {
     try {
       payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.update_status.failed', e);
       return;
     }
 
     if (payoutRequest === undefined) {
-      res.status(404).json('Unknown payout request ID.');
+      sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
       return;
     }
 
     // Everyone can cancel their own payout requests, but only admins can update to other states.
     if (body.state !== PayoutRequestState.CANCELLED) {
-      if (!this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*'])) {
-        res.status(403).send('You can only cancel your own payout requests.');
+      if (!(await this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*']))) {
+        sendError<PayoutRequestErrorResponse>(res, 403, 'FORBIDDEN_STATE_CHANGE', 'You can only cancel your own payout requests.');
         return;
       }
     } else if (payoutRequest.requestedBy.id !== req.token.user.id) {
-      res.status(403).send('You can only cancel your own payout requests.');
+      sendError<PayoutRequestErrorResponse>(res, 403, 'FORBIDDEN_STATE_CHANGE', 'You can only cancel your own payout requests.');
       return;
     }
 
     if (body.state === PayoutRequestState.APPROVED) {
       const balance = await new BalanceService().getBalance(payoutRequest.requestedBy.id);
       if (balance.amount.amount < payoutRequest.amount.getAmount()) {
-        res.status(400).json('Insufficient balance.');
+        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
     }
@@ -284,7 +294,7 @@ export default class PayoutRequestController extends BaseController {
     try {
       await PayoutRequestService.canUpdateStatus(id, body.state);
     } catch (e) {
-      res.status(400).json(e);
+      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_STATE_TRANSITION', e instanceof Error ? e.message : String(e));
       return;
     }
 
@@ -305,7 +315,7 @@ export default class PayoutRequestController extends BaseController {
 
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {
-      res.status(500).send();
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.update_status.failed', e);
     }
   }
@@ -320,9 +330,9 @@ export default class PayoutRequestController extends BaseController {
    * @param {integer} id.path.required - The ID of the payout request object that should be returned
    * @param {boolean} force.query - Whether to force regeneration of the pdf
    * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {string} 404 - Nonexistent payout request id
-   * @return {string} 500 - Internal server error
-   * @return {string} 502 - PDF generation failed
+   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {PayoutRequestErrorResponse} 502 - PDF generation failed
    */
   public async getPayoutRequestPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -337,7 +347,7 @@ export default class PayoutRequestController extends BaseController {
         payoutRequestStatus: true,
       } });
       if (!payoutRequest) {
-        res.status(404).json('Unknown payout request ID.');
+        sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
         return;
       }
 
@@ -347,10 +357,10 @@ export default class PayoutRequestController extends BaseController {
     } catch (error) {
       this.logger.error('payout_request.get_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<PayoutRequestErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

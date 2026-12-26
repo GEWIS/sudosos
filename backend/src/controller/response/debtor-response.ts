@@ -64,10 +64,16 @@ export interface FineReportResponse {
  * @typedef {allOf|BaseResponse} FineResponse
  * @property {DineroObjectResponse} amount.required - Fine amount
  * @property {BaseUserResponse} user.required - User that got the fine
+ * @property {integer} fineHandoutEventId - ID of the fine handout round that created this fine
+ * @property {string} referenceDate - Reference date of the fine handout round
+ * @property {DineroObjectResponse} referenceBalance - The user's balance on the reference date, which determined the fine. Absent for older fines whose balance is unknown.
  */
 export interface FineResponse extends BaseResponse {
   amount: DineroObjectResponse;
   user: BaseUserResponse;
+  fineHandoutEventId?: number;
+  referenceDate?: string;
+  referenceBalance?: DineroObjectResponse;
 }
 
 /**

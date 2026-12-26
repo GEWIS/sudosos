@@ -24,7 +24,7 @@
  * @module transactions
  */
 
-import { EntityManager, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
 import dinero from 'dinero.js';
 import { RequestWithToken } from '../middleware/token-middleware';
 import {
@@ -41,7 +41,6 @@ import {
   parsePOSToBasePOS,
   parseProductToBaseResponse,
   parseUserToBaseResponse,
-  parseVatGroupToResponse,
 } from '../helpers/revision-to-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import WebSocketService from './websocket-service';
@@ -56,34 +55,24 @@ import TermsOfServiceService from './terms-of-service-service';
 import ContainerRevision from '../entity/container/container-revision';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import OrganMembership from '../entity/organ/organ-membership';
+import AssignedRole from '../entity/rbac/assigned-role';
+import RoleUserType from '../entity/rbac/role-user-type';
+import { SELLER_ROLE } from '../rbac/default-roles';
 import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
-import { asBoolean, asDate, asNumber } from '../helpers/validators';
+import { asDate, asNumber } from '../helpers/validators';
 import { maxPagination, PaginationParameters } from '../helpers/pagination';
 import { toMySQLString, utcToDate } from '../helpers/timestamps';
-import {
-  TransactionReport,
-  TransactionReportCategoryEntryResponse,
-  TransactionReportData,
-  TransactionReportDataResponse,
-  TransactionReportEntryResponse,
-  TransactionReportResponse,
-  TransactionReportVatEntryResponse,
-} from '../controller/response/transaction-report-response';
-import {
-  collectProductsByCategory,
-  collectProductsByRevision,
-  collectProductsByVat,
-  reduceMapToCategoryEntries,
-  reduceMapToReportEntries,
-  reduceMapToVatEntries,
-} from '../helpers/transaction-mapper';
-import ProductCategoryService from './product-category-service';
 import WithManager from '../database/with-manager';
 import ProductService from './product-service';
 import { convertToPositional } from '../helpers/params';
+import {
+  FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
+} from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
 
@@ -92,7 +81,6 @@ export interface TransactionFilterParameters {
   fromId?: number,
   createdById?: number,
   toId?: number,
-  exclusiveToId?: boolean,
   pointOfSaleId?: number,
   pointOfSaleRevision?: number,
   containerId?: number,
@@ -105,6 +93,14 @@ export interface TransactionFilterParameters {
   excludeById?: number,
   excludeFromId?: number,
 }
+
+/**
+ * Reason why {@link TransactionService.verifyTransaction} rejected a transaction due to
+ * point-of-sale authorization rules.
+ */
+export type TransactionVerificationFailureReason =
+  | 'POS_REQUIRES_AUTHENTICATION'
+  | 'NOT_POS_CASHIER';
 
 /**
  * Context object to cache loaded entities and calculated values during transaction processing
@@ -126,12 +122,10 @@ export function parseGetTransactionsFilters(req: RequestWithToken): TransactionF
   }
 
   const filters: TransactionFilterParameters = {
-    // TODO Make this work on arrays
-    transactionId: asNumber(req.query.transactionId),
+    transactionId: QueryFilter.extractUndefinedNumberOrArray(req.query.transactionId),
     fromId: asNumber(req.query.fromId),
     createdById: asNumber(req.query.createdById),
     toId: asNumber(req.query.toId),
-    exclusiveToId: req.query.exclusiveToId ? asBoolean(req.query.exclusiveToId) : true,
     pointOfSaleId: asNumber(req.query.pointOfSaleId),
     pointOfSaleRevision: asNumber(req.query.pointOfSaleRevision),
     containerId: asNumber(req.query.containerId),
@@ -354,15 +348,142 @@ export default class TransactionService extends WithManager {
 
 
   /**
+   * Returns whether a user is allowed to ring up purchases for other users on the given POS.
+   * Owners, the POS's dedicated account, members of the owning organ, and users holding any
+   * of the POS's `cashierRoles` are authorized.
+   */
+  private async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
+    if (user.id === pos.owner.id) {
+      return true;
+    }
+
+    if (pos.user && user.id === pos.user.id) {
+      return true;
+    }
+
+    const organMembership = await this.manager.findOne(OrganMembership, {
+      where: { organId: pos.owner.id, userId: user.id },
+    });
+    if (organMembership) {
+      return true;
+    }
+
+    if (!pos.cashierRoles || pos.cashierRoles.length === 0) {
+      return false;
+    }
+
+    const cashierRoleIds = pos.cashierRoles.map((role) => role.id);
+    const assignedRole = await this.manager.findOne(AssignedRole, {
+      where: { userId: user.id, roleId: In(cashierRoleIds) },
+    });
+    if (assignedRole) {
+      return true;
+    }
+
+    const roleUserType = await this.manager.findOne(RoleUserType, {
+      where: { userType: user.type, roleId: In(cashierRoleIds) },
+    });
+    if (roleUserType) {
+      return true;
+    }
+
+    if (pos.cashierRoles.some((role) => role.systemDefault && role.name === SELLER_ROLE)) {
+      const anyOrganMembership = await this.manager.findOne(OrganMembership, {
+        where: { userId: user.id, organ: { deleted: false, type: UserType.ORGAN } },
+      });
+      if (anyOrganMembership) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Verifies `PointOfSale.useAuthentication` and `PointOfSale.cashierRoles` rules for a
+   * transaction creation or validation request.
+   *
+   * On `useAuthentication: true` POSs, non-self purchases require authentication bound to
+   * that POS (`posTokenPosId === pointOfSale.pointOfSaleId`) with `createdBy === actor.id`
+   * (so authenticated `AuthorizedBuyer`s can still buy on another user's or organ's name),
+   * or the POS's dedicated account / `LOCAL_ADMIN`.
+   *
+   * On `useAuthentication: false` POSs, non-self purchases require `isAuthorizedForPos`.
+   */
+  private async verifyPosAuthorization(
+    pointOfSale: PointOfSaleRevision,
+    fromId: number,
+    createdById: number,
+    context: TransactionContext,
+    actor?: User,
+    posTokenPosId?: number,
+  ): Promise<{ allowed: boolean; reason?: TransactionVerificationFailureReason }> {
+    const dbActor = actor
+      ? (context.users.get(actor.id) ?? await this.manager.findOne(User, { where: { id: actor.id } }))
+      : undefined;
+
+    if (actor && !dbActor) {
+      return {
+        allowed: false,
+        reason: pointOfSale.useAuthentication ? 'POS_REQUIRES_AUTHENTICATION' : 'NOT_POS_CASHIER',
+      };
+    }
+
+    if (dbActor?.type === UserType.LOCAL_ADMIN) {
+      return { allowed: true };
+    }
+
+    const isSelfPurchase = dbActor
+      ? dbActor.id === fromId && fromId === createdById
+      : fromId === createdById;
+
+    if (isSelfPurchase) {
+      return { allowed: true };
+    }
+
+    if (pointOfSale.useAuthentication) {
+      const hasMatchingPosToken = posTokenPosId !== undefined
+        && posTokenPosId === pointOfSale.pointOfSaleId
+        && dbActor !== undefined
+        && dbActor.id === createdById;
+      const isDedicatedPosUser = dbActor !== undefined
+        && pointOfSale.pointOfSale.user !== undefined
+        && pointOfSale.pointOfSale.user !== null
+        && dbActor.id === pointOfSale.pointOfSale.user.id;
+
+      if (!hasMatchingPosToken && !isDedicatedPosUser) {
+        return { allowed: false, reason: 'POS_REQUIRES_AUTHENTICATION' };
+      }
+      return { allowed: true };
+    }
+
+    const createdByUser = context.users.get(createdById);
+    if (!createdByUser || !(await this.isAuthorizedForPos(createdByUser, pointOfSale.pointOfSale))) {
+      return { allowed: false, reason: 'NOT_POS_CASHIER' };
+    }
+
+    if (dbActor && dbActor.id !== createdByUser.id
+      && !(await this.isAuthorizedForPos(dbActor, pointOfSale.pointOfSale))) {
+      return { allowed: false, reason: 'NOT_POS_CASHIER' };
+    }
+
+    return { allowed: true };
+  }
+
+  /**
    * Verifies whether a transaction is valid and returns context with loaded entities
    * @param {TransactionRequest.model} req - the transaction request to verify
-   * @param isUpdate
-   * @returns {Promise<{valid: boolean, context?: TransactionContext}>} - verification result and context (context is always provided if valid)
+   * @param isUpdate - whether this verification is for updating an existing transaction
+   * @param actor - optional authenticated caller initiating the transaction
+   * @param posTokenPosId - optional `posId` claim from a POS-bound lesser JWT
+   * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
     req: TransactionRequest,
     isUpdate?: boolean,
-  ): Promise<{ valid: boolean; context?: TransactionContext }> {
+    actor?: User,
+    posTokenPosId?: number,
+  ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
       containers: new Map(),
@@ -396,6 +517,12 @@ export default class TransactionService extends WithManager {
 
     const fromUser = context.users.get(req.from);
     if (!fromUser || fromUser.type === UserType.ORGAN) {
+      return { valid: false };
+    }
+
+    // A buyer can never be one of the sellers. Containers created through the API are owned by
+    // organs, which cannot buy, but legacy containers may still be owned by regular users.
+    if (req.subTransactions.some((sub) => sub.to === req.from)) {
       return { valid: false };
     }
 
@@ -458,7 +585,11 @@ export default class TransactionService extends WithManager {
         pointOfSale: { id: req.pointOfSale.id, deletedAt: IsNull() },
       },
       relations: {
-        pointOfSale: true,
+        pointOfSale: {
+          owner: true,
+          user: true,
+          cashierRoles: true,
+        },
         containers: true,
       },
     });
@@ -507,6 +638,15 @@ export default class TransactionService extends WithManager {
 
     if (verification.includes(false)) {
       return { valid: false };
+    }
+
+    if (!isUpdate) {
+      const posAuth = await this.verifyPosAuthorization(
+        pointOfSale, req.from, req.createdBy, context, actor, posTokenPosId,
+      );
+      if (!posAuth.allowed) {
+        return { valid: false, reason: posAuth.reason };
+      }
     }
 
     return { valid: true, context };
@@ -865,11 +1005,21 @@ export default class TransactionService extends WithManager {
     return query;
   }
 
+  private static applyKeyset(
+    query: SelectQueryBuilder<Transaction>, { createdAtSql, params, tie }: FinancialMutationKeyset,
+  ): SelectQueryBuilder<Transaction> {
+    if (tie === 'all') return query.andWhere(`transaction.createdAt <= (${createdAtSql})`, params);
+    if (tie === 'none') return query.andWhere(`transaction.createdAt < (${createdAtSql})`, params);
+    return query.andWhere(new Brackets((qb) => qb
+      .where(`transaction.createdAt < (${createdAtSql})`)
+      .orWhere(`transaction.createdAt = (${createdAtSql}) AND transaction.id < :mutationCursorId`)), params);
+  }
+
   private buildGetTransactionsQuery(
     params: TransactionFilterParameters = {},
   ): SelectQueryBuilder<Transaction> {
     const query = this.buildGetTransactionsQueryBase(params);
-    query.orderBy({ 'transaction.createdAt': 'DESC' });
+    query.orderBy({ 'transaction.createdAt': 'DESC', 'transaction.id': 'DESC' });
     return query;
   }
 
@@ -922,12 +1072,14 @@ export default class TransactionService extends WithManager {
    * @param {TransactionFilterParameters} params - the filter parameters
    * @param {PaginationParameters} pagination
    * @param user - A user that is involved in all transactions
+   * @param after - Only return transactions that sort after this cursor; the count ignores it
    * @private
    */
   private async getUsersTransactionQuery(
     params: TransactionFilterParameters,
     pagination: PaginationParameters,
     user: User,
+    after?: FinancialMutationCursor,
   ): Promise<[BaseTransactionResponse[], number]> {
     const { take, skip } = pagination;
 
@@ -937,10 +1089,12 @@ export default class TransactionService extends WithManager {
       fromId: user.id,
     });
 
-    // For the "to" side
+    // For the "to" side (exclude transactions already returned by the "from" side so
+    // a user who is both buyer and seller on a transaction is never returned twice)
     const qbTo = this.buildGetTransactionsQueryBase({
       ...params,
       toId: user.id,
+      excludeFromId: user.id,
     });
 
     // Convert to positional SQL and params
@@ -953,19 +1107,31 @@ export default class TransactionService extends WithManager {
       qbTo.getParameters(),
     );
 
+    const keyset = after ? financialMutationKeyset(this.manager, 'transaction', after) : undefined;
+    const qbFromPage = keyset ? TransactionService.applyKeyset(qbFrom.clone(), keyset) : qbFrom;
+    const qbToPage = keyset ? TransactionService.applyKeyset(qbTo.clone(), keyset) : qbTo;
+    const { sql: pageSqlFrom, values: pageValsFrom } = convertToPositional(
+      qbFromPage.getQuery(),
+      qbFromPage.getParameters(),
+    );
+    const { sql: pageSqlTo, values: pageValsTo } = convertToPositional(
+      qbToPage.getQuery(),
+      qbToPage.getParameters(),
+    );
+
     // Combine for UNION, use positional params
     const unionSql = `
     SELECT * FROM (
-      ${sqlFromPos}
+      ${pageSqlFrom}
       UNION
-      ${sqlToPos}
+      ${pageSqlTo}
     ) AS merged
-    ORDER BY merged.transaction_createdAt DESC
+    ORDER BY merged.transaction_createdAt DESC, merged.transaction_id DESC
     ` + (take !== undefined && skip !== undefined ? ' LIMIT ? OFFSET ?' : '');
 
     const allParams = take !== undefined && skip !== undefined
-      ? [...valsFrom, ...valsTo, take, skip]
-      : [...valsFrom, ...valsTo];
+      ? [...pageValsFrom, ...pageValsTo, take, skip]
+      : [...pageValsFrom, ...pageValsTo];
 
     const countSql = `
     SELECT COUNT(*) as total FROM (
@@ -988,20 +1154,25 @@ export default class TransactionService extends WithManager {
    * @param {TransactionFilterParameters.model} params - the filter parameters
    * @param {PaginationParameters} pagination
    * @param {User.model} user - A user that is involved in all transactions
+   * @param after - Only return transactions that sort after this cursor; the count ignores it
    * @returns {Promise<[BaseTransactionResponse[], number]>} - the transactions without sub transactions and total count
    */
   public async getTransactions(
     params: TransactionFilterParameters, pagination: PaginationParameters = {}, user?: User,
+    after?: FinancialMutationCursor,
   ): Promise<[BaseTransactionResponse[], number]> {
     const { take, skip } = pagination;
 
     if (user) {
-      return this.getUsersTransactionQuery(params, pagination, user);
+      return this.getUsersTransactionQuery(params, pagination, user, after);
     }
 
     const builder = this.buildGetTransactionsQuery(params);
+    const page = after
+      ? TransactionService.applyKeyset(builder.clone(), financialMutationKeyset(this.manager, 'transaction', after))
+      : builder;
     const results = await Promise.all([
-      builder.limit(take).offset(skip).getRawMany(),
+      page.limit(take).offset(skip).getRawMany(),
       builder.getCount(),
     ]);
 
@@ -1044,6 +1215,37 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Standard relation tree for loading a full `Transaction` entity via `find`/`findOne`.
+   * @param options - Optional extra relations to load
+   */
+  public static getRelations(options?: { includeInvoice?: boolean }): FindOptionsRelations<Transaction> {
+    return {
+      from: true,
+      createdBy: true,
+
+      subTransactions: {
+        to: true,
+
+        subTransactionRows: {
+          ...(options?.includeInvoice ? { invoice: true } : {}),
+          product: {
+            product: true,
+            vat: true,
+          },
+        },
+
+        container: {
+          container: true,
+        },
+      },
+
+      pointOfSale: {
+        pointOfSale: true,
+      },
+    };
+  }
+
+  /**
    * Gets a single transaction from the database by id
    * @param {integer} id - the id of the requested transaction
    * @returns {Transaction.model} - the requested transaction transaction
@@ -1051,29 +1253,7 @@ export default class TransactionService extends WithManager {
   public async getSingleTransaction(id: number): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
       where: { id },
-      relations: {
-        from: true,
-        createdBy: true,
-
-        subTransactions: {
-          to: true,
-
-          subTransactionRows: {
-            product: {
-              product: true,
-              vat: true,
-            },
-          },
-
-          container: {
-            container: true,
-          },
-        },
-
-        pointOfSale: {
-          pointOfSale: true,
-        },
-      },
+      relations: TransactionService.getRelations(),
       withDeleted: true,
     });
 
@@ -1134,158 +1314,6 @@ export default class TransactionService extends WithManager {
 
     // return deleted transaction
     return transaction;
-  }
-
-  /**
-   * Converts a transactionReport to a TransactionReportResponse
-   * @param transactionReport
-   * @private
-   */
-  private static transactionReportToResponse(transactionReport: TransactionReport): TransactionReportResponse {
-    const categories: TransactionReportCategoryEntryResponse[] = [];
-    transactionReport.data.categories.forEach((entry) => {
-      const category: TransactionReportCategoryEntryResponse = {
-        category: ProductCategoryService.asProductCategoryResponse(entry.category),
-        totalExclVat: dinero({ amount: Math.round(entry.totalExclVat) }).toObject(),
-        totalInclVat: entry.totalInclVat.toObject() as DineroObjectResponse,
-      };
-      categories.push(category);
-    });
-
-    let totalExclVat = 0;
-    let totalInclVat = 0;
-
-    const entries: TransactionReportEntryResponse[] = [];
-    transactionReport.data.entries.forEach((productEntry) => {
-      const count = productEntry.count;
-      const amountInclVat = productEntry.product.priceInclVat.getAmount() * count;
-      const amountExclVat = amountInclVat / (1 + (productEntry.product.vat.percentage / 100));
-      totalInclVat += amountInclVat;
-      totalExclVat += amountExclVat;
-      const entry: TransactionReportEntryResponse = {
-        count,
-        product: parseProductToBaseResponse(productEntry.product, false),
-        totalExclVat: dinero({ amount: Math.round(amountExclVat) }).toObject(),
-        totalInclVat: dinero({ amount: amountInclVat }).toObject(),
-      };
-      entries.push(entry);
-    });
-
-    const vat: TransactionReportVatEntryResponse[] = [];
-    transactionReport.data.vat.forEach((vatEntry) => {
-      const entry: TransactionReportVatEntryResponse = {
-        totalExclVat: dinero({ amount: Math.round(vatEntry.totalExclVat) }).toObject(),
-        totalInclVat: vatEntry.totalInclVat.toObject(),
-        vat: parseVatGroupToResponse(vatEntry.vat),
-      };
-      vat.push(entry);
-    });
-
-    const data: TransactionReportDataResponse = {
-      categories,
-      entries,
-      vat,
-    };
-
-    return {
-      data,
-      parameters: transactionReport.parameters,
-      totalExclVat: dinero({ amount: Math.round(totalExclVat) }).toObject(),
-      totalInclVat: dinero({ amount: totalInclVat }).toObject(),
-    };
-  }
-
-  /**
-   * Generates a transaction report object from the given transaction filter parameters
-   * @param parameters - Parameters describing what should be included in the report
-   */
-  public async getTransactionReport(parameters: TransactionFilterParameters): Promise<TransactionReport> {
-    const [baseTransactions] = await this.getTransactions(parameters);
-
-    const transactionReportData = await this.getTransactionReportData(baseTransactions, parameters.exclusiveToId ? parameters.toId : undefined);
-    return {
-      data: transactionReportData,
-      parameters,
-    };
-  }
-
-  /**
-   * Creates a transaction report response from the given parameters
-   * @param parameters
-   */
-  public async getTransactionReportResponse(parameters: TransactionFilterParameters): Promise<TransactionReportResponse> {
-    const transactionReport = await this.getTransactionReport(parameters);
-    return TransactionService.transactionReportToResponse(transactionReport);
-  }
-
-  public async getTransactionsFromBaseTransactions(baseTransactions: BaseTransactionResponse[], dropInvoiced = true): Promise<Transaction[]> {
-    const ids = baseTransactions.map((t) => t.id);
-
-    let transactions = await this.manager.find(Transaction, {
-      where: {
-        id: In(ids),
-      },
-      relations: {
-        subTransactions: {
-          to: true,
-
-          subTransactionRows: {
-            product: {
-              category: true,
-              product: true,
-              vat: true,
-            },
-
-            invoice: true,
-          },
-        },
-
-        from: true,
-      },
-    });
-
-    // Don't consider transactions from invoice accounts
-    if (dropInvoiced) {
-      const invoiceUsers = new Set((await this.manager.find(User, { where: { type: In([UserType.INVOICE]) } })).map((u) => u.id));
-      transactions = transactions.filter((t) => !invoiceUsers.has(t.from.id));
-    }
-
-    return transactions;
-  }
-
-  /**
-   * Creates TransactionReportData for the given baseTransactions
-   * @param baseTransactions - Transactions to parse
-   * @param exclusiveToId - If not undefined it will drop all Sub transactions with a toId different from the param.
-   * @param dropInvoiced - If invoiced SubTransactionRows should be ignored, defaults to true
-   */
-  public async getTransactionReportData(baseTransactions: BaseTransactionResponse[], exclusiveToId: number | undefined, dropInvoiced = true): Promise<TransactionReportData> {
-    const transactions = await this.getTransactionsFromBaseTransactions(baseTransactions, dropInvoiced);
-
-    const productEntryMap = new Map<string, SubTransactionRow[]>();
-    const vatEntryMap = new Map<number, SubTransactionRow[]>();
-    const categoryEntryMap = new Map<number, SubTransactionRow[]>();
-
-    let subTransactions = transactions.reduce<SubTransaction[]>((acc, cur) => acc.concat(cur.subTransactions), []);
-
-    if (exclusiveToId) {
-      subTransactions = subTransactions.filter((st) => st.to.id === exclusiveToId);
-    }
-
-    const subTransactionRows = subTransactions.reduce<SubTransactionRow[]>((acc, cur) => acc.concat(cur.subTransactionRows), []);
-
-    subTransactionRows.forEach((tSubRow) => {
-      if (dropInvoiced && tSubRow.invoice) return;
-      collectProductsByRevision(productEntryMap, tSubRow);
-      collectProductsByCategory(categoryEntryMap, tSubRow);
-      collectProductsByVat(vatEntryMap, tSubRow);
-    });
-
-    return {
-      categories: reduceMapToCategoryEntries(categoryEntryMap),
-      entries: reduceMapToReportEntries(productEntryMap),
-      vat: reduceMapToVatEntries(vatEntryMap),
-    };
   }
 
   /**

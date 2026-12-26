@@ -204,7 +204,7 @@ describe('Propagation between products, containers, POSs', () => {
         .post('/products')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.productRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
         .get('/products')
@@ -227,7 +227,7 @@ describe('Propagation between products, containers, POSs', () => {
         .post('/containers')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.containerRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
         .get('/containers')

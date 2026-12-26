@@ -29,6 +29,11 @@ import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import TermsOfServiceService from '../service/terms-of-service-service';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  TermsOfServiceErrorResponse,
+} from './response/error-response';
 
 export default class TermsOfServiceController extends BaseController {
   /**
@@ -67,14 +72,14 @@ export default class TermsOfServiceController extends BaseController {
      * @security JWT
      * @param {string} version.query.required - The version of the terms of service to retrieve (e.g. "1.0")
      * @return {TermsOfServiceResponse} 200 - The requested terms of service version
-     * @return {string} 400 - Version query parameter is required
-     * @return {string} 404 - Terms of service version not found
-     * @return {string} 500 - Internal server error
+     * @return {TermsOfServiceErrorResponse} 400 - Version query parameter is required (`MISSING_VERSION`)
+     * @return {TermsOfServiceErrorResponse} 404 - Terms of service version not found (`TOS_NOT_FOUND`)
+     * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
      */
   public async getTOS(req: Request, res: Response): Promise<void> {
     const { version } = req.query;
     if (!version) {
-      res.status(400).json({ error: 'version query parameter is required' });
+      sendError<TermsOfServiceErrorResponse>(res, 400, 'MISSING_VERSION', 'The version query parameter is required.');
       return;
     }
 
@@ -83,11 +88,11 @@ export default class TermsOfServiceController extends BaseController {
       res.json(TermsOfServiceService.asTermsOfServiceResponse(tos));
     } catch (error) {
       if (error instanceof Error && error.message.includes('not found')) {
-        res.status(404).json({ error: error.message });
+        sendError<TermsOfServiceErrorResponse>(res, 404, 'TOS_NOT_FOUND', error.message);
         return;
       }
       this.logger.error('terms_of_service.get.failed', { version }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

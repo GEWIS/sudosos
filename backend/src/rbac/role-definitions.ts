@@ -43,8 +43,8 @@ export type AllowedAttribute = string;
 
 /**
  * The action definition interface defines a mapping from ownership relation
- * of the subject entity to the allowed attributes. Typical ownership relations are
- * 'own', 'created', and 'all'.
+ * of the subject entity to the allowed attributes. The ownership relations are
+ * 'own', 'organ', and 'all'.
  *
  * Using the 'all' relation defines access regardless of ownership.
  */
@@ -55,7 +55,7 @@ export interface ActionDefinition {
 /**
  * The entity definition interface defines a mapping from actions to
  * the action definitions belonging to these actions. Action names
- * typically are the CRUD values 'create', 'read', 'update', and 'delete'.
+ * typically are the CRUD values 'create', 'get', 'update', and 'delete'.
  */
 export interface EntityDefinition {
   [action: string]: ActionDefinition;
@@ -87,14 +87,4 @@ export interface RoleDefinition {
    * The assignment check predicate for this role.
    */
   assignmentCheck: AssignmentCheck
-}
-
-/**
- * The role definitions interface defines a mapping from
- * role names to role definitions. In this mapping, all role
- * definition objects should have the same name as the key
- * used in this mapping.
- */
-export interface RoleDefinitions {
-  [name: string]: RoleDefinition
 }

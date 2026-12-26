@@ -29,8 +29,9 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import ProductCategoryService from '../service/product-category-service';
+import ProductCategoryService, { ProductCategoryDeleteError } from '../service/product-category-service';
 import ProductCategoryRequest from './request/product-category-request';
+import { InternalServerErrorResponse, ProductCategoryErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
 /**
@@ -51,7 +52,7 @@ export default class ProductCategoryController extends BaseController {
   /**
    * @inheritdoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -74,6 +75,10 @@ export default class ProductCategoryController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ProductCategory', ['*']),
           handler: this.updateProductCategory.bind(this),
         },
+        DELETE: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'ProductCategory', ['*']),
+          handler: this.deleteProductCategory.bind(this),
+        },
       },
     };
   }
@@ -89,7 +94,8 @@ export default class ProductCategoryController extends BaseController {
    * @param {integer} take.query - How many product categories the endpoint should return
    * @param {integer} skip.query - How many product categories should be skipped (for pagination)
    * @return {PaginatedProductCategoryResponse} 200 - All existing productcategories
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllProductCategories(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -102,7 +108,7 @@ export default class ProductCategoryController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -120,7 +126,7 @@ export default class ProductCategoryController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('product_category.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -132,9 +138,9 @@ export default class ProductCategoryController extends BaseController {
    * @param {ProductCategoryRequest} request.body.required
    * - The productCategory which should be created
    * @security JWT
-   * @return {ProductCategoryResponse} 200 - The created productcategory entity
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryResponse} 201 - The created productcategory entity
+   * @return {ProductCategoryErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async postProductCategory(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as ProductCategoryRequest;
@@ -142,13 +148,13 @@ export default class ProductCategoryController extends BaseController {
     try {
       if (await ProductCategoryService.verifyProductCategory(body)) {
         const category = await ProductCategoryService.postProductCategory(body);
-        res.json(ProductCategoryService.asProductCategoryResponse(category));
+        res.status(201).json(ProductCategoryService.asProductCategoryResponse(category));
       } else {
-        res.status(400).json('Invalid productcategory.');
+        sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
       }
     } catch (error) {
       this.logger.error('product_category.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -160,8 +166,8 @@ export default class ProductCategoryController extends BaseController {
    * @param {integer} id.path.required - The id of the productcategory which should be returned
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The requested productcategory entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSingleProductCategory(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -175,11 +181,11 @@ export default class ProductCategoryController extends BaseController {
       if (categories.length > 0) {
         res.json(ProductCategoryService.asProductCategoryResponse(categories[0]));
       } else {
-        res.status(404).json('Productcategory not found.');
+        sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
       }
     } catch (error) {
       this.logger.error('product_category.get.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -188,14 +194,14 @@ export default class ProductCategoryController extends BaseController {
    * @summary Update an existing productcategory.
    * @operationId updateProductCategory
    * @tags productCategories - Operations of productcategory controller
-   * @param {integer} id.path.required - The id of the productcategory which should be returned
+   * @param {integer} id.path.required - The id of the productcategory which should be updated
    * @param {ProductCategoryRequest} request.body.required
-   * - The productcategory which should be created
+   * - The updated productcategory values
    * @security JWT
    * @return {ProductCategoryResponse} 200 - The patched productcategory entity
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {ProductCategoryErrorResponse} 400 - Validation error
+   * @return {ProductCategoryErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateProductCategory(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as ProductCategoryRequest;
@@ -204,20 +210,57 @@ export default class ProductCategoryController extends BaseController {
 
     // handle request
     try {
-      if (await ProductCategoryService.verifyProductCategory(body)) {
-        const parsedId = Number.parseInt(id, 10);
+      const parsedId = Number.parseInt(id, 10);
+      const [existing] = await ProductCategoryService.getProductCategories({ id: parsedId });
+      if (existing.length === 0) {
+        sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
+        return;
+      }
+
+      if (await ProductCategoryService.verifyProductCategory(body, parsedId)) {
         const category = await ProductCategoryService.patchProductCategory(parsedId, body);
         if (category) {
           res.json(ProductCategoryService.asProductCategoryResponse(category));
         } else {
-          res.status(404).json('Productcategory not found.');
+          sendError<ProductCategoryErrorResponse>(res, 404, 'PRODUCT_CATEGORY_NOT_FOUND', 'Productcategory not found.');
         }
       } else {
-        res.status(400).json('Invalid productcategory.');
+        sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
       }
     } catch (error) {
       this.logger.error('product_category.update.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * DELETE /productcategories/{id}
+   * @summary (Soft) delete the given productcategory. Cannot be undone.
+   * @description A category can only be deleted when it has no child categories and no product
+   * uses it in its current revision. Old product revisions and reports keep the category.
+   * @operationId deleteProductCategory
+   * @tags productCategories - Operations of productcategory controller
+   * @param {integer} id.path.required - The id of the productcategory which should be deleted
+   * @security JWT
+   * @return 204 - Success
+   * @return {ProductCategoryErrorResponse} 404 - Not found error
+   * @return {ProductCategoryErrorResponse} 409 - The category still has child categories or is used by products
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async deleteProductCategory(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('product_category.delete', { id });
+
+    try {
+      await ProductCategoryService.deleteProductCategory(Number.parseInt(id, 10));
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof ProductCategoryDeleteError) {
+        sendError<ProductCategoryErrorResponse>(res, error.status, error.code, error.message);
+        return;
+      }
+      this.logger.error('product_category.delete.failed', { id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

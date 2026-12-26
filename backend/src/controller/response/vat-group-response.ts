@@ -26,7 +26,7 @@
 
 import { DineroObject } from 'dinero.js';
 import { PaginationResult } from '../../helpers/pagination';
-import VatGroup, { VatDeclarationPeriod } from '../../entity/vat-group';
+import { VatDeclarationPeriod } from '../../entity/vat-group';
 import BaseResponse from './base-response';
 
 /**
@@ -59,7 +59,7 @@ export interface VatGroupResponse extends BaseVatGroupResponse {
  */
 export interface PaginatedVatGroupResponse {
   _pagination: PaginationResult,
-  records: VatGroup[],
+  records: VatGroupResponse[],
 }
 
 /**

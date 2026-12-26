@@ -28,10 +28,23 @@ import { Response } from 'express';
 import mime from 'mime-types';
 import BaseFile from '../entity/file/base-file';
 
+/**
+ * An attachment Content-Disposition header for a user-chosen file name. The quoted
+ * `filename` gets an ASCII-only copy for old clients, and `filename*` the exact name, so
+ * that quotes, line breaks or semicolons in the name cannot change the header.
+ * @param downloadName - The name the browser should save the file as.
+ */
+export function attachmentDisposition(downloadName: string): string {
+  const ascii = downloadName.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const encoded = encodeURIComponent(downloadName)
+    .replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
 export default function putFileInResponse(res: Response, file: BaseFile, data: Buffer) {
-  res.setHeader('Content-Type', mime.lookup(file.location).toString());
+  res.setHeader('Content-Type', mime.lookup(file.location) || 'application/octet-stream');
   res.setHeader('Content-Length', data.byteLength.toString());
-  res.setHeader('Content-Disposition', `attachment; filename="${file.downloadName}"`);
+  res.setHeader('Content-Disposition', attachmentDisposition(file.downloadName));
   res.status(200);
 
   res.send(data);

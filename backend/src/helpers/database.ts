@@ -24,4 +24,37 @@
  * @module helpers
  */
 
+import Config from '../config';
+
 export const PERSISTENT_TEST_DATABASES = new Set(['mysql', 'mariadb']);
+
+let sqliteTransactionTail: Promise<void> = Promise.resolve();
+
+/**
+ * Run a top-level database transaction after any earlier one passed here has
+ * finished, when the database is SQLite.
+ *
+ * TypeORM serves every SQLite transaction on one shared connection. A
+ * transaction that starts while another is open becomes a savepoint of it:
+ * its commit only releases the savepoint, and a later rollback of the outer
+ * transaction undoes its writes too. Other databases give each transaction
+ * its own connection and run the work directly.
+ *
+ * Never call this from inside a transaction that also went through it: the
+ * inner call would wait for the outer one and never start.
+ * @param work - Starts and finishes the transaction.
+ */
+export async function withSqliteTransactionLock<T>(work: () => Promise<T>): Promise<T> {
+  if (!Config.get().database.isSqlite) return work();
+
+  const previous = sqliteTransactionTail;
+  let release!: () => void;
+  sqliteTransactionTail = new Promise<void>((resolve) => { release = resolve; });
+
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}

@@ -32,6 +32,7 @@ import Policy from './policy';
 import User from '../entity/user/user';
 import UserSyncServiceFactory, { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
 import UserSyncManager from '../service/sync/user/user-sync-manager';
+import { InternalServerErrorResponse, SyncErrorResponse, sendError } from './response/error-response';
 import { SyncResults } from '../service/sync/sync-manager';
 
 /**
@@ -61,7 +62,7 @@ export default class SyncController extends BaseController {
       '/user': {
         GET: {
           policy: async (req) => this.roleManager.can(
-            req.token.roles, 'get', 'all', 'User', ['*'],
+            req.token.roles, 'update', 'all', 'User', ['*'],
           ),
           handler: this.getUserSyncResults.bind(this),
         },
@@ -79,8 +80,8 @@ export default class SyncController extends BaseController {
    * @security JWT
    * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use (ldap, gewisdb). If not provided, all available services will be used.
    * @return {object} 200 - Dry-run sync results
-   * @return {string} 400 - Bad request (invalid service parameters)
-   * @return {string} 500 - Internal server error
+   * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getUserSyncResults(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('sync.dry_run');
@@ -96,7 +97,7 @@ export default class SyncController extends BaseController {
           } else if (services[i].toLowerCase() === 'gewisdb') {
             serviceFilter.push(UserSyncServiceType.GEWISDB);
           } else {
-            res.status(400).json('Invalid service: ' + services[i] + '.');
+            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + services[i] + '.');
             return;
           }
         }
@@ -109,7 +110,7 @@ export default class SyncController extends BaseController {
       });
 
       if (syncServices.length === 0) {
-        res.status(400).json('No sync services are available. Check environment configuration.');
+        sendError<SyncErrorResponse>(res, 400, 'NO_SYNC_SERVICES', 'No sync services are available. Check environment configuration.');
         return;
       }
 
@@ -137,7 +138,7 @@ export default class SyncController extends BaseController {
 
     } catch (error) {
       this.logger.error('sync.dry_run.failed', error);
-      res.status(500).json('Internal server error during sync operation.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error during sync operation.');
     }
   }
 }

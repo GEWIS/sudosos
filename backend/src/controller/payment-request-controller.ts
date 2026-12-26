@@ -35,6 +35,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { getRequestBody } from '../helpers/request-body';
 import PaymentRequestService, {
   IllegalPaymentRequestTransitionError,
   InvalidPaymentRequestBeneficiaryError,
@@ -51,6 +52,11 @@ import {
 import { AppDataSource } from '../database/database';
 import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import {
+  InternalServerErrorResponse,
+  PaymentRequestErrorResponse,
+  sendError,
+} from './response/error-response';
 
 export default class PaymentRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestController');
@@ -75,7 +81,7 @@ export default class PaymentRequestController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create',
-            await PaymentRequestController.getRelation(req),
+            PaymentRequestController.postRelation(req),
             'PaymentRequest', ['*'],
           ),
           handler: this.createPaymentRequest.bind(this),
@@ -150,17 +156,18 @@ export default class PaymentRequestController extends BaseController {
   }
 
   /**
-   * Determine "own" vs "all" for RBAC. Creation takes the `forId` from the
-   * body; state transitions look up the request by id and compare against
-   * the caller. The lookup is cached on `req` via
-   * {@link loadPaymentRequest} so the subsequent handler does not re-query.
+   * Relation for creating a payment request, based on the beneficiary in the body.
+   */
+  public static postRelation(req: RequestWithToken): string {
+    const body = getRequestBody<CreatePaymentRequestRequest>(req);
+    return body.forId === req.token.user.id ? 'own' : 'all';
+  }
+
+  /**
+   * Relation for an existing payment request, based only on the `:id` in the
+   * path. The lookup is cached on `req` via {@link loadPaymentRequest}.
    */
   public static async getRelation(req: RequestWithToken): Promise<string> {
-    const body = req.body as Partial<CreatePaymentRequestRequest> | undefined;
-    if (body && body.forId != null) {
-      return body.forId === req.token.user.id ? 'own' : 'all';
-    }
-
     const request = await PaymentRequestController.loadPaymentRequest(
       req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
     );
@@ -181,8 +188,8 @@ export default class PaymentRequestController extends BaseController {
    * @param {integer} take.query - How many rows the endpoint should return
    * @param {integer} skip.query - How many rows to skip (for pagination)
    * @return {PaginatedBasePaymentRequestResponse} 200 - All existing payment requests
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPaymentRequests(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.list', { query: req.query });
@@ -193,7 +200,7 @@ export default class PaymentRequestController extends BaseController {
       filters = parseGetPaymentRequestsFilters(req);
       pagination = parseRequestPagination(req);
     } catch (e) {
-      res.status(400).send(e instanceof Error ? e.message : String(e));
+      sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_FILTER', e instanceof Error ? e.message : String(e));
       return;
     }
 
@@ -204,7 +211,7 @@ export default class PaymentRequestController extends BaseController {
       res.status(200).json(toResponse(records, count, pagination));
     } catch (e) {
       this.logger.error('payment_request.list.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -216,8 +223,8 @@ export default class PaymentRequestController extends BaseController {
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - Single payment request
-   * @return {string} 404 - Unknown id
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.get', { id: req.params.id });
@@ -227,13 +234,13 @@ export default class PaymentRequestController extends BaseController {
         req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
       );
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(request));
     } catch (e) {
       this.logger.error('payment_request.get.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -245,9 +252,9 @@ export default class PaymentRequestController extends BaseController {
    * @param {CreatePaymentRequestRequest} request.body.required - The request to create
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - The created payment request
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Beneficiary user not found
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 400 - Validation error
+   * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.create', { request: req.body });
@@ -255,7 +262,7 @@ export default class PaymentRequestController extends BaseController {
 
     const forUser = await User.findOne({ where: { id: body.forId, deleted: false } });
     if (!forUser) {
-      res.status(404).send('Beneficiary user not found.');
+      sendError<PaymentRequestErrorResponse>(res, 404, 'BENEFICIARY_NOT_FOUND', 'Beneficiary user not found.');
       return;
     }
 
@@ -264,7 +271,9 @@ export default class PaymentRequestController extends BaseController {
       expiresAt = new Date(body.expiresAt);
       if (Number.isNaN(expiresAt.getTime())) throw new Error('Invalid expiresAt');
     } catch {
-      res.status(400).send('Invalid expiresAt; must be a valid ISO-8601 timestamp.');
+      sendError<PaymentRequestErrorResponse>(
+        res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',
+      );
       return;
     }
 
@@ -288,11 +297,11 @@ export default class PaymentRequestController extends BaseController {
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(request));
     } catch (e) {
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
-        res.status(400).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
         return;
       }
       this.logger.error('payment_request.create.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -304,9 +313,9 @@ export default class PaymentRequestController extends BaseController {
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - The cancelled payment request
-   * @return {string} 404 - Unknown id
-   * @return {string} 409 - Request is not in PENDING state
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async cancelPaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.cancel', { id: req.params.id });
@@ -316,7 +325,7 @@ export default class PaymentRequestController extends BaseController {
         req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
       );
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       const cancelled = await AppDataSource.manager.transaction(async (manager) => {
@@ -331,11 +340,11 @@ export default class PaymentRequestController extends BaseController {
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(cancelled));
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {
-        res.status(409).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
       }
       this.logger.error('payment_request.cancel.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -347,10 +356,10 @@ export default class PaymentRequestController extends BaseController {
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
-   * @return {string} 400 - Invalid beneficiary
-   * @return {string} 404 - Unknown id
-   * @return {string} 409 - Request is not in PENDING state
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentAuthenticated(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.start_payment', { id: req.params.id });
@@ -360,7 +369,7 @@ export default class PaymentRequestController extends BaseController {
         req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
       );
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       const checkout = new PaymentRequestCheckoutService();
@@ -373,15 +382,15 @@ export default class PaymentRequestController extends BaseController {
       res.status(200).json(response);
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {
-        res.status(409).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
       }
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
-        res.status(400).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
         return;
       }
       this.logger.error('payment_request.start_payment.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -395,17 +404,17 @@ export default class PaymentRequestController extends BaseController {
    * @param {MarkFulfilledExternallyRequest} request.body.required - The audit reason
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - The marked-paid payment request
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Unknown id
-   * @return {string} 409 - Request is not in PENDING state
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 400 - Validation error
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async markFulfilledExternally(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('payment_request.mark_fulfilled_externally', { id: req.params.id });
     const body = req.body as MarkFulfilledExternallyRequest;
 
     if (!body?.reason || body.reason.trim().length === 0) {
-      res.status(400).send('reason is required.');
+      sendError<PaymentRequestErrorResponse>(res, 400, 'REASON_REQUIRED', 'The reason field is required.');
       return;
     }
 
@@ -414,7 +423,7 @@ export default class PaymentRequestController extends BaseController {
         req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
       );
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       const updated = await AppDataSource.manager.transaction(async (manager) => {
@@ -430,11 +439,11 @@ export default class PaymentRequestController extends BaseController {
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(updated));
     } catch (e) {
       if (e instanceof IllegalPaymentRequestTransitionError) {
-        res.status(409).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
       }
       this.logger.error('payment_request.mark_fulfilled_externally.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

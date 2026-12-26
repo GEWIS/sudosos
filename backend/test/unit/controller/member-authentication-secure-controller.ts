@@ -185,7 +185,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only POS users can use member PIN authentication.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only POS users can use member PIN authentication.',
+      });
     });
 
     it('should return HTTP 403 when POS user ID does not match requested posId', async () => {
@@ -200,7 +203,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('POS user ID does not match the requested posId.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should return HTTP 403 when member user does not exist', async () => {
@@ -216,7 +222,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('User 99999 not registered');
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User 99999 not registered',
+      });
     });
 
     it('should return HTTP 403 when PIN is incorrect', async () => {
@@ -232,7 +241,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     it('should return HTTP 403 when user does not have a PIN authenticator', async () => {
@@ -261,7 +273,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
   });
 });

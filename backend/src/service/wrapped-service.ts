@@ -515,7 +515,9 @@ export default class WrappedService extends WithManager {
   }
 
   private async getCategoryNames(): Promise<Map<number, string>> {
+    // withDeleted: purchases from before a category was deleted still need its name.
     const categories = await this.manager.createQueryBuilder(ProductCategory, 'category')
+      .withDeleted()
       .select('category.id', 'id')
       .addSelect('category.name', 'name')
       .getRawMany<{ id: number, name: string }>();

@@ -33,7 +33,7 @@ import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
-import TokenMiddleware from '../../../src/middleware/token-middleware';
+import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ContainerController from '../../../src/controller/container-controller';
 import Container from '../../../src/entity/container/container';
 import {
@@ -51,6 +51,9 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import Product from '../../../src/entity/product/product';
 import { ContainerSeeder, ProductSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import sinon from 'sinon';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -270,6 +273,93 @@ describe('ContainerController', async (): Promise<void> => {
       expect(pagination.count).to.equal(activeContainerCount);
       expect(containers.length).to.be.at.most(take);
     });
+    it('should filter containers by ownerId, partial containerName, and public', async () => {
+      const target = await ContainerRevision.findOne({
+        where: { containerId: ctx.containers[0].id, revision: ctx.containers[0].currentRevision },
+        relations: { container: { owner: true } },
+      });
+      const needle = target.name.slice(1, Math.min(target.name.length, 6));
+
+      const res = await request(ctx.app)
+        .get('/containers')
+        .query({
+          ownerId: target.container.owner.id,
+          containerName: needle,
+          public: String(target.container.public),
+        })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ContainerResponse[];
+      expect(records.length).to.be.greaterThan(0);
+      expect(records.some((c) => c.id === target.containerId)).to.be.true;
+      records.forEach((c) => {
+        expect(c.owner.id).to.equal(target.container.owner.id);
+        expect(c.name.toLowerCase()).to.include(needle.toLowerCase());
+        expect(c.public).to.equal(target.container.public);
+      });
+
+      const publicRes = await request(ctx.app)
+        .get('/containers')
+        .query({ public: 'true', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(publicRes.status).to.equal(200);
+      const publicRecords = publicRes.body.records as ContainerResponse[];
+      expect(publicRecords.length).to.be.greaterThan(0);
+      publicRecords.forEach((c) => expect(c.public).to.be.true);
+
+      const privateRes = await request(ctx.app)
+        .get('/containers')
+        .query({ public: 'false', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(privateRes.status).to.equal(200);
+      const privateRecords = privateRes.body.records as ContainerResponse[];
+      expect(privateRecords.length).to.be.greaterThan(0);
+      privateRecords.forEach((c) => expect(c.public).to.be.false);
+
+      const activeContainerCount = await Container.count({
+        where: { currentRevision: Not(IsNull()) },
+      });
+      expect(publicRecords.length + privateRecords.length).to.equal(activeContainerCount);
+    });
+    it('should return empty results when ownerId is 0', async () => {
+      const res = await request(ctx.app)
+        .get('/containers')
+        .query({ ownerId: 0 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal([]);
+    });
+    it('should return HTTP 400 INVALID_FILTER for invalid filter or pagination parameters', async () => {
+      const badTake = await request(ctx.app)
+        .get('/containers')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/containers')
+        .query({ skip: 'abc' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+
+      const badOwnerId = await request(ctx.app)
+        .get('/containers')
+        .query({ ownerId: 'not-a-number' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badOwnerId.status).to.equal(400);
+      expect(badOwnerId.body.code).to.equal('INVALID_FILTER');
+
+      const badName = await request(ctx.app)
+        .get('/containers')
+        .query({ containerName: ['a', 'b'] })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badName.status).to.equal(400);
+      expect(badName.body.code).to.equal('INVALID_FILTER');
+    });
   });
   describe('GET /containers/:id', () => {
     async function getAndCheck(container: Container, token: String) {
@@ -348,7 +438,10 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       // check if banner is not returned
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -360,7 +453,10 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       // check if banner is not returned
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -450,6 +546,16 @@ describe('ContainerController', async (): Promise<void> => {
       const req = { ...containerRequest, name: '' };
       await expectError(req, 'Name: must be a non-zero length string.');
     });
+    it('should reject a whitespace-only Name', async () => {
+      const containerRequest = type === 'post' ? ctx.validContainerReq : ctx.validContainerUpdate;
+      const req = { ...containerRequest, name: '   ' };
+      await expectError(req, 'Name: must be a non-zero length string.');
+    });
+    it('should reject a Name longer than 64 characters', async () => {
+      const containerRequest = type === 'post' ? ctx.validContainerReq : ctx.validContainerUpdate;
+      const req = { ...containerRequest, name: 'a'.repeat(65) };
+      await expectError(req, 'Name: is too long.');
+    });
     if (type === 'post') {
       it('should validate that owner is an Organ', async () => {
         const owner = await User.findOne({ where: { deleted: false, type: UserType.MEMBER } });
@@ -471,6 +577,59 @@ describe('ContainerController', async (): Promise<void> => {
 
       expect(res.status).to.equal(403);
       expect(await Container.count()).to.equal(containerCount);
+    });
+    it('should create the container and record it in the audit log if admin', async () => {
+      const res = await request(ctx.app)
+        .post('/containers')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validContainerReq);
+      expect(res.status).to.equal(201);
+      const body = res.body as ContainerWithProductsResponse;
+      containerProductsEq(ctx.validContainerReq, body);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.CONTAINER_CREATE, entityId: String(body.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.CONTAINER);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        name: ctx.validContainerReq.name,
+        public: ctx.validContainerReq.public,
+        ownerId: ctx.validContainerReq.ownerId,
+        products: [...ctx.validContainerReq.products].sort((a, b) => a - b),
+      });
+
+      // Cleanup
+      await ContainerRevision.delete({ containerId: body.id });
+      await Container.delete({ id: body.id });
+    });
+    it('should not create the container if the audit entry cannot be written', async () => {
+      const containerCount = await Container.count({ withDeleted: true });
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .post('/containers')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validContainerReq);
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+      expect(await Container.count({ withDeleted: true })).to.equal(containerCount);
+    });
+    it('should store a trimmed name', async () => {
+      const res = await request(ctx.app)
+        .post('/containers')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validContainerReq, name: '  Trimmed container  ' });
+      expect(res.status).to.equal(201);
+      const container = res.body as ContainerWithProductsResponse;
+      expect(container.name).to.equal('Trimmed container');
+
+      // Cleanup
+      await ContainerRevision.delete({ containerId: container.id });
+      await Container.delete({ id: container.id });
     });
   });
   describe('PATCH /containers/:id', () => {
@@ -532,6 +691,60 @@ describe('ContainerController', async (): Promise<void> => {
       containerProductsEq(newUpdate, updateRes.body as ContainerWithProductsResponse);
       expect(updateRes.status).to.equal(200);
     });
+    it('should record only the changed fields in the audit log', async () => {
+      const { id } = ctx.containers[0];
+      await request(ctx.app)
+        .patch(`/containers/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validContainerUpdate);
+      const { currentRevision } = await Container.findOne({ where: { id } });
+
+      const res = await request(ctx.app)
+        .patch(`/containers/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validContainerUpdate, name: 'Audited container name' });
+      expect(res.status).to.equal(200);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.CONTAINER_UPDATE, entityId: String(id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.CONTAINER);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        revision: { before: currentRevision, after: currentRevision + 1 },
+        name: { before: ctx.validContainerUpdate.name, after: 'Audited container name' },
+      });
+    });
+    it('should not revise the container if the audit entry cannot be written', async () => {
+      const { id } = ctx.containers[0];
+      const before = await Container.findOne({ where: { id } });
+      const revisionCount = await ContainerRevision.count({ where: { containerId: id } });
+
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .patch(`/containers/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validContainerUpdate, name: 'Rolled back container' });
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const after = await Container.findOne({ where: { id } });
+      expect(after.currentRevision).to.equal(before.currentRevision);
+      expect(await ContainerRevision.count({ where: { containerId: id } })).to.equal(revisionCount);
+    });
+    it('should store a trimmed name', async () => {
+      const res = await request(ctx.app)
+        .patch('/containers/1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validContainerUpdate, name: '  Trimmed container  ' });
+      expect(res.status).to.equal(200);
+      expect((res.body as ContainerWithProductsResponse).name).to.equal('Trimmed container');
+    });
     it('should return an HTTP 400 if the update is invalid', async () => {
       const inValidContainerUpdate: UpdateContainerRequest = {
         ...ctx.validContainerUpdate,
@@ -558,7 +771,10 @@ describe('ContainerController', async (): Promise<void> => {
       expect(await Container.findOne({ where: { id } })).to.be.null;
 
       // check if banner is not returned
-      expect(res.body).to.equal('Container not found.');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
 
       // success code
       expect(res.status).to.equal(404);
@@ -590,13 +806,92 @@ describe('ContainerController', async (): Promise<void> => {
         true,
       ).valid).to.be.true;
     });
-    it('should return an HTTP 200 and all public containers', async () => {
+    it('should return an HTTP 200 and only public containers', async () => {
+      const activePublicCount = await Container.count({
+        where: { currentRevision: Not(IsNull()), public: true },
+      });
+      const activePrivateCount = await Container.count({
+        where: { currentRevision: Not(IsNull()), public: false },
+      });
+      expect(activePublicCount).to.be.greaterThan(0);
+      expect(activePrivateCount).to.be.greaterThan(0);
+
       const res = await request(ctx.app)
         .get('/containers/public')
+        .query({ take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect((res.body as PaginatedContainerResponse).records).to.be.an('array');
+      const body = res.body as PaginatedContainerResponse;
+      expect(body.records).to.be.an('array').with.length(activePublicCount);
+      // eslint-disable-next-line no-underscore-dangle
+      expect(body._pagination.count).to.equal(activePublicCount);
+      body.records.forEach((c) => expect(c.public).to.be.true);
+    });
+    it('should ignore public=false query param and still return only public containers', async () => {
+      const activePublicCount = await Container.count({
+        where: { currentRevision: Not(IsNull()), public: true },
+      });
+      const res = await request(ctx.app)
+        .get('/containers/public')
+        .query({ public: 'false', take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ContainerResponse[];
+      expect(records).to.have.length(activePublicCount);
+      records.forEach((c) => expect(c.public).to.be.true);
+    });
+    it('should filter public containers by ownerId and partial containerName', async () => {
+      const publicContainer = await Container.findOne({
+        where: { currentRevision: Not(IsNull()), public: true },
+        relations: { owner: true },
+      });
+      const target = await ContainerRevision.findOne({
+        where: { containerId: publicContainer.id, revision: publicContainer.currentRevision },
+        relations: { container: { owner: true } },
+      });
+      const needle = target.name.slice(1, Math.min(target.name.length, 6));
+
+      const res = await request(ctx.app)
+        .get('/containers/public')
+        .query({
+          ownerId: target.container.owner.id,
+          containerName: needle,
+        })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as ContainerResponse[];
+      expect(records.length).to.be.greaterThan(0);
+      expect(records.some((c) => c.id === target.containerId)).to.be.true;
+      records.forEach((c) => {
+        expect(c.public).to.be.true;
+        expect(c.owner.id).to.equal(target.container.owner.id);
+        expect(c.name.toLowerCase()).to.include(needle.toLowerCase());
+      });
+    });
+    it('should return HTTP 400 INVALID_FILTER for invalid filter or pagination parameters', async () => {
+      const badTake = await request(ctx.app)
+        .get('/containers/public')
+        .query({ take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badTake.status).to.equal(400);
+      expect(badTake.body.code).to.equal('INVALID_FILTER');
+
+      const badSkip = await request(ctx.app)
+        .get('/containers/public')
+        .query({ skip: -2 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badSkip.status).to.equal(400);
+      expect(badSkip.body.code).to.equal('INVALID_FILTER');
+
+      const badOwnerId = await request(ctx.app)
+        .get('/containers/public')
+        .query({ ownerId: 'not-a-number' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badOwnerId.status).to.equal(400);
+      expect(badOwnerId.body.code).to.equal('INVALID_FILTER');
     });
   });
   describe('DELETE /containers/:id', () => {
@@ -626,6 +921,44 @@ describe('ContainerController', async (): Promise<void> => {
       // Cleanup
       await dbContainer.recover();
     });
+    it('should record the deletion in the audit log', async () => {
+      const container = ctx.containers.find((p) => p.owner.id !== ctx.adminUser.id && !p.public && p.deletedAt == null);
+      const { currentRevision } = await Container.findOne({ where: { id: container.id } });
+      const res = await request(ctx.app)
+        .delete(`/containers/${container.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send();
+      expect(res.status).to.equal(204);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.CONTAINER_DELETE, entityId: String(container.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.CONTAINER);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({ revision: currentRevision });
+
+      // Cleanup
+      const dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
+      await dbContainer.recover();
+    });
+    it('should not delete the container if the audit entry cannot be written', async () => {
+      const container = ctx.containers.find((p) => p.owner.id !== ctx.adminUser.id && !p.public && p.deletedAt == null);
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const res = await request(ctx.app)
+          .delete(`/containers/${container.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(500);
+      } finally {
+        stub.restore();
+      }
+
+      const dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
+      expect(dbContainer.deletedAt).to.be.null;
+    });
     it('should return 403 if not owner', async () => {
       const container = ctx.containers.find((p) => p.owner.id === ctx.adminUser.id && !p.public && p.deletedAt == null);
       const res = await request(ctx.app)
@@ -634,7 +967,10 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
     it('should return 404 if container does not exist', async () => {
       const containerId = ctx.containers.length + ctx.deletedContainers.length + 2;
@@ -645,7 +981,10 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Container not found');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
     });
     it('should return 404 if container is soft deleted', async () => {
       const containerId = ctx.deletedContainers[0].id;
@@ -656,7 +995,10 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Container not found');
+      expect(res.body).to.deep.equal({
+        code: 'CONTAINER_NOT_FOUND',
+        message: 'Container not found.',
+      });
     });
   });
 
@@ -671,7 +1013,7 @@ describe('ContainerController', async (): Promise<void> => {
           ownerId: ctx.selfServiceOrgan.id,
         } as CreateContainerRequest);
 
-      expect(createRes.status).to.equal(200);
+      expect(createRes.status).to.equal(201);
       expect(await Container.count()).to.equal(containerCount + 1);
       const container = createRes.body as ContainerResponse;
 
@@ -700,6 +1042,55 @@ describe('ContainerController', async (): Promise<void> => {
 
       expect(res.status).to.equal(403);
       expect(await Container.count()).to.equal(containerCount);
+    });
+  });
+  describe('relations', () => {
+    function fakeRequest(id: number, organs: User[]) {
+      return {
+        params: { id: String(id) },
+        token: { user: ctx.localUser, organs },
+      } as unknown as RequestWithToken;
+    }
+
+    it('getRelation should return organ for a member of the owning organ without productSelfService', async () => {
+      const container = await Container.save(Object.assign(new Container(), { owner: ctx.organ, public: false }));
+      try {
+        expect(await ContainerController.getRelation(fakeRequest(container.id, [ctx.organ]))).to.equal('organ');
+        expect(await ContainerController.mutateRelation(fakeRequest(container.id, [ctx.organ]))).to.equal('all');
+      } finally {
+        await Container.delete(container.id);
+      }
+    });
+    it('mutateRelation should not return public for a public container', async () => {
+      const container = await Container.save(Object.assign(new Container(), { owner: ctx.organ, public: true }));
+      try {
+        expect(await ContainerController.getRelation(fakeRequest(container.id, []))).to.equal('public');
+        expect(await ContainerController.mutateRelation(fakeRequest(container.id, []))).to.equal('all');
+      } finally {
+        await Container.delete(container.id);
+      }
+    });
+    it('mutateRelation should return organ for a member of a self-service organ', async () => {
+      const container = await Container.save(Object.assign(new Container(), { owner: ctx.selfServiceOrgan, public: false }));
+      try {
+        expect(await ContainerController.mutateRelation(fakeRequest(container.id, [ctx.selfServiceOrgan]))).to.equal('organ');
+      } finally {
+        await Container.delete(container.id);
+      }
+    });
+    it('should return 404 instead of 403 to a seller updating a container that does not exist', async () => {
+      const id = (await Container.count({ withDeleted: true })) + 100;
+      const res = await request(ctx.app)
+        .patch(`/containers/${id}`)
+        .set('Authorization', `Bearer ${ctx.organMemberToken}`)
+        .send(ctx.validContainerUpdate);
+      expect(res.status).to.equal(404);
+    });
+    it('should return 404 instead of 403 to a seller deleting a soft-deleted container', async () => {
+      const res = await request(ctx.app)
+        .delete(`/containers/${ctx.deletedContainers[0].id}`)
+        .set('Authorization', `Bearer ${ctx.organMemberToken}`);
+      expect(res.status).to.equal(404);
     });
   });
 });

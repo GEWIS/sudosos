@@ -28,7 +28,7 @@ import { DineroObjectRequest } from './dinero-request';
 
 /**
  * @typedef {object} StripeRequest
- * @property {DineroObjectRequest} amount - Amount of money being deposited
+ * @property {DineroObjectRequest} amount.required - Safe integer minor units in the server currency and precision
  */
 export interface StripeRequest {
   amount: DineroObjectRequest;

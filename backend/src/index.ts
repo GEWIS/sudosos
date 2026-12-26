@@ -24,6 +24,7 @@
  * @module internal/application
  */
 
+import helmet from 'helmet';
 import 'reflect-metadata';
 import * as http from 'http';
 import * as util from 'util';
@@ -42,15 +43,19 @@ import Swagger from './start/swagger';
 import TokenHandler from './authentication/token-handler';
 import TokenMiddleware from './middleware/token-middleware';
 import RequestContextMiddleware from './middleware/request-context-middleware';
+import ErrorMiddleware from './middleware/error-middleware';
 import AuthenticationController from './controller/authentication-controller';
+import AuthenticationService from './service/authentication-service';
+import UserService from './service/user-service';
+import User, { UserType } from './entity/user/user';
 import RoleManager from './rbac/role-manager';
+import DefaultRoles from './rbac/default-roles';
 import BannerController from './controller/banner-controller';
 import { BaseControllerOptions } from './controller/base-controller';
 import UserController from './controller/user-controller';
 import ProductController from './controller/product-controller';
 import ProductCategoryController from './controller/product-category-controller';
 import TransactionController from './controller/transaction-controller';
-import VoucherGroupController from './controller/voucher-group-controller';
 import BalanceController from './controller/balance-controller';
 import RbacController from './controller/rbac-controller';
 import GewisAuthenticationController from './gewis/controller/gewis-authentication-controller';
@@ -60,6 +65,7 @@ import PointOfSaleController from './controller/point-of-sale-controller';
 import ContainerController from './controller/container-controller';
 import SimpleFileController from './controller/simple-file-controller';
 import initializeDiskStorage from './files/initialize';
+import { MAX_UPLOAD_FILE_SIZE } from './files/storage';
 import StripeController from './controller/stripe-controller';
 import StripeWebhookController from './controller/stripe-webhook-controller';
 import PaymentRequestController from './controller/payment-request-controller';
@@ -183,7 +189,28 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   application.app.use('/v1/authentication', gewisController.getRouter());
 
   // Define middleware to be used by any other route.
-  const tokenMiddleware = new TokenMiddleware({ refreshFactor: 0.5, tokenHandler });
+  const tokenMiddleware = new TokenMiddleware({
+    refreshFactor: 0.5,
+    tokenHandler,
+    resolveRefreshPayload: async (token) => {
+      const user = await User.findOne(UserService.getOptions({ id: token.user.id, allowPos: true }));
+      if (!user || (user.type === UserType.LOCAL_ADMIN && !user.active)) {
+        return null;
+      }
+      const [froles, organs] = await Promise.all([
+        application.roleManager.getRoles(user, true),
+        application.roleManager.getUserOrgans(user),
+      ]);
+      const roles = froles.filter((role) => role);
+      const roleNames = roles.map((r) => r.name);
+      const overrideMaintenance = await application.roleManager.can(
+        roleNames, 'override', 'all', 'Maintenance', ['*'],
+      );
+      return new AuthenticationService().makeJsonWebToken(
+        user, roles, organs, overrideMaintenance, token.posId,
+      );
+    },
+  });
   application.app.use(tokenMiddleware.getMiddleware());
   return controller;
 }
@@ -217,11 +244,26 @@ export default async function createApp(): Promise<Application> {
   application.app = express();
   // Registered first, so that requests rejected by later middleware are correlatable too.
   application.app.use(new RequestContextMiddleware().getMiddleware());
-  application.specification = await Swagger.initialize(application.app);
-  application.app.use(json({
-    verify: extractRawBody,
+  application.app.use(helmet({
+    // Product images and banners are loaded by the dashboard and POS from another origin.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // A development server has no HTTPS, so upgraded requests for the Swagger UI would fail.
+    contentSecurityPolicy: config.app.isDevelopment
+      ? { directives: { upgradeInsecureRequests: null } }
+      : undefined,
   }));
-  application.app.use(fileUpload());
+  application.specification = await Swagger.initialize(application.app);
+  // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
+  // here is skipped by the general JSON parser below.
+  application.app.use('/v1/stripe/webhook', json({ verify: extractRawBody }));
+  application.app.use(json());
+  application.app.use(fileUpload({
+    limits: {
+      fileSize: MAX_UPLOAD_FILE_SIZE,
+    },
+    // Without this, an oversized file is cut off at the limit and handled as if complete.
+    abortOnLimit: true,
+  }));
 
   application.app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -243,6 +285,8 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/static/writeOffs', express.static('data/write_offs'));
   }
 
+  // Production syncs the system roles from the cron process; a development server has no cron.
+  if (config.app.isDevelopment) await DefaultRoles.synchronize();
   application.roleManager = await new RoleManager().initialize();
 
   const options: BaseControllerOptions = {
@@ -300,7 +344,6 @@ export default async function createApp(): Promise<Application> {
   // the specific endpoints all return 405 (somehow).
   application.app.use('/v1/transactions/summary', new TransactionSummaryController(options).getRouter());
   application.app.use('/v1/transactions', new TransactionController(options).getRouter());
-  application.app.use('/v1/vouchergroups', new VoucherGroupController(options).getRouter());
   application.app.use('/v1/transfers', new TransferController(options).getRouter());
   application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
   application.app.use('/v1/fines', new DebtorController(options).getRouter());
@@ -323,6 +366,9 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/v1/files', new SimpleFileController(options).getRouter());
     application.app.use('/v1/test', new TestController(options).getRouter());
   }
+
+  // Registered last, so that errors passed to next(err) by any router get a structured response.
+  application.app.use(new ErrorMiddleware().getMiddleware());
 
   webSocketService.initiateWebSocket(application.redisConnection);
 

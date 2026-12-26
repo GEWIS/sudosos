@@ -3,7 +3,6 @@ import {
   AuthenticateApi,
   BalanceApi,
   BannersApi,
-  VouchergroupsApi,
   Configuration,
   ContainersApi,
   FilesApi,
@@ -53,8 +52,6 @@ export class ApiService {
   private readonly _bannerApi: BannersApi;
 
   private readonly _rootApi: RootApi;
-
-  private readonly _voucherGroupApi: VouchergroupsApi;
 
   private readonly _containerApi: ContainersApi;
 
@@ -118,7 +115,6 @@ export class ApiService {
     this._bannerApi = new BannersApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._openBannerApi = new BannersApi(undefined, basePath, this._axiosInstance);
     this._rootApi = new RootApi(undefined, basePath, this._axiosInstance);
-    this._voucherGroupApi = new VouchergroupsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._containerApi = new ContainersApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._filesApi = new FilesApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._invoicesApi = new InvoicesApi(withKeyConfiguration, basePath, this._axiosInstance);
@@ -176,10 +172,6 @@ export class ApiService {
 
   get rootApi(): RootApi {
     return this._rootApi;
-  }
-
-  get borrelkaart(): VouchergroupsApi {
-    return this._voucherGroupApi;
   }
 
   get container(): ContainersApi {
