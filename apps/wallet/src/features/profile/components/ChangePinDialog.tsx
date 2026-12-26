@@ -65,8 +65,7 @@ function PinForm({ pending, failed, onSubmit }: Pick<PinControl, 'pending' | 'fa
       <Button
         aria-busy={pending || undefined}
         aria-disabled={pending || undefined}
-        className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-        size="lg"
+        className="h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50"
         type="submit"
       >
         {pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
