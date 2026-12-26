@@ -127,12 +127,13 @@ function SetPinDialog({
   return (
     <Dialog
       onOpenChange={(next) => {
+        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
       open={open}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.pinTitle')}</DialogTitle>
         </DialogHeader>
@@ -174,7 +175,7 @@ function SetPinDialog({
             <Alert variant="destructive">{t('users.access.pinError')}</Alert>
           ) : null}
           <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-            <Button onClick={close} variant="outline">
+            <Button disabled={mutation.isPending} onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={mutation.isPending} type="submit">
@@ -224,12 +225,13 @@ function LinkNfcDialog({
   return (
     <Dialog
       onOpenChange={(next) => {
+        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
       open={open}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.nfcTitle')}</DialogTitle>
         </DialogHeader>
@@ -264,7 +266,7 @@ function LinkNfcDialog({
           </FormField>
           {mutation.isError ? <Alert variant="destructive">{errorMessage}</Alert> : null}
           <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-            <Button onClick={close} variant="outline">
+            <Button disabled={mutation.isPending} onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={mutation.isPending} type="submit">
@@ -310,12 +312,13 @@ function SetLocalPasswordDialog({
   return (
     <Dialog
       onOpenChange={(next) => {
+        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
       open={open}
     >
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.passwordTitle')}</DialogTitle>
         </DialogHeader>
@@ -357,7 +360,7 @@ function SetLocalPasswordDialog({
             <Alert variant="destructive">{t('users.access.passwordError')}</Alert>
           ) : null}
           <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-            <Button onClick={close} variant="outline">
+            <Button disabled={mutation.isPending} onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={mutation.isPending} type="submit">
@@ -414,12 +417,13 @@ function GenerateApiKeyDialog({
   return (
     <Dialog
       onOpenChange={(next) => {
+        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
       open={open}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('users.actions.close')}>
         {generatedKey === null ? (
           <>
             <DialogHeader>
@@ -430,7 +434,7 @@ function GenerateApiKeyDialog({
               <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
             ) : null}
             <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-              <Button onClick={close} variant="outline">
+              <Button disabled={mutation.isPending} onClick={close} variant="outline">
                 {t('users.actions.cancel')}
               </Button>
               <Button disabled={mutation.isPending} onClick={() => void handleGenerate()}>
@@ -504,12 +508,13 @@ function RevokeApiKeyDialog({
   return (
     <Dialog
       onOpenChange={(next) => {
+        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
       open={open}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.access.apiKeyRevokeConfirmTitle')}</DialogTitle>
           <DialogDescription>{t('users.access.apiKeyRevokeConfirmBody')}</DialogDescription>
@@ -518,7 +523,7 @@ function RevokeApiKeyDialog({
           <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
         ) : null}
         <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-          <Button onClick={close} variant="outline">
+          <Button disabled={mutation.isPending} onClick={close} variant="outline">
             {t('users.actions.cancel')}
           </Button>
           <Button

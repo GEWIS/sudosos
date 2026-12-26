@@ -45,11 +45,13 @@ function CategoryDialogForm({
   categories,
   editingCategory,
   canDelete,
+  onBusyChange,
   onClose,
 }: {
   categories: readonly ProductCategoryResponse[];
   editingCategory: ProductCategoryResponse | null;
   canDelete: boolean;
+  onBusyChange: (busy: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -80,6 +82,7 @@ function CategoryDialogForm({
   async function handleConfirmDelete() {
     if (!editingCategory) return;
     setSubmitError(null);
+    onBusyChange(true);
     try {
       await deleteCategory.mutateAsync({ path: { id: editingCategory.id } });
       onClose();
@@ -91,6 +94,8 @@ function CategoryDialogForm({
           : t(`catalog.categories.delete.${errorKey}`),
       );
       setConfirmingDelete(false);
+    } finally {
+      onBusyChange(false);
     }
   }
 
@@ -106,6 +111,7 @@ function CategoryDialogForm({
         ? null
         : Number.parseInt(values.parentCategoryId, 10);
 
+    onBusyChange(true);
     try {
       if (editingCategory) {
         await updateCategory.mutateAsync({
@@ -126,6 +132,8 @@ function CategoryDialogForm({
       onClose();
     } catch (error) {
       setSubmitError(catalogErrorMessage(error, t('catalog.categories.errorTitle')));
+    } finally {
+      onBusyChange(false);
     }
   }
 
@@ -248,10 +256,11 @@ export function CategoryDialog({
   canDelete = false,
 }: CategoryDialogProps) {
   const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
+    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
+      <DialogContent closeLabel={t('catalog.actions.close')}>
         <DialogHeader>
           <DialogTitle>
             {editingCategory
@@ -270,6 +279,7 @@ export function CategoryDialog({
             categories={categories}
             editingCategory={editingCategory}
             key={editingCategory ? `edit-${editingCategory.id}-${editingCategory.name}-${editingCategory.parent?.id ?? 'root'}` : 'create'}
+            onBusyChange={setBusy}
             onClose={() => onOpenChange(false)}
           />
         ) : null}

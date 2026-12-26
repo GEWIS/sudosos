@@ -35,7 +35,7 @@ export function WalletFooter({ className, showTerms = true }: WalletFooterProps)
           {t('app.contact')}
         </button>
       </DialogTrigger>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="max-w-sm" closeLabel={t('app.close')}>
         <DialogHeader>
           <DialogTitle>{t('app.contact')}</DialogTitle>
           <DialogDescription className="sr-only">{t('app.contactDescription')}</DialogDescription>

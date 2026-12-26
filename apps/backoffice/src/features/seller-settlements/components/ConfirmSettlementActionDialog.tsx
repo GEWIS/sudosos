@@ -41,7 +41,7 @@ export function ConfirmSettlementActionDialog({
       }}
       open={open}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('actions.close')}>
         {action === 'reconcile' ? (
           <>
             <DialogHeader>

@@ -514,9 +514,9 @@ describe('BannersView', () => {
     );
     act(() => enlargePreview?.click());
     expect(document.body.querySelector('img[src="/static/banners/current.png"]')).not.toBeNull();
-    const closePreview = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.getAttribute('aria-label') === 'Close',
-    );
+    const closePreview = [...document.body.querySelectorAll<HTMLButtonElement>('button')]
+      .filter((button) => button.getAttribute('aria-label') === 'Close')
+      .at(-1);
     act(() => closePreview?.click());
     expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1);
 
@@ -535,7 +535,7 @@ describe('BannersView', () => {
 
     act(() => buttonByText('Edit', rowByName('Future promo'))?.click());
     const closeButton = [...dialog().querySelectorAll('button')].find(
-      (button) => button.getAttribute('aria-label') === 'Cancel',
+      (button) => button.getAttribute('aria-label') === 'Close',
     );
     act(() => closeButton?.click());
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
@@ -545,6 +545,30 @@ describe('BannersView', () => {
       (button) => button.textContent?.trim() === 'Cancel',
     );
     act(() => cancel.at(-1)?.click());
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('keeps the form open while it saves', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.updateMutateAsync.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<BannersView />);
+    act(() => buttonByText('Edit', rowByName('Lunch deal'))?.click());
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    act(() => {
+      dialog
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(buttonByText('Cancel', dialog)?.disabled).toBe(true);
+    act(() => dialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+    finish(BANNERS[0]);
+    await flushMicrotasks();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
 

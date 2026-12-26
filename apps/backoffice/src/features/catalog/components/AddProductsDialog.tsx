@@ -43,6 +43,7 @@ export function AddProductsDialog({
 }: AddProductsDialogProps) {
   const { t, i18n } = useTranslation();
   const [mode, setMode] = useState<'pick' | 'create'>('pick');
+  const [creating, setCreating] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const allowCreate =
@@ -80,7 +81,7 @@ export function AddProductsDialog({
   }
 
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog onOpenChange={(next) => (creating ? undefined : handleOpenChange(next))} open={open}>
       <DialogContent
         bodyClassName="flex flex-col gap-4 sm:p-6"
         className="outline-none"
@@ -97,7 +98,8 @@ export function AddProductsDialog({
             <DialogHeader className="pr-10">
               <div>
                 <button
-                  className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-0"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-0"
+                  disabled={creating}
                   onClick={() => setMode('pick')}
                   type="button"
                 >
@@ -117,6 +119,7 @@ export function AddProductsDialog({
               defaultCategoryId={mostUsedCategoryId(container.products)}
               defaultOwnerId={container.owner.id}
               initialName={editor.productSearch.trim()}
+              onBusyChange={setCreating}
               onCancel={() => setMode('pick')}
               onCreated={handleCreated}
               organs={editor.createProductOrgans}

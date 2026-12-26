@@ -26,7 +26,7 @@ function Interactive(props: StripePeriodContentProps) {
   const [value, setValue] = useState(props.value);
   return (
     <Dialog open>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto" closeLabel="Close">
         <StripePeriodContent {...props} onChange={setValue} value={value} />
       </DialogContent>
     </Dialog>
@@ -128,7 +128,7 @@ function Swap(props: StripePeriodContentProps) {
   const state = loaded ? 'loaded' : 'loading';
   return (
     <Dialog open>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl" closeLabel="Close">
         <button className="sr-only" onClick={() => setLoaded(true)} type="button">
           Finish loading
         </button>

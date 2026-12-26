@@ -273,6 +273,10 @@ describe('MemberPayouts components', () => {
     const session = makeSession();
     const onCreated = vi.fn();
     const onOpenChange = vi.fn();
+    let accept: () => void = () => undefined;
+    const accepted = new Promise<void>((resolve) => {
+      accept = resolve;
+    });
     const refusals = ['INSUFFICIENT_BALANCE', 'OPEN_REQUEST_EXISTS', 'DEPOSIT_PENDING'];
     const bodies: unknown[] = [];
 
@@ -320,6 +324,7 @@ describe('MemberPayouts components', () => {
       if (url.endsWith('/payout-requests') && method === 'POST') {
         bodies.push(JSON.parse(input instanceof Request ? await input.text() : String(init?.body)));
         const code = refusals.shift();
+        if (!code) await accepted;
         if (code) {
           return new Response(JSON.stringify({ code }), {
             status: 409,
@@ -422,6 +427,12 @@ describe('MemberPayouts components', () => {
     await act(async () => {
       submitBtn.click();
     });
+    await vi.waitFor(() => expect(submitBtn.disabled).toBe(true));
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    accept();
     await vi.waitFor(() => {
       expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 44 }));
     });

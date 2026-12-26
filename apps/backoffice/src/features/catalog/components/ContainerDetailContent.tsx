@@ -753,8 +753,8 @@ export function ContainerDetailContent({
             suppressLeaveGuard={isDeleting || leavingAfterDelete}
           />
 
-          <Dialog onOpenChange={setDeleteDialogOpen} open={deleteDialogOpen}>
-            <DialogContent>
+          <Dialog onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))} open={deleteDialogOpen}>
+            <DialogContent closeLabel={t('catalog.actions.close')}>
               <DialogHeader>
                 <DialogTitle>
                   {t('catalog.containers.delete.confirmTitle', { name: container.name })}

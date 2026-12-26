@@ -42,7 +42,7 @@ export function DeleteTransactionDialog({
       }}
       open
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>
             <span data-proof-mask="fixed">

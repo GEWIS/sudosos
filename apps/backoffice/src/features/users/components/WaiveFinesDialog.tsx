@@ -33,6 +33,7 @@ interface WaiveFinesFormProps {
   userId: number;
   balance: BalanceResponse;
   canWaive: boolean;
+  onBusyChange: (busy: boolean) => void;
   onClose: () => void;
 }
 
@@ -45,7 +46,13 @@ function formatDate(iso: string, locale: string): string {
   }).format(date);
 }
 
-function WaiveFinesForm({ userId, balance, canWaive, onClose }: WaiveFinesFormProps) {
+function WaiveFinesForm({
+  userId,
+  balance,
+  canWaive,
+  onBusyChange,
+  onClose,
+}: WaiveFinesFormProps) {
   const { t, i18n } = useTranslation();
   const amountInputId = useId();
   const { grossCents, waivedCents, remainingCents, nrFines, fineSince } =
@@ -82,6 +89,7 @@ function WaiveFinesForm({ userId, balance, canWaive, onClose }: WaiveFinesFormPr
     }
 
     setValidationError(null);
+    onBusyChange(true);
     try {
       await waiveUserFines.mutateAsync({
         path: { id: userId },
@@ -96,6 +104,8 @@ function WaiveFinesForm({ userId, balance, canWaive, onClose }: WaiveFinesFormPr
       onClose();
     } catch {
       return;
+    } finally {
+      onBusyChange(false);
     }
   }
 
@@ -232,13 +242,16 @@ export function WaiveFinesDialog({
   balance,
   canWaive = true,
 }: WaiveFinesDialogProps) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
+    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
+      <DialogContent closeLabel={t('users.actions.close')}>
         {open ? (
           <WaiveFinesForm
             balance={balance}
             canWaive={canWaive}
+            onBusyChange={setBusy}
             onClose={() => onOpenChange(false)}
             userId={userId}
           />

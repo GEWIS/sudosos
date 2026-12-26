@@ -5,6 +5,7 @@
     "error": "Something went wrong",
     "retry": "Try again",
     "cancel": "Cancel",
+    "close": "Close",
     "save": "Save",
     "signOut": "Sign out",
     "signedInAs": "Signed in as {{name}}",

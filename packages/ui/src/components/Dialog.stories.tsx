@@ -24,7 +24,7 @@ export const Interactive: Story = {
       <DialogTrigger asChild>
         <Button>Confirm payout</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeLabel="Close">
         <DialogHeader>
           <DialogTitle>Confirm balance payout</DialogTitle>
           <DialogDescription>This creates a payout transfer out of your SudoSOS balance.</DialogDescription>
@@ -54,7 +54,7 @@ const receiptLines = Array.from({ length: 30 }, (_, index) => `Product line ${in
 function SheetExample() {
   return (
     <Dialog defaultOpen>
-      <DialogContent layout="sheet" aria-describedby={undefined} className="animate-none!">
+      <DialogContent layout="sheet" aria-describedby={undefined} className="animate-none!" closeLabel="Close">
         <div className="grid gap-4">
           <DialogTitle className="pr-10 text-xl">Purchase at BAC Borrel</DialogTitle>
           <ul className="grid gap-2">
@@ -142,6 +142,7 @@ function DrawerExample({
         <Button>Open navigation</Button>
       </DialogTrigger>
       <DialogContent
+        closeLabel="Close"
         layout="drawer"
         aria-describedby={undefined}
         className={instant ? 'animate-none!' : undefined}

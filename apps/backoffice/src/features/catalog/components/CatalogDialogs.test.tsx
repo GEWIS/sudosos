@@ -854,4 +854,173 @@ describe('Catalog dialogs', () => {
     });
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  function pendingRequest<T>(value: T) {
+    let finish: () => void = () => undefined;
+    const mutateAsync = vi.fn(
+      () =>
+        new Promise<T>((resolve) => {
+          finish = () => resolve(value);
+        }),
+    );
+    return { mutateAsync, finish: () => act(async () => finish()) };
+  }
+
+  const pressClose = () =>
+    act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+
+  const submitForm = () =>
+    act(async () => {
+      document
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+  it('CategoryDialog cannot be closed while it saves or deletes', async () => {
+    const saving = pendingRequest(undefined);
+    const deleting = pendingRequest(undefined);
+    apiMocks.useCreateProductCategory.mockReturnValue({ isPending: false, mutateAsync: vi.fn() });
+    apiMocks.useUpdateProductCategory.mockReturnValue({
+      isPending: false,
+      mutateAsync: saving.mutateAsync,
+    });
+    apiMocks.useDeleteProductCategory.mockReturnValue({
+      isPending: false,
+      mutateAsync: deleting.mutateAsync,
+    });
+    const onOpenChange = vi.fn();
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <CategoryDialog
+            canDelete
+            categories={CATEGORIES}
+            editingCategory={CATEGORIES[2]!}
+            onOpenChange={onOpenChange}
+            open
+          />
+        </I18nextProvider>,
+      );
+    });
+
+    await submitForm();
+    expect(saving.mutateAsync).toHaveBeenCalledTimes(1);
+    await pressClose();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await saving.finish();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+
+    onOpenChange.mockClear();
+    await act(async () => findButton('Delete category')!.click());
+    await act(async () => {
+      Array.from(document.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Delete')!
+        .click();
+    });
+    expect(deleting.mutateAsync).toHaveBeenCalledTimes(1);
+    await pressClose();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await deleting.finish();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('CreateContainerDialog cannot be closed while it creates', async () => {
+    const onOpenChange = vi.fn();
+    const render = (isPending: boolean) => {
+      apiMocks.useCreateContainer.mockReturnValue({ isPending, mutateAsync: vi.fn() });
+      return act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <CreateContainerDialog
+              canListProducts={false}
+              onCreated={vi.fn()}
+              onOpenChange={onOpenChange}
+              open
+              organs={ORGANS}
+            />
+          </I18nextProvider>,
+        );
+      });
+    };
+    await render(true);
+    expect(findButton('Cancel')!.disabled).toBe(true);
+    await pressClose();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await render(false);
+    await pressClose();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  async function fillNewProduct() {
+    await act(async () => {
+      setInputValue(document.querySelector<HTMLInputElement>('input[name="name"]')!, 'Tripel');
+      setInputValue(document.querySelector<HTMLInputElement>('input[name="priceEuros"]')!, '3.50');
+    });
+  }
+
+  it('CreateProductDialog cannot be closed while it creates', async () => {
+    const creating = pendingRequest({ id: 77 });
+    apiMocks.useCreateProduct.mockReturnValue({
+      isPending: false,
+      mutateAsync: creating.mutateAsync,
+    });
+    const onOpenChange = vi.fn();
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <CreateProductDialog
+            categories={[CATEGORIES[0]!]}
+            onCreated={vi.fn()}
+            onOpenChange={onOpenChange}
+            open
+            organs={[ORGANS[0]]}
+            vatGroups={VAT_GROUPS}
+          />
+        </I18nextProvider>,
+      );
+    });
+    await fillNewProduct();
+    const category = document.querySelector<HTMLButtonElement>('button[aria-label="Category"]')!;
+    await act(async () => {
+      category.focus();
+      category.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
+    await submitForm();
+    expect(creating.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(findButton('Cancel')!.disabled).toBe(true);
+    await pressClose();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await creating.finish();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('AddProductsDialog cannot be closed or left while it creates a product', async () => {
+    const creating = pendingRequest({ ...SAMPLE_PRODUCTS[0]!, id: 777, name: 'Tripel' });
+    apiMocks.useCreateProduct.mockReturnValue({
+      isPending: false,
+      mutateAsync: creating.mutateAsync,
+    });
+    const onOpenChange = vi.fn();
+    await renderAddDialog(
+      {
+        canCreateProduct: true,
+        createProductCategories: CATEGORIES,
+        createProductOrgans: ORGANS,
+        createProductVatGroups: VAT_GROUPS,
+        onChange: vi.fn().mockResolvedValue(true),
+      },
+      onOpenChange,
+    );
+    await act(async () => findButton('New product')!.click());
+    await fillNewProduct();
+    await submitForm();
+    expect(creating.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(findButton('Back to products')!.disabled).toBe(true);
+    await pressClose();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await creating.finish();
+    await pressClose();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
 });

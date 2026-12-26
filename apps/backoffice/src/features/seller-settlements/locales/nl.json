@@ -45,6 +45,7 @@
     "goToPage": "Ga naar pagina {{page}}"
   },
   "actions": {
+    "close": "Sluiten",
     "newSettlement": "Nieuwe uitbetaling",
     "settle": "Uitbetalen",
     "clearFilters": "Filters wissen",

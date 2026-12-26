@@ -51,6 +51,7 @@ export interface CreateProductFormProps {
   initialName?: string;
   cancelLabel?: string;
   submitLabel?: string;
+  onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
   onCreated: (product: ProductResponse) => void | Promise<void>;
 }
@@ -64,6 +65,7 @@ export function CreateProductForm({
   initialName = '',
   cancelLabel,
   submitLabel,
+  onBusyChange,
   onCancel,
   onCreated,
 }: CreateProductFormProps) {
@@ -122,6 +124,7 @@ export function CreateProductForm({
     const amount = parseEuroToCents(values.priceEuros);
     if (amount === null) return;
     setSubmitError(null);
+    onBusyChange(true);
     try {
       const created = await createProduct.mutateAsync({
         body: {
@@ -139,6 +142,8 @@ export function CreateProductForm({
       await onCreated(created);
     } catch (error) {
       setSubmitError(catalogErrorMessage(error, t('catalog.products.errorTitle')));
+    } finally {
+      onBusyChange(false);
     }
   }
 
@@ -398,7 +403,7 @@ export function CreateProductForm({
       {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
       <div className="sticky -bottom-6 -mb-6 flex justify-end gap-2 border-t border-border/70 bg-card pt-4 pb-6 max-sm:[&>button]:h-11">
-        <Button onClick={onCancel} type="button" variant="outline">
+        <Button disabled={submitting} onClick={onCancel} type="button" variant="outline">
           {cancelLabel ?? t('catalog.actions.cancel')}
         </Button>
         <Button aria-busy={submitting || undefined} disabled={submitting} type="submit">
@@ -430,9 +435,10 @@ export function CreateProductDialog({
   onCreated,
 }: CreateProductDialogProps) {
   const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
       <DialogContent
         bodyClassName="flex flex-col gap-4 sm:p-6"
         closeLabel={t('catalog.actions.close')}
@@ -445,6 +451,7 @@ export function CreateProductDialog({
         {open ? (
           <CreateProductForm
             categories={categories}
+            onBusyChange={setBusy}
             onCancel={() => onOpenChange(false)}
             onCreated={(product) => {
               onOpenChange(false);

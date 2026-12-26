@@ -56,7 +56,7 @@ export function ConfirmPayoutActionDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={action !== null}>
-      <DialogContent>
+      <DialogContent closeLabel={t('actions.close')}>
         {action ? (
           <>
             <DialogHeader>

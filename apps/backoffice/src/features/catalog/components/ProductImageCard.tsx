@@ -203,8 +203,8 @@ export function ProductImageCard({
         </CardContent>
       </Card>
 
-      <Dialog onOpenChange={setConfirmRemoveOpen} open={confirmRemoveOpen}>
-        <DialogContent>
+      <Dialog onOpenChange={(next) => (isRemoving ? undefined : setConfirmRemoveOpen(next))} open={confirmRemoveOpen}>
+        <DialogContent closeLabel={t('catalog.actions.close')}>
           <DialogHeader>
             <DialogTitle>{t('catalog.products.image.removeConfirmTitle')}</DialogTitle>
             <DialogDescription>

@@ -51,7 +51,7 @@ function RouterUnsavedChangesGuard({ dirty, harmlessSearchKey }: UnsavedChangesG
       }}
       open={open}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('app.close')}>
         <DialogHeader>
           <DialogTitle>
             {t('shell.unsavedChanges.title', { defaultValue: 'Leave without saving?' })}

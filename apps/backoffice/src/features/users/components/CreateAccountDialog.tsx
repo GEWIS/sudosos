@@ -132,7 +132,7 @@ export function CreateAccountDialog({
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent closeLabel={t('users.actions.cancel')}>
+      <DialogContent closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.create.title')}</DialogTitle>
           <DialogDescription>{t('users.create.description')}</DialogDescription>

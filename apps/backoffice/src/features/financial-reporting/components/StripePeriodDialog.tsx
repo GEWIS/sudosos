@@ -1,6 +1,7 @@
 import { useStripePayments, useStripeTotals, type TransferWindow } from '@sudosos/api';
 import { Dialog, DialogContent } from '@sudosos/ui';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EDGE_DAYS, isEmptyWindow, paymentsAround } from '../hooks/stripe-period.pure';
 import { StripePeriodContent, type EdgePayments } from './StripePeriodContent';
 
@@ -29,6 +30,7 @@ function useEdgePayments(edge: string): EdgePayments {
 }
 
 export function StripePeriodDialog({ period, value, onApply, onClose }: StripePeriodDialogProps) {
+  const { t } = useTranslation(undefined, { keyPrefix: 'financial-reporting' });
   const [ended] = useState((): TransferWindow => {
     const now = new Date().toISOString();
     return { ...period, tillDate: period.tillDate < now ? period.tillDate : now };
@@ -41,7 +43,10 @@ export function StripePeriodDialog({ period, value, onApply, onClose }: StripePe
 
   return (
     <Dialog onOpenChange={(open) => (open ? undefined : onClose())} open>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto"
+        closeLabel={t('actions.close')}
+      >
         <StripePeriodContent
           end={end}
           onApply={() => onApply(isSameAsPeriod ? undefined : draft)}

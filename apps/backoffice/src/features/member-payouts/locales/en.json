@@ -8,6 +8,7 @@
     "CANCELLED": "Cancelled"
   },
   "actions": {
+    "close": "Close",
     "newPayout": "New payout request",
     "clearFilters": "Clear filters",
     "retry": "Try again",

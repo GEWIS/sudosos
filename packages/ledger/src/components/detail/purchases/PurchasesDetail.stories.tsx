@@ -185,7 +185,7 @@ export const LongDutchProductNames: Story = {
   args: { entryKey: 'transaction-61' },
   render: (args) => (
     <Dialog defaultOpen>
-      <DialogContent aria-describedby={undefined} className="w-[calc(100vw-2rem)] max-w-[22rem] animate-none!">
+      <DialogContent aria-describedby={undefined} className="w-[calc(100vw-2rem)] max-w-[22rem] animate-none!" closeLabel="Close">
         <LedgerEntryDetail {...args} titleAs={DialogTitle} />
       </DialogContent>
     </Dialog>

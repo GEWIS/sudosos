@@ -69,8 +69,8 @@ export function PosPairedDevices({ name, disabled, isUnpairing, onUnpair }: PosP
         </Button>
       </div>
 
-      <Dialog onOpenChange={setConfirmOpen} open={confirmOpen}>
-        <DialogContent closeLabel={t('points-of-sale.actions.cancel')}>
+      <Dialog onOpenChange={(next) => (isUnpairing ? undefined : setConfirmOpen(next))} open={confirmOpen}>
+        <DialogContent closeLabel={t('app.close')}>
           <DialogHeader>
             <DialogTitle className="pr-8 leading-snug">
               {t('points-of-sale.unpair.confirmTitle', { name })}
