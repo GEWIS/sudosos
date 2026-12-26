@@ -34,7 +34,7 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
+import { ArrowUpRight, Ban, Check, Copy, Unlink } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -833,12 +833,12 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                       ) : null}
                       {canUnlinkNfc ? (
                         <Button
-                          className="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                           disabled={unlinkNfcMutation.isPending}
                           onClick={() => void handleUnlinkNfc()}
                           size="sm"
                           variant="outline"
                         >
+                          <Unlink aria-hidden="true" className="size-4 text-destructive" />
                           {t('users.access.nfcUnlink')}
                         </Button>
                       ) : null}
@@ -897,7 +897,6 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                         {t('users.access.apiKeyGenerate')}
                       </Button>
                       <Button
-                        className="border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                         onClick={() => {
                           setApiKeyFeedback(null);
                           setRevokeKeyDialogOpen(true);
@@ -905,6 +904,7 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                         size="sm"
                         variant="outline"
                       >
+                        <Ban aria-hidden="true" className="size-4 text-destructive" />
                         {t('users.access.apiKeyRevoke')}
                       </Button>
                     </div>

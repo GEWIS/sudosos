@@ -1,5 +1,8 @@
 import {
   ApiError,
+  useDeleteUser,
+  usePatchUserType,
+  useReopenUser,
   useSession,
   useUser,
   useUserBalance,
@@ -13,8 +16,11 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  EmptyState,
-  PageHeader,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Skeleton,
   Tabs,
   TabsContent,
@@ -22,8 +28,8 @@ import {
   TabsTrigger,
 } from '@sudosos/ui';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ExternalLink } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowLeftRight, ExternalLink, RotateCcw, Trash2 } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   BackofficeBreadcrumb,
@@ -34,7 +40,16 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
+import { getApiErrorCode } from '../../../lib/api-error.pure';
 import { OrganMembersTab } from '../components/OrganMembersTab';
+import { ReopenAccountDialog } from '../components/ReopenAccountDialog';
 import { canAccessUserAccessTab, UserAccessTab } from '../components/UserAccessTab';
 import { UserBalanceCard } from '../components/UserBalanceCard';
 import { UserInvoicingTab } from '../components/UserInvoicingTab';
@@ -45,6 +60,7 @@ import {
   formatUserFullName,
   isDirectoryType,
   parseUserDetailSearch,
+  reopenProblem,
   resolveUserRelation,
   toUserDetailSearchParams,
   type EditableUserFormValues,
@@ -80,79 +96,65 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
   const { t } = useTranslation();
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="user-detail-skeleton">
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-          <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-            <span className="sr-only">{t('users.title')}</span>
-            <Skeleton className="block h-[1lh] w-56" />
-          </h1>
-          <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
-            <Skeleton className="h-6 w-20 rounded-full" />
-            <Skeleton className="h-6 w-16 rounded-full" />
-          </div>
+    <div className="flex flex-col" data-testid="user-detail-tabs">
+      <div className="inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground">
+        <span className="-mb-px inline-flex items-center border-b-2 border-foreground px-3.5 py-2.5 text-sm font-medium text-foreground">
+          {t('users.detail.tabs.overview')}
+        </span>
+        <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
+          <Skeleton className="h-4 w-14" />
+        </span>
+        <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
+          <Skeleton className="h-4 w-28" />
+        </span>
+      </div>
+      <div
+        className={
+          showBalance
+            ? 'mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
+            : 'mt-3 flex flex-col gap-5'
+        }
+      >
+        <div className="min-w-0" data-testid="user-detail-tab-panel">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle>{t('users.overview.profileTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3 pb-5 sm:grid-cols-2">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+            </CardContent>
+          </Card>
         </div>
-      </header>
-      <div className="flex flex-col" data-testid="user-detail-tabs">
-        <div className="inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground">
-          <span className="-mb-px inline-flex items-center border-b-2 border-foreground px-3.5 py-2.5 text-sm font-medium text-foreground">
-            {t('users.detail.tabs.overview')}
-          </span>
-          <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
-            <Skeleton className="h-4 w-14" />
-          </span>
-          <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
-            <Skeleton className="h-4 w-28" />
-          </span>
-        </div>
-        <div
-          className={
-            showBalance
-              ? 'mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
-              : 'mt-3 flex flex-col gap-5'
-          }
-        >
-          <div className="min-w-0" data-testid="user-detail-tab-panel">
+        {showBalance ? (
+          <aside className="lg:sticky lg:top-20" data-testid="user-detail-balance">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle>{t('users.overview.profileTitle')}</CardTitle>
+                <CardTitle>{t('users.balance.title')}</CardTitle>
               </CardHeader>
-              <CardContent className="grid gap-3 pb-5 sm:grid-cols-2">
-                <Skeleton className="h-9 w-full" />
-                <Skeleton className="h-9 w-full" />
-                <Skeleton className="h-9 w-full" />
-                <Skeleton className="h-9 w-full" />
-              </CardContent>
-            </Card>
-          </div>
-          {showBalance ? (
-            <aside className="lg:sticky lg:top-20" data-testid="user-detail-balance">
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle>{t('users.balance.title')}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-3">
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('users.balance.currentBalance')}
-                      </p>
-                      <div className="flex h-9 items-center">
-                        <Skeleton className="h-8 w-28" />
-                      </div>
-                    </div>
-                    <div className="flex min-h-5 items-center justify-between gap-4 text-sm leading-5">
-                      <span className="text-muted-foreground">
-                        {t('users.balance.lastTransaction')}
-                      </span>
-                      <Skeleton className="h-4 w-28" />
+              <CardContent className="space-y-4">
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                      {t('users.balance.currentBalance')}
+                    </p>
+                    <div className="flex h-9 items-center">
+                      <Skeleton className="h-8 w-28" />
                     </div>
                   </div>
-                </CardContent>
-              </Card>
-            </aside>
-          ) : null}
-        </div>
+                  <div className="flex min-h-5 items-center justify-between gap-4 text-sm leading-5">
+                    <span className="text-muted-foreground">
+                      {t('users.balance.lastTransaction')}
+                    </span>
+                    <Skeleton className="h-4 w-28" />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </aside>
+        ) : null}
       </div>
     </div>
   );
@@ -161,7 +163,6 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
 export interface UserDetailFrameProps {
   state: 'loading' | 'notFound' | 'failed' | 'ready';
   user?: UserResponse;
-  isSelf?: boolean;
   canReadBalance?: boolean;
   canReadLedger?: boolean;
   canShowAccessTab?: boolean;
@@ -169,6 +170,8 @@ export interface UserDetailFrameProps {
   activeTab?: UserDetailTab;
   onTabChange?: (tab: UserDetailTab) => void;
   onRetry?: () => void;
+  actions?: readonly DetailAction[];
+  notices?: ReactNode;
   balanceSlot?: ReactNode;
   overviewSlot?: ReactNode;
   ledgerSlot?: ReactNode;
@@ -180,7 +183,6 @@ export interface UserDetailFrameProps {
 export function UserDetailFrame({
   state,
   user,
-  isSelf = false,
   canReadBalance = false,
   canReadLedger = false,
   canShowAccessTab = false,
@@ -188,6 +190,8 @@ export function UserDetailFrame({
   activeTab = 'overview',
   onTabChange,
   onRetry,
+  actions,
+  notices,
   balanceSlot,
   overviewSlot,
   ledgerSlot,
@@ -217,108 +221,111 @@ export function UserDetailFrame({
   const currentCrumbKey = user
     ? crumbKey({ to: '/users/$userId', params: { userId: String(user.id) } })
     : undefined;
+  const breadcrumb = (
+    <BackofficeBreadcrumb
+      current={user ? formatUserFullName(user) : undefined}
+      currentKey={currentCrumbKey}
+      fallback={fallbackCrumb}
+      isLoading={state === 'loading'}
+    />
+  );
+
+  const badge = user ? (
+    <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
+      <Badge className="tracking-[0.01em]" variant="neutral">
+        {typeLabel}
+      </Badge>
+      {isDeleted ? (
+        <Badge className="tracking-[0.01em]" variant="destructive">
+          {t('users.status.deleted')}
+        </Badge>
+      ) : (
+        <Badge className="tracking-[0.01em]" variant={user.active ? 'success' : 'neutral'}>
+          {user.active ? t('users.status.active') : t('users.status.inactive')}
+        </Badge>
+      )}
+      {user.memberId != null ? (
+        <Badge className="font-mono tracking-[0.01em] tabular-nums" variant="outline">
+          {`m${user.memberId}`}
+        </Badge>
+      ) : null}
+      {user.acceptedToS === 'NOT_ACCEPTED' ? (
+        <Badge className="tracking-[0.01em]" variant="warning">
+          {t('users.status.tosPending')}
+        </Badge>
+      ) : null}
+    </div>
+  ) : null;
+
+  const noticesList: ReactNode[] = [];
+  if (user && isDeleted) {
+    noticesList.push(
+      <Alert className="w-full" key="deleted" variant="info">
+        {t('users.detail.deletedNotice')}
+      </Alert>,
+    );
+  } else if (syncKey) {
+    noticesList.push(
+      <Alert className="w-full" key="sync" variant="info">
+        {t(syncKey)}
+      </Alert>,
+    );
+  }
+  const headerAlerts =
+    noticesList.length > 0 || notices ? (
+      <div className="flex flex-col gap-2">
+        {noticesList}
+        {notices}
+      </div>
+    ) : null;
 
   return (
     <div className="flex flex-col gap-3" data-testid="user-detail-root">
-      <BackofficeBreadcrumb
-        current={user ? formatUserFullName(user) : undefined}
-        currentKey={currentCrumbKey}
-        fallback={fallbackCrumb}
-        isLoading={state === 'loading'}
-      />
-
       {state === 'loading' ? (
-        <UserDetailSkeleton showBalance={canReadBalance && activeTab === 'overview'} />
+        <DetailPage
+          actions={actions}
+          badge={
+            <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
+              <Skeleton className="h-6 w-20 rounded-full" />
+              <Skeleton className="h-6 w-16 rounded-full" />
+            </div>
+          }
+          breadcrumb={breadcrumb}
+          busy
+          data-testid="user-detail-skeleton"
+          title={<DetailTitleSkeleton label={t('users.title')} />}
+        >
+          <UserDetailSkeleton showBalance={canReadBalance && activeTab === 'overview'} />
+        </DetailPage>
       ) : state === 'notFound' ? (
-        <div className="flex flex-col gap-4" data-testid="user-detail-not-found">
-          <PageHeader title={t('users.detail.notFoundTitle')} />
-          <EmptyState
-            action={
-              <Button asChild variant="outline">
-                <Link to="/users">{t('users.actions.backToUsers')}</Link>
-              </Button>
-            }
-            description={t('users.detail.notFoundBody')}
-            title={t('users.detail.notFoundTitle')}
-          />
-        </div>
+        <DetailPageUnavailable
+          back={
+            <Button asChild variant="outline">
+              <Link to="/users">{t('users.actions.backToUsers')}</Link>
+            </Button>
+          }
+          breadcrumb={breadcrumb}
+          data-testid="user-detail-not-found"
+          description={t('users.detail.notFoundBody')}
+          title={t('users.detail.notFoundTitle')}
+        />
       ) : state === 'failed' ? (
-        <div className="flex flex-col gap-4" data-testid="user-detail-failed">
-          <PageHeader title={t('users.title')} />
-          <Alert variant="destructive">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>{t('users.detail.loadError')}</span>
-              {onRetry ? (
-                <Button onClick={onRetry} size="sm" variant="outline">
-                  {t('users.actions.retry')}
-                </Button>
-              ) : null}
-            </div>
-          </Alert>
-        </div>
+        <DetailPageFailed
+          breadcrumb={breadcrumb}
+          data-testid="user-detail-failed"
+          message={t('users.detail.loadError')}
+          onRetry={onRetry}
+          title={t('users.title')}
+        />
       ) : user ? (
-        <div className="flex flex-col gap-4" data-testid="user-detail-ready">
-          <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-              <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-                {formatUserFullName(user)}
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-2" data-testid="user-detail-badges">
-                <Badge className="tracking-[0.01em]" variant="neutral">
-                  {typeLabel}
-                </Badge>
-                {isDeleted ? (
-                  <Badge className="tracking-[0.01em]" variant="destructive">
-                    {t('users.status.deleted')}
-                  </Badge>
-                ) : (
-                  <Badge
-                    className="tracking-[0.01em]"
-                    variant={user.active ? 'success' : 'neutral'}
-                  >
-                    {user.active ? t('users.status.active') : t('users.status.inactive')}
-                  </Badge>
-                )}
-                {user.memberId != null ? (
-                  <Badge className="font-mono tracking-[0.01em] tabular-nums" variant="outline">
-                    {`m${user.memberId}`}
-                  </Badge>
-                ) : null}
-                {user.acceptedToS === 'NOT_ACCEPTED' ? (
-                  <Badge className="tracking-[0.01em]" variant="warning">
-                    {t('users.status.tosPending')}
-                  </Badge>
-                ) : null}
-              </div>
-            </div>
-
-            {isDeleted || syncKey || isSelf ? (
-              <div className="flex flex-wrap items-center gap-3 lg:justify-end">
-                {isDeleted ? (
-                  <Alert className="px-3 py-1.5 text-xs lg:max-w-lg" variant="info">
-                    {t('users.detail.deletedNotice')}
-                  </Alert>
-                ) : syncKey ? (
-                  <Alert className="px-3 py-1.5 text-xs lg:max-w-lg" variant="info">
-                    {t(syncKey)}
-                  </Alert>
-                ) : null}
-                {isSelf ? (
-                  <Button asChild className="group shrink-0" size="sm" variant="link">
-                    <a href="/profile">
-                      {t('users.detail.ownAccountLink')}
-                      <ExternalLink
-                        aria-hidden="true"
-                        className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:transform-none"
-                      />
-                    </a>
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </header>
-
+        <DetailPage
+          actions={actions}
+          badge={badge}
+          breadcrumb={breadcrumb}
+          data-testid="user-detail-ready"
+          title={formatUserFullName(user)}
+        >
+          {headerAlerts}
           <Tabs
             data-testid="user-detail-tabs"
             onValueChange={(value) => {
@@ -399,7 +406,7 @@ export function UserDetailFrame({
               ) : null}
             </div>
           </Tabs>
-        </div>
+        </DetailPage>
       ) : null}
     </div>
   );
@@ -412,6 +419,13 @@ export function UserDetailView() {
   const navigate = useNavigate();
   const session = useSession();
   const [waiveOpen, setWaiveOpen] = useState(false);
+  const [convertDialogOpen, setConvertDialogOpen] = useState(false);
+  const [convertedUserId, setConvertedUserId] = useState<number | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
+  const [reopenedUserId, setReopenedUserId] = useState<number | null>(null);
+  const [leavingAfterDelete, setLeavingAfterDelete] = useState(false);
+  const reopenedNotice = useRef<HTMLDivElement>(null);
 
   const userId = parseUserIdParam(params.userId);
   const search = parseUserDetailSearch(rawSearch);
@@ -448,6 +462,10 @@ export function UserDetailView() {
     userId !== null && canReadBalance && Boolean(user),
   );
 
+  const patchUserType = usePatchUserType(user?.id ?? 0);
+  const deleteUser = useDeleteUser();
+  const reopenUser = useReopenUser(user?.id ?? 0);
+
   const canShowAccessTab = user ? canAccessUserAccessTab(user, relation, can) : false;
   const canShowInvoicingTab = user?.type === 'INVOICE' && can('get', 'all', 'Invoice', '*');
 
@@ -474,12 +492,174 @@ export function UserDetailView() {
     });
   }
 
+  const fullName = user ? formatUserFullName(user) : '';
+  const isConvertibleType = user?.type === 'MEMBER' || user?.type === 'LOCAL_USER';
+  const showConvertAction = Boolean(user) && canConvertType && !isDeleted && isConvertibleType;
+  const convertButtonLabel =
+    user?.type === 'MEMBER'
+      ? t('users.overview.convertToLocal')
+      : t('users.overview.convertToMember');
+  const targetType: 'MEMBER' | 'LOCAL_USER' =
+    user?.type === 'MEMBER' ? 'LOCAL_USER' : 'MEMBER';
+  const convertConfirmBody =
+    user?.type === 'MEMBER'
+      ? t('users.overview.convertToLocalConfirm', { name: fullName })
+      : t('users.overview.convertToMemberConfirm', { name: fullName });
+
+  const hasEmail = Boolean(user?.email && user.email.trim().length > 0);
+  const convertBlockReason =
+    user === undefined
+      ? null
+      : !hasEmail
+        ? t('users.overview.convertMissingEmail')
+        : user.type === 'LOCAL_USER' && user.memberId == null
+          ? t('users.overview.convertMissingMemberId')
+          : null;
+
+  const deleteBlockReason =
+    user === undefined
+      ? null
+      : isSelf
+        ? t('users.overview.deleteSelfBlocked')
+        : !canReadBalance || balanceQuery.data === undefined
+          ? t('users.overview.deleteBalanceUnknown')
+          : balanceQuery.data.amount.amount !== 0
+            ? t('users.overview.deleteNonZeroBlocked')
+            : null;
+
+  const showReopenAction =
+    user !== undefined && canReopen && isDeleted && user.type !== 'POINT_OF_SALE';
+  const showDeleteAction = user !== undefined && canDelete && !isDeleted;
+
+  function handleConvertDialogChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      patchUserType.reset();
+    }
+    setConvertDialogOpen(nextOpen);
+  }
+
+  async function handleConfirmConvert() {
+    if (!user || patchUserType.isPending) return;
+    try {
+      await patchUserType.mutateAsync({
+        path: { id: user.id },
+        body: { userType: targetType },
+      });
+      setConvertedUserId(user.id);
+      handleConvertDialogChange(false);
+    } catch {
+      return;
+    }
+  }
+
+  function handleDeleteDialogChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      deleteUser.reset();
+    }
+    setDeleteDialogOpen(nextOpen);
+  }
+
+  async function handleConfirmDelete() {
+    if (!user || deleteUser.isPending) return;
+    setLeavingAfterDelete(true);
+    try {
+      await deleteUser.mutateAsync({
+        path: { id: user.id },
+      });
+      handleDeleteDialogChange(false);
+      void navigate({ to: '/users' });
+    } catch {
+      setLeavingAfterDelete(false);
+      return;
+    }
+  }
+
+  function handleReopenDialogChange(nextOpen: boolean) {
+    if (reopenUser.isPending) return;
+    if (!nextOpen) reopenUser.reset();
+    setReopenDialogOpen(nextOpen);
+  }
+
+  async function handleConfirmReopen() {
+    if (!user || reopenUser.isPending) return;
+    try {
+      await reopenUser.mutateAsync({ path: { id: user.id } });
+      setReopenedUserId(user.id);
+      setReopenDialogOpen(false);
+    } catch (error) {
+      if (reopenProblem(error) === 'notDeleted') void userQuery.refetch();
+    }
+  }
+
+  const actions: DetailAction[] = [];
+  if (isSelf) {
+    actions.push({
+      id: 'ownProfile',
+      label: t('users.detail.ownAccountLink'),
+      icon: ExternalLink,
+      tone: 'safe',
+      href: '/profile',
+    });
+  }
+  if (showConvertAction) {
+    actions.push({
+      id: 'convertType',
+      label: convertButtonLabel,
+      icon: ArrowLeftRight,
+      tone: 'other',
+      onSelect: () => {
+        setConvertedUserId(null);
+        setConvertDialogOpen(true);
+      },
+      disabled: patchUserType.isPending,
+      blockedReason: convertBlockReason,
+    });
+  }
+  if (showReopenAction) {
+    actions.push({
+      id: 'reopenAccount',
+      label: t('users.actions.reopenAccount'),
+      icon: RotateCcw,
+      tone: 'primary',
+      onSelect: () => handleReopenDialogChange(true),
+    });
+  }
+  if (showDeleteAction) {
+    actions.push({
+      id: 'deleteAccount',
+      label: t('users.actions.deleteAccount'),
+      icon: Trash2,
+      tone: 'destructive',
+      onSelect: () => setDeleteDialogOpen(true),
+      disabled: deleteUser.isPending,
+      blockedReason: deleteBlockReason,
+    });
+  }
+
+  const showReopenedNotice =
+    user !== undefined && reopenedUserId === user.id && !user.deleted && !user.active;
+  const convertSucceeded = user !== undefined && convertedUserId === user.id;
+  const headerNotices =
+    convertSucceeded || showReopenedNotice ? (
+      <>
+        {convertSucceeded ? (
+          <Alert variant="success">{t('users.overview.convertSuccess')}</Alert>
+        ) : null}
+        {showReopenedNotice ? (
+          <div className="rounded-xl" ref={reopenedNotice} tabIndex={-1}>
+            <Alert variant="success">{t('users.reopen.success')}</Alert>
+          </div>
+        ) : null}
+      </>
+    ) : undefined;
+
   return (
     <>
       <UserDetailFrame
         accessSlot={
           user && canShowAccessTab ? <UserAccessTab relation={relation} user={user} /> : null
         }
+        actions={actions}
         activeTab={search.tab}
         balanceSlot={
           canReadBalance ? (
@@ -498,7 +678,6 @@ export function UserDetailView() {
         canShowAccessTab={canShowAccessTab}
         canShowInvoicingTab={canShowInvoicingTab}
         invoicingSlot={user && canShowInvoicingTab ? <UserInvoicingTab user={user} /> : null}
-        isSelf={isSelf}
         ledgerSlot={
           user && canReadLedger ? (
             <UserLedgerTab
@@ -525,23 +704,14 @@ export function UserDetailView() {
             />
           ) : null
         }
+        notices={headerNotices}
         onRetry={() => void userQuery.refetch()}
         onTabChange={(tab) => updateSearch({ tab })}
         overviewSlot={
           user ? (
             <UserOverviewTab
-              balance={balanceQuery.data}
-              canConvertType={canConvertType && !isDeleted}
-              canDelete={canDelete && !isDeleted}
-              canReadBalance={canReadBalance}
-              canReopen={canReopen && isDeleted && user.type !== 'POINT_OF_SALE'}
               canUpdateField={(field) => !isDeleted && canUpdateField(field)}
-              isSelf={isSelf}
-              onDeleted={() => {
-                void navigate({ to: '/users' });
-              }}
-              onOutdated={() => void userQuery.refetch()}
-              relation={relation}
+              suppressLeaveGuard={deleteUser.isPending || leavingAfterDelete}
               user={user}
             />
           ) : null
@@ -558,6 +728,99 @@ export function UserDetailView() {
           open={waiveOpen}
           userId={user.id}
         />
+      ) : null}
+
+      {showConvertAction ? (
+        <Dialog
+          onOpenChange={(next) => (patchUserType.isPending ? undefined : handleConvertDialogChange(next))}
+          open={convertDialogOpen}
+        >
+          <DialogContent closeLabel={t('users.actions.close')}>
+            <DialogHeader>
+              <DialogTitle>{convertButtonLabel}</DialogTitle>
+              <DialogDescription>{convertConfirmBody}</DialogDescription>
+              <p className="text-sm text-muted-foreground">{t('users.overview.convertHint')}</p>
+            </DialogHeader>
+            {patchUserType.isError ? (
+              <Alert variant="destructive">
+                {getApiErrorCode(patchUserType.error) === 'EMAIL_ALREADY_IN_USE'
+                  ? t('users.overview.emailInUseError')
+                  : t('users.overview.convertError')}
+              </Alert>
+            ) : null}
+            <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
+              <Button
+                disabled={patchUserType.isPending}
+                onClick={() => handleConvertDialogChange(false)}
+                variant="outline"
+              >
+                {t('users.actions.cancel')}
+              </Button>
+              <Button
+                disabled={patchUserType.isPending}
+                onClick={() => void handleConfirmConvert()}
+              >
+                {convertButtonLabel}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {user ? (
+        <ReopenAccountDialog
+          onCloseAutoFocus={(event) => {
+            if (!reopenedNotice.current) return;
+            event.preventDefault();
+            reopenedNotice.current.focus();
+          }}
+          onConfirm={() => void handleConfirmReopen()}
+          onOpenChange={handleReopenDialogChange}
+          open={reopenDialogOpen}
+          pending={reopenUser.isPending}
+          problem={reopenUser.isError ? reopenProblem(reopenUser.error) : null}
+          user={user}
+        />
+      ) : null}
+
+      {showDeleteAction ? (
+        <Dialog
+          onOpenChange={(next) => (deleteUser.isPending ? undefined : handleDeleteDialogChange(next))}
+          open={deleteDialogOpen}
+        >
+          <DialogContent closeLabel={t('users.actions.close')}>
+            <DialogHeader>
+              <DialogTitle>
+                {t('users.overview.deleteConfirmTitle', { name: fullName })}
+              </DialogTitle>
+              <DialogDescription>{t('users.overview.deleteConfirmBody')}</DialogDescription>
+              <p className="text-sm text-muted-foreground">{t('users.overview.deleteHint')}</p>
+            </DialogHeader>
+            {deleteUser.isError ? (
+              <Alert variant="destructive">
+                {getApiErrorCode(deleteUser.error) === 'DEPOSIT_PENDING'
+                  ? t('users.overview.deleteDepositPendingError')
+                  : t('users.overview.deleteError')}
+              </Alert>
+            ) : null}
+            <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
+              <Button
+                disabled={deleteUser.isPending}
+                onClick={() => handleDeleteDialogChange(false)}
+                variant="outline"
+              >
+                {t('users.actions.cancel')}
+              </Button>
+              <Button
+                disabled={deleteUser.isPending}
+                onClick={() => void handleConfirmDelete()}
+                variant="destructive"
+              >
+                {t('users.actions.deleteAccount')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </>
   );

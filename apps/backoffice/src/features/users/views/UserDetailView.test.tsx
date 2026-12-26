@@ -44,6 +44,15 @@ const mocks = vi.hoisted(() => ({
   waiveMutateAsync: vi.fn(),
   waiveReset: vi.fn(),
   waiveState: { isPending: false, isError: false },
+  patchTypeMutateAsync: vi.fn(),
+  patchTypeReset: vi.fn(),
+  patchTypeState: { isPending: false, isError: false, error: undefined as unknown },
+  deleteMutateAsync: vi.fn(),
+  deleteReset: vi.fn(),
+  deleteState: { isPending: false, isError: false, error: undefined as unknown },
+  reopenMutateAsync: vi.fn(),
+  reopenReset: vi.fn(),
+  reopenState: { isPending: false, isError: false, error: undefined as unknown },
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -60,6 +69,27 @@ vi.mock('@sudosos/api', async (original) => ({
   useUserRoles: mocks.useUserRoles,
   useTransactionDetail: mocks.useTransactionDetail,
   useTransferDetail: mocks.useTransferDetail,
+  usePatchUserType: () => ({
+    mutateAsync: mocks.patchTypeMutateAsync,
+    reset: mocks.patchTypeReset,
+    isPending: mocks.patchTypeState.isPending,
+    isError: mocks.patchTypeState.isError,
+    error: mocks.patchTypeState.error,
+  }),
+  useDeleteUser: () => ({
+    mutateAsync: mocks.deleteMutateAsync,
+    reset: mocks.deleteReset,
+    isPending: mocks.deleteState.isPending,
+    isError: mocks.deleteState.isError,
+    error: mocks.deleteState.error,
+  }),
+  useReopenUser: () => ({
+    mutateAsync: mocks.reopenMutateAsync,
+    reset: mocks.reopenReset,
+    isPending: mocks.reopenState.isPending,
+    isError: mocks.reopenState.isError,
+    error: mocks.reopenState.error,
+  }),
   useWaiveUserFines: () => ({
     mutateAsync: mocks.waiveMutateAsync,
     reset: mocks.waiveReset,
@@ -140,24 +170,19 @@ vi.mock('@tanstack/react-router', async (original) => ({
 vi.mock('../components/UserOverviewTab', () => ({
   UserOverviewTab: ({
     user,
-    canReopen,
     canUpdateField,
-    onDeleted,
+    suppressLeaveGuard,
   }: {
     user: UserResponse;
-    canReopen: boolean;
     canUpdateField: (field: keyof EditableUserFormValues) => boolean;
-    onDeleted: () => void;
+    suppressLeaveGuard: boolean;
   }) => (
     <div data-testid="mock-overview-tab">
       <span>{user.firstName}</span>
       <span data-testid="mock-can-update-firstName">
         {String(canUpdateField('firstName'))}
       </span>
-      <span data-testid="mock-can-reopen">{String(canReopen)}</span>
-      <button onClick={onDeleted} type="button">
-        Trigger deleted
-      </button>
+      <span data-testid="mock-suppress-leave-guard">{String(suppressLeaveGuard)}</span>
     </div>
   ),
 }));
@@ -399,6 +424,18 @@ beforeEach(() => {
   mocks.search = {};
   mocks.waiveState.isPending = false;
   mocks.waiveState.isError = false;
+  mocks.patchTypeState.isPending = false;
+  mocks.patchTypeState.isError = false;
+  mocks.patchTypeState.error = undefined;
+  mocks.deleteState.isPending = false;
+  mocks.deleteState.isError = false;
+  mocks.deleteState.error = undefined;
+  mocks.reopenState.isPending = false;
+  mocks.reopenState.isError = false;
+  mocks.reopenState.error = undefined;
+  mocks.patchTypeMutateAsync.mockResolvedValue({});
+  mocks.deleteMutateAsync.mockResolvedValue(undefined);
+  mocks.reopenMutateAsync.mockResolvedValue(undefined);
   mocks.session.mockReturnValue({
     user: { id: 1, type: 'LOCAL_ADMIN', firstName: 'Admin', lastName: 'User' },
     organs: [] as SessionOrgan[],
@@ -642,7 +679,7 @@ describe('UserDetailView', () => {
     expect(harness.host?.textContent).toContain('Account not found');
   });
 
-  it('renders transient load error with retry and shows own-account Wallet link when viewing self', () => {
+  it('renders transient load error with retry and shows the own-account profile link when viewing self', () => {
     const refetch = vi.fn();
     mocks.useUser.mockReturnValue({
       data: undefined,
@@ -674,11 +711,11 @@ describe('UserDetailView', () => {
 
     render(<UserDetailView />);
     expect(harness.host?.querySelector('a[href="/profile"]')?.textContent).toContain(
-      'Manage your own profile in Wallet',
+      'Open my profile',
     );
   });
 
-  it('renders badges, sync notices, and navigates back to /users when account is deleted', () => {
+  it('renders badges and sync notices', () => {
     mocks.useUser.mockReturnValue({
       data: inactiveMemberWithoutNumber,
       isPending: false,
@@ -693,11 +730,6 @@ describe('UserDetailView', () => {
     expect(harness.host?.querySelector('[data-testid="mock-can-update-firstName"]')?.textContent).toBe(
       'true',
     );
-
-    act(() => {
-      findButton('Trigger deleted', harness.host ?? document.body).click();
-    });
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/users' });
 
     mocks.useUser.mockReturnValue({
       data: integrationUser,
@@ -855,6 +887,439 @@ describe('UserDetailView', () => {
   });
 });
 
+describe('UserDetailView account actions', () => {
+  it('gates and confirms MEMBER to LOCAL_USER and LOCAL_USER to MEMBER conversions', async () => {
+    const memberWithoutEmail: UserResponse = { ...memberUser, email: '', memberId: 7702 };
+    mocks.useUser.mockReturnValue({
+      data: memberWithoutEmail,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+
+    expect(findButton('Convert to Local user', harness.host ?? document.body).disabled).toBe(true);
+    expect(harness.host?.textContent).toContain(
+      'Add an email address before converting the account type.',
+    );
+
+    const memberWithEmail: UserResponse = { ...memberUser, email: 'member@gewis.nl', memberId: 7702 };
+    mocks.useUser.mockReturnValue({
+      data: memberWithEmail,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+
+    act(() => {
+      findButton('Convert to Local user', harness.host ?? document.body).click();
+    });
+    const toLocalDialog = document.body.querySelector('[role="dialog"]')!;
+    expect(toLocalDialog.textContent).toContain('from Member to Local user');
+
+    await act(async () => {
+      findButton('Convert to Local user', toLocalDialog).click();
+      await Promise.resolve();
+    });
+    expect(mocks.patchTypeMutateAsync).toHaveBeenCalledWith({
+      path: { id: 42 },
+      body: { userType: 'LOCAL_USER' },
+    });
+
+    const unlinkedLocal: UserResponse = {
+      ...localUser,
+      id: 42,
+      email: 'local@sudosos.nl',
+      memberId: undefined,
+    };
+    mocks.useUser.mockReturnValue({
+      data: unlinkedLocal,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+
+    expect(findButton('Convert to Member', harness.host ?? document.body).disabled).toBe(true);
+    expect(harness.host?.textContent).toContain(
+      'No GEWIS member number is linked to this account.',
+    );
+
+    const linkedLocal: UserResponse = {
+      ...localUser,
+      id: 42,
+      email: 'local@sudosos.nl',
+      memberId: 7702,
+    };
+    mocks.useUser.mockReturnValue({
+      data: linkedLocal,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+
+    act(() => {
+      findButton('Convert to Member', harness.host ?? document.body).click();
+    });
+    const toMemberDialog = document.body.querySelector('[role="dialog"]')!;
+    expect(toMemberDialog.textContent).toContain('Any local password will be removed.');
+
+    await act(async () => {
+      findButton('Convert to Member', toMemberDialog).click();
+      await Promise.resolve();
+    });
+    expect(mocks.patchTypeMutateAsync).toHaveBeenCalledWith({
+      path: { id: 42 },
+      body: { userType: 'MEMBER' },
+    });
+  });
+
+  it('gates deletion on self, unknown balance, non-zero balance, and confirms zero-balance deletion via DELETE', async () => {
+    mocks.session.mockReturnValue({
+      user: { id: 42, type: 'MEMBER', firstName: 'Ada', lastName: 'Lovelace' },
+      organs: [],
+      can: makeCan(SUPER_ADMIN_PERMISSIONS),
+    });
+    render(<UserDetailView />);
+    expect(findButton('Delete account', harness.host ?? document.body).disabled).toBe(true);
+    expect(harness.host?.textContent).toContain('You cannot delete your own account.');
+
+    mocks.session.mockReturnValue({
+      user: { id: 1, type: 'LOCAL_ADMIN', firstName: 'Admin', lastName: 'User' },
+      organs: [],
+      can: makeCan(SUPER_ADMIN_PERMISSIONS),
+    });
+    mocks.useUserBalance.mockReturnValue({
+      data: undefined,
+      isPending: true,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+    expect(findButton('Delete account', harness.host ?? document.body).disabled).toBe(true);
+    expect(harness.host?.textContent).toContain(
+      'Check that balance is EUR 0.00 before deleting.',
+    );
+
+    mocks.useUserBalance.mockReturnValue({
+      data: sampleBalance,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+    expect(findButton('Delete account', harness.host ?? document.body).disabled).toBe(true);
+    expect(harness.host?.textContent).toContain('Balance must be EUR 0.00 before deleting.');
+
+    mocks.useUserBalance.mockReturnValue({
+      data: { ...sampleBalance, amount: { amount: 0, currency: 'EUR', precision: 2 } },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+    const deleteTrigger = findButton('Delete account', harness.host ?? document.body);
+    expect(deleteTrigger.disabled).toBe(false);
+    act(() => {
+      deleteTrigger.click();
+    });
+
+    const deleteDialog = document.body.querySelector('[role="dialog"]')!;
+    expect(deleteDialog.textContent).toContain('Delete Ada Lovelace?');
+
+    await act(async () => {
+      findButton('Delete account', deleteDialog).click();
+      await Promise.resolve();
+    });
+
+    expect(mocks.deleteMutateAsync).toHaveBeenCalledWith({
+      path: { id: 42 },
+    });
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/users' });
+  });
+
+  it('handles convert error, cancel reset, success status, and hides delete action when canDelete is false', async () => {
+    mocks.session.mockReturnValue({
+      user: { id: 1, type: 'LOCAL_ADMIN', firstName: 'Admin', lastName: 'User' },
+      organs: [],
+      can: makeCan([
+        { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },
+        { action: 'update', relation: 'all', resource: 'User', attributes: ['type'] },
+        { action: 'get', relation: 'all', resource: 'Balance', attributes: ['*'] },
+      ]),
+    });
+    mocks.useUser.mockReturnValue({
+      data: { ...memberUser, email: 'member@gewis.nl' },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+
+    expect(queryButton('Delete account', harness.host ?? document.body)).toBeUndefined();
+
+    act(() => {
+      findButton('Convert to Local user', harness.host ?? document.body).click();
+    });
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    act(() => {
+      findButton('Cancel', dialog).click();
+    });
+    expect(mocks.patchTypeReset).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+
+    mocks.patchTypeMutateAsync.mockRejectedValueOnce(new Error('convert failed'));
+    act(() => {
+      findButton('Convert to Local user', harness.host ?? document.body).click();
+    });
+    const errorDialog = document.body.querySelector('[role="dialog"]')!;
+    await act(async () => {
+      findButton('Convert to Local user', errorDialog).click();
+      await Promise.resolve();
+    });
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+    mocks.patchTypeState.isError = true;
+    render(<UserDetailView />);
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Could not change account type. Try again.',
+    );
+
+    act(() => {
+      findButton('Cancel', document.body.querySelector('[role="dialog"]')!).click();
+    });
+    expect(mocks.patchTypeReset).toHaveBeenCalledTimes(2);
+
+    mocks.patchTypeState.isError = false;
+    mocks.patchTypeMutateAsync.mockResolvedValueOnce({});
+    render(<UserDetailView />);
+    act(() => {
+      findButton('Convert to Local user', harness.host ?? document.body).click();
+    });
+    await act(async () => {
+      findButton('Convert to Local user', document.body.querySelector('[role="dialog"]')!).click();
+      await Promise.resolve();
+    });
+    expect(harness.host?.textContent).toContain('Account type updated.');
+  });
+
+  it('handles delete error and resets delete mutation state on cancel', async () => {
+    mocks.useUserBalance.mockReturnValue({
+      data: { ...sampleBalance, amount: { amount: 0, currency: 'EUR', precision: 2 } },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+
+    act(() => {
+      findButton('Delete account', harness.host ?? document.body).click();
+    });
+    act(() => {
+      findButton('Cancel', document.body.querySelector('[role="dialog"]')!).click();
+    });
+    expect(mocks.deleteReset).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+
+    mocks.deleteMutateAsync.mockRejectedValueOnce(new Error('delete failed'));
+    act(() => {
+      findButton('Delete account', harness.host ?? document.body).click();
+    });
+    await act(async () => {
+      findButton('Delete account', document.body.querySelector('[role="dialog"]')!).click();
+      await Promise.resolve();
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+    mocks.deleteState.isError = true;
+    render(<UserDetailView />);
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Could not delete this account. Ensure the balance is EUR 0.00 and try again.',
+    );
+
+    act(() => {
+      findButton('Cancel', document.body.querySelector('[role="dialog"]')!).click();
+    });
+    expect(mocks.deleteReset).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the delete and convert dialogs open while their request runs', () => {
+    mocks.useUser.mockReturnValue({
+      data: { ...memberUser, email: 'member@gewis.nl' },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mocks.useUserBalance.mockReturnValue({
+      data: { ...sampleBalance, amount: { amount: 0, currency: 'EUR', precision: 2 } },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    const dialog = () => document.body.querySelector('[role="dialog"]');
+    const pressClose = () =>
+      act(() => dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+
+    for (const [action, state] of [
+      ['Delete account', mocks.deleteState],
+      ['Convert to Local user', mocks.patchTypeState],
+    ] as const) {
+      render(<UserDetailView />);
+      act(() => findButton(action, harness.host ?? document.body).click());
+      state.isPending = true;
+      render(<UserDetailView />);
+      pressClose();
+      expect(dialog(), action).not.toBeNull();
+      state.isPending = false;
+      render(<UserDetailView />);
+      pressClose();
+      expect(dialog(), action).toBeNull();
+    }
+  });
+
+  describe('reopening a deleted account', () => {
+    function dialog(): HTMLElement {
+      const element = document.body.querySelector<HTMLElement>('[role="dialog"]');
+      if (!element) throw new Error('Dialog not found');
+      return element;
+    }
+
+    it('says what comes back, sends nothing on cancel and reports the open account', async () => {
+      mocks.params = { userId: String(deletedMember.id) };
+      mocks.useUser.mockReturnValue({
+        data: deletedMember,
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      render(<UserDetailView />);
+      act(() => findButton('Reopen account', harness.host ?? document.body).click());
+      expect(dialog().textContent).toContain('Reopen Charles Babbage?');
+      expect(dialog().textContent).toContain('The account comes back inactive.');
+      expect(dialog().textContent).toContain('at the next GEWIS sign-in, at the nightly sync');
+      expect(dialog().textContent).toContain('Going into debt stays off.');
+      expect(dialog().textContent).toContain('An NFC card has to be linked again.');
+
+      act(() => findButton('Cancel', dialog()).click());
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+      expect(mocks.reopenMutateAsync).not.toHaveBeenCalled();
+
+      act(() => findButton('Reopen account', harness.host ?? document.body).click());
+      await act(async () => {
+        findButton('Reopen account', dialog()).click();
+        await Promise.resolve();
+      });
+      expect(mocks.reopenMutateAsync).toHaveBeenCalledWith({ path: { id: 47 } });
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+
+      mocks.useUser.mockReturnValue({
+        data: { ...deletedMember, deleted: false },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      render(<UserDetailView />);
+      expect(harness.host?.textContent).toContain(
+        'The account is open again. It is still inactive.',
+      );
+      expect(queryButton('Reopen account', harness.host ?? document.body)).toBeUndefined();
+
+      mocks.useUser.mockReturnValue({
+        data: { ...deletedMember, deleted: false, active: true },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      render(<UserDetailView />);
+      expect(harness.host?.textContent).not.toContain('The account is open again.');
+    });
+
+    it('stays open while the request runs', () => {
+      mocks.params = { userId: String(deletedMember.id) };
+      mocks.useUser.mockReturnValue({
+        data: deletedMember,
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      render(<UserDetailView />);
+      act(() => findButton('Reopen account', harness.host ?? document.body).click());
+      mocks.reopenState.isPending = true;
+      render(<UserDetailView />);
+      expect(findButton('Reopening...', dialog()).disabled).toBe(true);
+      act(() => dialog().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+      expect(dialog()).not.toBeNull();
+    });
+
+    it('loads the account again when someone else already reopened it', async () => {
+      const refetch = vi.fn();
+      const error = new ApiError(409, 'Refused.', { code: 'USER_NOT_DELETED' });
+      mocks.params = { userId: String(deletedMember.id) };
+      mocks.reopenMutateAsync.mockRejectedValueOnce(error);
+      mocks.useUser.mockReturnValue({
+        data: deletedMember,
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch,
+      });
+      render(<UserDetailView />);
+      act(() => findButton('Reopen account', harness.host ?? document.body).click());
+      await act(async () => {
+        findButton('Reopen account', dialog()).click();
+        await Promise.resolve();
+      });
+      expect(refetch).toHaveBeenCalledOnce();
+
+      mocks.reopenState.isError = true;
+      mocks.reopenState.error = error;
+      mocks.useUser.mockReturnValue({
+        data: { ...deletedMember, deleted: false },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch,
+      });
+      render(<UserDetailView />);
+      expect(dialog().textContent).toContain('This account is already open.');
+      expect(findButton('Reopen account', dialog()).disabled).toBe(true);
+    });
+  });
+
+  it('suppresses the unsaved-changes guard while deleting', async () => {
+    mocks.useUserBalance.mockReturnValue({
+      data: { ...sampleBalance, amount: { amount: 0, currency: 'EUR', precision: 2 } },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mocks.deleteState.isPending = true;
+    render(<UserDetailView />);
+    expect(harness.host?.querySelector('[data-testid="mock-suppress-leave-guard"]')?.textContent).toBe(
+      'true',
+    );
+  });
+});
+
 describe('UserBalanceCard', () => {
   it('renders loading, error with retry, undefined idle state, and invalid date fallback', () => {
     const onRetry = vi.fn();
@@ -993,16 +1458,16 @@ describe('offering to reopen an account', () => {
   const GET_ALL: PermissionEntry = { ...DELETE_ALL, action: 'get' };
   const DELETE_ORGAN: PermissionEntry = { ...DELETE_ALL, relation: 'organ' };
 
-  it.each<[string, UserResponse, PermissionEntry[], string]>([
-    ['a deleted member', deletedMember, [GET_ALL, DELETE_ALL], 'true'],
-    ['an open account', memberUser, [GET_ALL, DELETE_ALL], 'false'],
+  it.each<[string, UserResponse, PermissionEntry[], boolean]>([
+    ['a deleted member', deletedMember, [GET_ALL, DELETE_ALL], true],
+    ['an open account', memberUser, [GET_ALL, DELETE_ALL], false],
     [
       'a deleted point of sale',
       { ...deletedMember, type: 'POINT_OF_SALE' },
       [GET_ALL, DELETE_ALL],
-      'false',
+      false,
     ],
-    ['a deleted member without the grant', deletedMember, [GET_ALL, DELETE_ORGAN], 'false'],
+    ['a deleted member without the grant', deletedMember, [GET_ALL, DELETE_ORGAN], false],
   ])('for %s', (_name, user, permissions, expected) => {
     mocks.session.mockReturnValue({
       user: { id: 1, type: 'LOCAL_USER', firstName: 'Vera', lastName: 'Viewer' },
@@ -1018,7 +1483,7 @@ describe('offering to reopen an account', () => {
     });
     mocks.params = { userId: String(user.id) };
     render(<UserDetailView />);
-    expect(harness.host?.querySelector('[data-testid="mock-can-reopen"]')?.textContent).toBe(
+    expect(queryButton('Reopen account', harness.host ?? document.body) !== undefined).toBe(
       expected,
     );
   });
