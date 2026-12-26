@@ -2032,7 +2032,7 @@ export const getIndividualUser = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
- * Update a user
+ * Update a user. A local account whose email address changes gets a mail about it on the old address.
  */
 export const updateUser = <ThrowOnError extends boolean = false>(options: Options<UpdateUserData, ThrowOnError>): RequestResult<UpdateUserResponses, UpdateUserErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserResponses, UpdateUserErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

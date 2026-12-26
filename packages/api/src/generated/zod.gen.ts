@@ -316,6 +316,7 @@ export const zUpdateUserRequest = z.object({
     canGoIntoDebt: z.boolean().optional(),
     ofAge: z.boolean().optional(),
     email: z.string().optional(),
+    currentPassword: z.string().optional(),
     deleted: z.boolean().optional(),
     active: z.boolean().optional(),
     extensiveDataProcessing: z.boolean().optional(),

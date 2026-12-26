@@ -3557,7 +3557,7 @@ export const getIndividualUserOptions = (options: Options<GetIndividualUserData>
 });
 
 /**
- * Update a user
+ * Update a user. A local account whose email address changes gets a mail about it on the old address.
  */
 export const updateUserMutation = (options?: Partial<Options<UpdateUserData>>): UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> => {
     const mutationOptions: UseMutationOptions<UpdateUserResponse, UpdateUserError, Options<UpdateUserData>> = {
