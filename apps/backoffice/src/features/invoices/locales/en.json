@@ -185,8 +185,8 @@
     "actions": {
       "download": "Download PDF",
       "mark": {
-        "SENT": "Sent",
-        "PAID": "Paid"
+        "SENT": "Mark sent",
+        "PAID": "Mark paid"
       },
       "cancel": "Cancel",
       "saveFirst": "Save or undo your changes first."

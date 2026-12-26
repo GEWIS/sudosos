@@ -466,6 +466,8 @@ test.describe('backoffice/access-control', () => {
     const { driver } = await signedInDriver(page, sam.credentials);
     await driver.openRole(treasurer.role.id);
     await expect(driver.roleHeading('Treasurer')).toBeVisible();
+    await expect(driver.breadcrumb().getByRole('link')).toHaveText(['Access control']);
+    await expect(driver.breadcrumb().locator('[aria-current="page"]')).toHaveText('Treasurer');
     await expect(driver.main().getByText('Custom', { exact: true })).toBeVisible();
     await expect(driver.tab('Permissions')).toHaveAttribute('aria-selected', 'true');
     const permissions = driver.permissionsTable();
@@ -500,6 +502,7 @@ test.describe('backoffice/access-control', () => {
     expect(renamed.status()).toBe(200);
     await expect(driver.renameDialog()).toHaveCount(0);
     await expect(driver.roleHeading('Treasury')).toBeVisible();
+    await expect(driver.breadcrumb().locator('[aria-current="page"]')).toHaveText('Treasury');
 
     expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(200);
 
@@ -812,6 +815,7 @@ test.describe('backoffice/access-control', () => {
 
     const heldRole = await driver.holdRoleReads();
     const openingRole = driver.openRole(superAdmin.id);
+    await expect(driver.breadcrumb()).toBeVisible();
     await expect(driver.backLink()).toBeVisible();
     await expect(driver.tab('Permissions')).toBeVisible();
     await expect(driver.loadingStatus()).toHaveCount(1);

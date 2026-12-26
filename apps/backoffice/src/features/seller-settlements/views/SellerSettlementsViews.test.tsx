@@ -438,7 +438,7 @@ describe('SellerSettlements views and components', () => {
     await vi.waitFor(() => expect(pdfCalls).toBe(1));
 
     await act(async () => {
-      findButton(container, 'Reconcile to live total')!.click();
+      findButton(container, 'Reconcile')!.click();
     });
     await vi.waitFor(() => expect(findButton(document.body, 'Confirm reconciliation')).toBeDefined());
     await act(async () => {
@@ -887,14 +887,14 @@ describe('SellerSettlements views and components', () => {
     );
 
     await act(async () => {
-      findButton(dir.container, 'Reconcile to live total')!.click();
+      findButton(dir.container, 'Reconcile')!.click();
     });
     await vi.waitFor(() => expect(findButton(document.body, 'Cancel')).toBeDefined());
     await act(async () => {
       findButton(document.body, 'Cancel')!.click();
     });
     await act(async () => {
-      findButton(dir.container, 'Reconcile to live total')!.click();
+      findButton(dir.container, 'Reconcile')!.click();
     });
     await vi.waitFor(() => expect(findButton(document.body, 'Confirm reconciliation')).toBeDefined());
     await act(async () => {

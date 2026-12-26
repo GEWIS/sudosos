@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
 import { TransactionsTransfersStoryFrame, transactionsTransfersStoryI18n } from '../story-kit';
 import { TransferDetailContent, type TransferDetailContentProps } from './TransferDetailContent';
 import { SAMPLE_TRANSFERS } from './story-fixtures';
@@ -13,6 +14,12 @@ const onOpenDelete = fn();
 const defaultArgs: TransferDetailContentProps = {
   state: 'loaded',
   transfer: SAMPLE_TRANSFERS[0],
+  breadcrumb: (
+    <BackofficeBreadcrumb
+      current="Transfer #201"
+      fallback={{ label: 'Transactions & transfers', to: '/transactions-transfers' }}
+    />
+  ),
   trail: [],
   auditState: 'loaded',
   auditEntries: [],

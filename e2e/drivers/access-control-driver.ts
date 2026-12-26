@@ -139,8 +139,12 @@ export class AccessControlDriver extends BackofficeDriver {
     return this.main().getByRole('link', { name: /^Back to overview$/i });
   }
 
+  public breadcrumb(): Locator {
+    return this.main().getByRole('navigation', { name: 'Breadcrumb' });
+  }
+
   public backLink(): Locator {
-    return this.main().getByRole('link', { name: 'Access control', exact: true });
+    return this.breadcrumb().getByRole('link', { name: 'Access control', exact: true });
   }
 
   public filterField(): Locator {

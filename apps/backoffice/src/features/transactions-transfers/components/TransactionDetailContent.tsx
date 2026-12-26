@@ -13,9 +13,7 @@ import {
   CardHeader,
   CardTitle,
   cn,
-  EmptyState,
   Money,
-  PageHeader,
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -27,6 +25,13 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import { formatDateTime, formatEurosFromCents, userFullName } from '../../../lib/format.pure';
 import { hasInvoicedRows } from '../hooks/correction.pure';
 import type { HistoryNames } from '../hooks/history.pure';
@@ -40,6 +45,7 @@ export type PosRevisionState = 'idle' | 'loading' | 'notFound' | 'failed' | 'loa
 export interface TransactionDetailContentProps {
   state: TransactionDetailState;
   transaction?: TransactionResponse;
+  breadcrumb: ReactNode;
   trail: readonly BreadcrumbCrumb[];
   posRevisionState: PosRevisionState;
   posRevision?: PointOfSaleWithContainersResponse;
@@ -65,7 +71,6 @@ export interface TransactionDetailContentProps {
   onOpenDelete: () => void;
 }
 
-const FITTED_PAGE = 'flex flex-col gap-4 lg:min-h-0 lg:flex-1';
 const SUMMARY_GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]';
 
 function ScrollColumn({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
@@ -120,42 +125,67 @@ function CardSkeleton() {
 }
 
 function DetailSkeleton({
+  breadcrumb,
   canDownloadPdf,
   canUpdate,
   canDelete,
   relatedCards,
 }: {
+  breadcrumb: ReactNode;
   canDownloadPdf: boolean;
   canUpdate: boolean;
   canDelete: boolean;
   relatedCards: number;
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
+  const actions: DetailAction[] = [
+    ...(canDownloadPdf
+      ? [
+          {
+            id: 'download-pdf',
+            label: t('actions.downloadPdf'),
+            icon: Download,
+            tone: 'safe' as const,
+            disabled: true,
+            onSelect: () => undefined,
+          },
+        ]
+      : []),
+    ...(canUpdate
+      ? [
+          {
+            id: 'correct',
+            label: t('transactionDetail.correct'),
+            icon: Pencil,
+            tone: 'primary' as const,
+            disabled: true,
+            onSelect: () => undefined,
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            id: 'delete',
+            label: t('transactionDetail.delete'),
+            icon: Trash2,
+            tone: 'destructive' as const,
+            disabled: true,
+            onSelect: () => undefined,
+          },
+        ]
+      : []),
+  ];
   return (
-    <div
-      aria-busy="true"
-      className={FITTED_PAGE}
+    <DetailPage
+      actions={actions}
+      breadcrumb={breadcrumb}
+      busy
       data-testid="transaction-detail-skeleton"
-      data-viewport-fit=""
+      fit
+      status=""
+      title={<DetailTitleSkeleton label={t('transactionDetail.heading', { id: '' })} />}
     >
-      <PageHeader
-        actions={
-          canDownloadPdf || canUpdate || canDelete ? (
-            <>
-              {canDownloadPdf ? <Skeleton className="h-10 w-38.5" /> : null}
-              {canUpdate ? <Skeleton className="h-10 w-26.5" /> : null}
-              {canDelete ? <Skeleton className="h-10 w-25" /> : null}
-            </>
-          ) : undefined
-        }
-        className="shrink-0"
-        title={
-          <>
-            <span className="sr-only">{t('transactionDetail.heading', { id: '' })}</span>
-            <Skeleton aria-hidden="true" className="h-[1.25em] w-56" />
-          </>
-        }
-      />
       <Card className="shrink-0" data-testid="transaction-summary-card">
         <CardHeader className="pb-3">
           <Skeleton className="h-4.5 w-40" />
@@ -177,13 +207,14 @@ function DetailSkeleton({
             : Array.from({ length: relatedCards }, (_, index) => <CardSkeleton key={index} />)
         }
       />
-    </div>
+    </DetailPage>
   );
 }
 
 export function TransactionDetailContent({
   state,
   transaction,
+  breadcrumb,
   trail,
   posRevisionState,
   invoicesState,
@@ -212,6 +243,7 @@ export function TransactionDetailContent({
   if (state === 'loading') {
     return (
       <DetailSkeleton
+        breadcrumb={breadcrumb}
         canDelete={canDelete}
         canDownloadPdf={canDownloadPdf}
         canUpdate={canUpdate}
@@ -221,25 +253,30 @@ export function TransactionDetailContent({
   }
   if (state === 'notFound') {
     return (
-      <div className="flex flex-col gap-4" data-testid="transaction-detail-not-found">
-        <PageHeader title={t('detail.notFoundTitle')} />
-        <EmptyState description={t('detail.notFoundDescription')} title={t('detail.notFoundTitle')} />
-      </div>
+      <DetailPageUnavailable
+        back={
+          <Button asChild variant="outline">
+            <Link search={{ tab: 'transactions' }} to="/transactions-transfers">
+              {t('actions.backToList')}
+            </Link>
+          </Button>
+        }
+        breadcrumb={breadcrumb}
+        data-testid="transaction-detail-not-found"
+        description={t('detail.notFoundDescription')}
+        title={t('detail.notFoundTitle')}
+      />
     );
   }
   if (state === 'failed' || !transaction) {
     return (
-      <div className="flex flex-col gap-4" data-testid="transaction-detail-failed">
-        <PageHeader title={t('title')} />
-        <Alert variant="destructive">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>{t('transactions.loadError')}</span>
-            <Button onClick={onRetry} size="sm" variant="outline">
-              {t('actions.retry')}
-            </Button>
-          </div>
-        </Alert>
-      </div>
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        data-testid="transaction-detail-failed"
+        message={t('transactions.loadError')}
+        onRetry={onRetry}
+        title={t('title')}
+      />
     );
   }
 
@@ -369,41 +406,58 @@ export function TransactionDetailContent({
     </>
   );
 
-  return (
-    <div className={FITTED_PAGE} data-testid="transaction-detail-ready" data-viewport-fit="">
-      <PageHeader
-        actions={
-          canDownloadPdf || showCorrect || showDelete ? (
-            <>
-              {canDownloadPdf ? (
-                <Button disabled={pdfPending} onClick={onDownloadPdf} variant="outline">
-                  <Download aria-hidden="true" className="size-4" />
-                  {pdfPending ? t('actions.downloading') : t('actions.downloadPdf')}
-                </Button>
-              ) : null}
-              {showCorrect ? (
-                <Button disabled={revisionLoading} onClick={onOpenCorrection}>
-                  <Pencil aria-hidden="true" className="size-4" />
-                  {t('transactionDetail.correct')}
-                </Button>
-              ) : null}
-              {showDelete ? (
-                <Button onClick={onOpenDelete} variant="outline">
-                  <Trash2 aria-hidden="true" className="size-4 text-destructive" />
-                  {t('transactionDetail.delete')}
-                </Button>
-              ) : null}
-            </>
-          ) : undefined
-        }
-        className="shrink-0"
-        title={
-          <span data-proof-mask="fixed">
-            {t('transactionDetail.heading', { id: transaction.id })}
-          </span>
-        }
-      />
+  const actions: DetailAction[] = [
+    ...(canDownloadPdf
+      ? [
+          {
+            id: 'download-pdf',
+            label: t('actions.downloadPdf'),
+            icon: Download,
+            tone: 'safe' as const,
+            disabled: pdfPending,
+            onSelect: onDownloadPdf,
+          },
+        ]
+      : []),
+    ...(showCorrect
+      ? [
+          {
+            id: 'correct',
+            label: t('transactionDetail.correct'),
+            icon: Pencil,
+            tone: 'primary' as const,
+            disabled: revisionLoading,
+            onSelect: onOpenCorrection,
+          },
+        ]
+      : []),
+    ...(showDelete
+      ? [
+          {
+            id: 'delete',
+            label: t('transactionDetail.delete'),
+            icon: Trash2,
+            tone: 'destructive' as const,
+            onSelect: onOpenDelete,
+          },
+        ]
+      : []),
+  ];
+  const status = pdfPending ? t('actions.downloading') : '';
 
+  return (
+    <DetailPage
+      actions={actions}
+      breadcrumb={breadcrumb}
+      data-testid="transaction-detail-ready"
+      fit
+      status={status}
+      title={
+        <span data-proof-mask="fixed">
+          {t('transactionDetail.heading', { id: transaction.id })}
+        </span>
+      }
+    >
       {pdfFailed ? <Alert className="shrink-0" variant="destructive">{t('pdfFailed')}</Alert> : null}
       <SellerPayoutWarnings warnings={sellerPayoutWarnings} />
 
@@ -467,6 +521,6 @@ export function TransactionDetailContent({
       </Card>
 
       <DetailColumns products={sellerCards} related={hasRelated ? relatedCards : null} />
-    </div>
+    </DetailPage>
   );
 }

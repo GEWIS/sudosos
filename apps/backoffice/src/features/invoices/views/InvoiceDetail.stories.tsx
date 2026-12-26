@@ -232,7 +232,7 @@ export const Created: Story = {
       await canvas.findByRole('heading', { name: 'BAC-2026-007', level: 1 }),
     ).toBeInTheDocument();
     await expect(canvas.getByRole('textbox', { name: 'Reference' })).toBeEnabled();
-    await expect(canvas.getByRole('button', { name: 'Sent' })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: 'Mark sent' })).toBeEnabled();
     await noPageScroll();
   },
 };
@@ -241,7 +241,7 @@ export const UnsavedEdits: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Description' }), '!');
-    await expect(canvas.getByRole('button', { name: 'Sent' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Mark sent' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Save changes' })).toBeEnabled();
     await expect(canvas.getByText('Save or undo your changes first.')).toBeVisible();
   },
@@ -484,7 +484,7 @@ export const ReadOnlyRole: Story = {
     await expect(
       await canvas.findByText('You can view this invoice, but not change it.'),
     ).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Sent' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Mark sent' })).toBeNull();
     await expect(canvas.queryByRole('link', { name: 'Ada Lovelace' })).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
   },

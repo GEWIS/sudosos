@@ -436,8 +436,8 @@ describe('InvoiceDetailView form', () => {
 
     expect(field('Description').closest('fieldset')!.disabled).toBe(true);
     expect(text()).toContain('You can view this invoice, but not change it.');
-    expect(button('Sent')).toBeUndefined();
-    expect(button('Paid')).toBeUndefined();
+    expect(button('Mark sent')).toBeUndefined();
+    expect(button('Mark paid')).toBeUndefined();
   });
 
   it('drops edits it can no longer save once the invoice is locked elsewhere', async () => {
@@ -489,8 +489,8 @@ describe('InvoiceDetailView actions', () => {
     current = invoiceIn(state);
     await mount();
 
-    expect(Boolean(button('Sent'))).toBe(sent);
-    expect(Boolean(button('Paid'))).toBe(paid);
+    expect(Boolean(button('Mark sent'))).toBe(sent);
+    expect(Boolean(button('Mark paid'))).toBe(paid);
     expect(Boolean(button('Cancel'))).toBe(cancel);
     expect(button('Download PDF')).toBeDefined();
   });
@@ -500,12 +500,12 @@ describe('InvoiceDetailView actions', () => {
     await mount();
 
     expect(button('Cancel')).toBeUndefined();
-    expect(button('Sent')).toBeDefined();
+    expect(button('Mark sent')).toBeDefined();
   });
 
   it('moves the invoice to the next state', async () => {
     await mount();
-    await press('Sent');
+    await press('Mark sent');
 
     expect(mocks.update).toHaveBeenCalledWith({ path: { id: 7 }, body: { state: 'SENT' } });
   });
@@ -514,15 +514,15 @@ describe('InvoiceDetailView actions', () => {
     await mount();
     type('Description', 'Gala');
 
-    expect(button('Sent')!.disabled).toBe(true);
-    expect(button('Paid')!.disabled).toBe(true);
+    expect(button('Mark sent')!.disabled).toBe(true);
+    expect(button('Mark paid')!.disabled).toBe(true);
     expect(button('Cancel')!.disabled).toBe(true);
     expect(text()).toContain('Save or undo your changes first.');
 
     await press('Undo changes');
 
     expect(field('Description').value).toBe('Borrel');
-    expect(button('Sent')!.disabled).toBe(false);
+    expect(button('Mark sent')!.disabled).toBe(false);
     expect(button('Cancel')!.disabled).toBe(false);
   });
 
@@ -542,9 +542,17 @@ describe('InvoiceDetailView actions', () => {
     expect(onList()).toBe(true);
   });
 
+  it('returns focus to Cancel when the dialog is closed without cancelling', async () => {
+    await mount();
+    await press('Cancel');
+    await press('Keep invoice');
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Cancel')));
+  });
+
   it.each([
-    ['a refused state change', 400, {}, 'Sent', 'The server refused this change.'],
-    ['a conflict', 409, { code: 'INVOICE_CONFLICT' }, 'Paid', 'already paid or cancelled'],
+    ['a refused state change', 400, {}, 'Mark sent', 'The server refused this change.'],
+    ['a conflict', 409, { code: 'INVOICE_CONFLICT' }, 'Mark paid', 'already paid or cancelled'],
   ])('explains %s and refetches', async (_name, status, details, action, sentence) => {
     mocks.update.mockRejectedValue(new ApiError(status, 'RAW', details));
     await mount();

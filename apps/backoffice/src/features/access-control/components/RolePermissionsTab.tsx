@@ -1,5 +1,6 @@
 import type { RoleWithPermissionsResponse } from '@sudosos/api';
 import { Button, Card, CardContent, EmptyState, Skeleton } from '@sudosos/ui';
+import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   groupPermissionRows,
@@ -98,8 +99,9 @@ export function RolePermissionsTab({
                             onClick={() => onRemove(row)}
                             size="sm"
                             type="button"
-                            variant="ghost"
+                            variant="outline"
                           >
+                            <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
                             {t('actions.remove')}
                           </Button>
                         </td>

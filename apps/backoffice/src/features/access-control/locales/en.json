@@ -12,8 +12,7 @@
     "assignPerson": "Assign person",
     "remove": "Remove",
     "cancel": "Cancel",
-    "retry": "Try again",
-    "backToList": "Access control"
+    "retry": "Try again"
   },
   "kinds": {
     "system": "System",

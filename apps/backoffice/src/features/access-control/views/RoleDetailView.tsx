@@ -16,19 +16,25 @@ import {
 } from '@sudosos/api';
 import {
   Alert,
-  Button,
-  PageHeader,
   Skeleton,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@sudosos/ui';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
+import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import { createFeatureRouteApi } from '../../../route-trees';
 import { AddPermissionDialog } from '../components/AddPermissionDialog';
 import { ChangeStatus, type RoleChangeStatus } from '../components/ChangeStatus';
@@ -92,22 +98,12 @@ function RoleDetailTabsList() {
 function RoleDetailSkeleton({ activeTab }: { activeTab: RoleDetailTab }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="role-detail-skeleton">
+    <div className="flex flex-col gap-4" data-testid="role-detail-skeleton">
       {activeTab === 'permissions' ? (
         <p className="sr-only" role="status">
           {t('loading')}
         </p>
       ) : null}
-      <header
-        className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10"
-        data-testid="role-detail-header"
-      >
-        <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-          <span className="sr-only">{t('title')}</span>
-          <Skeleton className="block h-[1lh] w-56" />
-        </h1>
-        <Skeleton className="h-6 w-16 rounded-full" />
-      </header>
       <Tabs data-testid="role-detail-tabs" value={activeTab} variant="underline">
         <RoleDetailTabsList />
         <TabsContent className="mt-3" value="permissions">
@@ -141,112 +137,113 @@ export function RoleDetailFrame({
 }: RoleDetailFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const joinNames = useJoinNames();
+  const fallbackCrumb: BreadcrumbCrumb = { label: t('title'), to: '/access-control' };
 
   if (state === 'not-found') return <BackofficeNotFoundContent />;
 
-  return (
-    <div className="flex flex-col gap-3" data-testid="role-detail-root">
-      <div>
-        <Button asChild className="group -ml-2" size="sm" variant="ghost">
-          <Link to="/access-control">
-            <ArrowLeft
-              aria-hidden="true"
-              className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none"
-            />
-            {t('actions.backToList')}
-          </Link>
-        </Button>
-      </div>
-
-      {state === 'loading' ? (
+  if (state === 'loading') {
+    return (
+      <DetailPage
+        badge={<Skeleton className="h-6 w-16 rounded-full" />}
+        breadcrumb={<BackofficeBreadcrumb fallback={fallbackCrumb} isLoading />}
+        busy
+        data-testid="role-detail-root"
+        title={<DetailTitleSkeleton label={t('title')} />}
+      >
         <RoleDetailSkeleton activeTab={activeTab} />
-      ) : state === 'failed' || !role ? (
-        <div className="flex flex-col gap-4" data-testid="role-detail-failed">
-          <PageHeader title={t('title')} />
-          <Alert variant="destructive">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>{t('loadError')}</span>
-              {onRetry ? (
-                <Button onClick={onRetry} size="sm" type="button" variant="outline">
-                  {t('actions.retry')}
-                </Button>
-              ) : null}
-            </div>
+      </DetailPage>
+    );
+  }
+
+  if (state === 'failed' || !role) {
+    return (
+      <DetailPageFailed
+        breadcrumb={<BackofficeBreadcrumb fallback={fallbackCrumb} />}
+        data-testid="role-detail-failed"
+        message={t('loadError')}
+        onRetry={onRetry}
+        title={t('title')}
+      />
+    );
+  }
+
+  const actions: readonly DetailAction[] = [
+    ...(canRename && !role.systemDefault
+      ? [
+          {
+            id: 'rename',
+            label: t('actions.rename'),
+            icon: Pencil,
+            tone: 'other' as const,
+            onSelect: () => onOpenRename?.(),
+          },
+        ]
+      : []),
+    ...(canDelete && !role.systemDefault
+      ? [
+          {
+            id: 'delete',
+            label: t('actions.delete'),
+            icon: Trash2,
+            tone: 'destructive' as const,
+            onSelect: () => onOpenDelete?.(),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <DetailPage
+      actions={actions}
+      badge={<RoleKindBadge systemDefault={role.systemDefault} />}
+      breadcrumb={<BackofficeBreadcrumb current={role.name} fallback={fallbackCrumb} />}
+      data-testid="role-detail-root"
+      title={role.name}
+    >
+      <div className="flex flex-col gap-4" data-testid="role-detail-ready">
+        {role.ldapGroup ? (
+          <Alert role="note" variant="info">
+            {t('detail.ldapNotice', { name: role.ldapGroup })}
           </Alert>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4" data-testid="role-detail-ready">
-          <header
-            className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
-            data-testid="role-detail-header"
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-              <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-                {role.name}
-              </h1>
-              <RoleKindBadge systemDefault={role.systemDefault} />
-            </div>
+        ) : null}
+
+        {cashierPointsOfSale.length > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {t('detail.cashierLine', { pointsOfSale: joinNames(cashierPointsOfSale) })}
+          </p>
+        ) : null}
+
+        <ChangeStatus status={status} />
+
+        <Tabs
+          data-testid="role-detail-tabs"
+          onValueChange={(value) => {
+            if (isRoleDetailTab(value)) onTabChange?.(value);
+          }}
+          value={activeTab}
+          variant="underline"
+        >
+          <RoleDetailTabsList />
+          <TabsContent className="mt-3 grid gap-4" value="permissions">
+            <RolePermissionsTab
+              canAdd={canAddPermission && !role.systemDefault}
+              canRemove={canRemovePermission && !role.systemDefault}
+              onAdd={() => onAddPermission?.()}
+              onRemove={(permission) => onRemovePermission?.(permission)}
+              role={role}
+            />
             {role.systemDefault ? (
-              <Alert className="px-3 py-1.5 text-xs lg:max-w-xl" role="note" variant="info">
+              <Alert role="note" variant="info">
                 {t('detail.systemNotice')}
               </Alert>
-            ) : canRename || canDelete ? (
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {canRename ? (
-                  <Button onClick={onOpenRename} type="button" variant="outline">
-                    <Pencil aria-hidden="true" className="size-4" />
-                    {t('actions.rename')}
-                  </Button>
-                ) : null}
-                {canDelete ? (
-                  <Button onClick={onOpenDelete} type="button" variant="outline">
-                    <Trash2 aria-hidden="true" className="size-4 text-destructive" />
-                    {t('actions.delete')}
-                  </Button>
-                ) : null}
-              </div>
             ) : null}
-          </header>
-
-          {role.ldapGroup ? (
-            <Alert role="note" variant="info">
-              {t('detail.ldapNotice', { name: role.ldapGroup })}
-            </Alert>
-          ) : null}
-
-          {cashierPointsOfSale.length > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t('detail.cashierLine', { pointsOfSale: joinNames(cashierPointsOfSale) })}
-            </p>
-          ) : null}
-
-          <ChangeStatus status={status} />
-
-          <Tabs
-            data-testid="role-detail-tabs"
-            onValueChange={(value) => {
-              if (isRoleDetailTab(value)) onTabChange?.(value);
-            }}
-            value={activeTab}
-            variant="underline"
-          >
-            <RoleDetailTabsList />
-            <TabsContent className="mt-3" value="permissions">
-              <RolePermissionsTab
-                canAdd={canAddPermission && !role.systemDefault}
-                canRemove={canRemovePermission && !role.systemDefault}
-                onAdd={() => onAddPermission?.()}
-                onRemove={(permission) => onRemovePermission?.(permission)}
-                role={role}
-              />
-            </TabsContent>
-            <TabsContent className="mt-3" value="people">
-              {people}
-            </TabsContent>
-          </Tabs>
-        </div>
-      )}
-    </div>
+          </TabsContent>
+          <TabsContent className="mt-3" value="people">
+            {people}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </DetailPage>
   );
 }
 

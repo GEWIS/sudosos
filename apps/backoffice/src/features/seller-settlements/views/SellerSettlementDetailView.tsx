@@ -103,7 +103,13 @@ export function SellerSettlementDetailView() {
   }
 
   if (!detail.data) {
-    return <SellerSettlementDetailContent state="loading" trail={trail} />;
+    return (
+      <SellerSettlementDetailContent
+        canDelete={canDelete}
+        state="loading"
+        trail={trail}
+      />
+    );
   }
 
   const reportState: SettlementReportState = isReversed

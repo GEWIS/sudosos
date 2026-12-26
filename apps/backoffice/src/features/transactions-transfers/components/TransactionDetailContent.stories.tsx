@@ -23,6 +23,12 @@ const onOpenDelete = fn();
 const defaultArgs: TransactionDetailContentProps = {
   state: 'loaded',
   transaction: SAMPLE_TRANSACTION,
+  breadcrumb: (
+    <BackofficeBreadcrumb
+      current="Transaction #101"
+      fallback={{ label: 'Transactions & transfers', to: '/transactions-transfers' }}
+    />
+  ),
   trail: [],
   posRevisionState: 'loaded',
   posRevision: SAMPLE_POS_REVISION,
@@ -120,10 +126,6 @@ const meta: Meta<typeof TransactionDetailContent> = {
         initialPath="/transactions-transfers/transactions/101"
         maintenanceActive={Boolean(context.parameters.maintenanceActive)}
       >
-        <BackofficeBreadcrumb
-          current="Transaction #101"
-          fallback={{ label: 'Transactions & transfers', to: '/transactions-transfers' }}
-        />
         <Story />
       </TransactionsTransfersShellStoryFrame>
     ),

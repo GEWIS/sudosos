@@ -134,20 +134,23 @@ export function TransactionDetailView() {
     search: { tab: 'transactions' },
   };
   const trail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
+  const breadcrumb = (
+    <BackofficeBreadcrumb
+      current={
+        state === 'loaded' ? t('transactionDetail.heading', { id: transactionId }) : undefined
+      }
+      currentKey={currentCrumbKey}
+      fallback={fallbackCrumb}
+      isLoading={state === 'loading'}
+      proofMask
+    />
+  );
 
   return (
     <>
-      <BackofficeBreadcrumb
-        current={
-          state === 'loaded' ? t('transactionDetail.heading', { id: transactionId }) : undefined
-        }
-        currentKey={currentCrumbKey}
-        fallback={fallbackCrumb}
-        isLoading={state === 'loading'}
-        proofMask
-      />
       <TransactionDetailContent
         auditEntries={auditEntries}
+        breadcrumb={breadcrumb}
         auditState={auditQuery.isError ? 'error' : auditQuery.isSuccess && !history.isLoading ? 'loaded' : 'loading'}
         canDelete={canDelete}
         canDownloadPdf
