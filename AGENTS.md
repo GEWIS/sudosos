@@ -7,7 +7,7 @@
 - `frontend/apps/dashboard/` — Admin/seller dashboard (Vue 3, OpenVue, Pinia).
 - `frontend/apps/point-of-sale/` — POS kiosk app.
 - `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries.
-- `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`), published to npm.
+- `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`).
 
 ---
 
