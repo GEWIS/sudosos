@@ -4,6 +4,8 @@ import {
   ALWAYS,
   ALWAYS_SENT,
   CONSENT,
+  EMAIL_INVALID,
+  EMAIL_TAKEN,
   EXPORT_DOWNLOADED,
   EXPORT_FAILED,
   FINANCIAL,
@@ -120,7 +122,7 @@ test('S2: A local account holder sees until when the account is valid and learns
   await expect(p.card('Your details').getByText(`Valid until ${longDate(expiryDate)}`, { exact: true })).toBeVisible();
   await expect(p.tillNumberLabel()).toHaveText('Number');
   await expect(p.tillNumber()).toHaveText(`E${user.id}`);
-  await p.expectSetting('Security', 'PIN, password and NFC card');
+  await p.expectSetting('Security', 'PIN, password, email and NFC card');
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await p.proof('profile-s2-local');
 
@@ -198,7 +200,7 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.loaded();
 
   const recorded = p.recordApiRequests();
-  await p.expectSetting('Security', 'PIN, password and NFC card');
+  await p.expectSetting('Security', 'PIN, password, email and NFC card');
   await p.openPasswordDialog();
   const dialog = p.dialog('Change password');
   await expect(p.passwordField('Current password')).toBeVisible();
@@ -402,6 +404,73 @@ test('S11: An invoice account sees only what applies to it', async ({ profile: p
   await expect(settings.getByText(/Terms of Service/)).toHaveCount(0);
   await expect(settings.getByRole('link', { name: 'Read the terms' })).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
+});
+
+test('S12: A local account holder changes their email and signs in with it', async ({ profile: p, page }) => {
+  const oldEmail = 'local@example.test';
+  const newEmail = 'new@sudosos.test';
+  const user = await p.arrange(oldEmail, { type: 'LOCAL_USER', firstName: 'Lotte', lastName: 'Lokaal' });
+  await p.arrange('taken@example.test', { type: 'LOCAL_USER', firstName: 'Tim', lastName: 'Bezet' });
+  await p.signIn(user);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await p.openProfile();
+  await p.loaded();
+
+  await p.expectSetting('Security', 'PIN, password, email and NFC card');
+  const recorded = p.recordApiRequests();
+  await p.openEmailDialog();
+  const dialog = p.dialog('Change email');
+  await expect(p.emailCurrentPasswordField()).toBeVisible();
+  await expect(p.emailField()).toBeVisible();
+  await p.settle();
+  await p.proof('profile-s12-email-sheet-390', { currentWidthOnly: true, fullPage: false });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await p.settle();
+  await expect(p.emailField()).toBeVisible();
+
+  await p.enterEmailChange(user.password, 'new@sudosos');
+  await p.submitEmail();
+  await expect(dialog.getByText(EMAIL_INVALID, { exact: true })).toBeVisible();
+  await expect(p.emailField()).toHaveValue('new@sudosos');
+  await page.waitForLoadState('networkidle');
+  recorded.stop();
+  expect(recorded.requests.filter((request) => request.startsWith('PATCH '))).toEqual([]);
+  const missingPassword = await p.patchEmail(user, newEmail);
+  expect(missingPassword.status()).toBe(403);
+  expect(await missingPassword.json()).toMatchObject({ code: 'CURRENT_PASSWORD_REQUIRED' });
+  const malformed = await p.patchEmail(user, 'new@sudosos', user.password);
+  expect(malformed.status()).toBe(400);
+  expect(await malformed.json()).toMatchObject({ code: 'INVALID_FIELD' });
+
+  const wrongPassword = await p.saveEmail('Wr0ng!Pass1', newEmail);
+  expect(wrongPassword.status()).toBe(403);
+  expect(await wrongPassword.json()).toMatchObject({ code: 'INVALID_CURRENT_PASSWORD' });
+  await expect(dialog.getByRole('alert')).toHaveText('Your current password is incorrect.');
+
+  const taken = await p.saveEmail(user.password, 'Taken@Example.test');
+  expect(taken.status()).toBe(409);
+  expect(await taken.json()).toMatchObject({ code: 'EMAIL_ALREADY_IN_USE' });
+  await expect(dialog.getByRole('alert')).toHaveText(EMAIL_TAKEN);
+  await expect(p.emailField()).toHaveValue('Taken@Example.test');
+  await p.settle();
+  await p.proof('profile-s12-email-taken-laptop', { currentWidthOnly: true, fullPage: false });
+  expect((await scenario.inspectUser(oldEmail)).user.id).toBe(user.id);
+
+  expect((await p.saveEmail(user.password, newEmail)).status()).toBe(200);
+  await expect(dialog).toHaveCount(0);
+  await expect(await p.securityStatus()).toHaveText(`Your email has changed. Sign in with ${newEmail} from now on.`);
+  await expect(p.changeEmailButton()).toBeFocused();
+  await p.openAccountDetails();
+  await expect(p.card('Your details').getByText(newEmail, { exact: true })).toBeVisible();
+  await p.proof('profile-s12-email-changed');
+  expect((await scenario.inspectUser(newEmail)).user.id).toBe(user.id);
+
+  await p.signOut();
+  await p.open('/login');
+  expect((await p.loginLocally(oldEmail, user.password)).status()).toBe(401);
+  expect((await p.loginLocally(newEmail, user.password)).status()).toBe(200);
+  await expect(page.getByTestId('balance')).toBeVisible();
+  expect(p.pathname()).toBe('/');
 });
 
 test('S13: The profile shows placeholders while it loads and does not move', async ({ profile: p, page }) => {

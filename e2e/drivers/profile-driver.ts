@@ -42,6 +42,8 @@ export const PASSWORD_RULE =
   'At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.';
 export const PASSWORD_MISMATCH = 'The passwords do not match.';
 export const PASSWORD_CHANGED = 'Your password has changed.';
+export const EMAIL_INVALID = 'Enter a valid email address.';
+export const EMAIL_TAKEN = 'This email address is already in use by another account.';
 export const CONSENT =
   'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.';
 export const STOP_CONSENT = 'Stop using your purchase history?';
@@ -316,6 +318,51 @@ export class ProfileDriver extends WalletSessionDriver {
     const id = await this.settingsRow('Security').getAttribute('aria-controls');
     if (!id) throw new Error('Security panel is not open');
     return this.tab.locator(`[id="${id}"]`).getByRole('status');
+  }
+
+  changeEmailButton() {
+    return this.securityAction('Change email');
+  }
+
+  async openEmailDialog() {
+    await this.openSecurity();
+    await this.changeEmailButton().click();
+    await expect(this.dialog('Change email')).toBeVisible();
+  }
+
+  emailCurrentPasswordField() {
+    return this.dialog('Change email').getByLabel('Current password', { exact: true });
+  }
+
+  emailField() {
+    return this.dialog('Change email').getByLabel('New email', { exact: true });
+  }
+
+  async enterEmailChange(currentPassword: string, email: string) {
+    await this.emailCurrentPasswordField().fill(currentPassword);
+    await this.emailField().fill(email);
+  }
+
+  submitEmail() {
+    return this.dialog('Change email').getByRole('button', { name: 'Change email', exact: true }).click();
+  }
+
+  async saveEmail(currentPassword: string, email: string): Promise<Response> {
+    await this.enterEmailChange(currentPassword, email);
+    const [response] = await Promise.all([
+      this.tab.waitForResponse(
+        (res) => res.request().method() === 'PATCH' && /\/api\/v1\/users\/\d+$/.test(new URL(res.url()).pathname),
+      ),
+      this.submitEmail(),
+    ]);
+    return response;
+  }
+
+  async patchEmail(user: ProfileUser, email: string, currentPassword?: string) {
+    return this.tab.request.patch(`${getVerifyEnv().backendUrl}/users/${user.id}`, {
+      headers: { Authorization: `Bearer ${await this.storedToken()}` },
+      data: currentPassword === undefined ? { email } : { email, currentPassword },
+    });
   }
 
   consentSwitch() {
