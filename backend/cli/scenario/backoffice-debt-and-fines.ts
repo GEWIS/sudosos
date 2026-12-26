@@ -18,9 +18,10 @@
  *  @license
  */
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Command } from 'commander';
 import dinero from 'dinero.js';
-import { MoreThan, type EntityManager } from 'typeorm';
+import { In, MoreThan, type EntityManager } from 'typeorm';
 import Config from '../../src/config';
 import AuditLogEntry, { AuditEntityType } from '../../src/entity/audit/audit-log-entry';
 import NfcAuthenticator from '../../src/entity/authenticator/nfc-authenticator';
@@ -28,6 +29,7 @@ import Fine from '../../src/entity/fine/fine';
 import FineHandoutEvent from '../../src/entity/fine/fineHandoutEvent';
 import UserFineGroup from '../../src/entity/fine/userFineGroup';
 import NotificationLog from '../../src/entity/notifications/notification-log';
+import Task, { TaskStatus, TaskType } from '../../src/entity/task';
 import InactiveAdministrativeCost from '../../src/entity/transactions/inactive-administrative-cost';
 import Transaction from '../../src/entity/transactions/transaction';
 import Transfer from '../../src/entity/transactions/transfer';
@@ -47,6 +49,17 @@ import {
   emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, parseIntOption, patchUser, setCreatedAt,
   withBackend,
 } from './core';
+
+/** The backend under test sends notifications in the background and logs each one afterwards. */
+async function waitForNotifications(manager: EntityManager): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (await manager.existsBy(Task, {
+    type: TaskType.SendNotification, status: In([TaskStatus.Pending, TaskStatus.Processing]),
+  })) {
+    if (Date.now() > deadline) throw new Error('Notifications were not sent within 10 seconds.');
+    await sleep(50);
+  }
+}
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -627,6 +640,7 @@ export function register(program: Command): void {
       requireTest();
       const result = await withBackend(async (connection) => {
         const { manager } = connection;
+        await waitForNotifications(manager);
         const user = await manager.findOne(User, {
           where: { email: opts.email }, relations: { currentFines: true }, order: { id: 'DESC' },
         });

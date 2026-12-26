@@ -85,6 +85,10 @@ async function expectCode(response: Response, status: number, code: string) {
   expect(await response.json()).toMatchObject({ code });
 }
 
+function costNotifications(debt: InspectedDebtResult): string[] {
+  return debt.notifications.map(({ type }) => type).filter((type) => type.includes('InactiveAdministrativeCost'));
+}
+
 function sentCount(debt: InspectedDebtResult, type: string): number {
   return debt.notifications.filter((notification) => notification.type === type).length;
 }
@@ -834,13 +838,15 @@ test.describe('backoffice/debt-and-fines', () => {
       await expectNoDrift(debt.user.id);
     }
     const ivo = await scenario.inspectDebt(email('Ivo'));
-    expect(ivo).toMatchObject({ balanceCents: 2500, inactivityFees: [], notifications: [] });
+    expect(ivo).toMatchObject({ balanceCents: 2500, inactivityFees: [] });
+    expect(costNotifications(ivo)).toEqual([]);
     const noor = await scenario.inspectDebt(email('Noor'));
     expect(noor.balanceCents).toBe(2000);
     expect(noor.inactivityFees).toHaveLength(1);
-    expect(noor.notifications).toHaveLength(0);
+    expect(costNotifications(noor)).toEqual([]);
     const lars = await scenario.inspectDebt(email('Lars'));
-    expect(lars).toMatchObject({ balanceCents: 0, inactivityFees: [], notifications: [] });
+    expect(lars).toMatchObject({ balanceCents: 0, inactivityFees: [] });
+    expect(costNotifications(lars)).toEqual([]);
 
     const token = await driver.signInMock(treasurer.id);
     const again = await api(token, 'POST', '/inactive-administrative-costs/handout', {

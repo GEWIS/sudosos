@@ -604,8 +604,8 @@ test.describe('wallet/payouts', () => {
 
     expect(await scenario.inspectPayoutRequest(id)).toMatchObject({ transferAmountCents: 1250, requesterDeleted: false });
     expect((await scenario.inspectUser(fleur.email)).user.tosStatus).toBe('ACCEPTED');
+    await expect.poll(async () => (await mailsTo(fleur.email)).some((mail) => mail.raw.includes('approved'))).toBe(true);
     const mails = await mailsTo(fleur.email);
-    expect(mails.some((mail) => mail.raw.includes('approved'))).toBe(true);
     expect(mails.some((mail) => /account is now closed|account is nu gesloten/.test(mail.raw))).toBe(false);
   });
 });

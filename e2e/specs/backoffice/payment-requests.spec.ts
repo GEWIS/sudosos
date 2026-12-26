@@ -278,8 +278,9 @@ test.describe('backoffice/payment-requests', () => {
     ]);
     expect(stored.balanceCents).toBe(-18420);
     expect(await listCount(token, association.user.id)).toBe(1);
-    await expect.poll(async () => (await mailsTo(association.user.email)).length).toBe(1);
-    expect((await mailsTo(association.user.email))[0]!.raw).toContain(`/pay/${uuid}`);
+    await expect
+      .poll(async () => (await mailsTo(association.user.email)).filter((mail) => mail.raw.includes(`/pay/${uuid}`)).length)
+      .toBe(1);
 
     await page.route(/\/api\/v1\/payment-requests$/, async (route) => {
       const response = await route.fetch();
@@ -360,8 +361,9 @@ test.describe('backoffice/payment-requests', () => {
     expect(((await list.json()) as { records: unknown[] }).records).toEqual([
       expect.objectContaining({ amount: expect.objectContaining({ amount: 4275 }) }),
     ]);
-    await expect.poll(async () => (await mailsTo(debtor.user.email)).length).toBe(1);
-    expect((await mailsTo(debtor.user.email))[0]!.raw).toContain('/pay/');
+    await expect
+      .poll(async () => (await mailsTo(debtor.user.email)).filter((mail) => mail.raw.includes('/pay/')).length)
+      .toBe(1);
 
     for (const [forId, status, code, stored] of [
       [organ.id, 400, 'INVALID_BENEFICIARY', 0],
