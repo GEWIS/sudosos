@@ -24,6 +24,8 @@ import UserSyncManager from '../../../../src/service/sync/user/user-sync-manager
 import { UserSyncService } from '../../../../src/service/sync/user/user-sync-service';
 import User, { UserType } from '../../../../src/entity/user/user';
 import { defaultAfter, defaultBefore, DefaultContext } from '../../../helpers/test-helpers';
+import { finishWithFakeTimers } from '../../../helpers/fake-timers';
+import { ExternalServiceError, RateLimitedError } from '../../../../src/errors';
 
 class TestSyncService extends UserSyncService {
   public targets: UserType[] = [UserType.MEMBER, UserType.ORGAN];
@@ -561,6 +563,187 @@ describe('UserSyncManager', (): void => {
       expect(results.skipped).to.have.length(0);
       expect(testService1.downCalled).to.be.true;
       expect(testService2.downCalled).to.be.false;
+    });
+  });
+
+  describe('rate limits', (): void => {
+    const MAX_RETRIES = 3;
+    let clock: sinon.SinonFakeTimers;
+    let members: User[];
+    let warn: sinon.SinonStub;
+
+    const limited = (retryAfterMs?: number) => new RateLimitedError('Too many requests', retryAfterMs);
+    const ids = (users: User[]) => users.map((user) => user.id);
+
+    beforeEach(async (): Promise<void> => {
+      await User.save([1, 2, 3].map((i) => ({
+        firstName: `Member ${i}`,
+        type: UserType.MEMBER,
+        active: true,
+      })));
+      members = await syncManager.getTargets();
+      // eslint-disable-next-line @typescript-eslint/dot-notation -- `logger` is protected
+      warn = sinon.stub(syncManager['logger'], 'warn');
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    });
+
+    afterEach((): void => {
+      clock.restore();
+      sinon.restore();
+    });
+
+    it('should wait as long as asked and try the same user again', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onSecondCall().rejects(limited(30_000));
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(30_000);
+      expect(ids(sync.args.map(([user]) => user))).to.deep.equal(
+        [members[0].id, members[1].id, members[1].id, members[2].id],
+      );
+      expect(results.passed).to.have.length(3);
+      expect(warn).to.not.have.been.called;
+    });
+
+    it('should stop only the limited service after the last retry', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').rejects(limited(1_000));
+      const otherSync = sinon.spy(testService2, 'sync');
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(MAX_RETRIES * 1_000);
+      expect(sync.callCount).to.equal(1 + MAX_RETRIES);
+      expect(ids(otherSync.args.map(([user]) => user))).to.deep.equal(ids(members));
+      expect(ids(results.passed)).to.deep.equal(ids(members));
+      expect(testService1.downCalled).to.be.false;
+      expect(testService1.postCalled).to.be.true;
+      expect(warn).to.have.been.calledOnceWith('sync.rate_limited');
+    });
+
+    it('should skip the users that no service could check', async (): Promise<void> => {
+      testService2.shouldSkip = true;
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onSecondCall().rejects(limited());
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(sync.callCount).to.equal(2);
+      expect(ids(results.passed)).to.deep.equal([members[0].id]);
+      expect(results.failed).to.be.empty;
+      expect(ids(results.skipped)).to.deep.equal([members[1].id, members[2].id]);
+      expect(testService1.downCalled).to.be.false;
+    });
+
+    it('should still call down on another service that fails', async (): Promise<void> => {
+      sinon.stub(testService1, 'sync').rejects(limited());
+      testService2.shouldFail = true;
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(ids(results.failed)).to.deep.equal(ids(members));
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.true;
+    });
+
+    it('should wait at most 10 minutes in one run', async (): Promise<void> => {
+      const many = Array.from({ length: 12 }, (_, i) => User.create({ id: 1000 + i, type: UserType.MEMBER }));
+      sinon.stub(syncManager, 'getTargets').resolves(many);
+      testService2.shouldSkip = true;
+      const seen = new Set<number>();
+      sinon.stub(testService1, 'sync').callsFake(async (user) => {
+        if (seen.has(user.id)) return true;
+        seen.add(user.id);
+        throw limited(60_000);
+      });
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(10 * 60_000);
+      expect(results.passed).to.have.length(10);
+      expect(results.skipped).to.have.length(2);
+      expect(warn).to.have.been.calledOnce;
+    });
+
+    it('should wait at most 5 seconds in a dry run', async (): Promise<void> => {
+      testService2.shouldSkip = true;
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onCall(0).rejects(limited(3_000));
+      sync.onCall(2).rejects(limited(3_000));
+
+      const results = await finishWithFakeTimers(clock, syncManager.runDry());
+
+      expect(clock.now).to.equal(3_000);
+      expect(ids(results.passed)).to.deep.equal([members[0].id]);
+      expect(ids(results.skipped)).to.deep.equal([members[1].id, members[2].id]);
+    });
+
+    it('should call a stopped service again in the next run', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onFirstCall().rejects(limited());
+
+      await finishWithFakeTimers(clock, syncManager.run());
+      expect(sync.callCount).to.equal(1);
+      await finishWithFakeTimers(clock, syncManager.run());
+      expect(sync.callCount).to.equal(1 + members.length);
+    });
+
+    it('should stay stopped when a fetch runs at the same time', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').rejects(limited());
+      sinon.stub(testService2, 'sync').callsFake(async () => {
+        await syncManager.fetch();
+        return true;
+      });
+
+      await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(sync.callCount).to.equal(1);
+    });
+
+    it('should not wait for other errors of an external service', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').rejects(new ExternalServiceError('Unavailable'));
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(0);
+      expect(sync.callCount).to.equal(members.length);
+      expect(results.failed).to.have.length(members.length);
+      expect(testService1.downCalled).to.be.false;
+    });
+
+    it('should wait and try pre() again', async (): Promise<void> => {
+      const pre = sinon.stub(testService1, 'pre').resolves();
+      pre.onFirstCall().rejects(limited(2_000));
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(2_000);
+      expect(pre.callCount).to.equal(2);
+      expect(testService1.syncCalled).to.be.true;
+      expect(results.passed).to.have.length(3);
+    });
+
+    it('should run the other services when pre() stays limited', async (): Promise<void> => {
+      sinon.stub(testService1, 'pre').rejects(limited());
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(testService1.syncCalled).to.be.false;
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.syncCalled).to.be.true;
+      expect(results.passed).to.have.length(3);
+      expect(warn).to.have.been.calledOnceWith('sync.rate_limited');
+    });
+
+    it('should reject when pre() stays limited for every service', async (): Promise<void> => {
+      sinon.stub(testService1, 'pre').rejects(limited());
+      sinon.stub(testService2, 'pre').rejects(limited());
+
+      await expect(finishWithFakeTimers(clock, syncManager.run())).to.be.rejectedWith(RateLimitedError);
+
+      expect(testService1.syncCalled).to.be.false;
+      expect(testService1.postCalled).to.be.true;
+      expect(testService2.postCalled).to.be.true;
     });
   });
 
