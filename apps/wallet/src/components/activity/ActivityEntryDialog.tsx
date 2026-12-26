@@ -5,6 +5,7 @@ import { ReportPurchaseLink } from './ReportPurchaseLink';
 export interface ActivityOrigin {
   key: LedgerKey;
   scrollY: number;
+  listScrollY?: number;
 }
 
 interface ActivityEntryDialogProps {
@@ -13,12 +14,13 @@ interface ActivityEntryDialogProps {
   entry?: LedgerKey;
   origin?: ActivityOrigin;
   fallbackFocus: RefObject<HTMLHeadingElement | null>;
+  listRef?: RefObject<HTMLElement | null>;
   onOpenEntry: (key: LedgerKey) => void;
   onClose: () => void;
 }
 
 export function ActivityEntryDialog({
-  accountId, entries, entry, origin, fallbackFocus, onOpenEntry, onClose,
+  accountId, entries, entry, origin, fallbackFocus, listRef, onOpenEntry, onClose,
 }: ActivityEntryDialogProps) {
   const returnTo = useRef<ActivityOrigin>(undefined);
   const listed = entry
@@ -43,7 +45,10 @@ export function ActivityEntryDialog({
         const source = returnTo.current;
         const row = source && document.querySelector<HTMLElement>(`[data-entry-key="${source.key}"]`);
         (row ?? fallbackFocus.current)?.focus({ preventScroll: true });
-        if (source) window.scrollTo(0, source.scrollY);
+        if (source) {
+          window.scrollTo(0, source.scrollY);
+          listRef?.current?.scrollTo(0, source.listScrollY ?? 0);
+        }
         returnTo.current = undefined;
       }}
     />

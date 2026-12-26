@@ -172,8 +172,17 @@ export class ActivityDriver extends WalletSessionDriver {
     return this.tab.getByRole('list', { name: 'Recent activity' }).getByRole('listitem');
   }
 
-  scrollY() {
-    return this.tab.evaluate(() => window.scrollY);
+  listScroll() {
+    return this.tab.getByTestId('activity-list').evaluate((element) => element.scrollTop);
+  }
+
+  async expectFitsWindow() {
+    const overflow = await this.tab.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    );
+    expect(overflow, 'the page itself does not scroll').toBe(0);
+    await expect(this.card().getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+    await expect(this.pages()).toBeInViewport({ ratio: 1 });
   }
 
   searchParam(name: string) {

@@ -239,10 +239,20 @@ test('S2: the member pages through older and newer entries in groups of 20', asy
   await expectRow(a, 0, ordered[0]!);
   await expectRow(a, 19, ordered[19]!);
   await expect(a.pages().getByRole('button', { name: 'Newer' })).toBeDisabled();
+  const desktop = page.viewportSize()!;
+  for (const viewport of [{ width: 390, height: 664 }, { width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport);
+    await a.expectFitsWindow();
+  }
+  await page.setViewportSize(desktop);
+  await a.proof('activity-paged');
+  await a.rows().last().scrollIntoViewIfNeeded();
+  expect(await a.listScroll()).toBeGreaterThan(0);
   await a.pages().getByRole('button', { name: 'Older' }).click();
   await expect(page).toHaveURL(/[?&]page=2/);
   await expect(a.pageStatus(2, 3)).toBeVisible();
   await expect(a.rows()).toHaveCount(20);
+  expect(await a.listScroll(), 'a new page starts at its newest entry').toBe(0);
   await expectRow(a, 0, ordered[20]!);
   await expectRow(a, 19, ordered[39]!);
   await a.pages().getByRole('button', { name: 'Older' }).click();
@@ -257,12 +267,13 @@ test('S2: the member pages through older and newer entries in groups of 20', asy
   await expectRow(a, 0, ordered[20]!);
   const opener = a.rows().nth(17).getByRole('button');
   await opener.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const scroll = await a.scrollY();
+  const scroll = await a.listScroll();
+  expect(scroll).toBeGreaterThan(0);
   await opener.click();
   await expect(a.dialog()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(opener).toBeFocused();
-  expect(await a.scrollY()).toBe(scroll);
+  expect(await a.listScroll()).toBe(scroll);
   await expect(a.pageStatus(2, 3)).toBeVisible();
   await page.goBack();
   await expect(a.pageStatus(1, 3)).toBeVisible();
@@ -433,7 +444,7 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     expect(check, `${entry.kind} has a detail check`).toBeDefined();
     const row = a.row(entry.kind, entry.cents);
     await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-    const scrolled = await a.scrollY();
+    const scrolled = await a.listScroll();
     positions.push(scrolled);
     await row.getByRole('button').click();
     await expect(page).toHaveURL(new RegExp(`entry=${entry.key}`));
@@ -451,7 +462,7 @@ test("S4: each transfer opens its detail, and closing keeps the member's place",
     expect(a.searchParam('entry')).toBeNull();
     expect(a.searchParam('page') ?? '1').toBe('1');
     await expect(a.pages()).toHaveCount(0);
-    expect(await a.scrollY(), `${entry.kind} scroll`).toBe(scrolled);
+    expect(await a.listScroll(), `${entry.kind} scroll`).toBe(scrolled);
   }
   expect(Math.max(...positions), 'some rows were opened scrolled down').toBeGreaterThan(0);
   const request = only(entries, 'paymentRequest');
