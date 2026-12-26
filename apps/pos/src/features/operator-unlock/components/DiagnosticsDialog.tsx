@@ -10,7 +10,16 @@ import {
   useNow,
   type ColorMode,
 } from '@sudosos/ui';
-import { Check, Home, KeyRound, LoaderCircle, Moon, RotateCw, Sun, Wifi } from 'lucide-react';
+import {
+  Home,
+  KeyRound,
+  LoaderCircle,
+  Moon,
+  RotateCw,
+  Sun,
+  Wifi,
+  type LucideIcon,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   formatTokenExpiry,
@@ -18,8 +27,8 @@ import {
   tokenRemainingParts,
 } from '../hooks/diagnostics.pure';
 
-export type DiagnosticsRefreshState = 'idle' | 'pending' | 'done' | 'failed';
-export type DiagnosticsReloadState = 'idle' | 'pending' | 'done';
+export type DiagnosticsAction = 'reconnect' | 'refresh' | 'reload';
+export type DiagnosticsActionState = 'idle' | 'pending' | 'done' | 'failed';
 export type DiagnosticsHomeReturnState = 'idle' | 'pending' | 'failed';
 
 export interface DiagnosticsDialogProps {
@@ -42,9 +51,10 @@ export interface DiagnosticsDialogProps {
   onReconnectLive: () => void;
   onRefreshToken: () => void;
   onReloadCatalog: () => void;
-  refreshState: DiagnosticsRefreshState;
-  reloadState: DiagnosticsReloadState;
-  reconnected: boolean;
+  onActionDoneShown: (action: DiagnosticsAction) => void;
+  reconnectState: DiagnosticsActionState;
+  refreshState: DiagnosticsActionState;
+  reloadState: DiagnosticsActionState;
   homeTill: HomeTillInfo | null;
   homeReturnState: DiagnosticsHomeReturnState;
   onSetHomeTill: () => void;
@@ -57,6 +67,56 @@ const liveDotClass: Record<LiveStatus, string> = {
   joining: 'bg-warning',
   lost: 'bg-destructive',
 };
+
+function ActionButton({
+  icon: Icon,
+  label,
+  doneLabel,
+  state,
+  onClick,
+  onDoneShown,
+}: {
+  icon: LucideIcon;
+  label: string;
+  doneLabel: string;
+  state: DiagnosticsActionState;
+  onClick: () => void;
+  onDoneShown: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      className="h-11 w-full justify-between px-4 text-sm font-medium"
+      disabled={state === 'pending'}
+      onClick={onClick}
+      variant="outline"
+    >
+      <span className="inline-flex items-center gap-2.5">
+        {state === 'pending' ? (
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-4 text-muted-foreground motion-safe:animate-spin"
+          />
+        ) : (
+          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+        )}
+        {label}
+      </span>
+      {state === 'done' ? (
+        <span
+          className="animate-[sudosos-fade-out_var(--duration-spring)_var(--ease-exit)_1s_forwards] text-xs font-semibold text-success"
+          onAnimationEnd={onDoneShown}
+        >
+          {doneLabel}
+        </span>
+      ) : state === 'failed' ? (
+        <span className="text-xs font-semibold text-destructive">
+          {t('operator-unlock.diagnostics.failed')}
+        </span>
+      ) : null}
+    </Button>
+  );
+}
 
 export function DiagnosticsDialog({
   open,
@@ -78,9 +138,10 @@ export function DiagnosticsDialog({
   onReconnectLive,
   onRefreshToken,
   onReloadCatalog,
+  onActionDoneShown,
+  reconnectState,
   refreshState,
   reloadState,
-  reconnected,
   homeTill,
   homeReturnState,
   onSetHomeTill,
@@ -309,77 +370,30 @@ export function DiagnosticsDialog({
         </div>
 
         <div className="flex flex-col gap-2">
-          <Button
-            className="h-11 w-full justify-between px-4 text-sm font-medium"
+          <ActionButton
+            doneLabel={t('operator-unlock.diagnostics.reconnected')}
+            icon={Wifi}
+            label={t('operator-unlock.diagnostics.reconnect')}
             onClick={onReconnectLive}
-            variant="outline"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              {reconnected ? (
-                <Check aria-hidden="true" className="size-4 text-success" />
-              ) : (
-                <Wifi aria-hidden="true" className="size-4 text-muted-foreground" />
-              )}
-              {t('operator-unlock.diagnostics.reconnect')}
-            </span>
-            {reconnected ? (
-              <span className="text-xs font-semibold text-success">
-                {t('operator-unlock.diagnostics.reconnecting')}
-              </span>
-            ) : null}
-          </Button>
-
-          <Button
-            className="h-11 w-full justify-between px-4 text-sm font-medium"
-            disabled={refreshState === 'pending'}
+            onDoneShown={() => onActionDoneShown('reconnect')}
+            state={reconnectState}
+          />
+          <ActionButton
+            doneLabel={t('operator-unlock.diagnostics.refreshed')}
+            icon={KeyRound}
+            label={t('operator-unlock.diagnostics.refreshToken')}
             onClick={onRefreshToken}
-            variant="outline"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              {refreshState === 'pending' ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="size-4 text-muted-foreground motion-safe:animate-spin"
-                />
-              ) : (
-                <KeyRound aria-hidden="true" className="size-4 text-muted-foreground" />
-              )}
-              {t('operator-unlock.diagnostics.refreshToken')}
-            </span>
-            {refreshState === 'done' ? (
-              <span className="text-xs font-semibold text-success">
-                {t('operator-unlock.diagnostics.refreshed')}
-              </span>
-            ) : refreshState === 'failed' ? (
-              <span className="text-xs font-semibold text-destructive">
-                {t('operator-unlock.diagnostics.refreshFailed')}
-              </span>
-            ) : null}
-          </Button>
-
-          <Button
-            className="h-11 w-full justify-between px-4 text-sm font-medium"
-            disabled={reloadState === 'pending'}
+            onDoneShown={() => onActionDoneShown('refresh')}
+            state={refreshState}
+          />
+          <ActionButton
+            doneLabel={t('operator-unlock.diagnostics.reloaded')}
+            icon={RotateCw}
+            label={t('operator-unlock.diagnostics.reloadCatalog')}
             onClick={onReloadCatalog}
-            variant="outline"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              {reloadState === 'pending' ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="size-4 text-muted-foreground motion-safe:animate-spin"
-                />
-              ) : (
-                <RotateCw aria-hidden="true" className="size-4 text-muted-foreground" />
-              )}
-              {t('operator-unlock.diagnostics.reloadCatalog')}
-            </span>
-            {reloadState === 'done' ? (
-              <span className="text-xs font-semibold text-success">
-                {t('operator-unlock.diagnostics.reloaded')}
-              </span>
-            ) : null}
-          </Button>
+            onDoneShown={() => onActionDoneShown('reload')}
+            state={reloadState}
+          />
         </div>
       </DialogContent>
     </Dialog>

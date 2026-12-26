@@ -101,10 +101,10 @@
     "light": "Light",
     "dark": "Dark",
     "reconnect": "Reconnect WebSocket",
-    "reconnecting": "Reconnecting",
+    "reconnected": "Reconnected",
+    "failed": "Failed",
     "refreshToken": "Refresh POS token",
     "refreshed": "Refreshed",
-    "refreshFailed": "Failed",
     "reloadCatalog": "Reload products",
     "reloaded": "Reloaded",
     "home": {
