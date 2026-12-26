@@ -4,9 +4,7 @@
   "actions": {
     "newInvoice": "New invoice",
     "clearFilters": "Clear filters",
-    "retry": "Try again",
-    "previous": "Previous",
-    "next": "Next"
+    "retry": "Try again"
   },
   "states": {
     "CREATED": "Created",
@@ -64,12 +62,7 @@
     "empty": "No invoices yet.",
     "noMatches": "No invoices match the current filters.",
     "loadError": "Could not load invoices.",
-    "noAccess": "You cannot view invoices, so the list is not shown.",
-    "pageSummary_one": "Page {{page}} of {{totalPages}} ({{count}} invoice)",
-    "pageSummary_other": "Page {{page}} of {{totalPages}} ({{count}} invoices)",
-    "pageSize": "Rows per page",
-    "paginationNav": "Invoice list pages",
-    "goToPage": "Page {{page}}"
+    "noAccess": "You cannot view invoices, so the list is not shown."
   },
   "drift": {
     "title_one": "{{count}} invoice has a total that does not match",

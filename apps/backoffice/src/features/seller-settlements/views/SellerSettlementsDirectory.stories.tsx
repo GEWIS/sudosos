@@ -223,7 +223,13 @@ export const Loading: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('seller-settlements-loading-table')).toBeVisible();
+    await expect(await canvas.findByTestId('seller-settlements-directory-card')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    await expect(
+      await canvas.findByTestId('seller-settlements-directory-card-loading'),
+    ).toBeVisible();
   },
 };
 
@@ -250,6 +256,13 @@ export const Failed: Story = {
     state: 'failed',
     payouts: [],
     totalCount: 0,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'Could not load seller settlements',
+    );
+    await expect(canvas.getByRole('button', { name: 'Try again' })).toBeVisible();
   },
 };
 

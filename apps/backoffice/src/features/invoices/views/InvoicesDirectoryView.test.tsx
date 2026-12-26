@@ -287,6 +287,7 @@ describe('InvoicesDirectoryView', () => {
       'Mar 1, 2099',
       'Sent',
       '€\u00a0123,45',
+      '',
     ]);
     expect(host.querySelector('a[href="/backoffice/invoices/7"]')?.getAttribute('title')).toBe('INV-7');
     expect(host.textContent).toContain('Page 1 of 3 (45 total)');
@@ -522,7 +523,7 @@ describe('InvoicesDirectoryView', () => {
       replace: true,
     });
     expect(host.textContent).not.toContain('No invoices');
-    expect(host.querySelector('[data-testid="invoices-loading-table"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="invoices-directory-card-loading"]')).not.toBeNull();
   });
 
   it('does not redirect from the last page or an empty list', () => {

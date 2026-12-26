@@ -4,9 +4,7 @@
   "actions": {
     "newInvoice": "Nieuwe factuur",
     "clearFilters": "Filters wissen",
-    "retry": "Opnieuw proberen",
-    "previous": "Vorige",
-    "next": "Volgende"
+    "retry": "Opnieuw proberen"
   },
   "states": {
     "CREATED": "Aangemaakt",
@@ -64,12 +62,7 @@
     "empty": "Er zijn nog geen facturen.",
     "noMatches": "Geen facturen passen bij deze filters.",
     "loadError": "Facturen laden is mislukt.",
-    "noAccess": "Je mag geen facturen bekijken, dus de lijst wordt niet getoond.",
-    "pageSummary_one": "Pagina {{page}} van {{totalPages}} ({{count}} factuur)",
-    "pageSummary_other": "Pagina {{page}} van {{totalPages}} ({{count}} facturen)",
-    "pageSize": "Rijen per pagina",
-    "paginationNav": "Pagina's van de facturenlijst",
-    "goToPage": "Pagina {{page}}"
+    "noAccess": "Je mag geen facturen bekijken, dus de lijst wordt niet getoond."
   },
   "drift": {
     "title_one": "{{count}} factuur heeft een totaal dat niet klopt",

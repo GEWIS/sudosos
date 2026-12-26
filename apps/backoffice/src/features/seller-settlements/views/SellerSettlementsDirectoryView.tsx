@@ -125,6 +125,7 @@ export function SellerSettlementsDirectoryView() {
           })
         }
         onRetry={() => void list.refetch()}
+        onRetryReady={() => void readyBalances.refetch()}
         onSearchChange={handleSearchChange}
         onSelectPayout={(settlementId) =>
           void navigate({
@@ -143,6 +144,7 @@ export function SellerSettlementsDirectoryView() {
         onTabChange={(tab) => handleSearchChange({ tab, page: 1 })}
         organFilter={organFilterNode}
         payouts={list.data?.records ?? []}
+        readyFailed={readyBalances.isError}
         readyLoading={readyBalances.isPending && readyBalances.data === undefined}
         readyOrgans={readyBalances.data?.records ?? []}
         search={search}

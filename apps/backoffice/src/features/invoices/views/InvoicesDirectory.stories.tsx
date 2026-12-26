@@ -293,10 +293,11 @@ export const Loading: Story = {
   args: { state: 'loading', invoices: [], totalCount: 0 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('invoices-loading-table')).toHaveAttribute(
+    await expect(await canvas.findByTestId('invoices-directory-card')).toHaveAttribute(
       'aria-busy',
       'true',
     );
+    await expect(await canvas.findByTestId('invoices-directory-card-loading')).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument();
   },
 };
@@ -316,7 +317,11 @@ export const NoMatches: Story = {
     await expect(
       await canvas.findByText('No invoices match the current filters.'),
     ).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Clear filters' })).toBeEnabled();
+    await expect(
+      within(canvas.getByTestId('invoices-filters-card')).getByRole('button', {
+        name: 'Clear filters',
+      }),
+    ).toBeEnabled();
   },
 };
 
@@ -368,7 +373,7 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilitySwapHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('invoices-loading-table')).toBeVisible();
+    await expect(await canvas.findByTestId('invoices-directory-card-loading')).toBeVisible();
     const boxes = () =>
       [
         canvas.getByRole('heading', { name: 'Invoices', level: 1 }),
@@ -438,10 +443,11 @@ export const ToInvoiceLoading: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('to-invoice-loading-table')).toHaveAttribute(
+    await expect(await canvas.findByTestId('to-invoice-card')).toHaveAttribute(
       'aria-busy',
       'true',
     );
+    await expect(await canvas.findByTestId('to-invoice-card-loading')).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument();
   },
 };
@@ -496,7 +502,7 @@ export const ToInvoiceLoadingToLoadedStability: Story = {
   render: (args) => <ToInvoiceStabilitySwapHarness {...args} todoProps={todoTabProps} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('to-invoice-loading-table')).toBeVisible();
+    await expect(await canvas.findByTestId('to-invoice-card-loading')).toBeVisible();
     const boxes = () =>
       [
         canvas.getByRole('heading', { name: 'Invoices', level: 1 }),

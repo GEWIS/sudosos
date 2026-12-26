@@ -220,7 +220,7 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
   }
 
   public pagination(): Locator {
-    return this.invoicesPage.getByTestId('invoices-pagination');
+    return this.invoicesPage.getByTestId('invoices-directory-card-pagination');
   }
 
   public driftBanner(): Locator {

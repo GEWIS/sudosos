@@ -38,11 +38,7 @@
     "empty": "Er zijn nog geen verkoperuitbetalingen geregistreerd.",
     "noMatches": "Geen verkoperuitbetalingen komen overeen met de huidige filters.",
     "readyEmpty": "Er zijn momenteel geen organen met een positief saldo om uit te betalen.",
-    "readyNote": "Niet-verwijderde organen met een positief saldo, inclusief gedeactiveerde organen die wachten op een eindafrekening.",
-    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
-    "pageSize": "Rijen",
-    "paginationNav": "Paginering verkoperuitbetalingen",
-    "goToPage": "Ga naar pagina {{page}}"
+    "readyNote": "Niet-verwijderde organen met een positief saldo, inclusief gedeactiveerde organen die wachten op een eindafrekening."
   },
   "actions": {
     "close": "Sluiten",
@@ -50,8 +46,6 @@
     "settle": "Uitbetalen",
     "clearFilters": "Filters wissen",
     "retry": "Opnieuw proberen",
-    "previous": "Vorige",
-    "next": "Volgende",
     "backToList": "Terug naar verkoperuitbetalingen",
     "downloadPdf": "PDF downloaden",
     "downloadingPdf": "PDF downloaden...",
