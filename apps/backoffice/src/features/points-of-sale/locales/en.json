@@ -15,8 +15,6 @@
     "delete": "Delete point of sale",
     "deleting": "Deleting...",
     "remove": "Remove {{name}}",
-    "previous": "Previous",
-    "next": "Next",
     "done": "Done",
     "back": "Back to points of sale"
   },
@@ -46,11 +44,6 @@
     "noMatchesDescription": "No points of sale match the current filters.",
     "errorTitle": "Could not load points of sale",
     "errorDescription": "Check your connection and try again."
-  },
-  "pagination": {
-    "summary": "Showing {{from}}-{{to}} of {{total}}",
-    "pageOf": "Page {{page}} of {{pages}}",
-    "rowsPerPage": "Rows per page"
   },
   "form": {
     "name": "Name",

@@ -98,7 +98,7 @@ export const Failed: Story = {
 export const Loaded: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: 'GEWIS Kiosk' })).toBeVisible();
-    await expect(canvas.getByText('Showing 1-3 of 3')).toBeVisible();
+    await expect(canvas.getByText('Page 1 of 1 (3 total)')).toBeVisible();
   },
 };
 
@@ -144,10 +144,12 @@ function LoadingToggle(args: PointsOfSaleDirectoryContentProps) {
 export const LoadingKeepsLoadedSize: Story = {
   render: (args) => <LoadingToggle {...args} />,
   play: async ({ canvas }) => {
-    const before = (await canvas.findByTestId('points-of-sale-rows')).getBoundingClientRect();
+    const before = (
+      await canvas.findByTestId('points-of-sale-directory-card')
+    ).getBoundingClientRect();
     await userEvent.click(canvas.getByRole('button', { name: 'Finish loading' }));
     await expect(canvas.getAllByRole('link', { name: 'Borrel Bar' })).toHaveLength(8);
-    const after = canvas.getByTestId('points-of-sale-rows').getBoundingClientRect();
+    const after = canvas.getByTestId('points-of-sale-directory-card').getBoundingClientRect();
     await expect(after.top).toBeCloseTo(before.top, 0);
     await expect(after.width).toBeCloseTo(before.width, 0);
     await expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(2);
@@ -230,8 +232,9 @@ export const FullHdShellFit: Story = {
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBe(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
-    const body = canvas.getByTestId('points-of-sale-rows');
-    await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    const body = canvas.getByTestId('points-of-sale-directory-card').querySelector('.overflow-auto');
+    await expect(body).not.toBeNull();
+    await expect(body!.scrollHeight).toBeGreaterThan(body!.clientHeight);
   },
 };
 
@@ -246,7 +249,8 @@ export const DesktopShellFitWithMaintenanceBanner: Story = {
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBe(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
-    const body = canvas.getByTestId('points-of-sale-rows');
-    await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    const body = canvas.getByTestId('points-of-sale-directory-card').querySelector('.overflow-auto');
+    await expect(body).not.toBeNull();
+    await expect(body!.scrollHeight).toBeGreaterThan(body!.clientHeight);
   },
 };

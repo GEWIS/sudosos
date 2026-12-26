@@ -1,20 +1,17 @@
 import type { ProductCategoryResponse } from '@sudosos/api';
 import {
-  Alert,
   Button,
   Card,
   CardContent,
-  DataTable,
-  EmptyState,
   Input,
   Label,
-  Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
+import { TableCard } from '../../../lib/TableCard';
 import {
   buildCategoryTree,
   filterCategoryTree,
@@ -31,8 +28,6 @@ export interface CategoriesTabContentProps {
   onEditCategory: (category: ProductCategoryResponse) => void;
   onRetry: () => void;
 }
-
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 export function CategoriesTabContent({
   state,
@@ -64,16 +59,22 @@ export function CategoriesTabContent({
         return (
           <div style={node.depth > 0 ? { paddingLeft: `${node.depth * 20}px` } : undefined}>
             <div className={node.depth > 0 ? 'border-l border-border/70 pl-3' : undefined}>
-              <span
-                className={
-                  node.depth === 0 ? 'font-medium text-foreground' : 'text-foreground'
-                }
-              >
-                {node.category.name}
-              </span>
-              {ancestorPath ? (
-                <p className="text-xs text-muted-foreground">{ancestorPath}</p>
-              ) : null}
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className={
+                    node.depth === 0
+                      ? 'min-w-0 truncate font-medium text-foreground'
+                      : 'min-w-0 truncate text-foreground'
+                  }
+                >
+                  {node.category.name}
+                </span>
+                {ancestorPath ? (
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">
+                    {ancestorPath}
+                  </span>
+                ) : null}
+              </div>
             </div>
           </div>
         );
@@ -93,9 +94,7 @@ export function CategoriesTabContent({
   if (canUpdate) {
     columns.push({
       id: 'actions',
-      header: () => (
-        <span className="block text-right">{t('catalog.categories.columns.actions')}</span>
-      ),
+      header: () => <span className="sr-only">{t('catalog.categories.columns.actions')}</span>,
       cell: ({ row }) => (
         <div className="flex justify-end">
           <Button
@@ -144,100 +143,27 @@ export function CategoriesTabContent({
         </CardContent>
       </Card>
 
-      <Card
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ actions: 'w-px' }}
+        columns={columns}
         data-testid="catalog-categories-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div
-            className="min-h-0 overflow-auto lg:flex-1"
-            data-testid="catalog-categories-body"
-          >
-            {state === 'loading' ? (
-              <div
-                aria-busy="true"
-                className="w-full"
-                data-testid="catalog-categories-loading-table"
-              >
-                <table className="w-full caption-bottom text-sm">
-                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.categories.columns.name')}
-                      </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.categories.columns.parent')}
-                      </th>
-                      {canUpdate ? (
-                        <th className="h-9 whitespace-nowrap px-4 text-right align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                          {t('catalog.categories.columns.actions')}
-                        </th>
-                      ) : null}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border bg-card">
-                    {SKELETON_ROWS.map((rowIndex) => (
-                      <tr key={rowIndex}>
-                        <td className="px-4 py-2.5 align-middle">
-                          <Skeleton className="h-5 w-40" />
-                        </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <Skeleton className="h-5 w-24" />
-                        </td>
-                        {canUpdate ? (
-                          <td className="px-4 py-2.5 align-middle">
-                            <div className="flex justify-end">
-                              <Skeleton className="h-5 w-12" />
-                            </div>
-                          </td>
-                        ) : null}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : state === 'error' ? (
-              <div
-                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
-                data-testid="catalog-categories-error"
-              >
-                <Alert
-                  className="w-full"
-                  title={t('catalog.categories.errorTitle')}
-                  variant="destructive"
-                >
-                  {t('catalog.categories.errorDescription')}
-                </Alert>
-                <Button onClick={onRetry} size="sm" type="button" variant="outline">
-                  {t('catalog.actions.retry')}
-                </Button>
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="flex h-full min-h-56 items-center justify-center p-6">
-                <EmptyState
-                  action={
-                    hasQuery ? (
-                      <ClearFiltersButton onClick={() => onQueryChange('')}>
-                        {t('catalog.actions.clearFilters')}
-                      </ClearFiltersButton>
-                    ) : undefined
-                  }
-                  description={t('catalog.categories.emptyDescription')}
-                  title={t('catalog.categories.emptyTitle')}
-                />
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={filtered}
-                dense
-                onRowClick={canUpdate ? (node) => onEditCategory(node.category) : undefined}
-                stickyHeader
-              />
-            )}
-          </div>
-
+        empty={{
+          title: t(
+            hasQuery ? 'catalog.categories.noMatchesTitle' : 'catalog.categories.emptyTitle',
+          ),
+          description: t(
+            hasQuery
+              ? 'catalog.categories.noMatchesDescription'
+              : 'catalog.categories.emptyDescription',
+          ),
+          action: hasQuery ? (
+            <ClearFiltersButton onClick={() => onQueryChange('')}>
+              {t('catalog.actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={`${t('catalog.categories.errorTitle')}. ${t('catalog.categories.errorDescription')}`}
+        footer={
           <div
             className="border-t border-border bg-muted/20 px-6 py-3"
             data-testid="catalog-categories-footer"
@@ -246,8 +172,18 @@ export function CategoriesTabContent({
               {t('catalog.categories.immutableNote')}
             </p>
           </div>
-        </CardContent>
-      </Card>
+        }
+        onRetry={onRetry}
+        onRowClick={canUpdate ? (node) => onEditCategory(node.category) : undefined}
+        rows={filtered}
+        skeletonClassNames={{
+          name: 'w-40',
+          parent: 'w-24',
+          actions: 'w-12',
+        }}
+        state={state}
+        tallRows={canUpdate}
+      />
     </>
   );
 }

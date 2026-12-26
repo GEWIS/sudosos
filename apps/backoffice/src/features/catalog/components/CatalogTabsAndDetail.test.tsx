@@ -622,9 +622,9 @@ describe('Catalog tabs and detail components', () => {
         state="loaded"
       />,
     );
-    const emptyClearBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Clear filters' && !b.disabled,
-    );
+    const emptyClearBtn = Array.from(
+      host.querySelector('[data-testid="catalog-categories-filters"]')!.querySelectorAll('button'),
+    ).find((b) => b.textContent === 'Clear filters' && !b.disabled);
     await act(async () => {
       emptyClearBtn?.click();
     });
@@ -671,7 +671,7 @@ describe('Catalog tabs and detail components', () => {
         state="loaded"
       />,
     );
-    expect(host.textContent).toContain('No categories found');
+    expect(host.textContent).toContain('No categories yet');
   });
 
   it('ProductDetailContent submits edits, handles save/delete errors, and shows locked notice', async () => {

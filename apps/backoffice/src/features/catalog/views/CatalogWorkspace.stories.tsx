@@ -319,10 +319,11 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Catalog', level: 1 })).toBeVisible();
-    await expect(canvas.getByTestId('catalog-products-loading-table')).toHaveAttribute(
+    await expect(canvas.getByTestId('catalog-products-card')).toHaveAttribute(
       'aria-busy',
       'true',
     );
+    await expect(canvas.getByTestId('catalog-products-card-loading')).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Name' })).toBeVisible();
   },
 };
@@ -331,7 +332,7 @@ export const Empty: Story = {
   args: { productsState: 'loaded', products: [], productsTotal: 0 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('No products found')).toBeVisible();
+    await expect(canvas.getByText('No products yet')).toBeVisible();
   },
 };
 
@@ -418,14 +419,17 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilitySwapHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('catalog-products-loading-table')).toBeVisible();
+    await expect(canvas.getByTestId('catalog-products-card-loading')).toBeVisible();
 
     const headingBefore = canvas
       .getByRole('heading', { name: 'Catalog', level: 1 })
       .getBoundingClientRect();
     const filtersBefore = canvas.getByTestId('catalog-products-filters').getBoundingClientRect();
     const cardBefore = canvas.getByTestId('catalog-products-card').getBoundingClientRect();
-    const bodyBefore = canvas.getByTestId('catalog-products-body').getBoundingClientRect();
+    const bodyBefore = canvas
+      .getByTestId('catalog-products-card')
+      .querySelector<HTMLElement>('.min-h-64')!
+      .getBoundingClientRect();
 
     await userEvent.click(canvas.getByTestId('toggle-loaded'));
     await expect(await canvas.findByRole('link', { name: 'Craft Pilsner' })).toBeVisible();
@@ -435,7 +439,10 @@ export const LoadingToLoadedStability: Story = {
       .getBoundingClientRect();
     const filtersAfter = canvas.getByTestId('catalog-products-filters').getBoundingClientRect();
     const cardAfter = canvas.getByTestId('catalog-products-card').getBoundingClientRect();
-    const bodyAfter = canvas.getByTestId('catalog-products-body').getBoundingClientRect();
+    const bodyAfter = canvas
+      .getByTestId('catalog-products-card')
+      .querySelector<HTMLElement>('.min-h-64')!
+      .getBoundingClientRect();
 
     await expect(headingAfter.left).toBeCloseTo(headingBefore.left, 0);
     await expect(headingAfter.top).toBeCloseTo(headingBefore.top, 0);
@@ -473,7 +480,9 @@ export const FullHdShellFit: Story = {
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBe(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
-    const body = canvas.getByTestId('catalog-products-body');
+    const body = canvas
+      .getByTestId('catalog-products-card')
+      .querySelector<HTMLElement>('.overflow-auto')!;
     await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   },
 };
@@ -492,7 +501,9 @@ export const DesktopShellFitWithMaintenanceBanner: Story = {
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBe(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
-    const body = canvas.getByTestId('catalog-products-body');
+    const body = canvas
+      .getByTestId('catalog-products-card')
+      .querySelector<HTMLElement>('.overflow-auto')!;
     await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   },
 };
@@ -522,7 +533,7 @@ export const ContainersOnPhone: Story = {
     const canvas = within(canvasElement);
     const rowHeight = () =>
       canvasElement.querySelector('tbody tr')!.getBoundingClientRect().height;
-    await canvas.findByTestId('catalog-containers-loading-table');
+    await canvas.findByTestId('catalog-containers-card-loading');
     const loadingHeight = rowHeight();
     await userEvent.click(canvas.getByRole('button', { name: 'Load containers' }));
     const add = await canvas.findByRole('button', { name: 'Add product to Bar Drinks' });
