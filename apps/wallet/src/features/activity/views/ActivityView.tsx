@@ -45,6 +45,7 @@ function Activity({ id }: { id: number }) {
   const router = useRouter();
   const origin = useLocation({ select: (location) => location.state.activityOrigin });
   const activityHeading = useRef<HTMLHeadingElement>(null);
+  const activityList = useRef<HTMLDivElement>(null);
   const { page, fromDate, tillDate, entry } = search;
   const ledger = useLedgerPage(id, { page, fromDate, tillDate });
 
@@ -56,7 +57,11 @@ function Activity({ id }: { id: number }) {
       to: '/activity',
       search: { ...search, entry: key },
       replace: entry !== undefined,
-      state: { activityOrigin: entry ? origin : { key, scrollY: window.scrollY } },
+      state: {
+        activityOrigin: entry
+          ? origin
+          : { key, scrollY: window.scrollY, listScrollY: activityList.current?.scrollTop },
+      },
       resetScroll: false,
     });
   }
@@ -100,6 +105,7 @@ function Activity({ id }: { id: number }) {
         periods={periods}
         period={selected}
         headingRef={activityHeading}
+        listRef={activityList}
         firstPageLink={
           <Button asChild className="h-11" variant="outline">
             <Link to="/activity" search={{ ...search, page: 1, entry: undefined }}>
@@ -118,6 +124,7 @@ function Activity({ id }: { id: number }) {
         entry={entry}
         origin={origin}
         fallbackFocus={activityHeading}
+        listRef={activityList}
         onOpenEntry={openEntry}
         onClose={closeEntry}
       />
