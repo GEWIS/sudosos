@@ -56,6 +56,8 @@ export interface CreateUserRequest extends BaseUserRequest {
  * @property {boolean} canGoIntoDebt
  * @property {boolean} ofAge
  * @property {string} email
+ * @property {string} currentPassword - The current password, required when changing the email address of your own
+ *    local account if it has a password
  * @property {boolean} deleted
  * @property {boolean} active
  * @property {boolean} extensiveDataProcessing
@@ -64,6 +66,7 @@ export interface CreateUserRequest extends BaseUserRequest {
  *    products and containers without BAC/GEWIS PM. Only meaningful for organ users.
  */
 export interface UpdateUserRequest extends Partial<BaseUserRequest> {
+  currentPassword?: string;
   active?: boolean;
   deleted?: boolean;
   extensiveDataProcessing?: boolean

@@ -45,13 +45,14 @@ import AuthenticationService, { ResetTokenInfo } from './authentication-service'
 import BalanceService from './balance-service';
 import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
-import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
+import Notifier, { ChangedEmailOptions, WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
 import {
   Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, Raw,
 } from 'typeorm';
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
+import ResetToken from '../entity/authenticator/reset-token';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
@@ -370,6 +371,14 @@ export default class UserService extends WithManager {
   }
 
   /**
+   * Whether two email addresses reach the same account: sign-in ignores capitals and surrounding
+   * spaces.
+   */
+  public static isSameEmail(a: string | undefined, b: string | undefined): boolean {
+    return (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+  }
+
+  /**
    * Returns whether another non-deleted local account already uses the given email
    * (compared case-insensitively).
    * @param email - Email address to check
@@ -667,7 +676,8 @@ export default class UserService extends WithManager {
 
   /**
    * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal. Nothing is
-   * written when no field differs.
+   * written when no field differs. A new email address of a local account cancels its password reset
+   * links and is reported to the old address. A change of capitals alone is not a new address.
    * @param userId - The user to update.
    * @param changes - The fields to update.
    * @param actor - Who makes the change, recorded in the audit log.
@@ -676,7 +686,9 @@ export default class UserService extends WithManager {
    */
   public async patchUser(
     userId: number,
-    changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent' | 'tosRequired'>>,
+    changes: Partial<Pick<
+      User, Exclude<keyof UpdateUserRequest, 'currentPassword'> | 'expiryNotificationSent' | 'tosRequired'
+    >>,
     actor: AuditActor,
   ): Promise<void> {
     if (Object.keys(changes).length === 0) return;
@@ -712,6 +724,19 @@ export default class UserService extends WithManager {
         entityId: userId,
         changes: diff,
       });
+      // Members sign in through GEWIS, so their address does not give access to the account.
+      if (diff.email && LocalUserTypes.includes(user.type) && !UserService.isSameEmail(user.email, changes.email)) {
+        // A link sent to the old mailbox would otherwise still set a new password.
+        await manager.delete(ResetToken, { userId });
+        if (user.email) {
+          await Notifier.getInstance().notify({
+            type: NotificationTypes.ChangedEmail,
+            userId,
+            params: new ChangedEmailOptions(),
+            recipient: user.email,
+          }, manager);
+        }
+      }
     });
   }
 

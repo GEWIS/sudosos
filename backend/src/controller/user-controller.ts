@@ -30,7 +30,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import User, { DataExportUserTypes, LocalUserTypes, UserType } from '../entity/user/user';
-import BaseUserRequest, {
+import {
   AddRoleRequest,
   CreateUserRequest,
   PatchUserTypeRequest,
@@ -524,7 +524,42 @@ export default class UserController extends BaseController {
   }
 
   static getAttributes(req: RequestWithToken): string[] {
-    return Object.keys(getRequestBody<BaseUserRequest>(req));
+    // The current password proves who is asking. It is not a field that a role can grant.
+    return Object.keys(getRequestBody<UpdateUserRequest>(req)).filter((key) => key !== 'currentPassword');
+  }
+
+  /**
+   * Checks that users who change how they sign in know their current password, so a stolen session
+   * alone cannot take over the account. Admins changing another user are not asked for it, and
+   * neither is a user without a password. Sends the error response when the check fails.
+   * @param req - The request that makes the change.
+   * @param res - Receives the 403 when the check fails.
+   * @param userId - The user that is changed.
+   * @param currentPassword - The password sent along with the change.
+   * @param subject - What is changed, for the error message.
+   * @returns Whether the change may continue.
+   */
+  private async confirmCurrentPassword(
+    req: RequestWithToken, res: Response, userId: number, currentPassword: string | undefined, subject: string,
+  ): Promise<boolean> {
+    if (req.token.user.id !== userId) return true;
+    const authService = new AuthenticationService();
+    const existing = await authService.getLocalAuthenticator(userId);
+    if (!existing) return true;
+
+    if (!currentPassword) {
+      sendError<UpdateLocalErrorResponse>(
+        res, 403, 'CURRENT_PASSWORD_REQUIRED', `The current password is required to change your ${subject}.`,
+      );
+      return false;
+    }
+    if (!(await authService.compareHash(currentPassword, existing.hash))) {
+      sendError<UpdateLocalErrorResponse>(
+        res, 403, 'INVALID_CURRENT_PASSWORD', 'The current password is incorrect.',
+      );
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -891,36 +926,9 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const authService = new AuthenticationService();
+      if (!await this.confirmCurrentPassword(req, res, id, updateLocalRequest.currentPassword, 'password')) return;
 
-      // Users changing their own password must prove they know the current one, so a
-      // stolen session alone cannot take over the account. Admins setting another
-      // user's password are not asked for it.
-      if (req.token.user.id === id) {
-        const existing = await authService.getLocalAuthenticator(id);
-        if (existing) {
-          if (!updateLocalRequest.currentPassword) {
-            sendError<UpdateLocalErrorResponse>(
-              res,
-              403,
-              'CURRENT_PASSWORD_REQUIRED',
-              'The current password is required to change your password.',
-            );
-            return;
-          }
-          if (!(await authService.compareHash(updateLocalRequest.currentPassword, existing.hash))) {
-            sendError<UpdateLocalErrorResponse>(
-              res,
-              403,
-              'INVALID_CURRENT_PASSWORD',
-              'The current password is incorrect.',
-            );
-            return;
-          }
-        }
-      }
-
-      await authService.setUserAuthenticationHash(user,
+      await new AuthenticationService().setUserAuthenticationHash(user,
         updateLocalRequest.password, LocalAuthenticator, req.token.user);
       res.status(204).send();
     } catch (error) {
@@ -1034,7 +1042,7 @@ export default class UserController extends BaseController {
 
   /**
    * PATCH /users/{id}
-   * @summary Update a user
+   * @summary Update a user. A local account whose email address changes gets a mail about it on the old address.
    * @operationId updateUser
    * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
@@ -1042,6 +1050,7 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return {UserResponse} 200 - New user
    * @return {UserErrorResponse} 400 - Bad request
+   * @return {UpdateLocalErrorResponse} 403 - Own email change of a local account without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
    * @return {UserErrorResponse} 404 - User not found
    * @return {UserErrorResponse} 409 - Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), or `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -1084,6 +1093,14 @@ export default class UserController extends BaseController {
         sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'The productSelfService field can only be set for organ accounts.');
         return;
       }
+      const { expiryDate, currentPassword, ...fields } = body;
+      // Clients send the email along with other changes, so only a different one is checked.
+      if (
+        isLocalUser
+        && body.email !== undefined
+        && !UserService.isSameEmail(body.email, user.email)
+        && !await this.confirmCurrentPassword(req, res, id, currentPassword, 'email address')
+      ) return;
       if (
         isLocalUser
         && body.email !== undefined
@@ -1093,7 +1110,6 @@ export default class UserController extends BaseController {
         return;
       }
 
-      const { expiryDate, ...fields } = body;
       const changes = expiryDate === undefined ? fields : {
         ...fields, expiryDate: newExpiryDate, expiryNotificationSent: false,
       };
