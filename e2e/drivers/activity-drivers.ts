@@ -169,7 +169,7 @@ export class ActivityDriver extends WalletSessionDriver {
   }
 
   homeRows() {
-    return this.tab.getByRole('list', { name: 'Recent activity' }).getByRole('listitem');
+    return this.tab.getByRole('list', { name: /^(Recent activity|Last purchase)$/ }).getByRole('listitem');
   }
 
   listScroll() {

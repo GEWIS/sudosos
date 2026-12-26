@@ -64,3 +64,28 @@ it('holds five placeholder rows and keeps the footer link while the preview load
   expect(host.querySelector('a[href="/activity"]')).not.toBeNull();
   expect(host.textContent).not.toContain('No activity yet');
 });
+
+it('shows one row and a See more link to /activity below desktop width', () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({
+    matches: false,
+    media: '(min-width: 64rem)',
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  try {
+    session('MEMBER');
+    render(<BalanceAndTopupView />);
+    expect(host.textContent).toContain('Last purchase');
+    const preview = host.querySelector('ul[aria-label="Last purchase"]');
+    expect(preview?.querySelectorAll('li')).toHaveLength(1);
+    const seeMore = host.querySelector<HTMLAnchorElement>('a[href^="/activity"]');
+    expect(seeMore?.textContent).toContain('See more');
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});

@@ -717,13 +717,23 @@ test('S9: the home preview shows the same rows and links to all activity', async
   const amounts = newest.map(({ cents }) => signed(cents));
   const heading = page.getByRole('heading', { name: 'Recent activity', exact: true });
   const seeAll = a.link('See all activity');
-  for (const width of [1280, 320, 390]) {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const desktopTitle = (await heading.boundingBox())!;
+  const seeAllBox = (await seeAll.boundingBox())!;
+  await expectAlignedCurrency(a.homeRows(), amounts, { left: desktopTitle.x, right: seeAllBox.x + seeAllBox.width });
+  const phoneHeading = page.getByRole('heading', { name: 'Last purchase', exact: true });
+  for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const title = (await heading.boundingBox())!;
-    const link = (await seeAll.boundingBox())!;
-    await expectAlignedCurrency(a.homeRows(), amounts, { left: title.x, right: link.x + link.width });
+    await expect(a.homeRows()).toHaveCount(1);
+    const title = (await phoneHeading.boundingBox())!;
+    const card = (await phoneHeading.locator('..').boundingBox())!;
+    await expect(a.link('See more')).toBeVisible();
+    await expectAlignedCurrency(a.homeRows(), amounts.slice(0, 1), {
+      left: title.x,
+      right: card.x + card.width - (title.x - card.x),
+    });
   }
-  await a.link('See all activity').click();
+  await a.link('See more').click();
   await expect(page).toHaveURL(/\/activity(\?|$)/);
   await expect(a.rows()).toHaveCount(6);
   for (const [index, entry] of newest.entries()) await expectRow(a, index, entry);

@@ -196,6 +196,42 @@ export const SameSizeAtPhoneWidth: Story = {
   play: async ({ canvasElement }) => expectNoShift(canvasElement),
 };
 
+export const SameSizeOnPhoneViewport: Story = {
+  name: 'Loading and loaded cards are the same size on a phone viewport (1 row)',
+  globals: { viewport: { value: 'phone' } },
+  render: () => <SideBySide width={358} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const loading = await canvas.findByTestId('loading-frame');
+    const loaded = await canvas.findByTestId('loaded-frame');
+    const rect = (element: Element) => element.getBoundingClientRect();
+    const top = (frame: HTMLElement, element: Element) => rect(element).top - rect(frame).top;
+    await expect(rect(loading).height).toBe(rect(loaded).height);
+    await expect(rect(loading).width).toBe(rect(loaded).width);
+    await expect(top(loading, within(loading).getByRole('heading', { name: 'Last purchase' }))).toBe(
+      top(loaded, within(loaded).getByRole('heading', { name: 'Last purchase' })),
+    );
+    await expect(loading.querySelectorAll('[data-ledger-list] li')).toHaveLength(1);
+    await expect(loaded.querySelectorAll('[data-ledger-list] li')).toHaveLength(1);
+    await expect(top(loading, within(loading).getByRole('link', { name: 'See more' }))).toBe(
+      top(loaded, within(loaded).getByRole('link', { name: 'See more' })),
+    );
+  },
+};
+
+export const PhonePreview: Story = {
+  name: 'Shows one entry and a See more link on phone',
+  globals: { viewport: { value: 'phone' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('heading', { name: 'Last purchase' })).toBeVisible();
+    await expect(canvas.getAllByRole('button', { name: /Purchase at/ })).toHaveLength(1);
+    const seeMore = canvas.getByRole('link', { name: 'See more' });
+    await expect(seeMore).toBeVisible();
+    await expect(seeMore).toHaveAttribute('href', '/activity?page=1');
+  },
+};
+
 export const SameSizeAtDesktopWidth: Story = {
   name: 'Loading and loaded cards are the same size (desktop column)',
   render: () => <SideBySide width={560} />,
