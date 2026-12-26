@@ -23,7 +23,6 @@ import Config from '../../src/config';
 import User from '../../src/entity/user/user';
 import UserService from '../../src/service/user-service';
 import BalanceService from '../../src/service/balance-service';
-import Balance from '../../src/entity/transactions/balance';
 import StripeDeposit from '../../src/entity/stripe/stripe-deposit';
 import StripePaymentIntent from '../../src/entity/stripe/stripe-payment-intent';
 import Transfer from '../../src/entity/transactions/transfer';
@@ -52,9 +51,9 @@ export function register(program: Command): void {
 
   program
     .command('verify-balances')
-    .description('Assert cached balance rows match full recomputation from transactions and transfers')
+    .description('Assert service balances match full recomputation from transactions and transfers')
     .option('--user-id <userId>', 'Optional single user ID to verify')
-    .option('--wallet', 'Check live balances before refreshing and inspecting wallet settlement')
+    .option('--wallet', 'Check balances before and after refreshing the balance periods, and inspect wallet settlement')
     .action(async (opts: { userId?: string; wallet?: boolean }) => {
       const targetUserId = opts.userId ? parseIntOption(opts.userId, '--user-id') : undefined;
 
@@ -92,10 +91,11 @@ export function register(program: Command): void {
 
         const balanceService = new BalanceService(manager);
         const ids = recomputedRows.map((row) => Number(row.userId));
-        const [serviceBalances] = ids.length > 0
-          ? await balanceService.getBalances({ ids, includeDeleted: true })
-          : [[], 0];
-        const serviceMap = new Map(serviceBalances.map((b) => [b.id, b.amount.amount]));
+        const readBalances = async () => {
+          const [balances] = await balanceService.getBalances({ ids, includeDeleted: true });
+          return new Map(balances.map((b) => [b.id, b.amount.amount]));
+        };
+        let serviceMap = await readBalances();
 
         if (opts.wallet) {
           if (!targetUserId || !Config.get().app.isTest) throw new Error('Expected a test wallet and --user-id');
@@ -103,34 +103,21 @@ export function register(program: Command): void {
             if (serviceMap.get(row.userId) !== row.recomputedCents) throw new Error(`Live balance drift for ${row.userId}`);
           }
           await balanceService.updateBalances({ ids });
+          serviceMap = await readBalances();
         }
-        const cachedRows = targetUserId !== undefined
-          ? await manager.find(Balance, { where: { userId: targetUserId } })
-          : await manager.find(Balance);
-        const cachedMap = new Map(cachedRows.map((row) => [row.userId, row.amount.getAmount()]));
 
         const drifts: Array<{
           userId: number;
           recomputedCents: number;
-          serviceCents: number | null;
-          cachedCents: number | null;
+          serviceCents: number;
         }> = [];
 
         for (const row of recomputedRows) {
           const userId = Number(row.userId);
           const recomputedCents = Number(row.recomputedCents);
-          const serviceCents = serviceMap.has(userId) ? (serviceMap.get(userId) ?? null) : null;
-          const cachedCents = cachedMap.has(userId) ? (cachedMap.get(userId) ?? null) : null;
-
-          const serviceDrift = serviceCents !== null && serviceCents !== recomputedCents;
-          const cacheDrift = cachedCents !== null && cachedCents !== recomputedCents;
-          if (serviceDrift || cacheDrift) {
-            drifts.push({
-              userId,
-              recomputedCents,
-              serviceCents,
-              cachedCents,
-            });
+          const serviceCents = serviceMap.get(userId);
+          if (serviceCents !== undefined && serviceCents !== recomputedCents) {
+            drifts.push({ userId, recomputedCents, serviceCents });
           }
         }
 
@@ -143,7 +130,7 @@ export function register(program: Command): void {
           const warned = user.inactiveNotificationSentAt !== null
             && !credits.some((tr) => tr.createdAt > user.inactiveNotificationSentAt!);
           return {
-            ok: drifts.length === 0, drifts, balance: serviceMap.get(user.id), cached: cachedMap.get(user.id),
+            ok: drifts.length === 0, drifts, balance: serviceMap.get(user.id),
             active: user.active, warned, fined: !!user.currentFines,
             intents: (await manager.find(StripePaymentIntent)).filter((pi) => pi.stripeId.startsWith('pi_verify_')).length, credits: credits.length,
             deposits: deposits.map(({ id, stripePaymentIntent: intent, transfer }) => ({

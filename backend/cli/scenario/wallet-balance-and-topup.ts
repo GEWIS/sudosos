@@ -26,6 +26,7 @@ import Transfer from '../../src/entity/transactions/transfer';
 import Transaction from '../../src/entity/transactions/transaction';
 import UserService from '../../src/service/user-service';
 import TransferService from '../../src/service/transfer-service';
+import BalanceService from '../../src/service/balance-service';
 import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-revision';
 import ProductService from '../../src/service/product-service';
 import TransactionService from '../../src/service/transaction-service';
@@ -133,6 +134,8 @@ export function register(program: Command): void {
           const stamped = new Date(anchor.getTime() - (rows.length - 1 - i) * 60_000);
           await setCreatedAt(manager, rows[i].target, rows[i].entity.id, stamped);
         }
+        // The rows may already be summed, and sellers and other counterparties moved along with the user.
+        await new BalanceService(manager).clearBalanceCache();
         return { ok: true, count: rows.length };
       }));
     });

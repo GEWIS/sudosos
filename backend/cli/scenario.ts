@@ -25,7 +25,7 @@
  * Creates and verifies backend states strictly through backend services
  * (UserService, AuthenticationService, TransferService, BalanceService,
  * PaymentRequestService) rather than raw ledger inserts so soft-delete,
- * revisions, RBAC, and cached balances stay consistent.
+ * revisions, RBAC, and balance periods stay consistent.
  *
  * All commands print a single JSON object to stdout for deterministic parsing.
  */

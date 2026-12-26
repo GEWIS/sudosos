@@ -199,8 +199,7 @@ export interface BalanceVerificationResult {
   drifts: Array<{
     userId: number;
     recomputedCents: number;
-    serviceCents: number | null;
-    cachedCents: number | null;
+    serviceCents: number;
   }>;
 }
 

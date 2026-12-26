@@ -180,8 +180,8 @@ async function moveBalance(manager: EntityManager, userId: number, cents: number
 }
 
 /**
- * A cached balance only adds transfers newer than its last transfer. Once a transfer is moved
- * back in time it can be older than that, so the cache has to go.
+ * Balance periods do not notice a transfer that is moved back in time after it was summed, so
+ * they have to be rebuilt.
  */
 async function clearBalances(manager: EntityManager, userIds: number[]): Promise<void> {
   if (userIds.length > 0) await new BalanceService(manager).clearBalanceCache(userIds);

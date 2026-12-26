@@ -329,7 +329,7 @@ test.describe('backoffice/member-payouts', () => {
     expect(inspected.requesterActive).toBe(false);
     expect(inspected.auditActions).toContain('payout_request.update_status');
 
-    const balanceCheck = await runScenario<{ ok: boolean; balance: number; cached: number }>([
+    const balanceCheck = await runScenario<{ ok: boolean; balance: number }>([
       'verify-balances',
       '--wallet',
       '--user-id',
@@ -337,7 +337,6 @@ test.describe('backoffice/member-payouts', () => {
     ]);
     expect(balanceCheck.ok).toBe(true);
     expect(balanceCheck.balance).toBe(0);
-    expect(balanceCheck.cached).toBe(0);
   });
 
   test('S4: A treasurer never approves an amount they did not see, and stops when nothing is left or someone else was first', async ({
