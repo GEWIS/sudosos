@@ -48,6 +48,22 @@ export class BackofficeServerSettingsDriver extends BackofficeDriver {
     return this.wrappedCard().getByRole('switch', { name: 'Wrapped visible' });
   }
 
+  public serviceMessageCard(): Locator {
+    return this.settingsPage.getByTestId('service-message-card');
+  }
+
+  public serviceMessageField(): Locator {
+    return this.serviceMessageCard().getByRole('textbox', { name: 'Message' });
+  }
+
+  public serviceMessagePreview(): Locator {
+    return this.serviceMessageCard().getByRole('note');
+  }
+
+  public saveServiceMessageButton(): Locator {
+    return this.serviceMessageCard().getByRole('button', { name: 'Save message' });
+  }
+
   public maintenanceConfirmDialog(): Locator {
     return this.dialog('Enable maintenance mode?');
   }

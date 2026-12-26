@@ -9,7 +9,11 @@ async function api(pathname: string, token?: string, init: RequestInit = {}): Pr
   return fetch(`${backendUrl}${pathname}`, { ...init, headers });
 }
 
-function putSettings(pathname: string, token: string, body: { enabled: boolean }): Promise<Response> {
+function putSettings(
+  pathname: string,
+  token: string,
+  body: { enabled: boolean } | { message: string },
+): Promise<Response> {
   return api(pathname, token, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -718,5 +722,107 @@ test.describe('backoffice/server-settings', () => {
     });
     const restored = await api('/server-settings/wrapped-enabled', wrappedAuth.token);
     expect(restored.status).toBe(200);
+  });
+
+  test('S10: An administrator previews and publishes a service message, and removes it again', async ({ page }) => {
+    const admin = await arrangeAdmin('e2e-server-settings-s10-admin@sudosos.test');
+    const driver = new BackofficeServerSettingsDriver(page);
+    try {
+      await scenario.setServiceMessage('');
+      await driver.loginToServerSettings(admin.credentials.email, admin.credentials.password);
+      await expect(driver.serviceMessageField()).toHaveValue('');
+      await expect(driver.saveServiceMessageButton()).toBeDisabled();
+      await expect(
+        driver.serviceMessageCard().getByText('No message, so the wallet shows no warning.'),
+      ).toBeVisible();
+
+      const message = 'Top-ups are **down**. See [gewis.nl](https://gewis.nl).';
+      await driver.serviceMessageField().fill(`  ${message}  `);
+      await expect(driver.serviceMessagePreview()).toHaveText('Top-ups are down. See gewis.nl.');
+      await expect(driver.serviceMessagePreview().getByRole('link', { name: 'gewis.nl' })).toHaveAttribute(
+        'href',
+        'https://gewis.nl',
+      );
+      expect((await scenario.inspectServerSettings()).serviceMessage).toBe('');
+      await driver.saveProofScreenshot('backoffice-server-settings-s10-preview.png');
+
+      await driver.sidebarNav().getByRole('link', { name: 'Banners', exact: true }).click();
+      const leave = driver.dialog('Leave without saving?');
+      await expect(leave).toBeVisible();
+      await leave.getByRole('button', { name: 'Cancel' }).click();
+      await expect(driver.serviceMessageField()).toHaveValue(`  ${message}  `);
+
+      await driver.saveServiceMessageButton().click();
+      await expect(driver.status('Service message saved.')).toBeVisible();
+      await expect(driver.serviceMessageField()).toHaveValue(message);
+      await expect(driver.saveServiceMessageButton()).toBeDisabled();
+      expect((await scenario.inspectServerSettings()).serviceMessage).toBe(message);
+      const published = await api('/public/service-message');
+      expect(published.status).toBe(200);
+      expect(await published.json()).toEqual({ message });
+
+      await page.reload();
+      await expect(driver.serviceMessageField()).toHaveValue(message);
+      await driver.serviceMessageField().fill('');
+      await driver.saveServiceMessageButton().click();
+      await expect(driver.status('Service message removed.')).toBeVisible();
+      await expect(driver.serviceMessagePreview()).toHaveCount(0);
+      expect(await (await api('/public/service-message')).json()).toEqual({ message: '' });
+    } finally {
+      await scenario.setServiceMessage('');
+    }
+  });
+
+  test('S11: A role that may only change the service message can change nothing else', async ({ page }) => {
+    const editor = await scenario.arrangeUser({
+      email: 'e2e-server-settings-s11-editor@sudosos.test',
+      firstName: 'Mia',
+      lastName: 'Message',
+      type: 'LOCAL_USER',
+      password: 'message-pass',
+    });
+    await scenario.arrangeCustomRole({
+      email: editor.user.email,
+      roleName: 'E2E Server Settings Message',
+      permissions: ['update:all:ServerSettings:serviceMessage'],
+    });
+    const wrappedOnly = await scenario.arrangeUser({
+      email: 'e2e-server-settings-s11-wrapped@sudosos.test',
+      firstName: 'Wes',
+      lastName: 'Wrapped',
+      type: 'LOCAL_USER',
+      password: 'wrapped-pass',
+    });
+    await scenario.arrangeCustomRole({
+      email: wrappedOnly.user.email,
+      roleName: 'E2E Server Settings S11 Wrapped',
+      permissions: ['update:all:ServerSettings:wrappedEnabled'],
+    });
+    const driver = new BackofficeServerSettingsDriver(page);
+    try {
+      await scenario.setServiceMessage('');
+      const token = await driver.loginToServerSettings(editor.credentials.email, editor.credentials.password);
+      await expect(driver.maintenanceSwitch()).toBeDisabled();
+      await expect(driver.wrappedSwitch()).toBeDisabled();
+      await driver.serviceMessageField().fill('The bar is closed');
+      await driver.saveServiceMessageButton().click();
+      await expect(driver.status('Service message saved.')).toBeVisible();
+      expect((await putSettings('/server-settings/wrapped-enabled', token, { enabled: true })).status).toBe(403);
+
+      const otherToken = await driver.loginToServerSettings(
+        wrappedOnly.credentials.email,
+        wrappedOnly.credentials.password,
+      );
+      await expect(driver.serviceMessageField()).toHaveValue('The bar is closed');
+      await expect(driver.serviceMessageField()).toBeDisabled();
+      const refused = await putSettings('/server-settings/service-message', otherToken, { message: 'Changed' });
+      expect(refused.status).toBe(403);
+      expect(await scenario.inspectServerSettings()).toMatchObject({
+        wrappedEnabled: false,
+        serviceMessage: 'The bar is closed',
+      });
+    } finally {
+      await scenario.setServiceMessage('');
+    }
   });
 });

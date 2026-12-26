@@ -25,10 +25,11 @@ import { emitJson, withBackend } from './core';
 async function readServerSettings() {
   const maintenanceMode = (await ServerSettingsStore.getSettingFromDatabase('maintenanceMode')) === true;
   const wrappedEnabled = (await ServerSettingsStore.getSettingFromDatabase('wrappedEnabled')) === true;
-  return { ok: true, maintenanceMode, wrappedEnabled };
+  const serviceMessage = await ServerSettingsStore.getSettingFromDatabase('serviceMessage');
+  return { ok: true, maintenanceMode, wrappedEnabled, serviceMessage };
 }
 
-/** `backoffice/operations/server-settings`: maintenance and Wrapped toggles. */
+/** `backoffice/operations/server-settings`: maintenance and Wrapped toggles and the service message. */
 export function register(program: Command): void {
   program
     .command('set-wrapped-enabled')
@@ -45,8 +46,20 @@ export function register(program: Command): void {
     });
 
   program
+    .command('set-service-message')
+    .description('Set the serviceMessage server setting through ServerSettingsStore')
+    .requiredOption('--message <text>', 'Text of the message, empty to remove it')
+    .action(async (opts: { message: string }) => {
+      const result = await withBackend(async () => {
+        await ServerSettingsStore.getInstance().setSetting('serviceMessage', opts.message);
+        return readServerSettings();
+      });
+      emitJson(result);
+    });
+
+  program
     .command('inspect-server-settings')
-    .description('Show the stored maintenanceMode and wrappedEnabled server settings')
+    .description('Show the stored maintenanceMode, wrappedEnabled and serviceMessage server settings')
     .action(async () => {
       const result = await withBackend(async () => readServerSettings());
       emitJson(result);
