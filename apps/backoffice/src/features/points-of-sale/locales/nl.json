@@ -142,7 +142,6 @@
     "ivv-navy": "IVV-marineblauw"
   },
   "unpair": {
-    "title": "Gekoppelde apparaten",
     "hint": "Apparaat kwijt of gestolen? Ontkoppel ze allemaal.",
     "done": "Alle apparaten zijn ontkoppeld.",
     "confirmTitle": "Alle apparaten van {{name}} ontkoppelen?",

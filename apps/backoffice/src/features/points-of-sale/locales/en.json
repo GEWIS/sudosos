@@ -142,7 +142,6 @@
     "ivv-navy": "IVV navy"
   },
   "unpair": {
-    "title": "Paired devices",
     "hint": "Is a device lost or stolen? Unpair them all.",
     "done": "All devices are unpaired.",
     "confirmTitle": "Unpair all devices from {{name}}?",

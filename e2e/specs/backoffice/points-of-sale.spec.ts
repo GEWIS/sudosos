@@ -640,7 +640,7 @@ test.describe('backoffice/points-of-sale', () => {
 
     await driver.button('Unpair all devices').click();
     await dialog.getByRole('button', { name: 'Unpair all', exact: true }).click();
-    await expect(driver.settings().getByText('All devices are unpaired.')).toBeVisible();
+    await expect(driver.status('All devices are unpaired.')).toBeVisible();
     await expect(driver.dialog()).toHaveCount(0);
     await expect(driver.title('S11 Bar')).toBeVisible();
     await expect(driver.field('Name')).toHaveValue('S11 Unsaved');

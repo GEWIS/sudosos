@@ -68,21 +68,23 @@ Key domain realities from the backend (`backend/src/entity/point-of-sale/point-o
 ### In scope
 - Backoffice navigation item under **Catalog & Tills** (`domain: 'catalog'`, `order: 2`, path `/backoffice/points-of-sale`, icon `Monitor` / `Store`, label EN `"Points of sale"` / NL `"Kassa's"`).
 - Directory view (`/points-of-sale`): URL-synced search by name, owner organ filter, operating mode filter (`All modes`, `Self-service`, `Cashier mode`), pagination (`take`/`skip`), row click + link navigation seeding the shared `BackofficeBreadcrumb` trail, and `New point of sale` modal dialog.
-- Detail view (`/points-of-sale/$posId`):
-  - Shared `BackofficeBreadcrumb` ending with the current page (`Catalog > Container > POS` or `Points of sale > POS` -> cross-links into `/catalog/containers/$containerId` and `/users/$userId`).
-  - **Unpair all devices** (`POST /v1/points-of-sale/:id/unpair`), shown only with `PointOfSale:update` on this point of sale:
-    - The confirmation says that every device on this point of sale and every member signed in on one is signed out, that its API key stops working, that the point of sale itself stays, and that each device must be paired again.
-    - It takes effect at once, apart from `Save changes`: unsaved edits stay on the page and are not saved.
-    - The UI does not say how many devices are paired, because the backend does not track them.
-    - Success is confirmed next to the button. A failure is shown there too. Repeating the action gives no error, but also ends devices that were paired in the meantime.
-    - A device notices at its next request, so an idle screen can stay up until then. It can no longer read or sell anything (`backend/src/middleware/token-middleware.ts`, `ensureTokenNotRevoked`).
-    - A payment already on the card reader is not cancelled. Stripe's webhook still books that sale (`backend/src/service/stripe-webhook-service.ts:150`).
-  - Header with POS name, operating mode badge (`Self-service` or `Cashier mode`), and the immutable owner (a link when `canOpenUsers`). This is the only place the owner is shown.
-  - Three clean tabs (or two when `Transaction:get` is not granted):
-    1. **Overview** (default): Two-column desktop layout (`lg:grid-cols-[minmax(0,1fr)_22rem]`):
-       - Primary card (**Containers**): assigned containers as rows showing container name with the container owner beside it (noting revenue goes to the container owner), visibility (`Public` / `Private`), and product count. The whole row expands to a grid of product tiles (picture or initial, name, price, linking to `/catalog/products/$productId`). Beside it: `Edit` (`View` without `Container:update`) to `/catalog/containers/$containerId`, a quiet `x` remove button when editable, a note that sales are credited to each container's owner, and `Add container` modal picker filtered to eligible containers (owned by POS owner OR `public: true`).
-       - Right rail (**Point of sale settings**): Name input (max 64 chars), Operating mode (`Checkbox` for `Require buyer sign-in (self-service)`), Custom cashier roles multi-select (when switching an existing POS to Self-service, preserve assigned `cashierRoles` read-only with a note that they apply only in Cashier mode; hidden/read-only without `Role:get:all`), theme `Select` with `Automatic` and the eight GEWIS themes in both modes (a readout of the shown theme without `PointOfSale:update`), bottom-right `Save changes`, a `Paired devices` section with `Unpair all devices` and its confirmation dialog, and bottom-right `Delete point of sale` with confirmation dialog.
-       - Mounts `UnsavedChangesGuard` whenever `isDirty && !isDeleting`.
+  - Detail view (`/points-of-sale/$posId`) on the shared `DetailPage` frame (loading, not found and failed use the shared detail components):
+    - Shared `BackofficeBreadcrumb` ending with the current page (`Catalog > Container > POS` or `Points of sale > POS` -> cross-links into `/catalog/containers/$containerId` and `/users/$userId`).
+    - Header actions on every tab: **Unpair all devices** (`other`, `Unplug`) shown with `PointOfSale:update` on this point of sale, and **Delete point of sale** (`destructive`, `Trash2`) shown with `PointOfSale:delete`. No solid `destructive` button appears outside a dialog.
+    - **Unpair all devices** (`POST /v1/points-of-sale/:id/unpair`), shown only with `PointOfSale:update` on this point of sale:
+      - The confirmation says that a lost or stolen device can be unpaired here, that every device on this point of sale and every member signed in on one is signed out, that its API key stops working, that the point of sale itself stays, and that each device must be paired again.
+      - It takes effect at once, apart from `Save changes`: unsaved edits stay on the page and are not saved; the unsaved-changes guard mounts whenever `isDirty && !isDeleting` and stays active after unpairing.
+      - The UI does not say how many devices are paired, because the backend does not track them.
+      - Success is confirmed under the header. A failure is shown there too as an alert under the header. Repeating the action gives no error, but also ends devices that were paired in the meantime.
+      - The header action is disabled while deleting or unpairing; `Delete point of sale` is disabled while deleting or saving; both dialogs live at page level.
+      - A device notices at its next request, so an idle screen can stay up until then. It can no longer read or sell anything (`backend/src/middleware/token-middleware.ts`, `ensureTokenNotRevoked`).
+      - A payment already on the card reader is not cancelled. Stripe's webhook still books that sale (`backend/src/service/stripe-webhook-service.ts:150`).
+    - Header with POS name and operating mode badge (`Self-service` or `Cashier mode`). The immutable owner (a link when `canOpenUsers`) is the first field of the overview settings card.
+    - Three clean tabs (or two when `Transaction:get` is not granted):
+      - 1. **Overview** (default): uses `DetailColumns` inside its form, with the containers card beside the settings rail:
+        - Primary card (**Containers**): assigned containers as rows showing container name with the container owner beside it (noting revenue goes to the container owner), visibility (`Public` / `Private`), and product count. The whole row expands to a grid of product tiles (picture or initial, name, price, linking to `/catalog/products/$productId`). Beside it: `Edit` (`View` without `Container:update`) to `/catalog/containers/$containerId`, a quiet `x` remove button when editable, a note that sales are credited to each container's owner, and `Add container` modal picker filtered to eligible containers (owned by POS owner OR `public: true`).
+        - Right rail (**Point of sale settings**): Owner (a link when `canOpenUsers`), Name input (max 64 chars), Operating mode (`Checkbox` for `Require buyer sign-in (self-service)`), Custom cashier roles multi-select (when switching an existing POS to Self-service, preserve assigned `cashierRoles` read-only with a note that they apply only in Cashier mode; hidden/read-only without `Role:get:all`), theme `Select` with `Automatic` and the eight GEWIS themes in both modes (a readout of the shown theme without `PointOfSale:update`), and bottom-right `Save changes`.
+        - Mounts `UnsavedChangesGuard` whenever `isDirty && !isDeleting`.
     2. **Associates**: Clean read-only directory showing Owner organ, active Organ members sorted by `index` (clicking through to `/users/$userId` when `canOpenUsers`), and Cashiers from assigned custom roles (showing email only when `User:get:all:email` is granted).
     3. **Transactions** (shown only when `can('get', relation, 'Transaction', '*')`, gated until `usePointOfSale` resolves `pos.owner.id` so non-`all` roles never fire a `403`): Paginated table of recent transactions on this POS (`GET /v1/points-of-sale/:id/transactions`, reading `BaseTransactionResponse.value` and `paidByTerminal`), showing date, buyer (without linking anonymous `POINT_OF_SALE` terminal buyers to `/users/$userId`, since `GET /v1/users/:id` returns `404` for `POINT_OF_SALE` users), a quiet `Card terminal` indicator when `paidByTerminal` is true, and formatted euro total (`Money`). A row opens a read-only receipt (`GET /v1/transactions/:id`): products, total, buyer, who entered it when that is someone else, and the amount credited to each container owner. From `lg` this tab fits the window (`data-viewport-fit`): the rows scroll inside the card, and the header, tabs and pagination stay in view. The other tabs scroll with the page.
 - Cross-link from `backoffice/catalog` `ContainerDetailContent`: optional quiet reference or breadcrumb support when navigating between POS and Container.
@@ -101,13 +103,13 @@ Key domain realities from the backend (`backend/src/entity/point-of-sale/point-o
 ## 4. Layout, Navigation & UX Standards
 
 Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
-- **No subtext under `PageHeader`.**
+- **No subtext under `PageHeader`.** Titles and badges stay in the header; record metadata such as the owner lives in a field of the content.
 - **Shared breadcrumbs:** Use `BackofficeBreadcrumb` and `useBackofficeBreadcrumbTrail` (`apps/backoffice/src/layouts/BackofficeBreadcrumb.tsx`) on `/points-of-sale/$posId`, seeding `[{ label: t('pos.breadcrumb'), to: '/points-of-sale' }]` from the directory and extending the trail when clicking through to `/catalog/containers/$containerId` or `/users/$userId`. Preserve history state on detail tab switches (`state: (prev) => prev`).
 - **Unsaved changes guard:** Mount `UnsavedChangesGuard` on the Overview edit form so unsaved name, operating mode, container assignment, or cashier role changes prompt before leaving or switching tabs, bypassed on confirmed delete.
 - **Checkbox vs Switch:** Use `Checkbox` (never `Switch`) for every form-submitted boolean (`useAuthentication`, cashier role checkboxes in create/edit forms). Reserve `Switch` exclusively for instant-effect controls.
-- **Bottom-right CTAs:** Place `Save changes`, `Create`, and `Delete point of sale` at the bottom-right of their cards/dialogs, with saved status or helper copy on the left.
+- **Bottom-right CTAs:** Place `Save changes` and `Create` at the bottom-right of their cards, with saved status or helper copy on the left. Record actions such as `Delete point of sale` live in the detail header and confirm inside their dialog.
 - **Zero revision jargon:** Never display `v1`/`v2` badges or mention "revisions" in EN/NL UI copy. Use plain copy such as `"Point of sale saved."` and `"Changes take effect on the till automatically."`.
-- **Responsive desktop-first (`1280-1440px` target):** Directory table collapses cleanly on narrow viewports; detail uses `lg:grid-cols-[minmax(0,1fr)_22rem]` with sticky settings rail and stacks cleanly on tablet/phone.
+- **Responsive desktop-first (`1280-1440px` target):** Directory table collapses cleanly on narrow viewports; detail uses `DetailColumns` (`lg:grid-cols-[minmax(0,1fr)_22rem]`) with sticky settings rail and stacks cleanly on tablet/phone.
 - **Zero 403s for narrow roles:** Every lookup (`GET /v1/users?type=ORGAN`, `GET /v1/containers`, `GET /v1/rbac/roles`, `GET /v1/points-of-sale/:id/transactions`) is enabled strictly when the caller holds the matching `can(...)` grant.
 
 ---
@@ -173,7 +175,7 @@ Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
 ### S11: Admin unpairs all devices, and a stolen till stops working
 - **Preconditions (Scenario CLI):** Arrange organ `S11 BAC` and self-service POS `S11 Bar`. One till is signed in with the API key of `S11 Bar`, and a member is signed in on that till with their PIN.
 - **Actions:** The admin opens `S11 Bar`, types a new name without saving, clicks `Unpair all devices`, reads the dialog and cancels. Then the admin clicks it again and confirms.
-- **Visible outcome:** Cancelling changes nothing. After confirming, the page says that all devices are unpaired. `S11 Bar` is still open, with the unsaved name still in the field.
+- **Visible outcome:** Cancelling changes nothing. After confirming, the header says that all devices are unpaired. `S11 Bar` is still open, with the unsaved name still in the field.
 - **Backend check:** Before confirming, the till's token and the member's token can both be renewed. Afterwards renewing either one gets `401 INVALID_TOKEN`, and the API key gets `401 INVALID_CREDENTIALS`. The point of sale still exists under its old name, its account is still active, and it has a `point_of_sale.unpair` audit entry. A newly paired till works again.
 
 ### S12: Admin gives one point of sale its own theme, and only that till changes colour

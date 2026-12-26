@@ -1,5 +1,6 @@
 import type { PointOfSaleWithContainersResponse } from '@sudosos/api';
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -7,7 +8,11 @@ import {
   CardHeader,
   CardTitle,
   cn,
-  EmptyState,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Skeleton,
   Tabs,
   TabsContent,
@@ -15,25 +20,33 @@ import {
   TabsTrigger,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { Trash2, Unplug } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   BackofficeBreadcrumb,
   useBackofficeBreadcrumbTrail,
 } from '../../../layouts/BackofficeBreadcrumb';
 import {
-  breadcrumbLinkState,
   crumbKey,
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
 import {
-  personName,
+  DetailColumns,
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
+import {
+  posErrorKey,
   toPosDetailSearchParams,
   type PosDetailSearch,
   type PosDetailTab,
 } from '../hooks/pos.pure';
-import { LoadFailed } from './LoadFailed';
+import { PosPairedDevices } from './PosPairedDevices';
 
 export type PosDetailState = 'loading' | 'not-found' | 'error' | 'loaded';
 
@@ -42,28 +55,35 @@ export interface PointOfSaleDetailContentProps {
   pointOfSale?: PointOfSaleWithContainersResponse;
   search: PosDetailSearch;
   tabs: readonly PosDetailTab[];
-  canOpenUsers: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  isSaving?: boolean;
+  isDeleting?: boolean;
+  isUnpairing?: boolean;
   onTabChange: (tab: PosDetailTab) => void;
   onRetry: () => void;
-  renderTab: (tab: PosDetailTab, trail: readonly BreadcrumbCrumb[]) => ReactNode;
+  onUnpair?: () => Promise<unknown>;
+  onDelete?: () => Promise<unknown>;
+  renderTab: (
+    tab: PosDetailTab,
+    trail: readonly BreadcrumbCrumb[],
+    deleting: boolean,
+  ) => ReactNode;
 }
 
-const TITLE =
-  'min-w-0 text-2xl font-bold leading-tight tracking-[-0.025em] wrap-anywhere text-foreground sm:text-3xl';
-
-function DetailSkeleton() {
+function DetailSkeleton({ breadcrumb }: { breadcrumb: ReactNode }) {
   const { t } = useTranslation();
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="pos-detail-skeleton">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-        <h1 className={TITLE}>
-          <span className="sr-only">{t('points-of-sale.title')}</span>
-          <Skeleton className="block h-[1lh] w-56" />
-        </h1>
-        <Skeleton className="h-6 w-24 rounded-full" />
-      </header>
-      <div>
+    <DetailPage
+      breadcrumb={breadcrumb}
+      busy
+      data-testid="pos-detail"
+      status=""
+      title={<DetailTitleSkeleton label={t('points-of-sale.title')} />}
+      badge={<Skeleton className="h-6 w-24 rounded-full" />}
+    >
+      <div data-testid="pos-detail-skeleton">
         <div className="flex items-center gap-1 border-b border-border">
           <span className="-mb-px border-b-2 border-foreground px-3.5 py-2.5 text-sm font-medium text-foreground">
             {t('points-of-sale.detail.tabs.overview')}
@@ -72,43 +92,46 @@ function DetailSkeleton() {
             {t('points-of-sale.detail.tabs.associates')}
           </span>
         </div>
-        <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-          <Card>
-            <CardHeader className="flex min-h-17 flex-row items-center pb-3">
-              <CardTitle>{t('points-of-sale.containers.title')}</CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-border/60 pb-5">
-              {[0, 1, 2].map((row) => (
-                <div
-                  className="flex min-h-12 items-center justify-between gap-3"
-                  key={row}
-                >
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex min-h-17 flex-row items-center pb-3">
-              <CardTitle>{t('points-of-sale.settings.title')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 pb-5">
-              <div className="space-y-1.5">
-                <Skeleton className="h-4 w-14" />
-                <Skeleton className="h-9 w-full rounded-lg" />
-              </div>
-              {[0, 1, 2].map((row) => (
-                <div className="space-y-2 border-t border-border/70 pt-4" key={row}>
-                  <Skeleton className="h-4 w-44" />
-                  <Skeleton className="h-3 w-full" />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+        <div className="mt-4">
+          <DetailColumns
+            rail={
+              <Card>
+                <CardHeader className="flex min-h-17 flex-row items-center pb-3">
+                  <CardTitle>{t('points-of-sale.settings.title')}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 pb-5">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-14" />
+                    <Skeleton className="h-9 w-full rounded-lg" />
+                  </div>
+                  {[0, 1, 2].map((row) => (
+                    <div className="space-y-2 border-t border-border/70 pt-4" key={row}>
+                      <Skeleton className="h-4 w-44" />
+                      <Skeleton className="h-3 w-full" />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            }
+            railLabel={t('points-of-sale.settings.title')}
+          >
+            <Card>
+              <CardHeader className="flex min-h-17 flex-row items-center pb-3">
+                <CardTitle>{t('points-of-sale.containers.title')}</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y divide-border/60 pb-5">
+                {[0, 1, 2].map((row) => (
+                  <div className="flex min-h-12 items-center justify-between gap-3" key={row}>
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </DetailColumns>
         </div>
       </div>
-    </div>
+    </DetailPage>
   );
 }
 
@@ -117,12 +140,24 @@ export function PointOfSaleDetailContent({
   pointOfSale,
   search,
   tabs,
-  canOpenUsers,
+  canEdit = false,
+  canDelete = false,
+  isSaving = false,
+  isDeleting = false,
+  isUnpairing = false,
   onTabChange,
   onRetry,
+  onUnpair,
+  onDelete,
   renderTab,
 }: PointOfSaleDetailContentProps) {
   const { t } = useTranslation();
+  const [unpairOpen, setUnpairOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [unpaired, setUnpaired] = useState(false);
+  const [unpairError, setUnpairError] = useState<unknown>(null);
+  const [deleteError, setDeleteError] = useState<unknown>(null);
+  const [leaving, setLeaving] = useState(false);
   const root: BreadcrumbCrumb = { label: t('points-of-sale.title'), to: '/points-of-sale' };
   const target = pointOfSale
     ? { to: '/points-of-sale/$posId', params: { posId: String(pointOfSale.id) } }
@@ -139,87 +174,208 @@ export function PointOfSaleDetailContent({
           search: toPosDetailSearchParams({ ...search, tab: activeTab }),
         })
       : trail;
+  const breadcrumb = (
+    <BackofficeBreadcrumb
+      current={pointOfSale?.name}
+      currentKey={currentKey}
+      fallback={root}
+      isLoading={state === 'loading'}
+    />
+  );
+
+  if (state === 'loading') {
+    return <DetailSkeleton breadcrumb={breadcrumb} />;
+  }
+
+  if (state === 'error') {
+    return (
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        data-testid="pos-detail"
+        message={t('points-of-sale.detail.errorDescription')}
+        onRetry={onRetry}
+        title={t('points-of-sale.detail.errorTitle')}
+      />
+    );
+  }
+
+  if (state === 'not-found' || !pointOfSale) {
+    return (
+      <DetailPageUnavailable
+        back={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/points-of-sale">{t('points-of-sale.actions.back')}</Link>
+          </Button>
+        }
+        breadcrumb={breadcrumb}
+        data-testid="pos-detail"
+        description={t('points-of-sale.detail.notFoundDescription')}
+        title={t('points-of-sale.detail.notFoundTitle')}
+      />
+    );
+  }
+
+  const deleting = isDeleting || leaving;
+
+  function askUnpair() {
+    setUnpaired(false);
+    setUnpairError(null);
+    setUnpairOpen(true);
+  }
+
+  async function confirmUnpair() {
+    if (!onUnpair) return;
+    try {
+      await onUnpair();
+      setUnpaired(true);
+    } catch (failure) {
+      setUnpairError(failure);
+    }
+    setUnpairOpen(false);
+  }
+
+  async function confirmDelete() {
+    if (!onDelete) return;
+    setDeleteError(null);
+    setLeaving(true);
+    try {
+      await onDelete();
+    } catch (error) {
+      setLeaving(false);
+      setDeleteError(error);
+      setDeleteOpen(false);
+    }
+  }
+
+  const actions: DetailAction[] = [
+    ...(canEdit && onUnpair
+      ? [
+          {
+            id: 'unpair',
+            label: t('points-of-sale.actions.unpair'),
+            icon: Unplug,
+            tone: 'other' as const,
+            disabled: isDeleting || isUnpairing,
+            onSelect: askUnpair,
+          },
+        ]
+      : []),
+    ...(canDelete && onDelete
+      ? [
+          {
+            id: 'delete',
+            label: t('points-of-sale.actions.delete'),
+            icon: Trash2,
+            tone: 'destructive' as const,
+            disabled: isDeleting || isSaving,
+            onSelect: () => {
+              setDeleteError(null);
+              setDeleteOpen(true);
+            },
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div
-      className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}
-      data-testid="pos-detail"
-      data-viewport-fit={fit ? '' : undefined}
-    >
-      <BackofficeBreadcrumb
-        current={pointOfSale?.name}
-        currentKey={currentKey}
-        fallback={root}
-        isLoading={state === 'loading'}
-      />
-
-      {state === 'loading' ? (
-        <DetailSkeleton />
-      ) : state === 'error' ? (
-        <LoadFailed onRetry={onRetry} title={t('points-of-sale.detail.errorTitle')} />
-      ) : state === 'not-found' || !pointOfSale ? (
-        <EmptyState
-          action={
-            <Button asChild size="sm" variant="outline">
-              <Link to="/points-of-sale">{t('points-of-sale.actions.back')}</Link>
-            </Button>
-          }
-          description={t('points-of-sale.detail.notFoundDescription')}
-          title={t('points-of-sale.detail.notFoundTitle')}
-        />
-      ) : (
-        <div className={cn('flex flex-col gap-4', fit && 'lg:min-h-0 lg:flex-1')}>
-          <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-            <h1 className={TITLE}>{pointOfSale.name}</h1>
-            <Badge variant="neutral">
-              {pointOfSale.useAuthentication
-                ? t('points-of-sale.mode.selfService')
-                : t('points-of-sale.mode.cashier')}
-            </Badge>
-            <span className="text-sm text-muted-foreground">
-              {t('points-of-sale.detail.ownedBy')}{' '}
-              {canOpenUsers ? (
-                <Link
-                  className="rounded-sm font-medium text-foreground underline-offset-4 transition-colors duration-100 hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
-                  params={{ userId: String(pointOfSale.owner.id) }}
-                  state={breadcrumbLinkState(nextTrail)}
-                  to="/users/$userId"
-                >
-                  {personName(pointOfSale.owner)}
-                </Link>
-              ) : (
-                personName(pointOfSale.owner)
-              )}
-            </span>
-          </header>
-          <Tabs
-            className={cn(fit && 'lg:min-h-0 lg:flex-1')}
-            onValueChange={(value) => {
-              const next = tabs.find((entry) => entry === value);
-              if (next) onTabChange(next);
-            }}
-            value={activeTab}
-            variant="underline"
-          >
-            <TabsList className="shrink-0">
-              {tabs.map((entry) => (
-                <TabsTrigger key={entry} value={entry}>
-                  {t(`points-of-sale.detail.tabs.${entry}`)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+    <>
+      <DetailPage
+        actions={actions}
+        badge={
+          <Badge variant="neutral">
+            {pointOfSale.useAuthentication
+              ? t('points-of-sale.mode.selfService')
+              : t('points-of-sale.mode.cashier')}
+          </Badge>
+        }
+        breadcrumb={breadcrumb}
+        data-testid="pos-detail"
+        fit={fit}
+        status={unpaired ? t('points-of-sale.unpair.done') : ''}
+        title={pointOfSale.name}
+      >
+        {unpairError ? (
+          <Alert variant="destructive">
+            {t(`points-of-sale.errors.${posErrorKey(unpairError)}`)}
+          </Alert>
+        ) : null}
+        {deleteError ? (
+          <Alert variant="destructive">
+            {t(`points-of-sale.errors.${posErrorKey(deleteError)}`)}
+          </Alert>
+        ) : null}
+        <Tabs
+          className={cn(fit && 'lg:min-h-0 lg:flex-1')}
+          onValueChange={(value) => {
+            const next = tabs.find((entry) => entry === value);
+            if (next) onTabChange(next);
+          }}
+          value={activeTab}
+          variant="underline"
+        >
+          <TabsList className="shrink-0">
             {tabs.map((entry) => (
-              <TabsContent
-                className={cn(entry === 'transactions' && 'flex flex-col lg:min-h-0 lg:flex-1')}
-                key={entry}
-                value={entry}
-              >
-                {renderTab(entry, nextTrail)}
-              </TabsContent>
+              <TabsTrigger key={entry} value={entry}>
+                {t(`points-of-sale.detail.tabs.${entry}`)}
+              </TabsTrigger>
             ))}
-          </Tabs>
-        </div>
-      )}
-    </div>
+          </TabsList>
+          {tabs.map((entry) => (
+            <TabsContent
+              className={cn(entry === 'transactions' && 'flex flex-col lg:min-h-0 lg:flex-1')}
+              key={entry}
+              value={entry}
+            >
+              {renderTab(entry, nextTrail, deleting)}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </DetailPage>
+
+      {canEdit && onUnpair ? (
+        <PosPairedDevices
+          isUnpairing={isUnpairing}
+          name={pointOfSale.name}
+          onConfirm={confirmUnpair}
+          onOpenChange={setUnpairOpen}
+          open={unpairOpen}
+        />
+      ) : null}
+
+      {canDelete && onDelete ? (
+        <Dialog
+          onOpenChange={(next) => (isDeleting ? undefined : setDeleteOpen(next))}
+          open={deleteOpen}
+        >
+          <DialogContent closeLabel={t('app.close')}>
+            <DialogHeader>
+              <DialogTitle className="pr-8 leading-snug">
+                {t('points-of-sale.delete.confirmTitle', { name: pointOfSale.name })}
+              </DialogTitle>
+              <DialogDescription>{t('points-of-sale.delete.confirmBody')}</DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+              <Button
+                disabled={isDeleting}
+                onClick={() => setDeleteOpen(false)}
+                variant="outline"
+              >
+                {t('points-of-sale.actions.cancel')}
+              </Button>
+              <Button
+                aria-busy={isDeleting || undefined}
+                disabled={isDeleting}
+                onClick={() => void confirmDelete()}
+                variant="destructive"
+              >
+                {isDeleting
+                  ? t('points-of-sale.actions.deleting')
+                  : t('points-of-sale.delete.confirmAction')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
   );
 }
