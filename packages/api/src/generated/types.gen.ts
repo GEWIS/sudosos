@@ -899,6 +899,11 @@ export type UpdateUserRequest = {
     canGoIntoDebt?: boolean;
     ofAge?: boolean;
     email?: string;
+    /**
+     * The current password, required when changing the email address of your own
+     * local account if it has a password
+     */
+    currentPassword?: string;
     deleted?: boolean;
     active?: boolean;
     extensiveDataProcessing?: boolean;
@@ -1610,7 +1615,7 @@ export type TokenErrorResponse = {
 
 export type UpdateLocalErrorResponse = {
     /**
-     * Reason the local password change was rejected
+     * Reason the change of the local password or email address was rejected
      */
     code: 'CURRENT_PASSWORD_REQUIRED' | 'INVALID_CURRENT_PASSWORD';
     /**
@@ -12012,6 +12017,10 @@ export type UpdateUserErrors = {
      * Bad request
      */
     400: UserErrorResponse;
+    /**
+     * Own email change of a local account without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
+     */
+    403: UpdateLocalErrorResponse;
     /**
      * User not found
      */
