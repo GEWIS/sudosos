@@ -110,6 +110,24 @@ export function DialogHeader({ className, ...props }: ComponentPropsWithoutRef<'
   return <div className={cn('flex flex-col gap-1.5 pr-8 text-left', className)} {...props} />;
 }
 
+export interface DialogFooterProps extends ComponentPropsWithoutRef<'div'> {
+  sticky?: boolean;
+}
+
+export function DialogFooter({ className, sticky = false, ...props }: DialogFooterProps) {
+  return (
+    <div
+      className={cn(
+        'flex flex-col-reverse gap-2 border-t border-border/70 pt-4 max-sm:*:min-h-11 sm:flex-row sm:items-center sm:justify-end',
+        sticky && 'sticky -bottom-6 -mb-6 bg-card pb-6',
+        className,
+      )}
+      data-dialog-footer=""
+      {...props}
+    />
+  );
+}
+
 export function DialogTitle({
   className,
   ...props

@@ -34,6 +34,7 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 - Label an action with a verb that says what happens, such as `Mark paid`. A label never equals a status.
 - Use `ClearFiltersButton` (`apps/backoffice/src/lib/`) for every button that clears a backoffice list's filters: `outline`, no icon, the same 40px height as the filter fields, at the trailing edge of the filter bar. Keep it in place and disabled while no filter is active. An empty state that offers the same action uses the same button.
 - Place standalone card, form, dialog, and receipt footer CTAs at the bottom-right (trailing edge), with supporting hints or saved status on the left. Keep wallet touch targets at least 44 CSS pixels high.
+- End a dialog with `DialogFooter`: the way out (`outline`) first, then the action, both at the default `Button` height. It puts them at the right, and stacks them full width with the action on top on a phone. An extra action, such as deleting what the form edits, goes first with `sm:mr-auto`. Use `sticky` when the form is taller than the window.
 - Give ledger rows a consistent 4 rem height, including the first and last rows. Keep 0.75 rem between either edge of the interactive surface and its content. Use that space for hover, press and keyboard focus, and line up labels with the day headings. Use single-line ellipses if a row opens a detail with the full text. Let read-only text wrap and grow past the standard height if it needs more room to stay readable.
 
 ## Make state changes clear

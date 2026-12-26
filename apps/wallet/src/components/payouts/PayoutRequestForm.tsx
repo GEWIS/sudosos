@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { payoutBankAccountFields } from '@sudosos/api';
-import { Alert, Button, DialogClose, FormField, Input, Money } from '@sudosos/ui';
+import { Alert, Button, DialogClose, DialogFooter, FormField, Input, Money } from '@sudosos/ui';
 import { LoaderCircle } from 'lucide-react';
 import { useId } from 'react';
 import { useForm } from 'react-hook-form';
@@ -66,7 +66,7 @@ export function PayoutRequestForm({ cents, accountHolder, consequences, pending,
       {error && error !== 'validation' ? (
         <Alert variant="destructive">{t(`errors.${payoutMessage(error)}`)}</Alert>
       ) : null}
-      <div className="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <DialogFooter>
         <DialogClose asChild>
           <Button className="h-11" disabled={pending} type="button" variant="outline">
             {t('form.back')}
@@ -76,7 +76,7 @@ export function PayoutRequestForm({ cents, accountHolder, consequences, pending,
           {pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
           {t('form.submit')}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

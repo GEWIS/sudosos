@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@sudosos/ui';
@@ -96,7 +97,7 @@ export function SettingsDialog({
                 {t('operator-unlock.settings.unpairConfirmBody')}
               </DialogDescription>
             </DialogHeader>
-            <div className="flex justify-end gap-3 pt-2">
+            <DialogFooter className="gap-3">
               <Button
                 className="h-14 px-6 text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
                 onClick={onCancelUnpair}
@@ -111,7 +112,7 @@ export function SettingsDialog({
               >
                 {t('operator-unlock.settings.unpair')}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         ) : (
           <>

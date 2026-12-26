@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@sudosos/ui';
@@ -52,7 +53,7 @@ function EditReferenceForm({
     >
       <ReferenceField form={form} id={id} />
       {error ? <Alert variant="destructive">{t(`errors.${error}`)}</Alert> : null}
-      <div className="flex flex-wrap justify-end gap-2 pt-2">
+      <DialogFooter>
         <Button disabled={busy} onClick={() => onOpenChange(false)} type="button" variant="outline">
           {t('common.back')}
         </Button>
@@ -60,7 +61,7 @@ function EditReferenceForm({
           <Save aria-hidden="true" className="size-4" />
           {busy ? t('common.working') : t('reports.reference.save')}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

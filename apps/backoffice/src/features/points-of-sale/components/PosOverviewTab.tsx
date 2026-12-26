@@ -13,6 +13,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -334,11 +335,11 @@ export function PosOverviewTab({
               ownerId={pointOfSale.owner.id}
               selected={values.containers}
             />
-            <div className="mt-4 flex justify-end">
+            <DialogFooter className="mt-4">
               <Button onClick={() => setPickerOpen(false)}>
                 {t('points-of-sale.actions.done')}
               </Button>
-            </div>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       ) : null}

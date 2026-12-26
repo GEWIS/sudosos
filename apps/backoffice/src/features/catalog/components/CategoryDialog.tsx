@@ -11,6 +11,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -207,42 +208,37 @@ function CategoryDialogForm({
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-4">
-          <div>
-            {editingCategory && canDelete ? (
-              <Button
-                className="text-destructive hover:bg-destructive-bg hover:text-destructive"
-                disabled={isPending}
-                onClick={() => {
-                  setSubmitError(null);
-                  setConfirmingDelete(true);
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {t('catalog.categories.delete.button')}
-              </Button>
+        <DialogFooter>
+          {editingCategory && canDelete ? (
+            <Button
+              className="text-destructive hover:bg-destructive-bg hover:text-destructive sm:mr-auto"
+              disabled={isPending}
+              onClick={() => {
+                setSubmitError(null);
+                setConfirmingDelete(true);
+              }}
+              type="button"
+              variant="ghost"
+            >
+              {t('catalog.categories.delete.button')}
+            </Button>
+          ) : null}
+          <Button disabled={isPending} onClick={onClose} type="button" variant="outline">
+            {t('catalog.actions.cancel')}
+          </Button>
+          <Button aria-busy={isSaving || undefined} disabled={isPending} type="submit">
+            {isSaving ? (
+              <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
             ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button disabled={isPending} onClick={onClose} type="button" variant="outline">
-              {t('catalog.actions.cancel')}
-            </Button>
-            <Button aria-busy={isSaving || undefined} disabled={isPending} type="submit">
-              {isSaving ? (
-                <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-              ) : null}
-              {editingCategory
-                ? isSaving
-                  ? t('catalog.actions.saving')
-                  : t('catalog.actions.save')
-                : isSaving
-                  ? t('catalog.actions.creating')
-                  : t('catalog.actions.create')}
-            </Button>
-          </div>
-        </div>
+            {editingCategory
+              ? isSaving
+                ? t('catalog.actions.saving')
+                : t('catalog.actions.save')
+              : isSaving
+                ? t('catalog.actions.creating')
+                : t('catalog.actions.create')}
+          </Button>
+        </DialogFooter>
       )}
     </form>
   );

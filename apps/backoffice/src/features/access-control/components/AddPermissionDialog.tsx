@@ -4,6 +4,7 @@ import {
   Checkbox,
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Label,
@@ -242,7 +243,7 @@ function AddPermissionForm({
         <Alert variant="destructive">{t('errors.saveFailed')}</Alert>
       ) : null}
 
-      <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+      <DialogFooter>
         <Button disabled={pending} onClick={onCancel} type="button" variant="outline">
           {t('actions.cancel')}
         </Button>
@@ -263,7 +264,7 @@ function AddPermissionForm({
           ) : null}
           {t('addPermission.submit')}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

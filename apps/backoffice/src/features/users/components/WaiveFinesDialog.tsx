@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -215,21 +216,21 @@ function WaiveFinesForm({
             <Alert variant="destructive">{t('users.waive.error')}</Alert>
           ) : null}
 
-          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+          <DialogFooter>
             <Button disabled={waiveUserFines.isPending} onClick={onClose} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={waiveUserFines.isPending} type="submit">
               {waiveUserFines.isPending ? t('users.waive.submitting') : t('users.waive.submit')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       ) : (
-        <div className="flex justify-end pt-1">
+        <DialogFooter>
           <Button onClick={onClose} variant="outline">
             {t('users.actions.close')}
           </Button>
-        </div>
+        </DialogFooter>
       )}
     </>
   );

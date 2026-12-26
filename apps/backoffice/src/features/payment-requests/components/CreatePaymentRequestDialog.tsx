@@ -14,6 +14,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -209,11 +210,11 @@ export function CreatePaymentRequestDialog({
               </Alert>
             )}
             <ShareLink uuid={created.request.uuid} />
-            <div className="flex justify-end">
+            <DialogFooter>
               <Button onClick={() => onOpenChange(false)} type="button">
                 {t('actions.done')}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         ) : (
           <>
@@ -395,7 +396,7 @@ export function CreatePaymentRequestDialog({
                 <Input {...form.register('description')} />
               </FormField>
 
-              <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <DialogFooter>
                 <Button
                   disabled={createMutation.isPending}
                   onClick={() => onOpenChange(false)}
@@ -410,7 +411,7 @@ export function CreatePaymentRequestDialog({
                 >
                   {createMutation.isPending ? t('actions.submitting') : t('actions.submit')}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           </>
         )}

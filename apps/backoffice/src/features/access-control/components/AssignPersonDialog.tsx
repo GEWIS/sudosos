@@ -4,6 +4,7 @@ import {
   Combobox,
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@sudosos/ui';
@@ -98,7 +99,7 @@ export function AssignPersonDialog({
           ) : null}
           <PersonChangeAlert error={error} />
 
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button
               disabled={pending}
               onClick={() => onOpenChange(false)}
@@ -119,7 +120,7 @@ export function AssignPersonDialog({
               ) : null}
               {t('assign.submit')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

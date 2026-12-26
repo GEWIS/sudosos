@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Input,
@@ -233,14 +234,14 @@ export function NewTransferDialog({ canListUsers, onClose, onCreate }: NewTransf
 
           {generalError ? <Alert variant="destructive">{t(generalError)}</Alert> : null}
 
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button disabled={saving} onClick={onClose} variant="outline">
               {t('actions.cancel')}
             </Button>
             <Button disabled={saving} type="submit">
               {saving ? t('actions.creating') : t('actions.createTransfer')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

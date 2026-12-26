@@ -11,6 +11,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -274,7 +275,7 @@ export function CreateContainerDialog({
 
           {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button
               disabled={submitting}
               onClick={() => handleOpenChange(false)}
@@ -289,7 +290,7 @@ export function CreateContainerDialog({
               ) : null}
               {submitting ? t('catalog.actions.creating') : t('catalog.actions.create')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

@@ -8,6 +8,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Label,
@@ -388,14 +389,14 @@ export function CorrectionDialog({
           </Alert>
         ) : null}
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-4">
+        <DialogFooter>
           <Button disabled={saving} onClick={onClose} variant="outline">
             {t('actions.cancel')}
           </Button>
           <Button disabled={disabled} onClick={() => void handleSave()}>
             {saving ? t('actions.saving') : t('actions.saveChanges')}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

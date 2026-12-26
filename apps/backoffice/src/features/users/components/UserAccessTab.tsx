@@ -27,6 +27,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -174,14 +175,14 @@ function SetPinDialog({
           {mutation.isError ? (
             <Alert variant="destructive">{t('users.access.pinError')}</Alert>
           ) : null}
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button disabled={mutation.isPending} onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={mutation.isPending} type="submit">
               {mutation.isPending ? t('users.actions.saving') : t('users.actions.save')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -265,14 +266,14 @@ function LinkNfcDialog({
             <Input autoComplete="off" readOnly={mutation.isPending} {...register('nfcCode')} />
           </FormField>
           {mutation.isError ? <Alert variant="destructive">{errorMessage}</Alert> : null}
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button disabled={mutation.isPending} onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={mutation.isPending} type="submit">
               {mutation.isPending ? t('users.actions.saving') : t('users.access.nfcLink')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -359,14 +360,14 @@ function SetLocalPasswordDialog({
           {mutation.isError ? (
             <Alert variant="destructive">{t('users.access.passwordError')}</Alert>
           ) : null}
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button disabled={mutation.isPending} onClick={close} variant="outline">
               {t('users.actions.cancel')}
             </Button>
             <Button disabled={mutation.isPending} type="submit">
               {mutation.isPending ? t('users.actions.saving') : t('users.actions.save')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -433,14 +434,14 @@ function GenerateApiKeyDialog({
             {mutation.isError ? (
               <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
             ) : null}
-            <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+            <DialogFooter>
               <Button disabled={mutation.isPending} onClick={close} variant="outline">
                 {t('users.actions.cancel')}
               </Button>
               <Button disabled={mutation.isPending} onClick={() => void handleGenerate()}>
                 {mutation.isPending ? t('users.actions.saving') : t('users.access.apiKeyGenerate')}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         ) : (
           <>
