@@ -19,7 +19,11 @@ export function PdfPreviewDialog({ blob, onClose }: { blob: Blob | null; onClose
   const { t } = useTranslation(undefined, { keyPrefix: 'invoices.create.preview' });
   return (
     <Dialog onOpenChange={(open) => (open ? undefined : onClose())} open={blob !== null}>
-      <DialogContent className="max-w-4xl max-sm:w-[calc(100%-2rem)] max-sm:p-4" closeLabel={t('close')}>
+      <DialogContent
+        bodyClassName="max-sm:p-4"
+        className="max-w-4xl max-sm:w-[calc(100%-2rem)]"
+        closeLabel={t('close')}
+      >
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>

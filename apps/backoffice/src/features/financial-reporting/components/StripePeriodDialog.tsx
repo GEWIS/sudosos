@@ -44,7 +44,7 @@ export function StripePeriodDialog({ period, value, onApply, onClose }: StripePe
   return (
     <Dialog onOpenChange={(open) => (open ? undefined : onClose())} open>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto"
+        className="max-w-3xl"
         closeLabel={t('actions.close')}
       >
         <StripePeriodContent

@@ -300,10 +300,7 @@ function BannerFormDialog({
         if (!next) onClose();
       }}
     >
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        closeLabel={t('operations.banners.actions.close')}
-      >
+      <DialogContent closeLabel={t('operations.banners.actions.close')}>
         <DialogHeader>
           <DialogTitle>
             {banner

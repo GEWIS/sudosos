@@ -26,7 +26,7 @@ function Interactive(props: StripePeriodContentProps) {
   const [value, setValue] = useState(props.value);
   return (
     <Dialog open>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto" closeLabel="Close">
+      <DialogContent className="max-w-3xl" closeLabel="Close">
         <StripePeriodContent {...props} onChange={setValue} value={value} />
       </DialogContent>
     </Dialog>

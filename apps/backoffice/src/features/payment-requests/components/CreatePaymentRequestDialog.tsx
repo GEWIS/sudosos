@@ -185,10 +185,7 @@ export function CreatePaymentRequestDialog({
 
   return (
     <Dialog busy={createMutation.isPending} onOpenChange={onOpenChange} open={open}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        closeLabel={t('actions.close')}
-      >
+      <DialogContent closeLabel={t('actions.close')}>
         {created ? (
           <>
             <DialogHeader>

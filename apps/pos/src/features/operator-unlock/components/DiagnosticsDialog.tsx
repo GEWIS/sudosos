@@ -99,7 +99,7 @@ export function DiagnosticsDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-h-[90dvh] w-[500px] max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto rounded-[20px] p-6 shadow-2xl outline-none"
+        className="w-[500px] max-w-[calc(100vw-2rem)] rounded-[20px] shadow-2xl outline-none"
         closeLabel={t('operator-unlock.diagnostics.close')}
       >
         <DialogHeader className="gap-1">

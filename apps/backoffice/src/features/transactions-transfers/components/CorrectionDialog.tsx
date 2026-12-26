@@ -232,7 +232,7 @@ export function CorrectionDialog({
       }}
       open
     >
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto" closeLabel={t('actions.close')}>
+      <DialogContent className="max-w-2xl" closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>
             <span data-proof-mask="fixed">
