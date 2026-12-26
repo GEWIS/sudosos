@@ -21,11 +21,38 @@
 import WithManager from '../../database/with-manager';
 import { SyncService } from './sync-service';
 import log4js, { Logger } from 'log4js';
+import { RateLimitedError } from '../../errors';
+
+/** How often one rate-limited call is tried again before its service is stopped. */
+const MAX_RETRIES = 3;
+
+/** The longest single wait. A service that asks for more is stopped. */
+const MAX_WAIT_MS = 60_000;
+
+/**
+ * The longest all waits of one run may take together. The nightly run should be done before the
+ * balance sync starts half an hour later, and an open LDAP connection sits idle during the waits.
+ */
+const MAX_RUN_WAIT_MS = 10 * 60_000;
+
+/** The same for a dry run, which runs while an HTTP request waits for the result. */
+const MAX_DRY_RUN_WAIT_MS = 5_000;
 
 export interface SyncResults<T> {
   passed: T[];
   failed: T[];
   skipped: T[];
+}
+
+/**
+ * How a single run deals with rate limits. It belongs to the run and not to the manager, because
+ * `fetch` can use the same services while a run is busy.
+ */
+interface RateLimitState<S> {
+  /** Services that get no more calls in this run. */
+  stopped: Set<S>;
+  /** How long the run may still wait in total. */
+  waitLeftMs: number;
 }
 
 interface ServiceSyncOutcome<S> {
@@ -72,8 +99,13 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
       throw error;
     }
 
+    const limits: RateLimitState<S> = {
+      stopped: new Set(),
+      waitLeftMs: isDryRun ? MAX_DRY_RUN_WAIT_MS : MAX_RUN_WAIT_MS,
+    };
+
     try {
-      await this.pre();
+      await this.pre(limits);
     } catch (error) {
       this.logger.error('sync.pre.failed', error);
       await this.post();
@@ -81,7 +113,7 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     }
 
     for (const entity of entities) {
-      const outcomes = await this.syncWithServices(entity, isDryRun);
+      const outcomes = await this.syncWithServices(entity, isDryRun, limits);
 
       if (outcomes.every((outcome) => outcome.status === 'skipped')) {
         this.logger.trace('sync.entity_skipped', { id: entityId(entity) });
@@ -117,15 +149,57 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     return this.run(true);
   }
 
-  private async syncWithServices(entity: T, isDryRun: boolean): Promise<ServiceSyncOutcome<S>[]> {
+  /**
+   * Calls a service, and tries again after the time it asks for when it limits requests.
+   * @param service - The service that `call` uses.
+   * @param limits - The state of the run. The service is added to `stopped` when waiting is not possible.
+   * @param call - The call to make, which must be safe to repeat.
+   * @throws RateLimitedError when the service is stopped for the rest of the run.
+   */
+  private async callWithinLimits<R>(service: S, limits: RateLimitState<S>, call: () => Promise<R>): Promise<R> {
+    for (let retries = 0; ; retries++) {
+      try {
+        return await call();
+      } catch (error) {
+        if (!(error instanceof RateLimitedError)) throw error;
+
+        const { retryAfterMs } = error;
+        const details = { service: service.constructor.name, retries, retryAfterMs, waitLeftMs: limits.waitLeftMs };
+        if (retries === MAX_RETRIES || retryAfterMs === undefined
+          || retryAfterMs > Math.min(MAX_WAIT_MS, limits.waitLeftMs)) {
+          limits.stopped.add(service);
+          this.logger.warn('sync.rate_limited', details);
+          throw error;
+        }
+
+        this.logger.trace('sync.rate_limit_wait', details);
+        limits.waitLeftMs -= retryAfterMs;
+        await new Promise<void>((resolve) => { setTimeout(resolve, retryAfterMs); });
+      }
+    }
+  }
+
+  private async syncWithServices(
+    entity: T, isDryRun: boolean, limits: RateLimitState<S>,
+  ): Promise<ServiceSyncOutcome<S>[]> {
     const outcomes: ServiceSyncOutcome<S>[] = [];
 
     for (const service of this.services) {
+      if (limits.stopped.has(service)) {
+        outcomes.push({ service, status: 'skipped' });
+        continue;
+      }
+
       try {
-        const result = await service.up(entity, isDryRun);
+        const result = await this.callWithinLimits(service, limits, () => service.up(entity, isDryRun));
         const status = result.skipped ? 'skipped' : result.result ? 'passed' : 'failed';
         outcomes.push({ service, status });
       } catch (error) {
+        if (error instanceof RateLimitedError) {
+          // Nothing is known about this entity, so it must not count as failed or reach `down`.
+          outcomes.push({ service, status: 'skipped' });
+          continue;
+        }
         this.logger.error('sync.entity.failed', {
           id: entityId(entity),
           service: service.constructor.name,
@@ -165,9 +239,18 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     }
   }
 
-  async pre(): Promise<void> {
+  /**
+   * Prepares every service for a run.
+   * @param limits - The rate limit state of the run. Without it, a rate-limited service is not waited for.
+   * @throws RateLimitedError when rate limits leave no service to run. Otherwise the others go on.
+   */
+  async pre(limits: RateLimitState<S> = { stopped: new Set(), waitLeftMs: 0 }): Promise<void> {
     for (const service of this.services) {
-      await service.pre();
+      try {
+        await this.callWithinLimits(service, limits, () => service.pre());
+      } catch (error) {
+        if (!(error instanceof RateLimitedError) || limits.stopped.size === this.services.length) throw error;
+      }
     }
   }
 

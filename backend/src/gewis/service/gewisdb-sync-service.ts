@@ -37,9 +37,37 @@ import { EntityManager } from 'typeorm';
 import Notifier, { MembershipExpiryNotificationOptions } from '../../notifications';
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
-import { ExternalServiceError, NotFoundError } from '../../errors';
+import { ExternalServiceError, NotFoundError, RateLimitedError } from '../../errors';
 import { SystemActor } from '../../entity/audit/audit-log-entry';
 import { afterCommit } from '../../subscriber/after-commit-subscriber';
+
+/**
+ * Reads a `Retry-After` header, which holds either whole seconds or an HTTP date.
+ * @returns The time to wait in milliseconds, or `undefined` if the header is missing or invalid.
+ */
+function parseRetryAfter(header: unknown): number | undefined {
+  if (typeof header !== 'string') return undefined;
+  if (/^\d+$/.test(header)) return Number(header) * 1000;
+
+  const date = new Date(header);
+  // `Date` also accepts values like `-5` and `1.5`, but only an HTTP date survives the round trip.
+  if (date.toUTCString() !== header) return undefined;
+  return Math.max(0, date.getTime() - Date.now());
+}
+
+/**
+ * Waits for a GEWISDB response, turning an HTTP 429 into an error the sync manager can act on.
+ * @throws RateLimitedError when GEWISDB limits the number of requests.
+ */
+async function limited<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error?.response?.status !== 429) throw error;
+    // The original error is left out, because it holds the API key and the member number.
+    throw new RateLimitedError('GEWISDB is limiting the number of requests', parseRetryAfter(error.response.headers?.['retry-after']));
+  }
+}
 
 export default class GewisDBSyncService extends UserSyncService {
 
@@ -70,7 +98,7 @@ export default class GewisDBSyncService extends UserSyncService {
   }
 
   async pre(): Promise<void> {
-    const ping = await this.pinger.healthGet().then(health => health.data);
+    const ping = await limited(this.pinger.healthGet()).then(health => health.data);
     const ready = ping.sync_paused === false && ping.healthy === true;
     if (!ready) {
       throw new ExternalServiceError('GEWISDB is not ready for syncing');
@@ -85,7 +113,7 @@ export default class GewisDBSyncService extends UserSyncService {
       throw new NotFoundError('Member User not found.');
     }
 
-    const dbMember = await this.api.membersLidnrGet(memberUser.memberId).then(member => member.data.data);
+    const dbMember = await limited(this.api.membersLidnrGet(memberUser.memberId)).then(member => member.data.data);
     if (!dbMember) return false;
 
     const expirationDate = new Date(dbMember.expiration);

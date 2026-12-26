@@ -14,10 +14,12 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 - **What we sync**: member identity and lifecycle (active/expired), plus fields used by SudoSOS.
 - **Where the code lives**: `src/gewis/service/gewisdb-sync-service.ts`
 - **How it runs**: through the user sync manager; in development, `src/maintenance.ts` runs the same tasks that are typically cron-triggered.
+- **Rate limits**: when GEWISDB answers HTTP 429, the sync waits for the time in `Retry-After` and tries the same member again. Without a usable `Retry-After`, or when waiting takes too long, it sends GEWISDB no more requests in that run. Members it could not check are not changed, and count as skipped unless LDAP also syncs them. The next run starts over.
 
 **Debugging**
 - Check the configured API URL/key.
 - Check logs for sync decisions (users created/updated/deactivated).
+- `sync.rate_limited` in the logs means that GEWISDB limited the requests and the rest of that run skipped GEWISDB.
 - Verify that the synced user type matches the expected use (member vs local user, etc.).
 
 ## GEWIS Web (single sign-on)
