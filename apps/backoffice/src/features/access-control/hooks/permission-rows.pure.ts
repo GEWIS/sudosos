@@ -1,4 +1,5 @@
 import type { PermissionResponse } from '@sudosos/api';
+import { compareActions } from '../../../lib/permission-actions.pure';
 
 export interface PermissionKey {
   entity: string;
@@ -19,27 +20,8 @@ export const KNOWN_SCOPES = ['own', 'organ', 'all'] as const;
 
 export type KnownScope = (typeof KNOWN_SCOPES)[number];
 
-export const KNOWN_ACTIONS = [
-  'get',
-  'create',
-  'update',
-  'delete',
-  'acceptToS',
-  'authenticate',
-  'override',
-  'notify',
-  'approve',
-  'cancel',
-] as const;
-
-export type KnownAction = (typeof KNOWN_ACTIONS)[number];
-
 export function isKnownScope(relation: string): relation is KnownScope {
   return (KNOWN_SCOPES as readonly string[]).includes(relation);
-}
-
-export function isKnownAction(action: string): action is KnownAction {
-  return (KNOWN_ACTIONS as readonly string[]).includes(action);
 }
 
 function rank(order: readonly string[], value: string): number {
@@ -50,8 +32,7 @@ function rank(order: readonly string[], value: string): number {
 function compareRows(a: PermissionRow, b: PermissionRow): number {
   return (
     a.entity.localeCompare(b.entity, 'en') ||
-    rank(KNOWN_ACTIONS, a.action) - rank(KNOWN_ACTIONS, b.action) ||
-    a.action.localeCompare(b.action, 'en') ||
+    compareActions(a.action, b.action) ||
     rank(KNOWN_SCOPES, a.relation) - rank(KNOWN_SCOPES, b.relation) ||
     a.relation.localeCompare(b.relation, 'en')
   );

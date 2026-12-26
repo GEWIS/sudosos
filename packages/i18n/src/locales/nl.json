@@ -49,5 +49,17 @@
     "next": "Volgende",
     "goToPage": "Naar pagina {{page}}",
     "refreshing": "Controleren op wijzigingen..."
+  },
+  "permissionActions": {
+    "get": "Bekijken",
+    "create": "Aanmaken",
+    "update": "Wijzigen",
+    "delete": "Verwijderen",
+    "acceptToS": "Voorwaarden accepteren",
+    "authenticate": "Inloggen als",
+    "override": "Overschrijven",
+    "notify": "Melden",
+    "approve": "Goedkeuren",
+    "cancel": "Annuleren"
   }
 }

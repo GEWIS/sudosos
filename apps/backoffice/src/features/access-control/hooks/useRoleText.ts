@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { isKnownAction, isKnownScope, type PermissionKey } from './permission-rows.pure';
+import { usePermissionActionName } from '../../../lib/usePermissionActionName';
+import { isKnownScope, type PermissionKey } from './permission-rows.pure';
 import type { SelfLockout } from './self-lockout.pure';
 
 export interface PermissionText {
@@ -11,8 +12,9 @@ export interface PermissionText {
 
 export function usePermissionText(): (key: PermissionKey) => PermissionText {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
+  const actionName = usePermissionActionName();
   return (key) => {
-    const action = isKnownAction(key.action) ? t(`actionNames.${key.action}`) : key.action;
+    const action = actionName(key.action);
     const scope = isKnownScope(key.relation) ? t(`scopes.${key.relation}`) : key.relation;
     return { action, scope, resource: key.entity, label: `${action} · ${scope} · ${key.entity}` };
   };
