@@ -211,10 +211,11 @@ export const Loading: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('member-payouts-loading-table')).toHaveAttribute(
+    await expect(await canvas.findByTestId('member-payouts-directory-card')).toHaveAttribute(
       'aria-busy',
       'true',
     );
+    await expect(await canvas.findByTestId('member-payouts-directory-card-loading')).toBeVisible();
   },
 };
 
@@ -279,7 +280,7 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilitySwapHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTestId('member-payouts-loading-table')).toBeVisible();
+    await expect(await canvas.findByTestId('member-payouts-directory-card-loading')).toBeVisible();
     const boxes = () =>
       [
         canvas.getByRole('heading', { name: 'Member payouts', level: 1 }),

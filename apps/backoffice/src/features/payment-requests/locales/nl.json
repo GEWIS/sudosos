@@ -11,8 +11,6 @@
     "create": "Nieuw betaalverzoek",
     "clearFilters": "Filters wissen",
     "retry": "Opnieuw proberen",
-    "previous": "Vorige",
-    "next": "Volgende",
     "backToList": "Terug naar betaalverzoeken",
     "copy": "Kopiëren",
     "copied": "Gekopieerd",
@@ -54,10 +52,6 @@
     "empty": "Nog geen betaalverzoeken.",
     "noMatches": "Geen betaalverzoeken voor deze filters.",
     "loadError": "Betaalverzoeken laden is mislukt.",
-    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
-    "pageSize": "Rijen",
-    "paginationNav": "Paginering betaalverzoeken",
-    "goToPage": "Ga naar pagina {{page}}",
     "refreshError": "Betaalverzoeken vernieuwen is mislukt."
   },
   "notEnabled": {

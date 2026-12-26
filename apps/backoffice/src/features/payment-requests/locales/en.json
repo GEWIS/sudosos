@@ -11,8 +11,6 @@
     "create": "New payment request",
     "clearFilters": "Clear filters",
     "retry": "Try again",
-    "previous": "Previous",
-    "next": "Next",
     "backToList": "Back to payment requests",
     "copy": "Copy",
     "copied": "Copied",
@@ -54,10 +52,6 @@
     "empty": "No payment requests yet.",
     "noMatches": "No payment requests match the current filters.",
     "loadError": "Could not load payment requests.",
-    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} total)",
-    "pageSize": "Rows",
-    "paginationNav": "Payment requests pagination",
-    "goToPage": "Go to page {{page}}",
     "refreshError": "Could not refresh payment requests."
   },
   "notEnabled": {

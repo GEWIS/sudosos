@@ -158,6 +158,14 @@ function button(text: string): HTMLButtonElement | undefined {
   return [...document.body.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text);
 }
 
+function filterBarButton(text: string): HTMLButtonElement | undefined {
+  return [...document.body.querySelectorAll('button')].find(
+    (candidate) =>
+      candidate.textContent?.trim() === text &&
+      !candidate.closest('[data-testid="payment-requests-card"]'),
+  );
+}
+
 function field(label: string): HTMLInputElement {
   const scope = document.body.querySelector('[role="dialog"]') ?? document.body;
   const match = [...scope.querySelectorAll('label')].find((candidate) => candidate.textContent === label);
@@ -704,8 +712,9 @@ describe('list filters', () => {
     expect(lastQuery('fromDate')).toBe(new Date(2026, 2, 1).toISOString());
     await type(field('Created till'), '');
     await vi.waitFor(() => expect(lastQuery('tillDate')).toBeNull());
-    await click('Clear filters');
-    await vi.waitFor(() => expect(button('Clear filters')!.disabled).toBe(true));
+    await vi.waitFor(() => expect(filterBarButton('Clear filters')?.disabled).toBe(false));
+    await act(async () => filterBarButton('Clear filters')!.click());
+    await vi.waitFor(() => expect(filterBarButton('Clear filters')!.disabled).toBe(true));
     expect(field('Beneficiary').value).toBe('');
     expect(field('Created from').value).toBe('');
   });
@@ -751,8 +760,8 @@ describe('list filters', () => {
     await click('Next');
     await vi.waitFor(() => expect(lastQuery('skip')).toBe('20'));
     await seen('Page 2 of 3');
-    await vi.waitFor(() => expect(document.body.querySelector('tbody td:nth-child(2)')).not.toBeNull());
-    await act(async () => document.body.querySelector<HTMLElement>('tbody td:nth-child(2)')!.click());
+    await vi.waitFor(() => expect(document.body.querySelector('tbody tr')).not.toBeNull());
+    await act(async () => document.body.querySelector<HTMLElement>('tbody tr')!.click());
     await vi.waitFor(() => expect(calls.some((call) => call.url.pathname.endsWith(UUID))).toBe(true));
   });
 
@@ -1178,7 +1187,7 @@ describe('list pages and rows', () => {
   });
 
   it.each([
-    ['the row', 'tbody td:nth-child(2)'],
+    ['the row', 'tbody tr'],
     ['the name', 'tbody a'],
   ])('opens a request from %s', async (_, selector) => {
     stubList([request()], (url) =>

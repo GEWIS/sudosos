@@ -12,8 +12,6 @@
     "newPayout": "Nieuw uitbetalingsverzoek",
     "clearFilters": "Filters wissen",
     "retry": "Opnieuw proberen",
-    "previous": "Vorige",
-    "next": "Volgende",
     "backToList": "Terug naar uitbetalingen",
     "approve": "Uitbetaling goedkeuren",
     "deny": "Uitbetaling afwijzen",
@@ -55,10 +53,6 @@
     "empty": "Nog geen uitbetalingsverzoeken.",
     "noMatches": "Geen uitbetalingsverzoeken voor de huidige filters.",
     "loadError": "Kon uitbetalingsverzoeken niet laden.",
-    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
-    "pageSize": "Rijen",
-    "paginationNav": "Paginering uitbetalingen",
-    "goToPage": "Ga naar pagina {{page}}",
     "none": "-"
   },
   "detail": {

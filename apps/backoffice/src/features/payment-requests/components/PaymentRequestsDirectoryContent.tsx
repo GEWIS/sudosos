@@ -1,15 +1,13 @@
 import type { BasePaymentRequestResponse } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
 import {
-  Alert,
   Button,
   Card,
   CardContent,
-  DataTable,
+  cn,
   EmptyState,
   Money,
   PageHeader,
-  Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -19,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DayInput } from '../../../lib/DayInput';
-import { PaginationFooter } from '../../../lib/PaginationFooter';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import {
   effectiveStatus,
   formatDate,
@@ -58,8 +56,6 @@ export interface PaymentRequestsDirectoryContentProps {
   onCreate: () => void;
   onSelect: (uuid: string) => void;
 }
-
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 export function PaymentRequestsDirectoryContent({
   state,
@@ -112,7 +108,7 @@ export function PaymentRequestsDirectoryContent({
         return (
           <span className="flex min-w-0 items-center gap-2">
             <Link
-              className="block max-w-56 truncate font-medium text-foreground underline-offset-4 hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className={cn('block max-w-56 truncate', ROW_LINK_CLASS)}
               params={{ uuid: row.original.uuid }}
               state={breadcrumbLinkState(trail)}
               title={name}
@@ -124,20 +120,6 @@ export function PaymentRequestsDirectoryContent({
           </span>
         );
       },
-    },
-    {
-      id: 'amount',
-      header: () => <span className="block text-right">{t('table.amount')}</span>,
-      cell: ({ row }) => (
-        <span className="block whitespace-nowrap text-right font-medium">
-          <Money cents={row.original.amount.amount} locale={locale} />
-        </span>
-      ),
-    },
-    {
-      id: 'status',
-      header: t('table.status'),
-      cell: ({ row }) => <PaymentRequestStatusBadge status={effectiveStatus(row.original)} />,
     },
     {
       id: 'expiresAt',
@@ -169,9 +151,26 @@ export function PaymentRequestsDirectoryContent({
         </time>
       ),
     },
+    {
+      id: 'status',
+      header: t('table.status'),
+      cell: ({ row }) => <PaymentRequestStatusBadge status={effectiveStatus(row.original)} />,
+    },
+    {
+      id: 'amount',
+      header: t('table.amount'),
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap font-medium">
+          <Money cents={row.original.amount.amount} locale={locale} />
+        </span>
+      ),
+    },
   ];
 
-  const headings = ['beneficiary', 'amount', 'status', 'expiresAt', 'creator', 'createdAt'] as const;
+  function handleClear() {
+    setClearCount((count) => count + 1);
+    onClearFilters();
+  }
 
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1" data-viewport-fit="">
@@ -236,13 +235,7 @@ export function PaymentRequestsDirectoryContent({
               value={search.till}
             />
             <div className="flex h-10 items-center justify-end">
-              <ClearFiltersButton
-                disabled={!showClear}
-                onClick={() => {
-                  setClearCount((count) => count + 1);
-                  onClearFilters();
-                }}
-              >
+              <ClearFiltersButton disabled={!showClear} onClick={handleClear}>
                 {t('actions.clearFilters')}
               </ClearFiltersButton>
             </div>
@@ -254,73 +247,40 @@ export function PaymentRequestsDirectoryContent({
         <RefreshFailed message={t('table.refreshError')} onRetry={onRetry} />
       ) : null}
 
-      <Card
-        aria-busy={state === 'loading' || refreshing}
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ amount: 'text-right' }}
+        columns={columns}
         data-testid="payment-requests-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div className="min-h-[26rem] overflow-auto lg:min-h-0 lg:flex-1">
-            {state === 'loading' ? (
-              <table className="w-full caption-bottom text-sm">
-                <thead className="border-b border-border">
-                  <tr>
-                    {headings.map((heading) => (
-                      <th
-                        className={`h-9 whitespace-nowrap px-4 align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground ${heading === 'amount' ? 'text-right' : 'text-left'}`}
-                        key={heading}
-                      >
-                        {t(`table.${heading}`)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border bg-card">
-                  {SKELETON_ROWS.map((row) => (
-                    <tr key={row}>
-                      {headings.map((heading) => (
-                        <td className="px-4 py-2.5 align-middle" key={heading}>
-                          <Skeleton
-                            className={heading === 'amount' ? 'ml-auto h-6 w-16' : 'h-6 w-24'}
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : state === 'error' ? (
-              <div className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6">
-                <Alert className="w-full" role="alert" variant="destructive">
-                  {t('table.loadError')}
-                </Alert>
-                <Button onClick={onRetry} type="button" variant="outline">
-                  {t('actions.retry')}
-                </Button>
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={requests as BasePaymentRequestResponse[]}
-                dense
-                emptyMessage={t(showClear ? 'table.noMatches' : 'table.empty')}
-                onRowClick={(request) => onSelect(request.uuid)}
-                stickyHeader
-              />
-            )}
-          </div>
-
-          <PaginationFooter
-            onPageChange={(page) => onSearchChange({ page })}
-            onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
-            page={search.page}
-            pageSize={search.pageSize}
-            state={state}
-            totalCount={totalCount}
-          />
-        </CardContent>
-      </Card>
+        empty={{
+          title: t(showClear ? 'table.noMatches' : 'table.empty'),
+          action: showClear ? (
+            <ClearFiltersButton onClick={handleClear}>
+              {t('actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={t('table.loadError')}
+        onRetry={onRetry}
+        onRowClick={(request) => onSelect(request.uuid)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        refreshing={refreshing}
+        rows={requests}
+        skeletonClassNames={{
+          beneficiary: 'w-36',
+          expiresAt: 'w-32',
+          creator: 'w-32',
+          createdAt: 'w-24',
+          status: 'w-20',
+          amount: 'w-16',
+        }}
+        state={state}
+      />
     </div>
   );
 }
