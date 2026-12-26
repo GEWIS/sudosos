@@ -5,13 +5,9 @@ import {
   type VatGroupResponse,
 } from '@sudosos/api';
 import {
-  Alert,
   Badge,
-  Button,
   Card,
   CardContent,
-  DataTable,
-  EmptyState,
   Input,
   Label,
   Money,
@@ -20,18 +16,17 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import {
   buildCategoryTree,
-  CATALOG_PAGE_SIZE_OPTIONS,
   hasActiveProductFilters,
   organDisplayName,
   type CatalogSearch,
@@ -58,7 +53,6 @@ export interface ProductsTabContentProps {
   onSelectProduct?: (productId: number) => void;
 }
 
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const ALL_VALUE = '__all__';
 
 function productInitial(name: string): string {
@@ -83,7 +77,6 @@ export function ProductsTabContent({
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const id = useId();
-  const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActiveProductFilters(search);
   const categoryTree = buildCategoryTree(categories);
   const vatById = new Map<number, VatGroupResponse>(vatGroups.map((group) => [group.id, group]));
@@ -121,13 +114,13 @@ export function ProductsTabContent({
             {src ? (
               <img
                 alt={t('catalog.products.image.alt', { name: product.name })}
-                className="size-8 shrink-0 rounded-md object-cover"
+                className="size-9 shrink-0 rounded-md object-cover"
                 src={src}
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-xs font-medium text-muted-foreground"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-muted/60 text-xs font-medium text-muted-foreground"
               >
                 {productInitial(product.name)}
               </span>
@@ -135,7 +128,7 @@ export function ProductsTabContent({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <Link
-                  className="truncate font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                  className={`${ROW_LINK_CLASS} min-w-0 truncate`}
                   onClick={(event) => {
                     if (!onSelectProduct) return;
                     if (
@@ -201,22 +194,14 @@ export function ProductsTabContent({
       },
     },
     {
-      id: 'price',
-      header: () => (
-        <span className="block text-right">{t('catalog.products.columns.priceInclVat')}</span>
-      ),
+      id: 'amount',
+      header: t('catalog.products.columns.priceInclVat'),
       cell: ({ row }) => (
-        <div className="flex items-center justify-end gap-2">
-          <Money
-            cents={row.original.priceInclVat.amount}
-            className="whitespace-nowrap font-medium"
-            locale={i18n.language}
-          />
-          <ChevronRight
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground/50 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
-          />
-        </div>
+        <Money
+          cents={row.original.priceInclVat.amount}
+          className="whitespace-nowrap font-medium"
+          locale={i18n.language}
+        />
       ),
     },
   ];
@@ -227,9 +212,6 @@ export function ProductsTabContent({
       : showOwnerFilter || showCategoryFilter
         ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_auto] lg:items-end'
         : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.15fr)_minmax(0,1fr)_auto] lg:items-end';
-
-  const from = totalCount === 0 ? 0 : (search.page - 1) * search.pageSize + 1;
-  const to = Math.min(totalCount, search.page * search.pageSize);
 
   return (
     <>
@@ -366,185 +348,42 @@ export function ProductsTabContent({
         </CardContent>
       </Card>
 
-      <Card
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ amount: 'text-right' }}
+        columns={columns}
         data-testid="catalog-products-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div
-            className="min-h-0 overflow-auto lg:flex-1"
-            data-testid="catalog-products-body"
-          >
-            {state === 'loading' ? (
-              <div aria-busy="true" className="w-full" data-testid="catalog-products-loading-table">
-                <table className="w-full caption-bottom text-sm">
-                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.products.columns.name')}
-                      </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.products.columns.owner')}
-                      </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.products.columns.category')}
-                      </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.products.columns.vat')}
-                      </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-right align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                        {t('catalog.products.columns.priceInclVat')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border bg-card">
-                    {SKELETON_ROWS.map((rowIndex) => (
-                      <tr key={rowIndex}>
-                        <td className="px-4 py-2.5 align-middle">
-                          <div className="flex items-center gap-3">
-                            <Skeleton className="size-8 shrink-0 rounded-md" />
-                            <Skeleton className="h-5 w-36" />
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <Skeleton className="h-5 w-20" />
-                        </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <Skeleton className="h-5 w-24" />
-                        </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <Skeleton className="h-5 w-20" />
-                        </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <div className="flex justify-end">
-                            <Skeleton className="h-5 w-16" />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : state === 'error' ? (
-              <div
-                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
-                data-testid="catalog-products-error"
-              >
-                <Alert
-                  className="w-full"
-                  title={t('catalog.products.errorTitle')}
-                  variant="destructive"
-                >
-                  {t('catalog.products.errorDescription')}
-                </Alert>
-                <Button onClick={onRetry} size="sm" type="button" variant="outline">
-                  {t('catalog.actions.retry')}
-                </Button>
-              </div>
-            ) : products.length === 0 ? (
-              <div className="flex h-full min-h-56 items-center justify-center p-6">
-                <EmptyState
-                  action={
-                    showClear ? (
-                      <ClearFiltersButton onClick={onClearFilters}>
-                        {t('catalog.actions.clearFilters')}
-                      </ClearFiltersButton>
-                    ) : undefined
-                  }
-                  description={t('catalog.products.emptyDescription')}
-                  title={t('catalog.products.emptyTitle')}
-                />
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={[...products]}
-                dense
-                onRowClick={(product) => handleSelectProduct(product.id)}
-                stickyHeader
-              />
-            )}
-          </div>
-
-          <div
-            className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3"
-            data-testid="catalog-products-pagination"
-          >
-            <div className="flex flex-wrap items-center gap-4">
-              {state === 'loading' ? (
-                <Skeleton className="h-5 w-40" />
-              ) : (
-                <p className="text-sm tabular-nums text-muted-foreground">
-                  {t('catalog.pagination.summary', {
-                    from,
-                    to,
-                    total: totalCount,
-                  })}
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                <Label
-                  className="text-sm font-normal whitespace-nowrap text-muted-foreground"
-                  htmlFor={`${id}-page-size`}
-                  id={`${id}-page-size-label`}
-                >
-                  {t('catalog.pagination.rowsPerPage')}
-                </Label>
-                <Select
-                  onValueChange={(value) =>
-                    onSearchChange({ pageSize: Number.parseInt(value, 10), page: 1 })
-                  }
-                  value={String(search.pageSize)}
-                >
-                  <SelectTrigger
-                    aria-labelledby={`${id}-page-size-label`}
-                    className="h-8 w-[4.5rem] tabular-nums"
-                    id={`${id}-page-size`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CATALOG_PAGE_SIZE_OPTIONS.map((size) => (
-                      <SelectItem key={size} value={String(size)}>
-                        {size}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm tabular-nums text-muted-foreground">
-                {t('catalog.pagination.pageOf', { page: search.page, pages: totalPages })}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  className="tabular-nums hover:shadow-xs"
-                  disabled={state !== 'loaded' || search.page <= 1}
-                  onClick={() => onSearchChange({ page: Math.max(1, search.page - 1) })}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t('catalog.actions.previous')}
-                </Button>
-                <Button
-                  className="tabular-nums hover:shadow-xs"
-                  disabled={state !== 'loaded' || search.page >= totalPages}
-                  onClick={() => onSearchChange({ page: Math.min(totalPages, search.page + 1) })}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t('catalog.actions.next')}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        empty={{
+          title: t(showClear ? 'catalog.products.noMatchesTitle' : 'catalog.products.emptyTitle'),
+          description: t(
+            showClear ? 'catalog.products.noMatchesDescription' : 'catalog.products.emptyDescription',
+          ),
+          action: showClear ? (
+            <ClearFiltersButton onClick={onClearFilters}>
+              {t('catalog.actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={`${t('catalog.products.errorTitle')}. ${t('catalog.products.errorDescription')}`}
+        onRetry={onRetry}
+        onRowClick={(product) => handleSelectProduct(product.id)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        rows={products}
+        skeletonClassNames={{
+          name: 'w-40',
+          owner: 'w-20',
+          category: 'w-24',
+          vat: 'w-20',
+          amount: 'w-16',
+        }}
+        state={state}
+        tallRows
+      />
     </>
   );
 }

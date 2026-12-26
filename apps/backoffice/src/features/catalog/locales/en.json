@@ -22,8 +22,6 @@
     "delete": "Delete",
     "deleting": "Deleting...",
     "remove": "Remove",
-    "previous": "Previous",
-    "next": "Next",
     "close": "Close"
   },
   "selfService": {
@@ -34,11 +32,6 @@
   "noAccess": {
     "title": "No catalog permissions",
     "description": "Your account does not have permission to view products, containers, or product categories."
-  },
-  "pagination": {
-    "summary": "Showing {{from}}-{{to}} of {{total}}",
-    "pageOf": "Page {{page}} of {{pages}}",
-    "rowsPerPage": "Rows per page"
   },
   "products": {
     "searchLabel": "Search",
@@ -73,8 +66,10 @@
       "priceList": "Price list",
       "hiddenVat": "Hidden"
     },
-    "emptyTitle": "No products found",
-    "emptyDescription": "No products match the current filters.",
+    "emptyTitle": "No products yet",
+    "emptyDescription": "Add a product to see it in the catalog.",
+    "noMatchesTitle": "No products found",
+    "noMatchesDescription": "No products match the current filters.",
     "errorTitle": "Could not load products",
     "errorDescription": "Check your connection and try again.",
     "createDialog": {
@@ -188,8 +183,10 @@
       "public": "Public",
       "private": "Private"
     },
-    "emptyTitle": "No containers found",
-    "emptyDescription": "No containers match the current filters.",
+    "emptyTitle": "No containers yet",
+    "emptyDescription": "Add a container to see it in the catalog.",
+    "noMatchesTitle": "No containers found",
+    "noMatchesDescription": "No containers match the current filters.",
     "errorTitle": "Could not load containers",
     "errorDescription": "Check your connection and try again.",
     "createDialog": {
@@ -295,8 +292,10 @@
       "notFound": "This category has already been deleted.",
       "failed": "Could not delete category."
     },
-    "emptyTitle": "No categories found",
-    "emptyDescription": "No product categories match your search.",
+    "emptyTitle": "No categories yet",
+    "emptyDescription": "Add a category to see it in the catalog.",
+    "noMatchesTitle": "No categories found",
+    "noMatchesDescription": "No product categories match your search.",
     "errorTitle": "Could not load categories",
     "errorDescription": "Check your connection and try again.",
     "dialog": {

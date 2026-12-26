@@ -1,7 +1,6 @@
 import {
   activeOrgans,
   ApiError,
-  CATALOG_PAGE_SIZE,
   type CanCheck,
   type ContainersListParams,
   type ProductCategoryResponse,
@@ -12,6 +11,11 @@ import {
   type VatGroupResponse,
 } from '@sudosos/api';
 import { z } from 'zod';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export type CatalogTab = 'products' | 'containers' | 'categories';
 
@@ -28,7 +32,7 @@ export interface CatalogSearch {
   flag: ProductFlagFilter;
   visibility: ContainerVisibilityFilter;
   page: number;
-  pageSize: number;
+  pageSize: TablePageSize;
 }
 
 export interface CategoryTreeNode {
@@ -53,8 +57,6 @@ export interface OrganChoice {
   name: string;
   productSelfService: boolean;
 }
-
-export const CATALOG_PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
 
 export const MAX_PRODUCT_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MIN_PRODUCT_IMAGE_DIMENSION = 64;
@@ -87,14 +89,6 @@ function parsePositiveInt(value: unknown): number | undefined {
   return undefined;
 }
 
-function parsePageSize(value: unknown): number {
-  const parsed = parsePositiveInt(value);
-  if (parsed && (CATALOG_PAGE_SIZE_OPTIONS as readonly number[]).includes(parsed)) {
-    return parsed;
-  }
-  return CATALOG_PAGE_SIZE;
-}
-
 export function parseCatalogSearch(raw: Record<string, unknown>): CatalogSearch {
   const tab =
     typeof raw.tab === 'string' && VALID_TABS.includes(raw.tab as CatalogTab)
@@ -114,7 +108,7 @@ export function parseCatalogSearch(raw: Record<string, unknown>): CatalogSearch 
       ? (raw.visibility as ContainerVisibilityFilter)
       : 'all';
   const page = parsePositiveInt(raw.page) ?? 1;
-  const pageSize = parsePageSize(raw.pageSize);
+  const pageSize = parseTablePageSize(raw.pageSize);
   return { tab, q, owner, category, vat, flag, visibility, page, pageSize };
 }
 
@@ -128,7 +122,7 @@ export function toCatalogSearchParams(search: CatalogSearch): Record<string, str
   if (search.flag !== 'all') params.flag = search.flag;
   if (search.visibility !== 'all') params.visibility = search.visibility;
   if (search.page > 1) params.page = String(search.page);
-  if (search.pageSize !== CATALOG_PAGE_SIZE) params.pageSize = String(search.pageSize);
+  if (search.pageSize !== DEFAULT_TABLE_PAGE_SIZE) params.pageSize = String(search.pageSize);
   return params;
 }
 

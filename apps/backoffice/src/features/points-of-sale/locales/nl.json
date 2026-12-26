@@ -15,8 +15,6 @@
     "delete": "Kassa verwijderen",
     "deleting": "Verwijderen...",
     "remove": "{{name}} weghalen",
-    "previous": "Vorige",
-    "next": "Volgende",
     "done": "Klaar",
     "back": "Terug naar kassa's"
   },
@@ -46,11 +44,6 @@
     "noMatchesDescription": "Er zijn geen kassa's die aan de filters voldoen.",
     "errorTitle": "Kassa's laden is mislukt",
     "errorDescription": "Controleer je verbinding en probeer het opnieuw."
-  },
-  "pagination": {
-    "summary": "{{from}}-{{to}} van {{total}}",
-    "pageOf": "Pagina {{page}} van {{pages}}",
-    "rowsPerPage": "Rijen per pagina"
   },
   "form": {
     "name": "Naam",

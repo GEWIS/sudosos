@@ -1,7 +1,6 @@
 import {
   activeOrgans,
   ApiError,
-  POS_LIST_PAGE_SIZE,
   type CanCheck,
   type ContainerResponse,
   type PointOfSaleWithContainersResponse,
@@ -14,6 +13,11 @@ import {
 } from '@sudosos/api';
 import { isGewisTheme, type GewisTheme } from '@sudosos/ui';
 import { z } from 'zod';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export type PosListState = 'loading' | 'error' | 'loaded';
 export type PosModeFilter = 'all' | 'self-service' | 'cashier';
@@ -24,7 +28,7 @@ export interface PosSearch {
   owner?: number;
   mode: PosModeFilter;
   page: number;
-  pageSize: number;
+  pageSize: TablePageSize;
 }
 
 export interface PosDetailSearch {
@@ -59,8 +63,6 @@ export interface PosDraft {
   themeOverride: string | null;
 }
 
-export const POS_PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
-
 const MODES: readonly PosModeFilter[] = ['all', 'self-service', 'cashier'];
 const TABS: readonly PosDetailTab[] = ['overview', 'associates', 'transactions'];
 const ORGAN_LOOKUP_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
@@ -73,13 +75,12 @@ export function parsePositiveInt(value: unknown): number | undefined {
 }
 
 export function parsePosSearch(raw: Record<string, unknown>): PosSearch {
-  const pageSize = parsePositiveInt(raw.pageSize);
   return {
     q: typeof raw.q === 'string' || typeof raw.q === 'number' ? String(raw.q) : '',
     owner: parsePositiveInt(raw.owner),
     mode: MODES.find((mode) => mode === raw.mode) ?? 'all',
     page: parsePositiveInt(raw.page) ?? 1,
-    pageSize: POS_PAGE_SIZE_OPTIONS.find((size) => size === pageSize) ?? POS_LIST_PAGE_SIZE,
+    pageSize: parseTablePageSize(raw.pageSize),
   };
 }
 
@@ -89,7 +90,7 @@ export function toPosSearchParams(search: PosSearch): Record<string, string> {
   if (search.owner !== undefined) params.owner = String(search.owner);
   if (search.mode !== 'all') params.mode = search.mode;
   if (search.page > 1) params.page = String(search.page);
-  if (search.pageSize !== POS_LIST_PAGE_SIZE) params.pageSize = String(search.pageSize);
+  if (search.pageSize !== DEFAULT_TABLE_PAGE_SIZE) params.pageSize = String(search.pageSize);
   return params;
 }
 

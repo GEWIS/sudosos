@@ -85,7 +85,7 @@
 
 ## 4. Layout, Navigation & Domain Details
 
-Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), full width (`max-w-[90rem]`), `PageHeader` with no subtext under the title, `CardTitle` defaults, right-aligned tabular `Money`, URL-synced filters/tabs/pagination, and size-matched loading skeletons for every data view.
+Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), full width (`max-w-[90rem]`), `PageHeader` with no subtext under the title, `CardTitle` defaults, right-aligned tabular `Money`, URL-synced filters/tabs/pagination, and size-matched loading skeletons for every data view. All three list views use the shared `TableCard` (shared loading/empty/error states, row link styling, row chevron, and `PaginationFooter` with `20`/`50`/`100` page sizes, default `20` omitted from the URL).
 
 ### 4a. Workspace Shell (`/backoffice/catalog`)
 
@@ -98,11 +98,11 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
 
 ### 4b. Products Tab & Product Detail (`/backoffice/catalog?tab=products`, `/backoffice/catalog/products/$productId`)
 
-- **Data source:** Queries `GET /v1/products` server-side (`take=20`, `skip=(page-1)*20`, plus `productName`, `ownerId`, `categoryId`, `vatGroupId`, `featured`, `preferred`, `priceList`, `alcoholic`, per PR #253 + PR #415, `N1`) when `can('get', 'all', 'Product', '*')`. Secondary lookups (`GET /v1/product-categories`, `GET /v1/users?type=ORGAN`) loop `take=500` and fire ONLY when their `can(...)` grants hold; `GET /v1/vat-groups` fires when `can('get', 'all', 'VatGroup', '*')`.
-- **Filter bar (URL-synced):** Search (`?q=` -> `productName`), Owner (`?owner=` -> `ownerId`, shown when `get:all:User` holds), Category (`?category=` -> `categoryId`, shown when `get:all:ProductCategory` holds), VAT group (`?vat=` -> `vatGroupId`), Flags (`?flag=all|featured|preferred|priceList|alcohol` -> `featured=true` / `preferred=true` / `priceList=true` / `alcoholic=true`), and `"Clear filters"` when active. Changing any filter resets `?page=1`.
-- **Products `DataTable`** (server-paginated, 20 rows/page, `?page=`):
-  - Columns: Image (40x40 rounded thumbnail from `/static/products/<image>` or neutral placeholder), Name (with `18+` badge when `alcoholPercentage > 0` and compact flag badges only when set), Owner (`owner.firstName`), Category (`category.name`), Price incl. VAT (right-aligned tabular `Money`), VAT (`vatGroup.name` + `percentage%` joined from `GET /v1/vat-groups`), Revision (`v<revision>`).
-  - Clicking a row navigates to `/backoffice/catalog/products/$productId`.
+- **Data source:** Queries `GET /v1/products` server-side (`take=pageSize`, default `20`, `skip=(page-1)*pageSize`, plus `productName`, `ownerId`, `categoryId`, `vatGroupId`, `featured`, `preferred`, `priceList`, `alcoholic`, per PR #253 + PR #415, `N1`) when `can('get', 'all', 'Product', '*')`. Secondary lookups (`GET /v1/product-categories`, `GET /v1/users?type=ORGAN`) loop `take=500` and fire ONLY when their `can(...)` grants hold; `GET /v1/vat-groups` fires when `can('get', 'all', 'VatGroup', '*')`.
+- **Filter bar (URL-synced):** Search (`?q=` -> `productName`), Owner (`?owner=` -> `ownerId`, shown when `get:all:User` holds), Category (`?category=` -> `categoryId`, shown when `get:all:ProductCategory` holds), VAT group (`?vat=` -> `vatGroupId`), Flags (`?flag=all|featured|preferred|priceList|alcohol` -> `featured=true` / `preferred=true` / `priceList=true` / `alcoholic=true`), and `"Clear filters"` when active. Changing any filter or the page size resets `?page=1`.
+- **Products table** (shared `TableCard` with `tallRows` for the 36px thumbnail; server-paginated with `?page=` and `?pageSize=`):
+  - Columns: Name (36px rounded thumbnail from `/static/products/<image>` or neutral placeholder, row-page link, `18+` badge when `alcoholPercentage > 0`, and compact flag badges only when set), Owner (`owner.firstName`), Category (`category.name`), VAT (`vatGroup.name` + `percentage%` joined from `GET /v1/vat-groups`), Price incl. VAT (right-aligned tabular `Money`).
+  - Clicking a row or the row chevron navigates to `/backoffice/catalog/products/$productId`. Empty states distinguish no products yet from no matches, with a scoped `"Clear filters"` action when filters are active.
 - **Create Product Dialog (`POST /v1/products`):**
   - Requires `can('get', 'all', 'ProductCategory', '*')` (needed to select a required category ID) plus an available organ owner list (`GET /v1/users?type=ORGAN` for `all` writers, or active `productSelfService: true` organs for `organ`-only writers, pre-selected when only one exists).
   - Fields: Owner (`Select`), Name (`1..64` chars, trimmed), Price incl. VAT (euro decimal input converted to integer cents, `>= EUR 0.00`, with live computed excl. VAT preview), VAT group (`Select` of non-deleted, non-hidden VAT groups, `N4`), Category (`Select` showing full category path), Alcohol percentage (`0..100`, up to 2 decimals, default `0`), and checkboxes for `Featured`, `Preferred`, `Price list` (all default `false`).
@@ -121,11 +121,11 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
 
 ### 4c. Containers Tab & Container Detail (`/backoffice/catalog?tab=containers`, `/backoffice/catalog/containers/$containerId`)
 
-- **Data source:** Queries `GET /v1/containers` server-side (`take=20`, `skip=(page-1)*20`, plus `containerName`, `ownerId`, `public`, per PR #415 `N1`) when `can('get', 'all', 'Container', '*')`.
-- **Filter bar (URL-synced):** Search (`?q=` -> `containerName`), Owner (`?owner=` -> `ownerId`, shown when `get:all:User` holds), Visibility (`?visibility=all|public|private` -> `public=true`/`false`), and `"Clear filters"`. Changing any filter resets `?page=1`.
-- **Containers `DataTable`** (server-paginated, 20 rows/page, `?page=`):
-  - Columns: Name, Owner / Seller (`owner.firstName`), Visibility (`Public` / `Private` badge), Revision (`v<revision>`), Updated.
-  - Clicking a row navigates to `/backoffice/catalog/containers/$containerId`.
+- **Data source:** Queries `GET /v1/containers` server-side (`take=pageSize`, default `20`, `skip=(page-1)*pageSize`, plus `containerName`, `ownerId`, `public`, per PR #415 `N1`) when `can('get', 'all', 'Container', '*')`.
+- **Filter bar (URL-synced):** Search (`?q=` -> `containerName`), Owner (`?owner=` -> `ownerId`, shown when `get:all:User` holds), Visibility (`?visibility=all|public|private` -> `public=true`/`false`), and `"Clear filters"`. Changing any filter or the page size resets `?page=1`.
+- **Containers table** (shared `TableCard` with tall rows for the add-product action/mobile owner+visibility subline; server-paginated with `?page=` and `?pageSize=`):
+  - Columns: Name (row-page link; owner and visibility subline on phones), Owner / Seller (`owner.firstName`), Updated (right-aligned date), Visibility (`Public` / `Private` status badge last before actions), Actions (visually hidden header; add-product icon button when permitted).
+  - Clicking a row or the row chevron navigates to `/backoffice/catalog/containers/$containerId`. Empty states distinguish no containers yet from no matches, with a scoped `"Clear filters"` action when filters are active.
 - **Create Container Dialog (`POST /v1/containers`):**
   - Fields: Owner / Seller (`Select` of active `ORGAN` accounts from `GET /v1/users?type=ORGAN` for `all` writers, or active `productSelfService: true` organs for `organ`-only writers), Name (`1..64` chars, trimmed), `"Public container"` switch (`default: false`, helper text explaining public containers are intended for reuse across other organs' points of sale), and initial product selection (optional when `can('get', 'all', 'Product', '*')`; empty `products: []` is valid).
   - On success: invalidates container lists and navigates to `/backoffice/catalog/containers/$newContainerId`.
@@ -148,8 +148,8 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
 
 - **Data source:** Loads all pages of `GET /v1/product-categories` (`take=500` loop) to reconstruct full ancestor chains and tree depth client-side, because `parseRequestPagination` defaults to `25` and `ProductCategoryService.getProductCategories` loads only 1 level of `parent` (`product-category-service.ts:104`).
 - **Search filter (`?q=`):** filters categories by name or full ancestor path.
-- **Category hierarchy table/list:** displays categories ordered by tree structure (root categories with indented descendants at unlimited depth, e.g. `Alcohol -> Beer -> Dark beers`), showing Category (with muted ancestor path subline when filtered), Parent, and `"Edit"` action (when `can('update', 'all', 'ProductCategory', '*')`).
-- Footer note: `"Categories with subcategories or active products cannot be deleted."`
+- **Category hierarchy table** (shared `TableCard`, no pager): displays categories ordered by tree structure (root categories with indented descendants at unlimited depth, e.g. `Alcohol -> Beer -> Dark beers`), showing Category (with muted inline ancestor path when filtered), Parent, and a visually hidden-header `"Edit"` action (when `can('update', 'all', 'ProductCategory', '*')`). A row opens the edit dialog only when the actor can update categories.
+- Footer note: `"Categories with subcategories or active products cannot be deleted."` Empty states distinguish no categories yet from no matches, with a scoped `"Clear filters"` action when search is active.
 - **Create / Edit / Delete Category Dialog (`POST` / `PATCH` / `DELETE /v1/product-categories`):**
   - Fields: Name (`1..64` chars, trimmed, unique across all categories), Parent category (`Select`: `"None (root category)"` or any valid non-descendant category; on edit, excludes self and all descendants to prevent cycles).
   - Backed by PR #414 (`BE-product-category-patch`), which drops the unused `product_category_closure` table, keeps plain `parentId` adjacency, accepts nullable `parentCategoryId: number | null` to promote to root, prevents self/ancestor cycles, and allows keeping the same `name` when only changing parent.
@@ -204,7 +204,7 @@ Proof screenshots: S1 (Products directory light & dark at `1280x800`), S4 (Produ
 - **`packages/api/src/token.ts` & `session-state.ts`:**
   - Add `productSelfService?: boolean` to `SessionOrgan` (`token.ts:13-21`) and preserve it in `toSessionOrgan` (`session-state.ts:91-94`) and `hasSameSessionClaims` (`token.ts`) as a fallback when `get:all:User` is not granted (live state comes from `GET /v1/users?type=ORGAN` when permitted, `N4`).
 - **Form schemas:** `zod` + `react-hook-form` (`@hookform/resolvers/zod`) in `apps/backoffice/src/features/catalog/hooks/*.pure.ts` for Create/Edit Product, Create/Edit Container, Create/Edit Category, pure category tree builder (ancestor path + cycle-safe parent options), pure VAT excl. calculation preview (`Math.round(incl / (1 + pct / 100))`), and pure client-side image size/dimension/ratio validator.
-- **Client state:** TanStack Router typed URL search params only (`?tab=`, `?q=`, `?owner=`, `?category=`, `?vat=`, `?flag=`, `?visibility=`, `?page=`). Zero store libraries, zero raw `useEffect`.
+- **Client state:** TanStack Router typed URL search params only (`?tab=`, `?q=`, `?owner=`, `?category=`, `?vat=`, `?flag=`, `?visibility=`, `?page=`, `?pageSize=` omitted at `20`). Zero store libraries, zero raw `useEffect`.
 - **New `@sudosos/ui` primitives needed (if any):**
   - Evaluate whether a searchable `Combobox` / multi-item picker (for Container product assignment and large Category/Owner selects) belongs in `@sudosos/ui`, next to the shared `FileDropzone` (shipped in a small prep PR with Storybook + a11y tests so `backoffice/operations/banners` and `backoffice/points-of-sale` container assignment reuse them cleanly).
 - **Scenario CLI (`backend/cli/scenario/backoffice-catalog.ts`, on `next`):**

@@ -22,8 +22,6 @@
     "delete": "Verwijderen",
     "deleting": "Verwijderen...",
     "remove": "Verwijderen",
-    "previous": "Vorige",
-    "next": "Volgende",
     "close": "Sluiten"
   },
   "selfService": {
@@ -34,11 +32,6 @@
   "noAccess": {
     "title": "Geen catalogusrechten",
     "description": "Je account heeft geen rechten om producten, containers of productcategorieen te bekijken."
-  },
-  "pagination": {
-    "summary": "{{from}}-{{to}} van {{total}} getoond",
-    "pageOf": "Pagina {{page}} van {{pages}}",
-    "rowsPerPage": "Rijen per pagina"
   },
   "products": {
     "searchLabel": "Zoeken",
@@ -73,8 +66,10 @@
       "priceList": "Prijslijst",
       "hiddenVat": "Verborgen"
     },
-    "emptyTitle": "Geen producten gevonden",
-    "emptyDescription": "Er komen geen producten overeen met de huidige filters.",
+    "emptyTitle": "Nog geen producten",
+    "emptyDescription": "Voeg een product toe om het in de catalogus te zien.",
+    "noMatchesTitle": "Geen producten gevonden",
+    "noMatchesDescription": "Er komen geen producten overeen met de huidige filters.",
     "errorTitle": "Producten konden niet worden geladen",
     "errorDescription": "Controleer je verbinding en probeer het opnieuw.",
     "createDialog": {
@@ -188,8 +183,10 @@
       "public": "Openbaar",
       "private": "Prive"
     },
-    "emptyTitle": "Geen containers gevonden",
-    "emptyDescription": "Er komen geen containers overeen met de huidige filters.",
+    "emptyTitle": "Nog geen containers",
+    "emptyDescription": "Voeg een container toe om deze in de catalogus te zien.",
+    "noMatchesTitle": "Geen containers gevonden",
+    "noMatchesDescription": "Er komen geen containers overeen met de huidige filters.",
     "errorTitle": "Containers konden niet worden geladen",
     "errorDescription": "Controleer je verbinding en probeer het opnieuw.",
     "createDialog": {
@@ -295,8 +292,10 @@
       "notFound": "Deze categorie is al verwijderd.",
       "failed": "Categorie kon niet worden verwijderd."
     },
-    "emptyTitle": "Geen categorieen gevonden",
-    "emptyDescription": "Er komen geen productcategorieen overeen met je zoekopdracht.",
+    "emptyTitle": "Nog geen categorieen",
+    "emptyDescription": "Voeg een categorie toe om deze in de catalogus te zien.",
+    "noMatchesTitle": "Geen categorieen gevonden",
+    "noMatchesDescription": "Er komen geen productcategorieen overeen met je zoekopdracht.",
     "errorTitle": "Categorieen konden niet worden geladen",
     "errorDescription": "Controleer je verbinding en probeer het opnieuw.",
     "dialog": {

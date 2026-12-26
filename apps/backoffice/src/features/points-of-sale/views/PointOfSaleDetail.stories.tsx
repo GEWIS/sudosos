@@ -492,8 +492,9 @@ async function expectRowsScrollInsideShell(canvas: ReturnType<typeof within>) {
   const doc = document.documentElement;
   await expect(doc.scrollHeight).toBe(doc.clientHeight);
   await expect(doc.scrollWidth).toBe(doc.clientWidth);
-  const rows = canvas.getByTestId('pos-transactions-rows');
-  await expect(rows.scrollHeight).toBeGreaterThan(rows.clientHeight);
+  const rows = canvas.getByTestId('pos-transactions').querySelector('.overflow-auto');
+  await expect(rows).not.toBeNull();
+  await expect(rows!.scrollHeight).toBeGreaterThan(rows!.clientHeight);
   const next = canvas.getByRole('button', { name: 'Next' }).getBoundingClientRect();
   await expect(next.bottom).toBeLessThanOrEqual(doc.clientHeight);
 }
@@ -518,8 +519,9 @@ export const TransactionsOnPhoneScrollThePage: Story = {
     await expect(await canvas.findAllByRole('link', { name: 'Bo Buyer' })).toHaveLength(20);
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
-    const rows = canvas.getByTestId('pos-transactions-rows');
-    await expect(rows.scrollHeight).toBe(rows.clientHeight);
+    const rows = canvas.getByTestId('pos-transactions').querySelector('.overflow-auto');
+    await expect(rows).not.toBeNull();
+    await expect(rows!.scrollHeight).toBe(rows!.clientHeight);
   },
 };
 
