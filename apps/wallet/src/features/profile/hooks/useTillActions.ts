@@ -39,7 +39,6 @@ export function useTillActions(id: number): TillActions {
       pending: changePin.isPending,
       failed: changePin.isError,
       onOpenChange: (open) => {
-        if (changePin.isPending) return;
         if (open) {
           changePin.reset();
           setNotice(null);

@@ -21,7 +21,7 @@ export type ChangePinDialogProps = PinControl;
 export function ChangePinDialog({ open, onOpenChange, pending, failed, onSubmit }: ChangePinDialogProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog busy={pending} open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <Button className="h-11">{t('till.changePin')}</Button>
       </DialogTrigger>

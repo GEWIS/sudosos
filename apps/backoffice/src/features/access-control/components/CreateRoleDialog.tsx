@@ -24,12 +24,7 @@ export function CreateRoleDialog({
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
 
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!pending) onOpenChange(nextOpen);
-      }}
-      open={open}
-    >
+    <Dialog busy={pending} onOpenChange={onOpenChange} open={open}>
       <DialogContent aria-describedby={undefined} closeLabel={t('close')}>
         <DialogHeader>
           <DialogTitle>{t('create.title')}</DialogTitle>

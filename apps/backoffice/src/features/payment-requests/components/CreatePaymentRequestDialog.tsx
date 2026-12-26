@@ -146,11 +146,6 @@ export function CreatePaymentRequestDialog({
     else if (inactive) form.setValue('amount', formatCentsForInput(debtCents));
   }
 
-  function handleOpenChange(next: boolean) {
-    if (!next && sending.current) return;
-    onOpenChange(next);
-  }
-
   async function onSubmit(values: CreateFormValues) {
     const cents = parseEuroCents(values.amount);
     if (cents === null || !selected || sending.current || (uncertain && !confirmed)) return;
@@ -189,7 +184,7 @@ export function CreatePaymentRequestDialog({
   const errors = form.formState.errors;
 
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog busy={createMutation.isPending} onOpenChange={onOpenChange} open={open}>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         closeLabel={t('actions.close')}
@@ -218,7 +213,7 @@ export function CreatePaymentRequestDialog({
             )}
             <ShareLink uuid={created.request.uuid} />
             <div className="flex justify-end">
-              <Button onClick={() => handleOpenChange(false)} type="button">
+              <Button onClick={() => onOpenChange(false)} type="button">
                 {t('actions.done')}
               </Button>
             </div>
@@ -406,7 +401,7 @@ export function CreatePaymentRequestDialog({
               <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <Button
                   disabled={createMutation.isPending}
-                  onClick={() => handleOpenChange(false)}
+                  onClick={() => onOpenChange(false)}
                   type="button"
                   variant="outline"
                 >

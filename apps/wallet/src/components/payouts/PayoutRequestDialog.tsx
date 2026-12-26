@@ -36,13 +36,12 @@ export function PayoutRequestDialog({
   });
 
   function close() {
-    if (request.pending) return;
     reset();
     onClose();
   }
 
   return (
-    <Dialog onOpenChange={(next) => (next ? undefined : close())} open={open}>
+    <Dialog busy={request.pending} onOpenChange={(next) => (next ? undefined : close())} open={open}>
       <DialogContent
         aria-describedby={undefined}
         closeLabel={t('close')}

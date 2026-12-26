@@ -117,7 +117,7 @@ export function CreateContainerDialog({
   const submitting = createContainer.isPending;
 
   return (
-    <Dialog onOpenChange={(next) => (submitting ? undefined : handleOpenChange(next))} open={open}>
+    <Dialog busy={submitting} onOpenChange={handleOpenChange} open={open}>
       <DialogContent closeLabel={t('catalog.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('catalog.containers.createDialog.title')}</DialogTitle>

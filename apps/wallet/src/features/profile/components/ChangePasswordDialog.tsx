@@ -29,7 +29,7 @@ export function ChangePasswordDialog({
 }: ChangePasswordDialogProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog busy={pending} open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent layout="sheet" aria-describedby={undefined} closeLabel={t('close')}>
         <DialogTitle className="pr-10">{t('password.changePassword')}</DialogTitle>

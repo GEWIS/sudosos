@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { Button } from './Button';
 import {
   Dialog,
@@ -46,6 +46,28 @@ export const Interactive: Story = {
     const dialog = await within(document.body).findByRole('dialog');
     await waitFor(() => expect(dialog).toBeVisible());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  },
+};
+
+const closeWhileBusy = fn();
+
+export const Busy: Story = {
+  name: 'stays open while its request runs',
+  render: () => (
+    <Dialog busy onOpenChange={closeWhileBusy} open>
+      <DialogContent aria-describedby={undefined} className="animate-none!" closeLabel="Close">
+        <DialogTitle>Rename role</DialogTitle>
+        <Button aria-busy="true">Saving...</Button>
+      </DialogContent>
+    </Dialog>
+  ),
+  play: async ({ canvasElement }) => {
+    closeWhileBusy.mockClear();
+    const dialog = within(canvasElement.ownerDocument.body).getByRole('dialog');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(closeWhileBusy).not.toHaveBeenCalled();
+    expect(dialog).toBeVisible();
   },
 };
 

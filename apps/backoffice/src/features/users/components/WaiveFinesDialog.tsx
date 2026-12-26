@@ -245,7 +245,7 @@ export function WaiveFinesDialog({
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
-    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
+    <Dialog busy={busy} onOpenChange={onOpenChange} open={open}>
       <DialogContent closeLabel={t('users.actions.close')}>
         {open ? (
           <WaiveFinesForm

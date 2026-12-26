@@ -53,12 +53,7 @@ export function AssignPersonDialog({
   }
 
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!pending) onOpenChange(nextOpen);
-      }}
-      open={open}
-    >
+    <Dialog busy={pending} onOpenChange={onOpenChange} open={open}>
       <DialogContent aria-describedby={undefined} closeLabel={t('close')}>
         <DialogHeader>
           <DialogTitle>{t('assign.title', { role: roleName })}</DialogTitle>

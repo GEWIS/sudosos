@@ -81,7 +81,7 @@ export function AddProductsDialog({
   }
 
   return (
-    <Dialog onOpenChange={(next) => (creating ? undefined : handleOpenChange(next))} open={open}>
+    <Dialog busy={creating} onOpenChange={handleOpenChange} open={open}>
       <DialogContent
         bodyClassName="flex flex-col gap-4 sm:p-6"
         className="outline-none"

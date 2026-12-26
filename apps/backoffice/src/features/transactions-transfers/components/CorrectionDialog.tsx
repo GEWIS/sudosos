@@ -226,8 +226,9 @@ export function CorrectionDialog({
 
   return (
     <Dialog
+      busy={saving}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !saving) onClose();
+        if (!nextOpen) onClose();
       }}
       open
     >

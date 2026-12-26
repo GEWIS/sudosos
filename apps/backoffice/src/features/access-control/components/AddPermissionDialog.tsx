@@ -283,9 +283,8 @@ export function AddPermissionDialog({
 
   return (
     <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!pending) onOpenChange(nextOpen);
-      }}
+      busy={pending}
+      onOpenChange={onOpenChange}
       open={open}
     >
       <DialogContent

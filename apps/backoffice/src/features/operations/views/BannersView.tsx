@@ -295,8 +295,9 @@ function BannerFormDialog({
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={(next) => {
-        if (!next && !saving) onClose();
+        if (!next) onClose();
       }}
     >
       <DialogContent
