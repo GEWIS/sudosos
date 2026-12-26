@@ -95,7 +95,13 @@ function RoleDetailTabsList() {
   );
 }
 
-function RoleDetailSkeleton({ activeTab }: { activeTab: RoleDetailTab }) {
+function RoleDetailSkeleton({
+  activeTab,
+  canRemovePermission,
+}: {
+  activeTab: RoleDetailTab;
+  canRemovePermission: boolean;
+}) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   return (
     <div className="flex flex-col gap-4" data-testid="role-detail-skeleton">
@@ -107,7 +113,7 @@ function RoleDetailSkeleton({ activeTab }: { activeTab: RoleDetailTab }) {
       <Tabs data-testid="role-detail-tabs" value={activeTab} variant="underline">
         <RoleDetailTabsList />
         <TabsContent className="mt-3" value="permissions">
-          <RolePermissionsSkeleton />
+          <RolePermissionsSkeleton withRemove={canRemovePermission} />
         </TabsContent>
         <TabsContent className="mt-3" value="people">
           <RolePeopleSkeleton />
@@ -150,7 +156,7 @@ export function RoleDetailFrame({
         data-testid="role-detail-root"
         title={<DetailTitleSkeleton label={t('title')} />}
       >
-        <RoleDetailSkeleton activeTab={activeTab} />
+        <RoleDetailSkeleton activeTab={activeTab} canRemovePermission={canRemovePermission} />
       </DetailPage>
     );
   }
@@ -275,7 +281,7 @@ export function RoleDetailView() {
   const canRename = isCustom && can('update', 'all', 'Role', '*');
   const canDelete = isCustom && can('delete', 'all', 'Role', '*');
   const canAddPermission = isCustom && can('create', 'all', 'Permission', '*');
-  const canRemovePermission = isCustom && can('delete', 'all', 'Permission', '*');
+  const canRemovePermission = !role?.systemDefault && can('delete', 'all', 'Permission', '*');
   const rolesQuery = useRoles({ enabled: allowed && canRename });
   const peopleQuery = useRolePeople(roleId ?? 0, 1, {
     enabled: allowed && canDelete && dialog === 'delete',

@@ -290,7 +290,7 @@ export function PointOfSaleDetailView() {
     });
   }
 
-  if (pointOfSale) {
+  if (pointOfSale && state === 'loaded') {
     return (
       <LoadedPointOfSaleDetail
         canOpenUsers={canOpenUsers(can)}

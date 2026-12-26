@@ -84,6 +84,7 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
       breadcrumb={<BackofficeBreadcrumb fallback={fallback} isLoading />}
       busy
       data-testid="member-payout-detail-loading"
+      status=""
       title={<DetailTitleSkeleton label={t('title')} />}
     >
       <DetailColumns
@@ -328,7 +329,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
       badge={<PayoutStatusBadge state={payout.status} />}
       breadcrumb={<BackofficeBreadcrumb current={reference} fallback={fallbackCrumb} proofMask />}
       data-testid="member-payout-detail-ready"
-      status={pdf.pending ? t('actions.downloadingPdf') : undefined}
+      status={pdf.pending ? t('actions.downloadingPdf') : ''}
       title={<span data-proof-mask="fixed">{reference}</span>}
     >
       {actionError && !confirming ? (

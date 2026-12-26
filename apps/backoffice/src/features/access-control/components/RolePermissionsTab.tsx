@@ -91,53 +91,55 @@ export function RolePermissionsTab({
             <EmptyState action={addButton} title={t('permissions.empty')} />
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <PermissionsTableHead withRemove={canRemove} />
-            {groups.map((group) => (
-              <tbody className="divide-y divide-border" key={group.entity}>
-                <tr>
-                  <th className={GROUP_CELL} colSpan={canRemove ? 4 : 3} scope="rowgroup">
-                    {group.entity}
-                  </th>
-                </tr>
-                {group.rows.map((row) => {
-                  const text = permissionText(row);
-                  return (
-                    <tr key={permissionRowId(row)}>
-                      <td className={bodyClass(canRemove, 'first')}>{text.action}</td>
-                      <td className={bodyClass(canRemove, 'middle')}>{text.scope}</td>
-                      <td
-                        className={cn(
-                          bodyClass(canRemove, canRemove ? 'middle' : 'last'),
-                          'text-muted-foreground',
-                        )}
-                      >
-                        {row.attributes.includes('*')
-                          ? t('permissions.allFields')
-                          : row.attributes.join(', ')}
-                      </td>
-                      {canRemove ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <PermissionsTableHead withRemove={canRemove} />
+              {groups.map((group) => (
+                <tbody className="divide-y divide-border" key={group.entity}>
+                  <tr>
+                    <th className={GROUP_CELL} colSpan={canRemove ? 4 : 3} scope="rowgroup">
+                      {group.entity}
+                    </th>
+                  </tr>
+                  {group.rows.map((row) => {
+                    const text = permissionText(row);
+                    return (
+                      <tr key={permissionRowId(row)}>
+                        <td className={bodyClass(canRemove, 'first')}>{text.action}</td>
+                        <td className={bodyClass(canRemove, 'middle')}>{text.scope}</td>
                         <td
-                          className={cn(bodyClass(true, 'last'), 'text-right')}
+                          className={cn(
+                            bodyClass(canRemove, canRemove ? 'middle' : 'last'),
+                            'min-w-40 whitespace-normal text-muted-foreground',
+                          )}
                         >
-                          <Button
-                            aria-label={t('permissions.removeLabel', { permission: text.label })}
-                            onClick={() => onRemove(row)}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                          >
-                            <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
-                            {t('actions.remove')}
-                          </Button>
+                          {row.attributes.includes('*')
+                            ? t('permissions.allFields')
+                            : row.attributes.join(', ')}
                         </td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            ))}
-          </table>
+                        {canRemove ? (
+                          <td
+                            className={cn(bodyClass(true, 'last'), 'text-right')}
+                          >
+                            <Button
+                              aria-label={t('permissions.removeLabel', { permission: text.label })}
+                              onClick={() => onRemove(row)}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
+                              {t('actions.remove')}
+                            </Button>
+                          </td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              ))}
+            </table>
+          </div>
         )}
         {addButton && groups.length > 0 ? (
           <div className="border-t border-border px-6 py-3">{addButton}</div>

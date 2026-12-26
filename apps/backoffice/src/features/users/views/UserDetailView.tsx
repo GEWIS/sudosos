@@ -512,8 +512,9 @@ export function UserDetailView() {
           ? t('users.overview.convertMissingMemberId')
           : null;
 
+  const balancePending = canReadBalance && balanceQuery.isPending;
   const deleteBlockReason =
-    user === undefined
+    user === undefined || (balancePending && !isSelf)
       ? null
       : isSelf
         ? t('users.overview.deleteSelfBlocked')
@@ -626,7 +627,7 @@ export function UserDetailView() {
       icon: Trash2,
       tone: 'destructive',
       onSelect: () => setDeleteDialogOpen(true),
-      disabled: deleteUser.isPending,
+      disabled: deleteUser.isPending || balancePending,
       blockedReason: deleteBlockReason,
     });
   }

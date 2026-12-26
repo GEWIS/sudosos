@@ -150,7 +150,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
       }
       busy={props.state === 'loading'}
       data-testid={`write-off-detail-${props.state}`}
-      status={ready?.pdfPending ? t('common.downloading') : undefined}
+      status={ready?.pdfPending ? t('common.downloading') : ''}
       title={
         ready ? (
           <span data-proof-mask="fixed">{number}</span>
