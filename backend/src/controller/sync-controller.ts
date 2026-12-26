@@ -18,126 +18,100 @@
  *  @license
  */
 
-/**
- * @module internal/controllers
- */
-
-import log4js from 'log4js';
 import { Response } from 'express';
 import { RequestWithToken } from '../middleware/token-middleware';
-import BaseController, { BaseControllerOptions } from './base-controller';
+import BaseController from './base-controller';
 import Policy from './policy';
-import User from '../entity/user/user';
-import UserSyncServiceFactory, { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
-import UserSyncManager from '../service/sync/user/user-sync-manager';
-import { InternalServerErrorResponse, SyncErrorResponse, SyncUnavailableErrorResponse, sendError } from './response/error-response';
-import { UserSyncResponse, UserSyncResultUser } from './response/sync-response';
-import { SyncResults } from '../service/sync/sync-manager';
+import { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
+import UserSyncTaskService from '../service/sync/user/user-sync-task-service';
+import TaskService from '../service/task-service';
+import { ConfigurationError, ConflictError, InvalidInputError, NotFoundError } from '../errors';
+import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { SyncErrorResponse, TaskErrorResponse, sendError } from './response/error-response';
+import { UserSyncResponse } from './response/sync-response';
 
-/**
- * Only previews user synchronisation changes; it never applies them.
- */
 export default class SyncController extends BaseController {
-  private logger: log4js.Logger = log4js.getLogger('SyncController');
-
-  public constructor(options: BaseControllerOptions) {
-    super(options);
-    this.configureLogger(this.logger);
-  }
-
-  /**
-   * @inheritDoc
-   */
   public getPolicy(): Policy {
+    const policy = async (req: RequestWithToken) => this.roleManager.can(req.token.roles, 'update', 'all', 'User', ['*']);
     return {
-      '/users': {
-        GET: {
-          policy: async (req) => this.roleManager.can(
-            req.token.roles, 'update', 'all', 'User', ['*'],
-          ),
-          handler: this.getUserSyncResults.bind(this),
-        },
-      },
+      '/users': { POST: { policy, handler: this.startUserSyncPreview } },
+      '/users/:id': { GET: { policy, handler: this.getUserSyncResults } },
     };
   }
 
   /**
-   * GET /sync/users
-   * @summary Get dry-run sync results for users
-   * @description Performs a dry-run synchronization of users using the specified services.
-   * This endpoint always performs a dry-run and does not apply any actual database changes.
+   * POST /sync/users
+   * @summary Start a read-only user sync preview
+   * @description Poll the URL in Location until the task completes or fails. Only the scheduled job applies changes.
+   * @operationId startUserSyncPreview
+   * @tags sync - Operations of the sync controller
+   * @security JWT
+   * @param {Array<string>} service.query - enum:ldap,gewisdb - Sources to preview, defaulting to all configured sources
+   * @return {TaskResponse} 202 - Queued preview
+   * @return {SyncErrorResponse} 400 - Invalid or unavailable sources
+   * @return {TokenErrorResponse} 401 - Authentication required
+   * @return {SyncForbiddenErrorResponse} 403 - Access denied
+   * @return {SyncErrorResponse} 409 - A preview is already running
+   */
+  public async startUserSyncPreview(req: RequestWithToken, res: Response): Promise<void> {
+    const { service = [] } = req.query;
+    const sources = new Set<UserSyncServiceType>();
+    for (const raw of Array.isArray(service) ? service : [service]) {
+      const source = Object.values(UserSyncServiceType).find((type) => typeof raw === 'string' && type === raw.toLowerCase());
+      if (!source) {
+        sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + String(raw) + '.');
+        return;
+      }
+      sources.add(source);
+    }
+
+    try {
+      const task = await new UserSyncTaskService().preview([...sources], req.token.user);
+      res.location(`${req.baseUrl}/users/${task.id}`).status(202).json(TaskService.asTaskResponse(task));
+    } catch (error) {
+      if (error instanceof ConfigurationError) sendError<SyncErrorResponse>(res, 400, 'NO_SYNC_SERVICES', error.message);
+      else if (error instanceof ConflictError) {
+        sendError<SyncErrorResponse>(res, 409, 'SYNC_ALREADY_RUNNING', 'A preview is already running.');
+      } else throw error;
+    }
+  }
+
+  /**
+   * GET /sync/users/{id}
+   * @summary Poll a user sync preview and read its results for 24 hours after completion
    * @operationId getUserSyncResults
    * @tags sync - Operations of the sync controller
    * @security JWT
-   * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
-   * @return {UserSyncResponse} 200 - Dry-run sync results
-   * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
-   * @return {SyncForbiddenErrorResponse} 403 - Access denied (`TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {SyncUnavailableErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
+   * @param {integer} id.path.required - Preview task id
+   * @param {string} outcome.query - enum:passed,failed,skipped - Return only users with this outcome
+   * @param {integer} take.query - Page size
+   * @param {integer} skip.query - Number of outcomes to skip
+   * @return {UserSyncResponse} 200 - Task with progress and available outcomes
+   * @return {TaskErrorResponse} 400 - Invalid id or pagination
+   * @return {TokenErrorResponse} 401 - Authentication required
+   * @return {SyncForbiddenErrorResponse} 403 - Access denied
+   * @return {TaskErrorResponse} 404 - Unknown or expired preview
    */
   public async getUserSyncResults(req: RequestWithToken, res: Response): Promise<void> {
-    this.logger.trace('sync.dry_run');
-
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1 || String(id) !== req.params.id) {
+      sendError<TaskErrorResponse>(res, 400, 'INVALID_TASK_ID', 'Invalid task id.');
+      return;
+    }
     try {
-      const { service = [] } = req.query;
-      const serviceFilter = new Set<UserSyncServiceType>();
-      for (const rawService of Array.isArray(service) ? service : [service]) {
-        const serviceType = Object.values(UserSyncServiceType)
-          .find((type) => typeof rawService === 'string' && type === rawService.toLowerCase());
-        if (!serviceType) {
-          sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + String(rawService) + '.');
-          return;
-        }
-        serviceFilter.add(serviceType);
-      }
-
-      const syncServiceFactory = new UserSyncServiceFactory();
-      const syncServices = syncServiceFactory.createSyncServices({
-        roleManager: this.roleManager,
-        serviceFilter: serviceFilter.size > 0 ? [...serviceFilter] : undefined,
-      });
-
-      if (syncServices.length === 0) {
-        sendError<SyncErrorResponse>(res, 400, 'NO_SYNC_SERVICES', 'No sync services are available. Check environment configuration.');
-        return;
-      }
-
-      const syncManager = new UserSyncManager(syncServices);
-      let results: SyncResults<User>;
-      try {
-        results = await syncManager.runDry();
-      } catch (error) {
-        this.logger.error('sync.dry_run.source_unavailable', error);
-        const message = error instanceof Error && error.message
-          ? error.message
-          : 'A sync source is unavailable.';
-        sendError<SyncUnavailableErrorResponse>(res, 503, 'SYNC_SOURCE_UNAVAILABLE', message);
-        return;
-      }
-
-      const toView = (user: User): UserSyncResultUser => ({
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        type: user.type,
-      });
-
+      const pagination = parseRequestPagination(req);
+      const { task, records, count } = await new UserSyncTaskService().getPreview(id, pagination, req.query.outcome);
       const response: UserSyncResponse = {
-        users: {
-          passed: results.passed.map(toView),
-          failed: results.failed.map(toView),
-          skipped: results.skipped.map(toView),
-        },
+        task: TaskService.asTaskResponse(task),
+        ...toResponse(records.map(({ id: userId, outcome, user }) => ({
+          id: userId, outcome, firstName: user?.firstName, lastName: user?.lastName, type: user?.type,
+        })), count, pagination),
       };
-
-      this.logger.info('sync.dry_run.finished', { passed: results.passed.length, failed: results.failed.length, skipped: results.skipped.length });
-      res.status(200).json(response);
-
+      res.set('Cache-Control', 'no-store').json(response);
     } catch (error) {
-      this.logger.error('sync.dry_run.failed', error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error during sync operation.');
+      if (error instanceof InvalidInputError) sendError<TaskErrorResponse>(res, 400, 'INVALID_FILTER', error.message);
+      else if (error instanceof NotFoundError) sendError<TaskErrorResponse>(res, 404, 'TASK_NOT_FOUND', error.message);
+      else throw error;
     }
   }
 }

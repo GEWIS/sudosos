@@ -222,6 +222,7 @@ export interface AuditLogEntryResponse {
 }
 
 export const AuditLogEntryResponseSystemActorEnum = {
+    TaskQueue: 'TASK_QUEUE',
     LdapSync: 'LDAP_SYNC',
     GewisdbSync: 'GEWISDB_SYNC',
     UserExpiry: 'USER_EXPIRY',
@@ -232,6 +233,13 @@ export const AuditLogEntryResponseSystemActorEnum = {
 
 export type AuditLogEntryResponseSystemActorEnum = typeof AuditLogEntryResponseSystemActorEnum[keyof typeof AuditLogEntryResponseSystemActorEnum];
 export const AuditLogEntryResponseActionEnum = {
+    TaskExpire: 'task.expire',
+    TaskEnqueue: 'task.enqueue',
+    TaskClaim: 'task.claim',
+    TaskRenew: 'task.renew',
+    TaskComplete: 'task.complete',
+    TaskFail: 'task.fail',
+    TaskRetry: 'task.retry',
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
     InvoiceDelete: 'invoice.delete',
@@ -322,6 +330,7 @@ export const AuditLogEntryResponseActionEnum = {
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
 export const AuditLogEntryResponseEntityTypeEnum = {
+    Task: 'Task',
     Invoice: 'Invoice',
     InvoiceUser: 'InvoiceUser',
     SellerPayout: 'SellerPayout',
@@ -2745,6 +2754,13 @@ export interface ExportedAuditLogEntryResponse {
 }
 
 export const ExportedAuditLogEntryResponseActionEnum = {
+    TaskExpire: 'task.expire',
+    TaskEnqueue: 'task.enqueue',
+    TaskClaim: 'task.claim',
+    TaskRenew: 'task.renew',
+    TaskComplete: 'task.complete',
+    TaskFail: 'task.fail',
+    TaskRetry: 'task.retry',
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
     InvoiceDelete: 'invoice.delete',
@@ -2835,6 +2851,7 @@ export const ExportedAuditLogEntryResponseActionEnum = {
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
 export const ExportedAuditLogEntryResponseEntityTypeEnum = {
+    Task: 'Task',
     Invoice: 'Invoice',
     InvoiceUser: 'InvoiceUser',
     SellerPayout: 'SellerPayout',
@@ -4744,6 +4761,25 @@ export interface PaginatedSellerPayoutResponse {
      * @memberof PaginatedSellerPayoutResponse
      */
     'records': Array<SellerPayoutResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PaginatedTaskResponse
+ */
+export interface PaginatedTaskResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedTaskResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Matching tasks
+     * @type {Array<TaskResponse>}
+     * @memberof PaginatedTaskResponse
+     */
+    'records': Array<TaskResponse>;
 }
 /**
  * 
@@ -7611,7 +7647,7 @@ export interface SyncErrorResponse {
 export const SyncErrorResponseCodeEnum = {
     InvalidService: 'INVALID_SERVICE',
     NoSyncServices: 'NO_SYNC_SERVICES',
-    SyncSourceUnavailable: 'SYNC_SOURCE_UNAVAILABLE'
+    SyncAlreadyRunning: 'SYNC_ALREADY_RUNNING'
 } as const;
 
 export type SyncErrorResponseCodeEnum = typeof SyncErrorResponseCodeEnum[keyof typeof SyncErrorResponseCodeEnum];
@@ -7647,30 +7683,202 @@ export type SyncForbiddenErrorResponseCodeEnum = typeof SyncForbiddenErrorRespon
 /**
  * 
  * @export
- * @interface SyncUnavailableErrorResponse
+ * @interface TaskErrorResponse
  */
-export interface SyncUnavailableErrorResponse {
+export interface TaskErrorResponse {
     /**
-     * Reason the sync operation is temporarily unavailable
+     * Reason the task request was rejected
      * @type {string}
-     * @memberof SyncUnavailableErrorResponse
+     * @memberof TaskErrorResponse
      */
-    'code': SyncUnavailableErrorResponseCodeEnum;
+    'code': TaskErrorResponseCodeEnum;
     /**
      * Human-readable error message
      * @type {string}
-     * @memberof SyncUnavailableErrorResponse
+     * @memberof TaskErrorResponse
      */
     'message': string;
 }
 
-export const SyncUnavailableErrorResponseCodeEnum = {
-    MaintenanceMode: 'MAINTENANCE_MODE',
-    SyncSourceUnavailable: 'SYNC_SOURCE_UNAVAILABLE'
+export const TaskErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
+    InvalidTaskId: 'INVALID_TASK_ID',
+    TaskNotFound: 'TASK_NOT_FOUND',
+    TaskNotRetryable: 'TASK_NOT_RETRYABLE'
 } as const;
 
-export type SyncUnavailableErrorResponseCodeEnum = typeof SyncUnavailableErrorResponseCodeEnum[keyof typeof SyncUnavailableErrorResponseCodeEnum];
+export type TaskErrorResponseCodeEnum = typeof TaskErrorResponseCodeEnum[keyof typeof TaskErrorResponseCodeEnum];
 
+/**
+ * 
+ * @export
+ * @interface TaskProgress
+ */
+export interface TaskProgress {
+    /**
+     * Number of targets
+     * @type {number}
+     * @memberof TaskProgress
+     */
+    'total': number;
+    /**
+     * Successful targets
+     * @type {number}
+     * @memberof TaskProgress
+     */
+    'passed': number;
+    /**
+     * Failed targets
+     * @type {number}
+     * @memberof TaskProgress
+     */
+    'failed': number;
+    /**
+     * Skipped targets
+     * @type {number}
+     * @memberof TaskProgress
+     */
+    'skipped': number;
+}
+/**
+ * 
+ * @export
+ * @interface TaskResponse
+ */
+export interface TaskResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof TaskResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof TaskResponse
+     */
+    'version'?: number;
+    /**
+     * Registered handler
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'type': string;
+    /**
+     * Current state
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'status': TaskResponseStatusEnum;
+    /**
+     * Attempts since enqueue or manual retry
+     * @type {number}
+     * @memberof TaskResponse
+     */
+    'attempts': number;
+    /**
+     * Automatic attempt limit
+     * @type {number}
+     * @memberof TaskResponse
+     */
+    'maxAttempts': number;
+    /**
+     * Earliest next attempt while pending
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'nextAttemptAt'?: string;
+    /**
+     * Start of the last attempt
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'startedAt'?: string;
+    /**
+     * End of the final attempt
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'finishedAt'?: string;
+    /**
+     * 
+     * @type {TaskProgress}
+     * @memberof TaskResponse
+     */
+    'progress'?: TaskProgress;
+    /**
+     * Whether the state and handler allow manual retry
+     * @type {boolean}
+     * @memberof TaskResponse
+     */
+    'retryable': boolean;
+    /**
+     * Last failure category
+     * @type {string}
+     * @memberof TaskResponse
+     */
+    'lastError'?: TaskResponseLastErrorEnum;
+}
+
+export const TaskResponseStatusEnum = {
+    Pending: 'pending',
+    Processing: 'processing',
+    Completed: 'completed',
+    Failed: 'failed'
+} as const;
+
+export type TaskResponseStatusEnum = typeof TaskResponseStatusEnum[keyof typeof TaskResponseStatusEnum];
+export const TaskResponseLastErrorEnum = {
+    DeliveryFailed: 'DELIVERY_FAILED',
+    LeaseExpired: 'LEASE_EXPIRED',
+    SyncFailed: 'SYNC_FAILED'
+} as const;
+
+export type TaskResponseLastErrorEnum = typeof TaskResponseLastErrorEnum[keyof typeof TaskResponseLastErrorEnum];
+
+/**
+ * 
+ * @export
+ * @interface TaskStatsResponse
+ */
+export interface TaskStatsResponse {
+    /**
+     * Waiting for a worker
+     * @type {number}
+     * @memberof TaskStatsResponse
+     */
+    'pending': number;
+    /**
+     * Claimed by a worker
+     * @type {number}
+     * @memberof TaskStatsResponse
+     */
+    'processing': number;
+    /**
+     * Successfully finished
+     * @type {number}
+     * @memberof TaskStatsResponse
+     */
+    'completed': number;
+    /**
+     * Exhausted automatic attempts
+     * @type {number}
+     * @memberof TaskStatsResponse
+     */
+    'failed': number;
+}
 /**
  * 
  * @export
@@ -9671,10 +9879,22 @@ export type UserSettingsResponseLanguageEnum = typeof UserSettingsResponseLangua
 export interface UserSyncResponse {
     /**
      * 
-     * @type {UserSyncUsersResponse}
+     * @type {TaskResponse}
      * @memberof UserSyncResponse
      */
-    'users': UserSyncUsersResponse;
+    'task': TaskResponse;
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof UserSyncResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Empty until completion, failures first
+     * @type {Array<UserSyncResultUser>}
+     * @memberof UserSyncResponse
+     */
+    'records': Array<UserSyncResultUser>;
 }
 /**
  * 
@@ -9683,31 +9903,44 @@ export interface UserSyncResponse {
  */
 export interface UserSyncResultUser {
     /**
-     * The ID of the user
+     * User id
      * @type {number}
      * @memberof UserSyncResultUser
      */
     'id': number;
     /**
-     * The first name of the user
+     * Outcome for this user
      * @type {string}
      * @memberof UserSyncResultUser
      */
-    'firstName': string;
+    'outcome': UserSyncResultUserOutcomeEnum;
     /**
-     * The last name of the user
+     * Current first name if the account is still available
      * @type {string}
      * @memberof UserSyncResultUser
      */
-    'lastName': string;
+    'firstName'?: string;
     /**
-     * The type of the user
+     * Current last name if the account is still available
      * @type {string}
      * @memberof UserSyncResultUser
      */
-    'type': UserSyncResultUserTypeEnum;
+    'lastName'?: string;
+    /**
+     * Current account type
+     * @type {string}
+     * @memberof UserSyncResultUser
+     */
+    'type'?: UserSyncResultUserTypeEnum;
 }
 
+export const UserSyncResultUserOutcomeEnum = {
+    Passed: 'passed',
+    Failed: 'failed',
+    Skipped: 'skipped'
+} as const;
+
+export type UserSyncResultUserOutcomeEnum = typeof UserSyncResultUserOutcomeEnum[keyof typeof UserSyncResultUserOutcomeEnum];
 export const UserSyncResultUserTypeEnum = {
     Member: 'MEMBER',
     Organ: 'ORGAN',
@@ -9720,31 +9953,6 @@ export const UserSyncResultUserTypeEnum = {
 
 export type UserSyncResultUserTypeEnum = typeof UserSyncResultUserTypeEnum[keyof typeof UserSyncResultUserTypeEnum];
 
-/**
- * 
- * @export
- * @interface UserSyncUsersResponse
- */
-export interface UserSyncUsersResponse {
-    /**
-     * Users that passed the sync
-     * @type {Array<UserSyncResultUser>}
-     * @memberof UserSyncUsersResponse
-     */
-    'passed': Array<UserSyncResultUser>;
-    /**
-     * Users that failed the sync
-     * @type {Array<UserSyncResultUser>}
-     * @memberof UserSyncUsersResponse
-     */
-    'failed': Array<UserSyncResultUser>;
-    /**
-     * Users that were skipped by the sync
-     * @type {Array<UserSyncResultUser>}
-     * @memberof UserSyncUsersResponse
-     */
-    'skipped': Array<UserSyncResultUser>;
-}
 /**
  * 
  * @export
@@ -10763,14 +10971,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation (OR relation; repeat the parameter for several)
-     * @type {Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
+     * @type {Array<'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: Array<GetAllAuditLogEntriesActionEnum>
 
     /**
      * Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
-     * @type {Array<'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>}
+     * @type {Array<'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: Array<GetAllAuditLogEntriesEntityTypeEnum>
@@ -10784,7 +10992,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the part of the system that performed the mutation
-     * @type {'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST'}
+     * @type {'TASK_QUEUE' | 'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly systemActor?: GetAllAuditLogEntriesSystemActorEnum
@@ -10849,6 +11057,13 @@ export class AuditLogsApi extends BaseAPI {
  * @export
  */
 export const GetAllAuditLogEntriesActionEnum = {
+    TaskExpire: 'task.expire',
+    TaskEnqueue: 'task.enqueue',
+    TaskClaim: 'task.claim',
+    TaskRenew: 'task.renew',
+    TaskComplete: 'task.complete',
+    TaskFail: 'task.fail',
+    TaskRetry: 'task.retry',
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
     InvoiceDelete: 'invoice.delete',
@@ -10941,6 +11156,7 @@ export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesAction
  * @export
  */
 export const GetAllAuditLogEntriesEntityTypeEnum = {
+    Task: 'Task',
     Invoice: 'Invoice',
     InvoiceUser: 'InvoiceUser',
     SellerPayout: 'SellerPayout',
@@ -10972,6 +11188,7 @@ export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEn
  * @export
  */
 export const GetAllAuditLogEntriesSystemActorEnum = {
+    TaskQueue: 'TASK_QUEUE',
     LdapSync: 'LDAP_SYNC',
     GewisdbSync: 'GEWISDB_SYNC',
     UserExpiry: 'USER_EXPIRY',
@@ -27237,14 +27454,20 @@ export class StripeApi extends BaseAPI {
 export const SyncApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.
-         * @summary Get dry-run sync results for users
-         * @param {Array<GetUserSyncResultsServiceEnum>} [service] Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
+         * 
+         * @summary Poll a user sync preview and read its results for 24 hours after completion
+         * @param {number} id Preview task id
+         * @param {GetUserSyncResultsOutcomeEnum} [outcome] Return only users with this outcome
+         * @param {number} [take] Page size
+         * @param {number} [skip] Number of outcomes to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUserSyncResults: async (service?: Array<GetUserSyncResultsServiceEnum>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/sync/users`;
+        getUserSyncResults: async (id: number, outcome?: GetUserSyncResultsOutcomeEnum, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUserSyncResults', 'id', id)
+            const localVarPath = `/sync/users/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -27253,6 +27476,53 @@ export const SyncApiAxiosParamCreator = function (configuration?: Configuration)
             }
 
             const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (outcome !== undefined) {
+                localVarQueryParameter['outcome'] = outcome;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Poll the URL in Location until the task completes or fails. Only the scheduled job applies changes.
+         * @summary Start a read-only user sync preview
+         * @param {Array<StartUserSyncPreviewServiceEnum>} [service] Sources to preview, defaulting to all configured sources
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        startUserSyncPreview: async (service?: Array<StartUserSyncPreviewServiceEnum>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/sync/users`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -27286,16 +27556,32 @@ export const SyncApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = SyncApiAxiosParamCreator(configuration)
     return {
         /**
-         * Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.
-         * @summary Get dry-run sync results for users
-         * @param {Array<GetUserSyncResultsServiceEnum>} [service] Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
+         * 
+         * @summary Poll a user sync preview and read its results for 24 hours after completion
+         * @param {number} id Preview task id
+         * @param {GetUserSyncResultsOutcomeEnum} [outcome] Return only users with this outcome
+         * @param {number} [take] Page size
+         * @param {number} [skip] Number of outcomes to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUserSyncResults(service?: Array<GetUserSyncResultsServiceEnum>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserSyncResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUserSyncResults(service, options);
+        async getUserSyncResults(id: number, outcome?: GetUserSyncResultsOutcomeEnum, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserSyncResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUserSyncResults(id, outcome, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SyncApi.getUserSyncResults']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * Poll the URL in Location until the task completes or fails. Only the scheduled job applies changes.
+         * @summary Start a read-only user sync preview
+         * @param {Array<StartUserSyncPreviewServiceEnum>} [service] Sources to preview, defaulting to all configured sources
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async startUserSyncPreview(service?: Array<StartUserSyncPreviewServiceEnum>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TaskResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.startUserSyncPreview(service, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SyncApi.startUserSyncPreview']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
@@ -27309,14 +27595,24 @@ export const SyncApiFactory = function (configuration?: Configuration, basePath?
     const localVarFp = SyncApiFp(configuration)
     return {
         /**
-         * Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.
-         * @summary Get dry-run sync results for users
+         * 
+         * @summary Poll a user sync preview and read its results for 24 hours after completion
          * @param {SyncApiGetUserSyncResultsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUserSyncResults(requestParameters: SyncApiGetUserSyncResultsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<UserSyncResponse> {
-            return localVarFp.getUserSyncResults(requestParameters.service, options).then((request) => request(axios, basePath));
+        getUserSyncResults(requestParameters: SyncApiGetUserSyncResultsRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserSyncResponse> {
+            return localVarFp.getUserSyncResults(requestParameters.id, requestParameters.outcome, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Poll the URL in Location until the task completes or fails. Only the scheduled job applies changes.
+         * @summary Start a read-only user sync preview
+         * @param {SyncApiStartUserSyncPreviewRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        startUserSyncPreview(requestParameters: SyncApiStartUserSyncPreviewRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<TaskResponse> {
+            return localVarFp.startUserSyncPreview(requestParameters.service, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -27328,11 +27624,46 @@ export const SyncApiFactory = function (configuration?: Configuration, basePath?
  */
 export interface SyncApiGetUserSyncResultsRequest {
     /**
-     * Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
-     * @type {Array<'LDAP' | 'GEWISDB'>}
+     * Preview task id
+     * @type {number}
      * @memberof SyncApiGetUserSyncResults
      */
-    readonly service?: Array<GetUserSyncResultsServiceEnum>
+    readonly id: number
+
+    /**
+     * Return only users with this outcome
+     * @type {'passed' | 'failed' | 'skipped'}
+     * @memberof SyncApiGetUserSyncResults
+     */
+    readonly outcome?: GetUserSyncResultsOutcomeEnum
+
+    /**
+     * Page size
+     * @type {number}
+     * @memberof SyncApiGetUserSyncResults
+     */
+    readonly take?: number
+
+    /**
+     * Number of outcomes to skip
+     * @type {number}
+     * @memberof SyncApiGetUserSyncResults
+     */
+    readonly skip?: number
+}
+
+/**
+ * Request parameters for startUserSyncPreview operation in SyncApi.
+ * @export
+ * @interface SyncApiStartUserSyncPreviewRequest
+ */
+export interface SyncApiStartUserSyncPreviewRequest {
+    /**
+     * Sources to preview, defaulting to all configured sources
+     * @type {Array<'ldap' | 'gewisdb'>}
+     * @memberof SyncApiStartUserSyncPreview
+     */
+    readonly service?: Array<StartUserSyncPreviewServiceEnum>
 }
 
 /**
@@ -27343,26 +27674,463 @@ export interface SyncApiGetUserSyncResultsRequest {
  */
 export class SyncApi extends BaseAPI {
     /**
-     * Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.
-     * @summary Get dry-run sync results for users
+     * 
+     * @summary Poll a user sync preview and read its results for 24 hours after completion
      * @param {SyncApiGetUserSyncResultsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof SyncApi
      */
-    public getUserSyncResults(requestParameters: SyncApiGetUserSyncResultsRequest = {}, options?: RawAxiosRequestConfig) {
-        return SyncApiFp(this.configuration).getUserSyncResults(requestParameters.service, options).then((request) => request(this.axios, this.basePath));
+    public getUserSyncResults(requestParameters: SyncApiGetUserSyncResultsRequest, options?: RawAxiosRequestConfig) {
+        return SyncApiFp(this.configuration).getUserSyncResults(requestParameters.id, requestParameters.outcome, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Poll the URL in Location until the task completes or fails. Only the scheduled job applies changes.
+     * @summary Start a read-only user sync preview
+     * @param {SyncApiStartUserSyncPreviewRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SyncApi
+     */
+    public startUserSyncPreview(requestParameters: SyncApiStartUserSyncPreviewRequest = {}, options?: RawAxiosRequestConfig) {
+        return SyncApiFp(this.configuration).startUserSyncPreview(requestParameters.service, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
 /**
  * @export
  */
-export const GetUserSyncResultsServiceEnum = {
-    Ldap: 'LDAP',
-    Gewisdb: 'GEWISDB'
+export const GetUserSyncResultsOutcomeEnum = {
+    Passed: 'passed',
+    Failed: 'failed',
+    Skipped: 'skipped'
 } as const;
-export type GetUserSyncResultsServiceEnum = typeof GetUserSyncResultsServiceEnum[keyof typeof GetUserSyncResultsServiceEnum];
+export type GetUserSyncResultsOutcomeEnum = typeof GetUserSyncResultsOutcomeEnum[keyof typeof GetUserSyncResultsOutcomeEnum];
+/**
+ * @export
+ */
+export const StartUserSyncPreviewServiceEnum = {
+    Ldap: 'ldap',
+    Gewisdb: 'gewisdb'
+} as const;
+export type StartUserSyncPreviewServiceEnum = typeof StartUserSyncPreviewServiceEnum[keyof typeof StartUserSyncPreviewServiceEnum];
+
+
+/**
+ * TasksApi - axios parameter creator
+ * @export
+ */
+export const TasksApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Inspect a background task
+         * @param {number} id Task id
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getTask: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getTask', 'id', id)
+            const localVarPath = `/tasks/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Count all tasks by state
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getTaskStats: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/tasks/stats`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary List background tasks newest first
+         * @param {Array<ListTasksStatusEnum>} [status] Match any of these states
+         * @param {string} [type] Exact handler name
+         * @param {number} [take] Page size
+         * @param {number} [skip] Number of records to skip
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listTasks: async (status?: Array<ListTasksStatusEnum>, type?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/tasks`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (status) {
+                localVarQueryParameter['status'] = status;
+            }
+
+            if (type !== undefined) {
+                localVarQueryParameter['type'] = type;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Schedule a failed task for another attempt
+         * @param {number} id Task id
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        retryTask: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('retryTask', 'id', id)
+            const localVarPath = `/tasks/{id}/retry`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * TasksApi - functional programming interface
+ * @export
+ */
+export const TasksApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = TasksApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Inspect a background task
+         * @param {number} id Task id
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getTask(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TaskResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getTask(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['TasksApi.getTask']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Count all tasks by state
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getTaskStats(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TaskStatsResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getTaskStats(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['TasksApi.getTaskStats']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary List background tasks newest first
+         * @param {Array<ListTasksStatusEnum>} [status] Match any of these states
+         * @param {string} [type] Exact handler name
+         * @param {number} [take] Page size
+         * @param {number} [skip] Number of records to skip
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async listTasks(status?: Array<ListTasksStatusEnum>, type?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedTaskResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.listTasks(status, type, take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['TasksApi.listTasks']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Schedule a failed task for another attempt
+         * @param {number} id Task id
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async retryTask(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TaskResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.retryTask(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['TasksApi.retryTask']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * TasksApi - factory interface
+ * @export
+ */
+export const TasksApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = TasksApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Inspect a background task
+         * @param {TasksApiGetTaskRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getTask(requestParameters: TasksApiGetTaskRequest, options?: RawAxiosRequestConfig): AxiosPromise<TaskResponse> {
+            return localVarFp.getTask(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Count all tasks by state
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getTaskStats(options?: RawAxiosRequestConfig): AxiosPromise<TaskStatsResponse> {
+            return localVarFp.getTaskStats(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary List background tasks newest first
+         * @param {TasksApiListTasksRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listTasks(requestParameters: TasksApiListTasksRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedTaskResponse> {
+            return localVarFp.listTasks(requestParameters.status, requestParameters.type, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Schedule a failed task for another attempt
+         * @param {TasksApiRetryTaskRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        retryTask(requestParameters: TasksApiRetryTaskRequest, options?: RawAxiosRequestConfig): AxiosPromise<TaskResponse> {
+            return localVarFp.retryTask(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * Request parameters for getTask operation in TasksApi.
+ * @export
+ * @interface TasksApiGetTaskRequest
+ */
+export interface TasksApiGetTaskRequest {
+    /**
+     * Task id
+     * @type {number}
+     * @memberof TasksApiGetTask
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for listTasks operation in TasksApi.
+ * @export
+ * @interface TasksApiListTasksRequest
+ */
+export interface TasksApiListTasksRequest {
+    /**
+     * Match any of these states
+     * @type {Array<'pending' | 'processing' | 'completed' | 'failed'>}
+     * @memberof TasksApiListTasks
+     */
+    readonly status?: Array<ListTasksStatusEnum>
+
+    /**
+     * Exact handler name
+     * @type {string}
+     * @memberof TasksApiListTasks
+     */
+    readonly type?: string
+
+    /**
+     * Page size
+     * @type {number}
+     * @memberof TasksApiListTasks
+     */
+    readonly take?: number
+
+    /**
+     * Number of records to skip
+     * @type {number}
+     * @memberof TasksApiListTasks
+     */
+    readonly skip?: number
+}
+
+/**
+ * Request parameters for retryTask operation in TasksApi.
+ * @export
+ * @interface TasksApiRetryTaskRequest
+ */
+export interface TasksApiRetryTaskRequest {
+    /**
+     * Task id
+     * @type {number}
+     * @memberof TasksApiRetryTask
+     */
+    readonly id: number
+}
+
+/**
+ * TasksApi - object-oriented interface
+ * @export
+ * @class TasksApi
+ * @extends {BaseAPI}
+ */
+export class TasksApi extends BaseAPI {
+    /**
+     * 
+     * @summary Inspect a background task
+     * @param {TasksApiGetTaskRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TasksApi
+     */
+    public getTask(requestParameters: TasksApiGetTaskRequest, options?: RawAxiosRequestConfig) {
+        return TasksApiFp(this.configuration).getTask(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Count all tasks by state
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TasksApi
+     */
+    public getTaskStats(options?: RawAxiosRequestConfig) {
+        return TasksApiFp(this.configuration).getTaskStats(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List background tasks newest first
+     * @param {TasksApiListTasksRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TasksApi
+     */
+    public listTasks(requestParameters: TasksApiListTasksRequest = {}, options?: RawAxiosRequestConfig) {
+        return TasksApiFp(this.configuration).listTasks(requestParameters.status, requestParameters.type, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Schedule a failed task for another attempt
+     * @param {TasksApiRetryTaskRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TasksApi
+     */
+    public retryTask(requestParameters: TasksApiRetryTaskRequest, options?: RawAxiosRequestConfig) {
+        return TasksApiFp(this.configuration).retryTask(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+/**
+ * @export
+ */
+export const ListTasksStatusEnum = {
+    Pending: 'pending',
+    Processing: 'processing',
+    Completed: 'completed',
+    Failed: 'failed'
+} as const;
+export type ListTasksStatusEnum = typeof ListTasksStatusEnum[keyof typeof ListTasksStatusEnum];
 
 
 /**

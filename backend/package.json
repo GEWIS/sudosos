@@ -51,7 +51,6 @@
     "@socket.io/redis-adapter": "8.3.0",
     "bcrypt": "6.0.0",
     "better-sqlite3": "13.2.0",
-    "bullmq": "6.9.0",
     "commander": "15.1.0",
     "dinero.js": "1.9.1",
     "dotenv": "18.0.10",
