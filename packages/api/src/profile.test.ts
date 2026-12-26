@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  changeEmailOptions,
   changePasswordOptions,
   changePinOptions,
   emailPreferencesOptions,
@@ -107,6 +108,17 @@ describe('profile writes', () => {
     const client = seeded();
     const session = { updateSessionClaims: vi.fn() };
     const options = setConsentOptions(client, session, 7);
+    expect(options.retry).toBe(false);
+    expect(options.networkMode).toBe('always');
+    await options.onSuccess();
+    expect(client.getQueryState(userKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(otherUserKey)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(prefsKey)?.isInvalidated).toBe(false);
+  });
+
+  it('changing the email invalidates the user, never retries and is never parked offline', async () => {
+    const client = seeded();
+    const options = changeEmailOptions(client, { updateSessionClaims: vi.fn() }, 7);
     expect(options.retry).toBe(false);
     expect(options.networkMode).toBe('always');
     await options.onSuccess();
@@ -223,7 +235,10 @@ describe('refreshSessionClaims', () => {
     expect(state?.user?.extensiveDataProcessing).toBe(false);
   });
 
-  it('runs after a consent save, once the user is invalidated', async () => {
+  it.each([
+    ['consent', setConsentOptions],
+    ['email', changeEmailOptions],
+  ])('runs after a saved %s change, once the user is invalidated', async (_change, optionsFor) => {
     installStorage();
     setTokenInStorage(jwt({ exp: exp(), user: { id: 7, extensiveDataProcessing: true }, acceptedToS: 'ACCEPTED' }));
     const client = createSudososQueryClient();
@@ -235,7 +250,7 @@ describe('refreshSessionClaims', () => {
     );
     const updateSessionClaims = vi.fn((response: AuthenticationResponse) => sessionFromAuthResponse(response));
 
-    await setConsentOptions(client, { updateSessionClaims }, 7).onSuccess();
+    await optionsFor(client, { updateSessionClaims }, 7).onSuccess();
 
     expect(order).toEqual(['refresh after invalidate']);
     expect(updateSessionClaims).toHaveBeenCalledExactlyOnceWith(fresh);

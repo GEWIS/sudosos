@@ -5,13 +5,21 @@ import { useId, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { contactAddresses } from '../../../lib/contact-addresses';
 import { formatLongDate, type ProfileSections } from '../hooks/profile-sections.pure';
+import type { EmailChange } from '../hooks/useEmailChange';
+import { ChangeEmailDialog } from './ChangeEmailDialog';
 import { MailLink } from './MailLink';
 import { profileCardClass, quietControlClass } from './profile-styles';
+
+const quietActionClass = cn(
+  quietControlClass,
+  'inline-flex h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground',
+);
 
 export interface DetailsCardProps {
   state: 'loading' | 'failed' | 'ready';
   user?: UserResponse;
   sections: ProfileSections;
+  emailChange: EmailChange | null;
   onRetry: () => void;
   className?: string;
 }
@@ -71,7 +79,7 @@ function AccountFacts({ user, sections }: { user: UserResponse; sections: Profil
   );
 }
 
-export function DetailsCard({ state, user, sections, onRetry, className }: DetailsCardProps) {
+export function DetailsCard({ state, user, sections, emailChange, onRetry, className }: DetailsCardProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'profile' });
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -105,25 +113,43 @@ export function DetailsCard({ state, user, sections, onRetry, className }: Detai
             ) : null}
           </div>
           <div>
-            <button
-              aria-controls={open ? panelId : undefined}
-              aria-expanded={open}
-              className={cn(
-                quietControlClass,
-                'inline-flex h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground',
-              )}
-              disabled={loading}
-              onClick={() => setOpen(!open)}
-              type="button"
-            >
-              {t('details.more')}
-              <ChevronDown
-                aria-hidden="true"
-                className={cn('size-4 transition-transform duration-[450ms] motion-reduce:transition-none',
-                  collapseEase,
-                  open && 'rotate-180',)}
-              />
-            </button>
+            <div className="flex flex-wrap gap-x-6">
+              <button
+                aria-controls={open ? panelId : undefined}
+                aria-expanded={open}
+                className={quietActionClass}
+                disabled={loading}
+                onClick={() => setOpen(!open)}
+                type="button"
+              >
+                {t('details.more')}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn('size-4 transition-transform duration-[450ms] motion-reduce:transition-none',
+                    collapseEase,
+                    open && 'rotate-180',)}
+                />
+              </button>
+              {emailChange ? (
+                <ChangeEmailDialog
+                  {...emailChange.dialog}
+                  trigger={
+                    <button className={quietActionClass} disabled={loading} type="button">
+                      {t('email.changeEmail')}
+                    </button>
+                  }
+                />
+              ) : null}
+            </div>
+            {emailChange && !loading ? (
+              <div role="status">
+                {emailChange.changedTo ? (
+                  <Alert className="my-2 [overflow-wrap:anywhere]" role="none" variant="success">
+                    {t('email.changed', { email: emailChange.changedTo })}
+                  </Alert>
+                ) : null}
+              </div>
+            ) : null}
             {user ? (
               <Collapse id={panelId} open={open}>
                 <AccountFacts sections={sections} user={user} />

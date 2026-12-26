@@ -14,6 +14,7 @@ export interface ProfileSections {
   showUnlink: boolean;
   showReceipts: boolean;
   receiptsEditable: boolean;
+  showEmailChange: boolean;
   showPassword: boolean;
   showConsent: boolean;
   showDataExport: boolean;
@@ -44,6 +45,7 @@ export function profileSections(user: ProfileUser, permissions: readonly Permiss
     showUnlink: can(permissions, 'delete', 'own', 'Authenticator', 'nfcCode'),
     showReceipts: can(permissions, 'get', 'own', 'UserNotificationPreference', '*'),
     receiptsEditable: can(permissions, 'update', 'own', 'UserNotificationPreference', '*'),
+    showEmailChange: user.type === 'LOCAL_USER' && can(permissions, 'update', 'own', 'User', 'email'),
     showPassword: accountKind === 'local' && can(permissions, 'update', 'own', 'Authenticator', 'password'),
     showConsent: TERMS_TYPES.has(user.type) && can(permissions, 'update', 'own', 'User', 'extensiveDataProcessing'),
     showDataExport: DATA_EXPORT_TYPES.has(user.type) && can(permissions, 'get', 'own', 'UserDataExport', '*'),

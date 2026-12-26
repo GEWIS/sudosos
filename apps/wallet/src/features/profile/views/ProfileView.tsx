@@ -16,6 +16,7 @@ import {
 } from '../hooks/profile-sections.pure';
 import { useConsentSwitch } from '../hooks/useConsentSwitch';
 import { useDataExport } from '../hooks/useDataExport';
+import { useEmailChange, type EmailChange } from '../hooks/useEmailChange';
 import { useEmailSwitches } from '../hooks/useEmailSwitches';
 import { usePasswordChange } from '../hooks/usePasswordChange';
 import { useThemeSetting } from '../hooks/useThemeSetting';
@@ -38,6 +39,7 @@ function Profile({ id }: { id: number }) {
   const profile = useProfile(id);
   const tos = useTosStatus(id);
   const till = useTillActions(id);
+  const emailChange = useEmailChange(id);
   const passwordChange = usePasswordChange(id);
   const theme = useThemeSetting(id);
   const dataExport = useDataExport(id);
@@ -67,6 +69,7 @@ function Profile({ id }: { id: number }) {
       user={user}
       sections={sections}
       notice={user ? inactiveNotice(user, new Date()) : null}
+      emailChange={sections.showEmailChange ? emailChange : null}
       onRetry={() => {
         void profile.refetch();
         if (tos.isError) void tos.refetch();
@@ -116,12 +119,13 @@ export interface ProfilePageProps {
   user?: UserResponse;
   sections: ProfileSections;
   notice: InactiveNotice | null;
+  emailChange: EmailChange | null;
   onRetry: () => void;
   till?: ReactNode;
   settings: SettingsCardProps;
 }
 
-export function ProfilePage({ state, user, sections, notice, onRetry, till, settings }: ProfilePageProps) {
+export function ProfilePage({ state, user, sections, notice, emailChange, onRetry, till, settings }: ProfilePageProps) {
   const tillCard = state === 'failed' ? null : till;
   return (
     <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-4 sm:gap-6">
@@ -129,6 +133,7 @@ export function ProfilePage({ state, user, sections, notice, onRetry, till, sett
       <div className="grid min-w-0 gap-4 sm:gap-6 md:grid-cols-2">
         <DetailsCard
           className={tillCard ? undefined : 'md:col-span-2'}
+          emailChange={emailChange}
           onRetry={onRetry}
           sections={sections}
           state={state}
