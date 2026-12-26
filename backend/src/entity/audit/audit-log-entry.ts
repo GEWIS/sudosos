@@ -60,6 +60,7 @@ export enum AuditEntityType {
   BANNER = 'Banner',
   TERMINAL_PAYMENT = 'TerminalPayment',
   STRIPE_DEPOSIT = 'StripeDeposit',
+  SERVICE_MESSAGE = 'ServiceMessage',
 }
 
 /**
@@ -163,6 +164,9 @@ export enum AuditAction {
   STRIPE_DEPOSIT_SETTLE_FAILED = 'stripe_deposit.settle_failed',
   TERMINAL_PAYMENT_SETTLE_FAILED = 'terminal_payment.settle_failed',
   PAYMENT_REQUEST_SETTLE_FAILED = 'payment_request.settle_failed',
+  SERVICE_MESSAGE_CREATE = 'service_message.create',
+  SERVICE_MESSAGE_UPDATE = 'service_message.update',
+  SERVICE_MESSAGE_DELETE = 'service_message.delete',
 }
 
 /**

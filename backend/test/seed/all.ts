@@ -56,6 +56,7 @@ import QRAuthenticator from '../../src/entity/authenticator/qr-authenticator';
 import InactiveAdministrativeCost from '../../src/entity/transactions/inactive-administrative-cost';
 import InactiveAdministrativeCostSeeder from './ledger/inactive-administrative-cost-seeder';
 import UserNotificationPreference from '../../src/entity/notifications/user-notification-preference';
+import { PermissionDefinition } from '../../src/rbac/role-definitions';
 
 export interface DatabaseContent {
   users: User[],
@@ -91,8 +92,19 @@ export interface DatabaseContent {
  * so a seeded database has role data for the RBAC screens.
  */
 async function seedCustomRoles(users: User[]): Promise<{ roles: Role[], roleAssignments: AssignedRole[] }> {
+  const star = new Set(['*']);
   const seededRoles = await new RbacSeeder().seed(['BAC', 'BAC feut', 'BAC PM', 'Bestuur', 'Kasco']
-    .map((name) => ({ name, permissions: {}, assignmentCheck: async () => true })));
+    .map((name) => {
+      const permissions: PermissionDefinition = name === 'BAC PM' ? {
+        ServiceMessage: {
+          get: { all: star },
+          create: { all: star },
+          update: { all: star },
+          delete: { all: star },
+        },
+      } : {};
+      return { name, permissions, assignmentCheck: async () => true };
+    }));
 
   const roleAssignments: AssignedRole[] = [];
   for (let i = 0; i < users.length; i += 1) {

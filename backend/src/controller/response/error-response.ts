@@ -416,6 +416,16 @@ export type BannerErrorResponse = ErrorResponse<
 >;
 
 /**
+ * @typedef {object} ServiceMessageErrorResponse
+ * @property {string} code.required - enum:INVALID_SERVICE_MESSAGE,SERVICE_MESSAGE_NOT_FOUND - Reason the service message operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type ServiceMessageErrorResponse = ErrorResponse<
+| 'INVALID_SERVICE_MESSAGE'
+| 'SERVICE_MESSAGE_NOT_FOUND'
+>;
+
+/**
  * @typedef {object} ContainerErrorResponse
  * @property {string} code.required - enum:INVALID_FILTER,CONTAINER_NOT_FOUND,OWNER_NOT_FOUND - Reason the container operation was rejected
  * @property {string} message.required - Human-readable error message

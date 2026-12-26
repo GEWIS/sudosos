@@ -325,7 +325,10 @@ export const AuditLogEntryResponseActionEnum = {
     PaymentRequestSettleRefused: 'payment_request.settle_refused',
     StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
     TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
-    PaymentRequestSettleFailed: 'payment_request.settle_failed'
+    PaymentRequestSettleFailed: 'payment_request.settle_failed',
+    ServiceMessageCreate: 'service_message.create',
+    ServiceMessageUpdate: 'service_message.update',
+    ServiceMessageDelete: 'service_message.delete'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -355,7 +358,8 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     ServerSetting: 'ServerSetting',
     Banner: 'Banner',
     TerminalPayment: 'TerminalPayment',
-    StripeDeposit: 'StripeDeposit'
+    StripeDeposit: 'StripeDeposit',
+    ServiceMessage: 'ServiceMessage'
 } as const;
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
@@ -2846,7 +2850,10 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     PaymentRequestSettleRefused: 'payment_request.settle_refused',
     StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
     TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
-    PaymentRequestSettleFailed: 'payment_request.settle_failed'
+    PaymentRequestSettleFailed: 'payment_request.settle_failed',
+    ServiceMessageCreate: 'service_message.create',
+    ServiceMessageUpdate: 'service_message.update',
+    ServiceMessageDelete: 'service_message.delete'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -2876,7 +2883,8 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     ServerSetting: 'ServerSetting',
     Banner: 'Banner',
     TerminalPayment: 'TerminalPayment',
-    StripeDeposit: 'StripeDeposit'
+    StripeDeposit: 'StripeDeposit',
+    ServiceMessage: 'ServiceMessage'
 } as const;
 
 export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
@@ -6065,6 +6073,76 @@ export const PublicPaymentRequestResponseStatusEnum = {
 export type PublicPaymentRequestResponseStatusEnum = typeof PublicPaymentRequestResponseStatusEnum[keyof typeof PublicPaymentRequestResponseStatusEnum];
 
 /**
+ * Public API Response for an active `service message`. It omits timestamps, version and `showUntil` because anyone can read this without authentication. Messages must never contain personal data.
+ * @export
+ * @interface PublicServiceMessageResponse
+ */
+export interface PublicServiceMessageResponse {
+    /**
+     * The unique id of the message
+     * @type {number}
+     * @memberof PublicServiceMessageResponse
+     */
+    'id': number;
+    /**
+     * Severity of the message
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'level': PublicServiceMessageResponseLevelEnum;
+    /**
+     * Title in English
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'titleEn': string;
+    /**
+     * Body in English
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'textEn': string;
+    /**
+     * Title in Dutch, absent when not set
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'titleNl'?: string;
+    /**
+     * Body in Dutch, absent when not set
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'textNl'?: string;
+    /**
+     * Start of the display timeframe, absent when not set
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'timeframeStart'?: string;
+    /**
+     * End of the display timeframe, absent when not set
+     * @type {string}
+     * @memberof PublicServiceMessageResponse
+     */
+    'timeframeEnd'?: string;
+    /**
+     * Whether the message concerns maintenance
+     * @type {boolean}
+     * @memberof PublicServiceMessageResponse
+     */
+    'maintenance': boolean;
+}
+
+export const PublicServiceMessageResponseLevelEnum = {
+    Information: 'information',
+    Warning: 'warning',
+    Danger: 'danger'
+} as const;
+
+export type PublicServiceMessageResponseLevelEnum = typeof PublicServiceMessageResponseLevelEnum[keyof typeof PublicServiceMessageResponseLevelEnum];
+
+/**
  * 
  * @export
  * @interface QRCodeResponse
@@ -7012,6 +7090,197 @@ export interface ServerStatusResponse {
      */
     'maintenanceMode': boolean;
 }
+/**
+ * 
+ * @export
+ * @interface ServiceMessageErrorResponse
+ */
+export interface ServiceMessageErrorResponse {
+    /**
+     * Reason the service message operation was rejected
+     * @type {string}
+     * @memberof ServiceMessageErrorResponse
+     */
+    'code': ServiceMessageErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ServiceMessageErrorResponse
+     */
+    'message': string;
+}
+
+export const ServiceMessageErrorResponseCodeEnum = {
+    InvalidServiceMessage: 'INVALID_SERVICE_MESSAGE',
+    ServiceMessageNotFound: 'SERVICE_MESSAGE_NOT_FOUND'
+} as const;
+
+export type ServiceMessageErrorResponseCodeEnum = typeof ServiceMessageErrorResponseCodeEnum[keyof typeof ServiceMessageErrorResponseCodeEnum];
+
+/**
+ * API Request for creating or replacing a `service message` entity. PUT replaces all editable fields, so omitted optional fields clear their stored value.
+ * @export
+ * @interface ServiceMessageRequest
+ */
+export interface ServiceMessageRequest {
+    /**
+     * Severity of the message
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'level': ServiceMessageRequestLevelEnum;
+    /**
+     * Title in English, not blank and at most 120 characters after trimming
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'titleEn': string;
+    /**
+     * Body in English, not blank and at most 2000 characters after trimming
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'textEn': string;
+    /**
+     * Title in Dutch, at most 120 characters after trimming; omitted, null or blank clears it
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'titleNl'?: string | null;
+    /**
+     * Body in Dutch, at most 2000 characters after trimming; omitted, null or blank clears it
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'textNl'?: string | null;
+    /**
+     * ISO 8601 moment after which the message stops being shown; must be strictly in the future
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'showUntil': string;
+    /**
+     * Whether the message concerns maintenance; defaults to false
+     * @type {boolean}
+     * @memberof ServiceMessageRequest
+     */
+    'maintenance'?: boolean;
+    /**
+     * ISO 8601 start of the display timeframe; both timeframe fields must be given together
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'timeframeStart'?: string | null;
+    /**
+     * ISO 8601 end of the display timeframe, strictly after timeframeStart; both timeframe fields must be given together
+     * @type {string}
+     * @memberof ServiceMessageRequest
+     */
+    'timeframeEnd'?: string | null;
+}
+
+export const ServiceMessageRequestLevelEnum = {
+    Information: 'information',
+    Warning: 'warning',
+    Danger: 'danger'
+} as const;
+
+export type ServiceMessageRequestLevelEnum = typeof ServiceMessageRequestLevelEnum[keyof typeof ServiceMessageRequestLevelEnum];
+
+/**
+ * 
+ * @export
+ * @interface ServiceMessageResponse
+ */
+export interface ServiceMessageResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ServiceMessageResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof ServiceMessageResponse
+     */
+    'version'?: number;
+    /**
+     * Severity of the message
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'level': ServiceMessageResponseLevelEnum;
+    /**
+     * Title in English
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'titleEn': string;
+    /**
+     * Body in English
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'textEn': string;
+    /**
+     * Title in Dutch, absent when not set
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'titleNl'?: string;
+    /**
+     * Body in Dutch, absent when not set
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'textNl'?: string;
+    /**
+     * Moment after which the message is no longer shown
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'showUntil': string;
+    /**
+     * Whether the message concerns maintenance
+     * @type {boolean}
+     * @memberof ServiceMessageResponse
+     */
+    'maintenance': boolean;
+    /**
+     * Start of the display timeframe, absent when not set
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'timeframeStart'?: string;
+    /**
+     * End of the display timeframe, absent when not set
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'timeframeEnd'?: string;
+}
+
+export const ServiceMessageResponseLevelEnum = {
+    Information: 'information',
+    Warning: 'warning',
+    Danger: 'danger'
+} as const;
+
+export type ServiceMessageResponseLevelEnum = typeof ServiceMessageResponseLevelEnum[keyof typeof ServiceMessageResponseLevelEnum];
+
 /**
  * 
  * @export
@@ -10977,14 +11246,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation (OR relation; repeat the parameter for several)
-     * @type {Array<'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
+     * @type {Array<'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed' | 'service_message.create' | 'service_message.update' | 'service_message.delete'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: Array<GetAllAuditLogEntriesActionEnum>
 
     /**
      * Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
-     * @type {Array<'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>}
+     * @type {Array<'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit' | 'ServiceMessage'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: Array<GetAllAuditLogEntriesEntityTypeEnum>
@@ -11155,7 +11424,10 @@ export const GetAllAuditLogEntriesActionEnum = {
     PaymentRequestSettleRefused: 'payment_request.settle_refused',
     StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
     TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
-    PaymentRequestSettleFailed: 'payment_request.settle_failed'
+    PaymentRequestSettleFailed: 'payment_request.settle_failed',
+    ServiceMessageCreate: 'service_message.create',
+    ServiceMessageUpdate: 'service_message.update',
+    ServiceMessageDelete: 'service_message.delete'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -11187,7 +11459,8 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     ServerSetting: 'ServerSetting',
     Banner: 'Banner',
     TerminalPayment: 'TerminalPayment',
-    StripeDeposit: 'StripeDeposit'
+    StripeDeposit: 'StripeDeposit',
+    ServiceMessage: 'ServiceMessage'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
 /**
@@ -27096,6 +27369,450 @@ export class ServerSettingsApi extends BaseAPI {
      */
     public setWrappedEnabled(requestParameters: ServerSettingsApiSetWrappedEnabledRequest, options?: RawAxiosRequestConfig) {
         return ServerSettingsApiFp(this.configuration).setWrappedEnabled(requestParameters.updateWrappedEnabledRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * ServiceMessagesApi - axios parameter creator
+ * @export
+ */
+export const ServiceMessagesApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Create a service message
+         * @param {ServiceMessageRequest} serviceMessageRequest The service message to create
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createServiceMessage: async (serviceMessageRequest: ServiceMessageRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'serviceMessageRequest' is not null or undefined
+            assertParamExists('createServiceMessage', 'serviceMessageRequest', serviceMessageRequest)
+            const localVarPath = `/service-messages`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(serviceMessageRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Delete a service message
+         * @param {number} id The id of the service message
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteServiceMessage: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('deleteServiceMessage', 'id', id)
+            const localVarPath = `/service-messages/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Returns all active service messages
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getActiveServiceMessages: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/public/service-messages`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Returns all service messages, newest first
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAllServiceMessages: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/service-messages`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Replace all editable fields of a service message
+         * @param {number} id The id of the service message
+         * @param {ServiceMessageRequest} serviceMessageRequest The replacement fields
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateServiceMessage: async (id: number, serviceMessageRequest: ServiceMessageRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('updateServiceMessage', 'id', id)
+            // verify required parameter 'serviceMessageRequest' is not null or undefined
+            assertParamExists('updateServiceMessage', 'serviceMessageRequest', serviceMessageRequest)
+            const localVarPath = `/service-messages/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(serviceMessageRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * ServiceMessagesApi - functional programming interface
+ * @export
+ */
+export const ServiceMessagesApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = ServiceMessagesApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Create a service message
+         * @param {ServiceMessageRequest} serviceMessageRequest The service message to create
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createServiceMessage(serviceMessageRequest: ServiceMessageRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ServiceMessageResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createServiceMessage(serviceMessageRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServiceMessagesApi.createServiceMessage']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Delete a service message
+         * @param {number} id The id of the service message
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteServiceMessage(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteServiceMessage(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServiceMessagesApi.deleteServiceMessage']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Returns all active service messages
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getActiveServiceMessages(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PublicServiceMessageResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getActiveServiceMessages(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServiceMessagesApi.getActiveServiceMessages']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Returns all service messages, newest first
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAllServiceMessages(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ServiceMessageResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllServiceMessages(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServiceMessagesApi.getAllServiceMessages']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Replace all editable fields of a service message
+         * @param {number} id The id of the service message
+         * @param {ServiceMessageRequest} serviceMessageRequest The replacement fields
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateServiceMessage(id: number, serviceMessageRequest: ServiceMessageRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ServiceMessageResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateServiceMessage(id, serviceMessageRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServiceMessagesApi.updateServiceMessage']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * ServiceMessagesApi - factory interface
+ * @export
+ */
+export const ServiceMessagesApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = ServiceMessagesApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Create a service message
+         * @param {ServiceMessagesApiCreateServiceMessageRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createServiceMessage(requestParameters: ServiceMessagesApiCreateServiceMessageRequest, options?: RawAxiosRequestConfig): AxiosPromise<ServiceMessageResponse> {
+            return localVarFp.createServiceMessage(requestParameters.serviceMessageRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Delete a service message
+         * @param {ServiceMessagesApiDeleteServiceMessageRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteServiceMessage(requestParameters: ServiceMessagesApiDeleteServiceMessageRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteServiceMessage(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Returns all active service messages
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getActiveServiceMessages(options?: RawAxiosRequestConfig): AxiosPromise<Array<PublicServiceMessageResponse>> {
+            return localVarFp.getActiveServiceMessages(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Returns all service messages, newest first
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAllServiceMessages(options?: RawAxiosRequestConfig): AxiosPromise<Array<ServiceMessageResponse>> {
+            return localVarFp.getAllServiceMessages(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Replace all editable fields of a service message
+         * @param {ServiceMessagesApiUpdateServiceMessageRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateServiceMessage(requestParameters: ServiceMessagesApiUpdateServiceMessageRequest, options?: RawAxiosRequestConfig): AxiosPromise<ServiceMessageResponse> {
+            return localVarFp.updateServiceMessage(requestParameters.id, requestParameters.serviceMessageRequest, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * Request parameters for createServiceMessage operation in ServiceMessagesApi.
+ * @export
+ * @interface ServiceMessagesApiCreateServiceMessageRequest
+ */
+export interface ServiceMessagesApiCreateServiceMessageRequest {
+    /**
+     * The service message to create
+     * @type {ServiceMessageRequest}
+     * @memberof ServiceMessagesApiCreateServiceMessage
+     */
+    readonly serviceMessageRequest: ServiceMessageRequest
+}
+
+/**
+ * Request parameters for deleteServiceMessage operation in ServiceMessagesApi.
+ * @export
+ * @interface ServiceMessagesApiDeleteServiceMessageRequest
+ */
+export interface ServiceMessagesApiDeleteServiceMessageRequest {
+    /**
+     * The id of the service message
+     * @type {number}
+     * @memberof ServiceMessagesApiDeleteServiceMessage
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for updateServiceMessage operation in ServiceMessagesApi.
+ * @export
+ * @interface ServiceMessagesApiUpdateServiceMessageRequest
+ */
+export interface ServiceMessagesApiUpdateServiceMessageRequest {
+    /**
+     * The id of the service message
+     * @type {number}
+     * @memberof ServiceMessagesApiUpdateServiceMessage
+     */
+    readonly id: number
+
+    /**
+     * The replacement fields
+     * @type {ServiceMessageRequest}
+     * @memberof ServiceMessagesApiUpdateServiceMessage
+     */
+    readonly serviceMessageRequest: ServiceMessageRequest
+}
+
+/**
+ * ServiceMessagesApi - object-oriented interface
+ * @export
+ * @class ServiceMessagesApi
+ * @extends {BaseAPI}
+ */
+export class ServiceMessagesApi extends BaseAPI {
+    /**
+     * 
+     * @summary Create a service message
+     * @param {ServiceMessagesApiCreateServiceMessageRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServiceMessagesApi
+     */
+    public createServiceMessage(requestParameters: ServiceMessagesApiCreateServiceMessageRequest, options?: RawAxiosRequestConfig) {
+        return ServiceMessagesApiFp(this.configuration).createServiceMessage(requestParameters.serviceMessageRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Delete a service message
+     * @param {ServiceMessagesApiDeleteServiceMessageRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServiceMessagesApi
+     */
+    public deleteServiceMessage(requestParameters: ServiceMessagesApiDeleteServiceMessageRequest, options?: RawAxiosRequestConfig) {
+        return ServiceMessagesApiFp(this.configuration).deleteServiceMessage(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Returns all active service messages
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServiceMessagesApi
+     */
+    public getActiveServiceMessages(options?: RawAxiosRequestConfig) {
+        return ServiceMessagesApiFp(this.configuration).getActiveServiceMessages(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Returns all service messages, newest first
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServiceMessagesApi
+     */
+    public getAllServiceMessages(options?: RawAxiosRequestConfig) {
+        return ServiceMessagesApiFp(this.configuration).getAllServiceMessages(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Replace all editable fields of a service message
+     * @param {ServiceMessagesApiUpdateServiceMessageRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServiceMessagesApi
+     */
+    public updateServiceMessage(requestParameters: ServiceMessagesApiUpdateServiceMessageRequest, options?: RawAxiosRequestConfig) {
+        return ServiceMessagesApiFp(this.configuration).updateServiceMessage(requestParameters.id, requestParameters.serviceMessageRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

@@ -28,6 +28,7 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import BannerService from '../service/banner-service';
+import ServiceMessageService from '../service/service-message-service';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ReadinessResponse, ServerStatusResponse } from './response/server-status-response';
 import { InternalServerErrorResponse, RootErrorResponse, sendError } from './response/error-response';
@@ -69,6 +70,13 @@ export default class RootController extends BaseController {
         GET: {
           policy: async () => true,
           handler: this.returnAllBanners.bind(this),
+        },
+      },
+      '/public/service-messages': {
+        GET: {
+          policy: async () => true,
+          handler: this.returnActiveServiceMessages.bind(this),
+          restrictions: { availableDuringMaintenance: true },
         },
       },
       '/terms-of-service/latest': {
@@ -115,6 +123,26 @@ export default class RootController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('banner.list_public.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /public/service-messages
+   * @summary Returns all active service messages
+   * @operationId getActiveServiceMessages
+   * @tags serviceMessages - Operations of the service message controller
+   * @return {Array<PublicServiceMessageResponse>} 200 - All service messages whose showUntil is in the future, newest first
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async returnActiveServiceMessages(req: Request, res: Response): Promise<void> {
+    this.logger.trace('service_message.list_public');
+
+    try {
+      const serviceMessages = await new ServiceMessageService().getActiveServiceMessages();
+      res.json(serviceMessages.map(ServiceMessageService.asPublicServiceMessageResponse));
+    } catch (error) {
+      this.logger.error('service_message.list_public.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

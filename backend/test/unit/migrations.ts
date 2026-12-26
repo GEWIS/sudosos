@@ -22,6 +22,7 @@ import { expect } from 'chai';
 import { DataSource } from 'typeorm';
 import Database from '../../src/database/database';
 import TransactionIdempotencyKey from '../../src/entity/transactions/transaction-idempotency-key';
+import ServiceMessage from '../../src/entity/service-message';
 
 // The MariaDB job in CI already prepares its databases with the migrations.
 describe.skipIf(process.env.TYPEORM_CONNECTION !== 'better-sqlite3')('Migrations on SQLite', () => {
@@ -59,18 +60,40 @@ describe.skipIf(process.env.TYPEORM_CONNECTION !== 'better-sqlite3')('Migrations
       .to.include.members(indices.map((i) => i.columns.map((c) => c.databaseName).join()));
   }
 
+  async function expectServiceMessageIndex() {
+    const { tableName } = db.getMetadata(ServiceMessage);
+    const runner = db.createQueryRunner();
+    const table = await runner.getTable(tableName);
+    await runner.release();
+    expect(
+      table?.indices.some((index) => index.columnNames.join() === 'showUntil'),
+      `${tableName}.showUntil index`,
+    ).to.be.true;
+  }
+
+  async function expectServiceMessageTableAbsent() {
+    const { tableName } = db.getMetadata(ServiceMessage);
+    const runner = db.createQueryRunner();
+    const exists = await runner.hasTable(tableName);
+    await runner.release();
+    expect(exists, tableName).to.be.false;
+  }
+
   it('run, roll back and run again', async () => {
     await db.runMigrations({ transaction: 'all' });
     await expectSchemaOfEntities();
     await expectIdempotencyKeyIndices();
+    await expectServiceMessageIndex();
 
     // The first migration refuses to roll back, because that would remove the whole database.
     for (let i = db.migrations.length; i > 1; i -= 1) {
       await db.undoLastMigration({ transaction: 'all' });
     }
     expect(await db.query('SELECT name FROM migrations')).to.have.lengthOf(1);
+    await expectServiceMessageTableAbsent();
 
     await db.runMigrations({ transaction: 'all' });
     await expectSchemaOfEntities();
+    await expectServiceMessageIndex();
   });
 });

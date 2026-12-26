@@ -43,6 +43,7 @@ import OrganMembership from '../entity/organ/organ-membership';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
 import Banner from '../entity/banner';
+import ServiceMessage from '../entity/service-message';
 import Transfer from '../entity/transactions/transfer';
 import ProductRevision from '../entity/product/product-revision';
 import ContainerRevision from '../entity/container/container-revision';
@@ -211,6 +212,7 @@ import Task from '../entity/task';
 import { TaskQueue1798900000020 } from '../migrations/1798900000020-task-queue';
 import { PointOfSaleThemeOverride1798900000019 } from '../migrations/1798900000019-point-of-sale-theme-override';
 import { BalancePeriods1798900000021 } from '../migrations/1798900000021-balance-periods';
+import { ServiceMessage1798900000022 } from '../migrations/1798900000022-service-message';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -313,6 +315,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PointOfSaleThemeOverride1798900000019,
       TaskQueue1798900000020,
       BalancePeriods1798900000021,
+      ServiceMessage1798900000022,
     ],
     extra: {
       authPlugins: {
@@ -366,6 +369,7 @@ function getDataSourceOptions(): DataSourceOptions {
       LocalAuthenticator,
       LDAPAuthenticator,
       Banner,
+      ServiceMessage,
       ProductOrdering,
       BalancePeriod,
       BalancePeriodState,

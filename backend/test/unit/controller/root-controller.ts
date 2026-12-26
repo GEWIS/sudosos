@@ -25,6 +25,7 @@ import RootController from '../../../src/controller/root-controller';
 import { BannerResponse } from '../../../src/controller/response/banner-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import Banner from '../../../src/entity/banner';
+import ServiceMessage, { ServiceMessageLevel } from '../../../src/entity/service-message';
 import { bannerEq } from '../../helpers/banner-helpers';
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import User from '../../../src/entity/user/user';
@@ -125,6 +126,65 @@ describe('RootController', async (): Promise<void> => {
       expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('INVALID_FILTER');
       expect(res.body.message).to.be.a('string');
+    });
+  });
+
+  describe('GET /public/service-messages', () => {
+    const created: ServiceMessage[] = [];
+
+    afterEach(async () => {
+      for (const message of created) {
+        await ServiceMessage.delete(message.id);
+      }
+      created.splice(0, created.length);
+      await ServerSettingsStore.getInstance().setSetting('maintenanceMode', false);
+    });
+
+    async function saveMessage(showUntil: Date): Promise<ServiceMessage> {
+      const message = await ServiceMessage.save(Object.assign(new ServiceMessage(), {
+        level: ServiceMessageLevel.Information,
+        titleEn: 'Public title',
+        textEn: 'Public text',
+        titleNl: null,
+        textNl: null,
+        showUntil,
+        maintenance: false,
+        timeframeStart: null,
+        timeframeEnd: null,
+      }));
+      created.push(message);
+      return message;
+    }
+
+    it('should return active messages without authentication', async () => {
+      const active = await saveMessage(new Date('2999-01-01T00:00:00.000Z'));
+      await saveMessage(new Date('2000-01-01T00:00:00.000Z'));
+
+      const res = await request(ctx.app)
+        .get('/public/service-messages');
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.be.an('array');
+      expect(res.body).to.have.length(1);
+      expect(res.body[0].id).to.equal(active.id);
+      expect(ctx.specification.validateModel(
+        'PublicServiceMessageResponse',
+        res.body[0],
+        false,
+        true,
+      ).valid).to.be.true;
+      expect(res.body[0]).to.not.have.any.keys('showUntil', 'createdAt', 'updatedAt', 'version');
+    });
+
+    it('should stay available during maintenance mode', async () => {
+      const active = await saveMessage(new Date('2999-01-01T00:00:00.000Z'));
+      await ServerSettingsStore.getInstance().setSetting('maintenanceMode', true);
+
+      const res = await request(ctx.app)
+        .get('/public/service-messages');
+
+      expect(res.status).to.equal(200);
+      expect(res.body.map((message: { id: number }) => message.id)).to.deep.equal([active.id]);
     });
   });
 

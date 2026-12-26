@@ -98,6 +98,7 @@ import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 import TerminalPaymentController from './controller/terminal-payment-controller';
 import TaskController from './controller/task-controller';
 import AuditController from './controller/audit-controller';
+import ServiceMessageController from './controller/service-message-controller';
 
 export class Application {
   app: express.Express;
@@ -251,6 +252,7 @@ function registerRoutes(app: express.Express, options: BaseControllerOptions, to
   app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
   app.use('/v1/balances', new BalanceController(options).getRouter());
   app.use('/v1/banners', new BannerController(options).getRouter());
+  app.use('/v1/service-messages', new ServiceMessageController(options).getRouter());
   app.use('/v1/users', new UserController(options).getRouter());
   app.use('/v1/vat-groups', new VatGroupController(options).getRouter());
   app.use('/v1/products', new ProductController(options).getRouter());
