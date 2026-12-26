@@ -17,6 +17,7 @@ import {
   Alert,
   Button,
   Checkbox,
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -165,40 +166,23 @@ function BannersAdmin() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={deleting !== null}
-        onOpenChange={(next) => {
-          if (!next && !deleteMutation.isPending) setDeleting(null);
-        }}
-      >
-        <DialogContent closeLabel={t('operations.banners.actions.close')}>
-          <DialogHeader>
-            <DialogTitle>{t('operations.banners.actions.deleteTitle')}</DialogTitle>
-            <DialogDescription>
-              {deleting
-                ? `${deleting.name}: ${t('operations.banners.actions.confirmDelete')}`
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
+      {deleting ? (
+        <ConfirmDialog
+          busy={deleteMutation.isPending}
+          cancelLabel={t('operations.banners.form.cancel')}
+          closeLabel={t('operations.banners.actions.close')}
+          confirmLabel={t('operations.banners.actions.delete')}
+          description={`${deleting.name}: ${t('operations.banners.actions.confirmDelete')}`}
+          onConfirm={() => void confirmDelete()}
+          onOpenChange={(next) => {
+            if (!next) setDeleting(null);
+          }}
+          open
+          title={t('operations.banners.actions.deleteTitle')}
+        >
           {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={deleteMutation.isPending}
-              variant="outline"
-              onClick={() => setDeleting(null)}
-            >
-              {t('operations.banners.form.cancel')}
-            </Button>
-            <Button
-              disabled={deleteMutation.isPending}
-              variant="destructive"
-              onClick={() => void confirmDelete()}
-            >
-              {t('operations.banners.actions.delete')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        </ConfirmDialog>
+      ) : null}
     </>
   );
 }

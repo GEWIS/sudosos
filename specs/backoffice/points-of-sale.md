@@ -130,7 +130,7 @@ Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
 
 ### S3: Admin edits a point of sale and is warned before losing changes
 - **Preconditions (Scenario CLI):** Arrange organ `S3 BAC`, two containers (`S3 Drinks`, `S3 Snacks`), custom role `S3 Volunteer`, and POS `S3 Bar` initially holding `S3 Drinks`.
-- **Actions:** Open `S3 Bar`. Capture desktop proof screenshot. Open `Add container`, add `S3 Snacks`, click `Done`. Attempt to click the `S3 Drinks` link -> verify `Leave without saving?` dialog appears, click `Stay`. Rename to `S3 Bar Updated`, switch to `Self-service`, click `Save changes`. Click `S3 Drinks` -> verify breadcrumb reads `Points of sale > S3 Bar Updated` -> click `S3 Bar Updated` crumb to return directly to the POS.
+- **Actions:** Open `S3 Bar`. Capture desktop proof screenshot. Open `Add container`, add `S3 Snacks`, click `Done`. Attempt to click the `S3 Drinks` link -> verify `Leave without saving?` dialog appears, click `Cancel`. Rename to `S3 Bar Updated`, switch to `Self-service`, click `Save changes`. Click `S3 Drinks` -> verify breadcrumb reads `Points of sale > S3 Bar Updated` -> click `S3 Bar Updated` crumb to return directly to the POS.
 - **Visible outcome:** Save succeeds (`Point of sale saved.`), mode updates to `Self-service`, breadcrumb round-trip returns directly to `S3 Bar Updated`.
 - **Backend check:** `PATCH /v1/points-of-sale/:id` creates a new revision with both containers and `useAuthentication: true`, and records `point_of_sale.update` audit entry.
 

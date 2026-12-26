@@ -1,11 +1,4 @@
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@sudosos/ui';
+import { ConfirmDialog } from '@sudosos/ui';
 import { useBlocker, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
@@ -43,46 +36,22 @@ function RouterUnsavedChangesGuard({ dirty, harmlessSearchKey }: UnsavedChangesG
   const open = blocker.status === 'blocked';
 
   return (
-    <Dialog
+    <ConfirmDialog
+      cancelLabel={t('app.cancel', { defaultValue: 'Cancel' })}
+      closeLabel={t('app.close')}
+      confirmLabel={t('shell.unsavedChanges.leave', { defaultValue: 'Leave without saving' })}
+      description={t('shell.unsavedChanges.description', {
+        defaultValue: 'You have unsaved changes on this page. Leaving now will discard them.',
+      })}
+      onConfirm={() => blocker.proceed?.()}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
           blocker.reset?.();
         }
       }}
       open={open}
-    >
-      <DialogContent closeLabel={t('app.close')}>
-        <DialogHeader>
-          <DialogTitle>
-            {t('shell.unsavedChanges.title', { defaultValue: 'Leave without saving?' })}
-          </DialogTitle>
-          <DialogDescription>
-            {t('shell.unsavedChanges.description', {
-              defaultValue:
-                'You have unsaved changes on this page. Leaving now will discard them.',
-            })}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-          <Button
-            onClick={() => blocker.reset?.()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {t('shell.unsavedChanges.stay', { defaultValue: 'Stay' })}
-          </Button>
-          <Button
-            onClick={() => blocker.proceed?.()}
-            size="sm"
-            type="button"
-            variant="destructive"
-          >
-            {t('shell.unsavedChanges.leave', { defaultValue: 'Leave without saving' })}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      title={t('shell.unsavedChanges.title', { defaultValue: 'Leave without saving?' })}
+    />
   );
 }
 

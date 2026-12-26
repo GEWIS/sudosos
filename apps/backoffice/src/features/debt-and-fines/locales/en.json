@@ -18,7 +18,7 @@
   },
   "common": {
     "retry": "Try again",
-    "back": "Go back",
+    "cancel": "Cancel",
     "close": "Close",
     "working": "Working…",
     "wizard": {
@@ -491,6 +491,7 @@
       "action": "Cancel report",
       "title": "Cancel {{number}}?",
       "summary": "This report no longer counts.",
+      "keep": "Keep report",
       "stays": "The report stays visible and its number is not used again.",
       "released": {
         "fines": "Its fines can be deleted again.",

@@ -1264,7 +1264,7 @@ describe('UserDetailView account actions', () => {
       act(() => findButton('Reopen account', harness.host ?? document.body).click());
       mocks.reopenState.isPending = true;
       render(<UserDetailView />);
-      expect(findButton('Reopening...', dialog()).disabled).toBe(true);
+      expect(findButton('Reopening...', dialog()).getAttribute('aria-disabled')).toBe('true');
       act(() => dialog().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
       expect(dialog()).not.toBeNull();
     });

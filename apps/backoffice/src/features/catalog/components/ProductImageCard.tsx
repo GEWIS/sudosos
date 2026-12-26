@@ -6,11 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
   FileDropzone,
 } from '@sudosos/ui';
 import { CheckCircle2, Trash2 } from 'lucide-react';
@@ -203,36 +199,18 @@ export function ProductImageCard({
         </CardContent>
       </Card>
 
-      <Dialog onOpenChange={(next) => (isRemoving ? undefined : setConfirmRemoveOpen(next))} open={confirmRemoveOpen}>
-        <DialogContent closeLabel={t('catalog.actions.close')}>
-          <DialogHeader>
-            <DialogTitle>{t('catalog.products.image.removeConfirmTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('catalog.products.image.removeConfirmBody', { name: productName })}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
-            <Button
-              disabled={isRemoving}
-              onClick={() => setConfirmRemoveOpen(false)}
-              type="button"
-              variant="outline"
-            >
-              {t('catalog.actions.cancel')}
-            </Button>
-            <Button
-              disabled={isRemoving}
-              onClick={() => void handleConfirmRemove()}
-              type="button"
-              variant="destructive"
-            >
-              {isRemoving
-                ? t('catalog.products.image.removing')
-                : t('catalog.products.image.removeConfirmAction')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        busy={isRemoving}
+        cancelLabel={t('catalog.actions.cancel')}
+        closeLabel={t('catalog.actions.close')}
+        confirmLabel={t('catalog.products.image.removeConfirmAction')}
+        description={t('catalog.products.image.removeConfirmBody', { name: productName })}
+        onConfirm={() => void handleConfirmRemove()}
+        onOpenChange={setConfirmRemoveOpen}
+        open={confirmRemoveOpen}
+        pendingLabel={t('catalog.products.image.removing')}
+        title={t('catalog.products.image.removeConfirmTitle')}
+      />
     </>
   );
 }

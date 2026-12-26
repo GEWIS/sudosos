@@ -287,7 +287,8 @@
     "immutableNote": "Categorieen met subcategorieen of actieve producten kunnen niet worden verwijderd.",
     "delete": {
       "button": "Categorie verwijderen",
-      "confirmPrompt": "{{name}} verwijderen? Historische producten behouden deze categorie.",
+      "confirmTitle": "{{name}} verwijderen?",
+      "confirmBody": "Historische producten behouden deze categorie.",
       "confirmAction": "Verwijderen",
       "hasChildren": "Verwijder of verplaats eerst subcategorieen voordat je deze categorie verwijdert.",
       "inUse": "Deze categorie wordt nog gebruikt door actieve producten.",

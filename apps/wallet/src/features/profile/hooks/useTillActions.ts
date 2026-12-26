@@ -63,7 +63,6 @@ export function useTillActions(id: number): TillActions {
       pending: unlinkCard.isPending,
       failed: unlinkCard.isError && !isNoCardLinked(unlinkCard.error),
       onOpenChange: (open) => {
-        if (unlinkCard.isPending) return;
         if (open) {
           unlinkCard.reset();
           setNotice(null);
@@ -71,7 +70,6 @@ export function useTillActions(id: number): TillActions {
         setUnlinkOpen(open);
       },
       onConfirm: () => {
-        if (unlinkCard.isPending) return;
         unlinkCard.mutate(
           { path: { id } },
           {

@@ -300,7 +300,7 @@ describe('UserInvoicingTab', () => {
     expect(document.body.textContent).toContain('Leave without saving?');
     expect(router.state.location.pathname).toBe('/');
 
-    await press('Stay');
+    await press('Cancel');
     await press('Save changes');
     await leave();
 
@@ -351,7 +351,7 @@ describe('UserInvoicingTab', () => {
   it('does not clear when the confirmation is dismissed', async () => {
     await mount();
     await press('Clear billing details');
-    await press('Keep details');
+    await press('Cancel');
 
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(input('Street').value).toBe('Den Dolech 2');

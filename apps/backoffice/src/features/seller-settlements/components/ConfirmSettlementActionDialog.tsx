@@ -1,11 +1,4 @@
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@sudosos/ui';
+import { ConfirmDialog } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 
 export type SettlementConfirmAction = 'reconcile' | 'reverse';
@@ -32,68 +25,33 @@ export function ConfirmSettlementActionDialog({
   onConfirm,
 }: ConfirmSettlementActionDialogProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'seller-settlements' });
-  const open = action !== null;
+  if (action === null) return null;
 
+  const reconciling = action === 'reconcile';
   return (
-    <Dialog
+    <ConfirmDialog
+      busy={busy}
+      cancelLabel={t('actions.cancel')}
+      closeLabel={t('actions.close')}
+      confirmLabel={t(reconciling ? 'actions.confirmReconcile' : 'actions.confirmReverse')}
+      description={
+        reconciling
+          ? t('dialogs.reconcileDescription', {
+              settled: settledFormatted,
+              live: liveFormatted,
+            })
+          : t('dialogs.reverseDescription', {
+              amount: settledFormatted,
+              organ: organName,
+            })
+      }
+      onConfirm={() => onConfirm(action)}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !busy) onClose();
+        if (!nextOpen) onClose();
       }}
-      open={open}
-    >
-      <DialogContent closeLabel={t('actions.close')}>
-        {action === 'reconcile' ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>{t('dialogs.reconcileTitle', { number })}</DialogTitle>
-              <DialogDescription>
-                {t('dialogs.reconcileDescription', {
-                  settled: settledFormatted,
-                  live: liveFormatted,
-                })}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button disabled={busy} onClick={onClose} type="button" variant="outline">
-                {t('actions.cancel')}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => onConfirm('reconcile')}
-                type="button"
-                variant="primary"
-              >
-                {t('actions.confirmReconcile')}
-              </Button>
-            </div>
-          </>
-        ) : action === 'reverse' ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>{t('dialogs.reverseTitle', { number })}</DialogTitle>
-              <DialogDescription>
-                {t('dialogs.reverseDescription', {
-                  amount: settledFormatted,
-                  organ: organName,
-                })}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button disabled={busy} onClick={onClose} type="button" variant="outline">
-                {t('actions.cancel')}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => onConfirm('reverse')}
-                type="button"
-                variant="destructive"
-              >
-                {t('actions.confirmReverse')}
-              </Button>
-            </div>
-          </>
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      open
+      title={t(reconciling ? 'dialogs.reconcileTitle' : 'dialogs.reverseTitle', { number })}
+      tone={reconciling ? 'primary' : 'destructive'}
+    />
   );
 }

@@ -597,7 +597,8 @@ describe('Catalog dialogs', () => {
       );
     });
     const clickButton = async (label: string) => {
-      const btn = Array.from(document.querySelectorAll('button')).find(
+      const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1);
+      const btn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
         (b) => b.textContent?.trim() === label,
       );
       await act(async () => {
@@ -606,6 +607,7 @@ describe('Catalog dialogs', () => {
     };
     await clickButton('Delete category');
     expect(document.body.textContent).toContain('Delete Dark beers?');
+    expect(document.body.textContent).toContain('Historical products keep this category.');
     await clickButton('Cancel');
     expect(document.body.textContent).toContain('Delete category');
     await clickButton('Delete category');

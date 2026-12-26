@@ -75,7 +75,7 @@ describe('UnsavedChangesGuard', () => {
     expect(host.querySelector('[data-testid="list-page"]')).not.toBeNull();
   });
 
-  it('blocks navigation when dirty, stays on Stay, and leaves on Leave without saving', async () => {
+  it('blocks navigation when dirty, stays on Cancel, and leaves on Leave without saving', async () => {
     await mountEditor(true);
     const link = host.querySelector<HTMLAnchorElement>('a');
 
@@ -83,13 +83,15 @@ describe('UnsavedChangesGuard', () => {
       link?.click();
     });
     expect(host.querySelector('[data-testid="edit-page"]')).not.toBeNull();
-    const stayBtn = Array.from(document.body.querySelectorAll('button')).find(
-      (btn) => btn.textContent === 'Stay',
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    const cancelBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent === 'Cancel',
     );
-    expect(stayBtn).toBeDefined();
+    expect(cancelBtn).toBeDefined();
 
     await act(async () => {
-      stayBtn?.click();
+      cancelBtn?.click();
     });
     expect(host.querySelector('[data-testid="edit-page"]')).not.toBeNull();
 

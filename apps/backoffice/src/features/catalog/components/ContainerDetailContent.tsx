@@ -13,11 +13,7 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
   FormField,
   Input,
   Label,
@@ -753,39 +749,18 @@ export function ContainerDetailContent({
         suppressLeaveGuard={isDeleting || leavingAfterDelete}
       />
 
-      <Dialog
-        onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))}
+      <ConfirmDialog
+        busy={isDeleting}
+        cancelLabel={t('catalog.actions.cancel')}
+        closeLabel={t('catalog.actions.close')}
+        confirmLabel={t('catalog.containers.delete.confirmAction')}
+        description={t('catalog.containers.delete.confirmBody')}
+        onConfirm={() => void handleConfirmDelete()}
+        onOpenChange={setDeleteDialogOpen}
         open={deleteDialogOpen}
-      >
-        <DialogContent closeLabel={t('catalog.actions.close')}>
-          <DialogHeader>
-            <DialogTitle>
-              {t('catalog.containers.delete.confirmTitle', { name: container.name })}
-            </DialogTitle>
-            <DialogDescription>{t('catalog.containers.delete.confirmBody')}</DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-            <Button
-              disabled={isDeleting}
-              onClick={() => setDeleteDialogOpen(false)}
-              type="button"
-              variant="outline"
-            >
-              {t('catalog.actions.cancel')}
-            </Button>
-            <Button
-              disabled={isDeleting}
-              onClick={() => void handleConfirmDelete()}
-              type="button"
-              variant="destructive"
-            >
-              {isDeleting
-                ? t('catalog.actions.deleting')
-                : t('catalog.containers.delete.confirmAction')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        pendingLabel={t('catalog.actions.deleting')}
+        title={t('catalog.containers.delete.confirmTitle', { name: container.name })}
+      />
     </DetailPage>
   );
 }

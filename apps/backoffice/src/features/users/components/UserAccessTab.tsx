@@ -24,6 +24,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -507,36 +508,25 @@ function RevokeApiKeyDialog({
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       busy={mutation.isPending}
+      cancelLabel={t('users.actions.cancel')}
+      closeLabel={t('users.actions.close')}
+      confirmLabel={t('users.access.apiKeyRevoke')}
+      description={t('users.access.apiKeyRevokeConfirmBody')}
+      onConfirm={() => void handleRevoke()}
       onOpenChange={(next) => {
         if (!next) close();
         else onOpenChange(true);
       }}
       open={open}
+      pendingLabel={t('users.actions.saving')}
+      title={t('users.access.apiKeyRevokeConfirmTitle')}
     >
-      <DialogContent closeLabel={t('users.actions.close')}>
-        <DialogHeader>
-          <DialogTitle>{t('users.access.apiKeyRevokeConfirmTitle')}</DialogTitle>
-          <DialogDescription>{t('users.access.apiKeyRevokeConfirmBody')}</DialogDescription>
-        </DialogHeader>
-        {mutation.isError ? (
-          <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
-        ) : null}
-        <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-          <Button disabled={mutation.isPending} onClick={close} variant="outline">
-            {t('users.actions.cancel')}
-          </Button>
-          <Button
-            disabled={mutation.isPending}
-            onClick={() => void handleRevoke()}
-            variant="destructive"
-          >
-            {mutation.isPending ? t('users.actions.saving') : t('users.access.apiKeyRevoke')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      {mutation.isError ? (
+        <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
+      ) : null}
+    </ConfirmDialog>
   );
 }
 

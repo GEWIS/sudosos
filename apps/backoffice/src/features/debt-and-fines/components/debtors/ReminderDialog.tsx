@@ -1,9 +1,8 @@
 import { useSendDebtReminders } from '@sudosos/api';
-import { Mail } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { debtErrorKey, type DebtErrorKey } from '../../hooks/debt.pure';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { DebtConfirmDialog } from '../shared/DebtConfirmDialog';
 
 export interface ReminderDialogContentProps {
   people: ReadonlyMap<number, string>;
@@ -24,10 +23,9 @@ export function ReminderDialogContent({
 }: ReminderDialogContentProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines.debtors.reminder' });
   return (
-    <ConfirmDialog
+    <DebtConfirmDialog
       busy={busy}
       confirmDisabled={people.size === 0}
-      icon={Mail}
       confirmLabel={t('submit')}
       consequences={[t('noFines'), t('skipped')]}
       error={error}

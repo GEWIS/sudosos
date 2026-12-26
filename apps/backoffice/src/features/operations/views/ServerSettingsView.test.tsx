@@ -223,7 +223,7 @@ describe('ServerSettingsView', () => {
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
     expect(dialog).not.toBeNull();
     const save = buttonByText('Saving...', dialog!);
-    expect(save?.disabled).toBe(true);
+    expect(save?.getAttribute('aria-disabled')).toBe('true');
     expect(buttonByText('Cancel', dialog!)?.disabled).toBe(true);
     expect(switchById('maintenance-mode-switch', host).getAttribute('aria-busy')).toBe('true');
   });

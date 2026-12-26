@@ -284,7 +284,6 @@
     "clearDialog": {
       "title": "Clear billing details?",
       "description": "This removes the saved address and the automatic invoicing setting. New invoices for this account will start with an empty address.",
-      "keep": "Keep details",
       "confirm": "Clear details"
     }
   }

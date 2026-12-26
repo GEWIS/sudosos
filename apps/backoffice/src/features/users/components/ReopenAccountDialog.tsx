@@ -1,13 +1,5 @@
 import type { UserResponse } from '@sudosos/api';
-import {
-  Alert,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@sudosos/ui';
+import { Alert, ConfirmDialog } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import {
   formatUserFullName,
@@ -37,31 +29,29 @@ export function ReopenAccountDialog({
   const { t } = useTranslation();
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent closeLabel={t('users.actions.close')} onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogHeader>
-          <DialogTitle>
-            {t('users.reopen.confirmTitle', { name: formatUserFullName(user) })}
-          </DialogTitle>
-          <DialogDescription>{t('users.reopen.confirmBody')}</DialogDescription>
-        </DialogHeader>
-        <ul className="list-disc space-y-1.5 pl-5 text-sm">
-          <li>{t(`users.reopen.activation.${reopenActivation(user)}`)}</li>
-          <li>{t('users.reopen.debt')}</li>
-          <li>{t('users.reopen.nfc')}</li>
-        </ul>
-        {problem ? (
-          <Alert variant="destructive">{t(`users.reopen.errors.${problem}`)}</Alert>
-        ) : null}
-        <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
-          <Button disabled={pending} onClick={() => onOpenChange(false)} variant="outline">
-            {t('users.actions.cancel')}
-          </Button>
-          <Button disabled={pending || problem === 'notDeleted'} onClick={onConfirm}>
-            {pending ? t('users.reopen.pending') : t('users.actions.reopenAccount')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      busy={pending}
+      cancelLabel={t('users.actions.cancel')}
+      closeLabel={t('users.actions.close')}
+      confirmDisabled={problem === 'notDeleted'}
+      confirmLabel={t('users.actions.reopenAccount')}
+      description={t('users.reopen.confirmBody')}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={onConfirm}
+      onOpenChange={onOpenChange}
+      open={open}
+      pendingLabel={t('users.reopen.pending')}
+      title={t('users.reopen.confirmTitle', { name: formatUserFullName(user) })}
+      tone="primary"
+    >
+      <ul className="list-disc space-y-1.5 pl-5 text-sm">
+        <li>{t(`users.reopen.activation.${reopenActivation(user)}`)}</li>
+        <li>{t('users.reopen.debt')}</li>
+        <li>{t('users.reopen.nfc')}</li>
+      </ul>
+      {problem ? (
+        <Alert variant="destructive">{t(`users.reopen.errors.${problem}`)}</Alert>
+      ) : null}
+    </ConfirmDialog>
   );
 }

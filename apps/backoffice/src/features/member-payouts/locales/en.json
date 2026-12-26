@@ -29,7 +29,8 @@
     "create": "Create payout request",
     "creating": "Creating...",
     "working": "Working...",
-    "keep": "Cancel"
+    "keepRequest": "Keep request",
+    "dialogCancel": "Cancel"
   },
   "filters": {
     "statusLabel": "Status",

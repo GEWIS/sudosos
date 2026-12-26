@@ -509,7 +509,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
         busy={busyAction !== null}
         onConfirm={(action) => void handleConfirm(action)}
         onOpenChange={(open) => {
-          if (!open && busyAction === null) setConfirming(null);
+          if (!open) setConfirming(null);
         }}
         payout={payout}
       />

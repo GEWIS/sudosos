@@ -1,17 +1,9 @@
-import {
-  Alert,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@sudosos/ui';
+import { Alert, ConfirmDialog } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { PermissionKey } from '../hooks/permission-rows.pure';
 import type { RoleChangeError } from '../hooks/role-form.pure';
 import type { SelfLockout } from '../hooks/self-lockout.pure';
 import { usePermissionText, useSelfLockoutText } from '../hooks/useRoleText';
-import { ConfirmActions } from './ConfirmActions';
 
 export interface RemovePermissionDialogProps {
   permission: PermissionKey | null;
@@ -35,49 +27,38 @@ export function RemovePermissionDialog({
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const permissionText = usePermissionText();
   const selfLockoutText = useSelfLockoutText();
-  const text = permission ? permissionText(permission) : null;
+  if (permission === null) return null;
+  const text = permissionText(permission);
   const description = lockout
     ? selfLockoutText(lockout, roleName)
-    : text
-      ? t('removePermission.body', {
-          action: text.action,
-          scope: text.scope,
-          resource: text.resource,
-          role: roleName,
-        })
-      : null;
+    : t('removePermission.body', {
+        action: text.action,
+        scope: text.scope,
+        resource: text.resource,
+        role: roleName,
+      });
 
   return (
-    <Dialog
+    <ConfirmDialog
+      busy={pending}
+      cancelLabel={t('actions.cancel')}
+      closeLabel={t('close')}
+      confirmLabel={lockout ? t('selfLockout.confirm') : t('removePermission.submit')}
+      description={description}
+      onConfirm={onConfirm}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !pending) onCancel();
+        if (!nextOpen) onCancel();
       }}
-      open={permission !== null}
+      open
+      title={t('removePermission.title')}
     >
-      <DialogContent closeLabel={t('close')}>
-        <DialogHeader>
-          <DialogTitle>{t('removePermission.title')}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <div className="mt-4 flex flex-col gap-4">
-          {error === 'failed' ? (
-            <Alert variant="destructive">{t('errors.saveFailed')}</Alert>
-          ) : null}
-          {error === 'changed-concurrently' ? (
-            <Alert variant="warning">{t('errors.changedConcurrently')}</Alert>
-          ) : null}
-          {error === 'management-lockout' ? (
-            <Alert variant="destructive">{t('errors.managementLockout')}</Alert>
-          ) : null}
-          <ConfirmActions
-            cancelLabel={t('actions.cancel')}
-            confirmLabel={lockout ? t('selfLockout.confirm') : t('removePermission.submit')}
-            onCancel={onCancel}
-            onConfirm={onConfirm}
-            pending={pending}
-          />
-        </div>
-      </DialogContent>
-    </Dialog>
+      {error === 'failed' ? <Alert variant="destructive">{t('errors.saveFailed')}</Alert> : null}
+      {error === 'changed-concurrently' ? (
+        <Alert variant="warning">{t('errors.changedConcurrently')}</Alert>
+      ) : null}
+      {error === 'management-lockout' ? (
+        <Alert variant="destructive">{t('errors.managementLockout')}</Alert>
+      ) : null}
+    </ConfirmDialog>
   );
 }

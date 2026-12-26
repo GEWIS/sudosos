@@ -78,6 +78,7 @@ export {
   type DialogProps,
   type DialogLayout,
 } from './components/Dialog';
+export { ConfirmDialog, type ConfirmDialogProps } from './components/ConfirmDialog';
 export {
   DropdownMenu,
   DropdownMenuContent,

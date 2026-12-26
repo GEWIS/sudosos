@@ -18,7 +18,7 @@
   },
   "common": {
     "retry": "Probeer opnieuw",
-    "back": "Ga terug",
+    "cancel": "Annuleren",
     "close": "Sluiten",
     "working": "Bezig…",
     "wizard": {
@@ -491,6 +491,7 @@
       "action": "Rapport annuleren",
       "title": "{{number}} annuleren?",
       "summary": "Dit rapport telt niet meer mee.",
+      "keep": "Rapport behouden",
       "stays": "Het rapport blijft zichtbaar en het nummer wordt niet opnieuw gebruikt.",
       "released": {
         "fines": "De boetes erin kunnen weer worden verwijderd.",

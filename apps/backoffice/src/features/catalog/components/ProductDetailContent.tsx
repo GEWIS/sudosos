@@ -14,11 +14,7 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
   FormField,
   Input,
   Label,
@@ -827,39 +823,18 @@ export function ProductDetailContent({
         />
       </DetailColumns>
 
-      <Dialog
-        onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))}
+      <ConfirmDialog
+        busy={isDeleting}
+        cancelLabel={t('catalog.actions.cancel')}
+        closeLabel={t('catalog.actions.close')}
+        confirmLabel={t('catalog.products.delete.confirmAction')}
+        description={t('catalog.products.delete.confirmBody')}
+        onConfirm={() => void handleConfirmDelete()}
+        onOpenChange={setDeleteDialogOpen}
         open={deleteDialogOpen}
-      >
-        <DialogContent closeLabel={t('catalog.actions.close')}>
-          <DialogHeader>
-            <DialogTitle>
-              {t('catalog.products.delete.confirmTitle', { name: product.name })}
-            </DialogTitle>
-            <DialogDescription>{t('catalog.products.delete.confirmBody')}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
-            <Button
-              disabled={isDeleting}
-              onClick={() => setDeleteDialogOpen(false)}
-              type="button"
-              variant="outline"
-            >
-              {t('catalog.actions.cancel')}
-            </Button>
-            <Button
-              disabled={isDeleting}
-              onClick={() => void handleConfirmDelete()}
-              type="button"
-              variant="destructive"
-            >
-              {isDeleting
-                ? t('catalog.actions.deleting')
-                : t('catalog.products.delete.confirmAction')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        pendingLabel={t('catalog.actions.deleting')}
+        title={t('catalog.products.delete.confirmTitle', { name: product.name })}
+      />
     </DetailPage>
   );
 }

@@ -459,7 +459,7 @@ test.describe('backoffice/catalog', () => {
     await driver.itemLink(seed.products.cola.name).click();
     const unsavedDialog = page.getByRole('dialog', { name: 'Leave without saving?' });
     await expect(unsavedDialog).toBeVisible();
-    await unsavedDialog.getByRole('button', { name: 'Stay', exact: true }).click();
+    await unsavedDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(unsavedDialog).toBeHidden();
 
     await driver.button('Save changes').click();
@@ -607,11 +607,12 @@ test.describe('backoffice/catalog', () => {
       .click();
     const parentDeleteDialog = driver.dialog();
     await parentDeleteDialog.getByRole('button', { name: 'Delete category' }).click();
+    const parentDeleteConfirm = driver.confirmDialog();
     const conflictDeleteRes = driver.waitForApiResponse(
       'DELETE',
       `/product-categories/${seed.categories.darkBeer.id}`,
     );
-    await parentDeleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await parentDeleteConfirm.getByRole('button', { name: 'Delete', exact: true }).click();
     expect((await conflictDeleteRes).status()).toBe(409);
     await expect(
       parentDeleteDialog.getByText('Remove or move subcategories before deleting this category.'),
@@ -621,11 +622,12 @@ test.describe('backoffice/catalog', () => {
     await driver.tableRow('S5 Stout').getByRole('button', { name: 'Edit' }).click();
     const leafDeleteDialog = driver.dialog();
     await leafDeleteDialog.getByRole('button', { name: 'Delete category' }).click();
+    const leafDeleteConfirm = driver.confirmDialog();
     const leafDeleteRes = driver.waitForApiResponse(
       'DELETE',
       `/product-categories/${createdCategory.id}`,
     );
-    await leafDeleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await leafDeleteConfirm.getByRole('button', { name: 'Delete', exact: true }).click();
     expect((await leafDeleteRes).status()).toBe(204);
     await expect(driver.tableRow('S5 Stout')).toHaveCount(0);
     expect(traffic.responses.filter((res) => res.status === 403)).toEqual([]);

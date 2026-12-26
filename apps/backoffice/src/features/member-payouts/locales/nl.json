@@ -29,7 +29,8 @@
     "create": "Uitbetalingsverzoek aanmaken",
     "creating": "Aanmaken...",
     "working": "Bezig...",
-    "keep": "Annuleren"
+    "keepRequest": "Verzoek behouden",
+    "dialogCancel": "Annuleren"
   },
   "filters": {
     "statusLabel": "Status",

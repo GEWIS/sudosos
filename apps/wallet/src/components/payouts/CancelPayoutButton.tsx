@@ -1,14 +1,5 @@
 import { payoutErrorKey, useCancelPayoutRequest, type PayoutErrorKey } from '@sudosos/api';
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@sudosos/ui';
-import { LoaderCircle } from 'lucide-react';
+import { Button, ConfirmDialog } from '@sudosos/ui';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -41,27 +32,22 @@ export function CancelPayoutButton({ requestId, onCancelled, onFailed }: CancelP
   }
 
   return (
-    <Dialog onOpenChange={(next) => (pending ? undefined : setOpen(next))} open={open}>
-      <DialogTrigger asChild>
+    <ConfirmDialog
+      busy={pending}
+      cancelLabel={t('cancel.keep')}
+      closeLabel={t('close')}
+      confirmLabel={t('cancel.confirm')}
+      description={t('cancel.description')}
+      layout="sheet"
+      onConfirm={() => void confirm()}
+      onOpenChange={setOpen}
+      open={open}
+      title={t('cancel.title')}
+      trigger={
         <Button className="h-11" variant="outline">
           {t('cancel.action')}
         </Button>
-      </DialogTrigger>
-      <DialogContent closeLabel={t('close')} layout="sheet">
-        <DialogTitle className="pr-10">{t('cancel.title')}</DialogTitle>
-        <DialogDescription className="mt-3 text-base text-foreground">{t('cancel.description')}</DialogDescription>
-        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <DialogClose asChild>
-            <Button className="h-11" disabled={pending} variant="outline">
-              {t('cancel.keep')}
-            </Button>
-          </DialogClose>
-          <Button aria-busy={pending || undefined} className="h-11" disabled={pending} onClick={() => void confirm()} variant="destructive">
-            {pending ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
-            {t('cancel.confirm')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      }
+    />
   );
 }
