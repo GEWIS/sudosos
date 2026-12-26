@@ -8,6 +8,16 @@ SudoSOS is not a closed system. It depends on GEWIS infrastructure for identity 
 
 The system-level diagram lives in **[System Architecture](/general/3-system-architecture)**. This page focuses on what each integration does and how to debug it.
 
+## User sync tasks
+
+Cron queues the nightly sync at 01:11 Amsterdam time. An API worker runs
+`UserSyncManager` for the enabled sources. The separate LDAP fetch runs every
+15 minutes. A manual preview never applies changes or runs that fetch.
+
+Start a preview with `POST /v1/sync/users`. Poll the URL in the 202 response's
+`Location` header until the task completes or fails. Results are available for
+24 hours. Filter by `outcome` and page with `skip` and `take`.
+
 ## GEWISDB (members and membership data)
 
 - **Source of truth**: GEWIS member database.
@@ -56,7 +66,10 @@ Stripe is used for top-ups. The backend owns the rules around allowed amounts an
 
 ## Mail (notifications and receipts)
 
-Mail is used for user-facing notifications (receipts, debt notifications, invoice emails, etc.).
+`Notifier` queues one delivery per enabled channel. An API worker renders and
+sends the message. Check `GET /v1/tasks?type=send-notification` for failed
+attempts. A retry can duplicate a message if the worker stopped after SMTP
+accepted it and before it recorded success.
 
 - **Where the code lives**: `src/mailer/` and `src/notifications/`
 - **Typical triggers**: subscribers after transactions/transfers, and scheduled tasks.
