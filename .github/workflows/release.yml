@@ -18,32 +18,6 @@ jobs:
     with:
       node-version: '24.x'
 
-  publish-client:
-    runs-on: ubuntu-latest
-    needs: versioning
-    if: ${{ needs.versioning.outputs['next-version'] != '' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
-          cache: pnpm
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '11' }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run generate:client
-      - run: pnpm --filter @gewis/sudosos-client build
-      - name: Set release version
-        working-directory: packages/sudosos-client
-        run: npm version "${{ needs.versioning.outputs['next-version'] }}" --no-git-tag-version
-      - name: Publish to npm
-        working-directory: packages/sudosos-client
-        run: npm publish --tag latest
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
   commit-sha:
     runs-on: ubuntu-latest
     permissions: {}
