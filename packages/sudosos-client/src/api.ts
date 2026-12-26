@@ -2431,6 +2431,12 @@ export interface CreateSellerPayoutRequest {
     'endDate': string;
 }
 /**
+ * @type CreateServiceMessage400Response
+ * @export
+ */
+export type CreateServiceMessage400Response = ServiceMessageErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface CreateTerminalPaymentRequest
@@ -4769,6 +4775,25 @@ export interface PaginatedSellerPayoutResponse {
      * @memberof PaginatedSellerPayoutResponse
      */
     'records': Array<SellerPayoutResponse>;
+}
+/**
+ * Paginated API Response for the `service message` entity.
+ * @export
+ * @interface PaginatedServiceMessageResponse
+ */
+export interface PaginatedServiceMessageResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedServiceMessageResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned service messages
+     * @type {Array<ServiceMessageResponse>}
+     * @memberof PaginatedServiceMessageResponse
+     */
+    'records': Array<ServiceMessageResponse>;
 }
 /**
  * 
@@ -7111,6 +7136,7 @@ export interface ServiceMessageErrorResponse {
 }
 
 export const ServiceMessageErrorResponseCodeEnum = {
+    InvalidFilter: 'INVALID_FILTER',
     InvalidServiceMessage: 'INVALID_SERVICE_MESSAGE',
     ServiceMessageNotFound: 'SERVICE_MESSAGE_NOT_FOUND'
 } as const;
@@ -27490,11 +27516,13 @@ export const ServiceMessagesApiAxiosParamCreator = function (configuration?: Con
         },
         /**
          * 
-         * @summary Returns all service messages, newest first
+         * @summary Returns service messages, newest first
+         * @param {number} [take] How many service messages the endpoint should return
+         * @param {number} [skip] How many service messages should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllServiceMessages: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllServiceMessages: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/service-messages`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -27510,6 +27538,14 @@ export const ServiceMessagesApiAxiosParamCreator = function (configuration?: Con
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
 
 
     
@@ -27616,12 +27652,14 @@ export const ServiceMessagesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Returns all service messages, newest first
+         * @summary Returns service messages, newest first
+         * @param {number} [take] How many service messages the endpoint should return
+         * @param {number} [skip] How many service messages should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllServiceMessages(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ServiceMessageResponse>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllServiceMessages(options);
+        async getAllServiceMessages(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedServiceMessageResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllServiceMessages(take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ServiceMessagesApi.getAllServiceMessages']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -27681,12 +27719,13 @@ export const ServiceMessagesApiFactory = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Returns all service messages, newest first
+         * @summary Returns service messages, newest first
+         * @param {ServiceMessagesApiGetAllServiceMessagesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllServiceMessages(options?: RawAxiosRequestConfig): AxiosPromise<Array<ServiceMessageResponse>> {
-            return localVarFp.getAllServiceMessages(options).then((request) => request(axios, basePath));
+        getAllServiceMessages(requestParameters: ServiceMessagesApiGetAllServiceMessagesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedServiceMessageResponse> {
+            return localVarFp.getAllServiceMessages(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27727,6 +27766,27 @@ export interface ServiceMessagesApiDeleteServiceMessageRequest {
      * @memberof ServiceMessagesApiDeleteServiceMessage
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for getAllServiceMessages operation in ServiceMessagesApi.
+ * @export
+ * @interface ServiceMessagesApiGetAllServiceMessagesRequest
+ */
+export interface ServiceMessagesApiGetAllServiceMessagesRequest {
+    /**
+     * How many service messages the endpoint should return
+     * @type {number}
+     * @memberof ServiceMessagesApiGetAllServiceMessages
+     */
+    readonly take?: number
+
+    /**
+     * How many service messages should be skipped (for pagination)
+     * @type {number}
+     * @memberof ServiceMessagesApiGetAllServiceMessages
+     */
+    readonly skip?: number
 }
 
 /**
@@ -27794,13 +27854,14 @@ export class ServiceMessagesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Returns all service messages, newest first
+     * @summary Returns service messages, newest first
+     * @param {ServiceMessagesApiGetAllServiceMessagesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof ServiceMessagesApi
      */
-    public getAllServiceMessages(options?: RawAxiosRequestConfig) {
-        return ServiceMessagesApiFp(this.configuration).getAllServiceMessages(options).then((request) => request(this.axios, this.basePath));
+    public getAllServiceMessages(requestParameters: ServiceMessagesApiGetAllServiceMessagesRequest = {}, options?: RawAxiosRequestConfig) {
+        return ServiceMessagesApiFp(this.configuration).getAllServiceMessages(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

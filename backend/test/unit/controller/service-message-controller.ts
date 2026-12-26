@@ -345,7 +345,7 @@ describe('ServiceMessageController', (): void => {
       const list = await request(ctx.app).get('/v1/service-messages')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(list.status).to.equal(200);
-      expect((list.body as MessageResponse[]).map((message) => message.id)).to.include(id);
+      expect((list.body.records as MessageResponse[]).map((message) => message.id)).to.include(id);
 
       const update = await request(ctx.app).put(`/v1/service-messages/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -368,7 +368,7 @@ describe('ServiceMessageController', (): void => {
       const list = await request(ctx.app).get('/v1/service-messages')
         .set('Authorization', `Bearer ${ctx.bacPmToken}`);
       expect(list.status).to.equal(200);
-      expect((list.body as MessageResponse[]).map((message) => message.id)).to.include(id);
+      expect((list.body.records as MessageResponse[]).map((message) => message.id)).to.include(id);
 
       const update = await request(ctx.app).put(`/v1/service-messages/${id}`)
         .set('Authorization', `Bearer ${ctx.bacPmToken}`)
@@ -404,7 +404,7 @@ describe('ServiceMessageController', (): void => {
 
   describe('validation', () => {
     invalidCases().forEach((testCase) => {
-      it(`should reject ${testCase.name} on create and update with 400 INVALID_SERVICE_MESSAGE`, async () => {
+      it(`should reject ${testCase.name} on create and update with 400 VALIDATION_ERROR`, async () => {
         const beforeCount = await ServiceMessage.count();
         const beforeAudit = await AuditLogEntry.count();
         const create = await request(ctx.app).post('/v1/service-messages')
@@ -412,7 +412,8 @@ describe('ServiceMessageController', (): void => {
           .send(testCase.payload);
 
         expect(create.status, `POST with ${testCase.name}`).to.equal(400);
-        expect(create.body.code).to.equal('INVALID_SERVICE_MESSAGE');
+        expect(create.body.code).to.equal('VALIDATION_ERROR');
+        expect(create.body.valid).to.be.false;
         expect(create.body.message).to.be.a('string').and.not.be.empty;
         expect(create.body.message).to.include(testCase.field);
         expect(await ServiceMessage.count()).to.equal(beforeCount);
@@ -424,13 +425,32 @@ describe('ServiceMessageController', (): void => {
           .send(testCase.payload);
 
         expect(update.status, `PUT with ${testCase.name}`).to.equal(400);
-        expect(update.body.code).to.equal('INVALID_SERVICE_MESSAGE');
+        expect(update.body.code).to.equal('VALIDATION_ERROR');
+        expect(update.body.valid).to.be.false;
         expect(update.body.message).to.be.a('string').and.not.be.empty;
         expect(update.body.message).to.include(testCase.field);
         expect((await ServiceMessage.findOne({ where: { id: existing.id } }))?.titleEn)
           .to.equal('Keep title');
         expect(await AuditLogEntry.count()).to.equal(beforeAudit);
       });
+    });
+
+    it('should reject unknown properties on create and update with 400 VALIDATION_ERROR', async () => {
+      const payload = { ...validPayload(), unexpectedField: 'nope' };
+      const create = await request(ctx.app).post('/v1/service-messages')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(payload);
+      expect(create.status).to.equal(400);
+      expect(create.body.code).to.equal('VALIDATION_ERROR');
+      expect(create.body.valid).to.be.false;
+
+      const existing = await saveMessage();
+      const update = await request(ctx.app).put(`/v1/service-messages/${existing.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(payload);
+      expect(update.status).to.equal(400);
+      expect(update.body.code).to.equal('VALIDATION_ERROR');
+      expect(update.body.valid).to.be.false;
     });
 
     it('should reject showUntil equal to the current time on create and update', async () => {
@@ -442,14 +462,16 @@ describe('ServiceMessageController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(payload);
         expect(create.status).to.equal(400);
-        expect(create.body.code).to.equal('INVALID_SERVICE_MESSAGE');
+        expect(create.body.code).to.equal('VALIDATION_ERROR');
+        expect(create.body.valid).to.be.false;
 
         const existing = await saveMessage();
         const update = await request(ctx.app).put(`/v1/service-messages/${existing.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(payload);
         expect(update.status).to.equal(400);
-        expect(update.body.code).to.equal('INVALID_SERVICE_MESSAGE');
+        expect(update.body.code).to.equal('VALIDATION_ERROR');
+        expect(update.body.valid).to.be.false;
       } finally {
         clock.restore();
       }
@@ -529,7 +551,7 @@ describe('ServiceMessageController', (): void => {
       expect(body.timeframeEnd).to.equal(TIMEFRAME_END);
     });
 
-    it('should list active and expired messages ordered by createdAt then id descending', async () => {
+    it('should list active and expired messages paginated and ordered by createdAt then id descending', async () => {
       const first = await saveMessage({ titleEn: 'First', showUntil: new Date(FUTURE) });
       const second = await saveMessage({ titleEn: 'Second', showUntil: new Date(FUTURE) });
       const expired = await saveMessage({ titleEn: 'Expired', showUntil: new Date(PAST) });
@@ -538,18 +560,28 @@ describe('ServiceMessageController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      const body = res.body as MessageResponse[];
-      expect(body).to.be.an('array');
-      expect(body.map((message) => message.id)).to.have.members([first.id, second.id, expired.id]);
-      body.forEach((message) => {
-        expect(ctx.specification.validateModel('ServiceMessageResponse', message, false, true).valid)
-          .to.be.true;
-      });
+      expect(ctx.specification.validateModel('PaginatedServiceMessageResponse', res.body, false, true).valid)
+        .to.be.true;
+      const records = res.body.records as MessageResponse[];
+      expect(res.body._pagination.count).to.equal(3);
+      expect(records.map((message) => message.id)).to.have.members([first.id, second.id, expired.id]);
 
-      const expectedOrder = [...body]
+      const expectedOrder = [...records]
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id)
         .map((message) => message.id);
-      expect(body.map((message) => message.id)).to.deep.equal(expectedOrder);
+      expect(records.map((message) => message.id)).to.deep.equal(expectedOrder);
+
+      const page = await request(ctx.app).get('/v1/service-messages?take=1&skip=1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(page.status).to.equal(200);
+      expect(page.body._pagination).to.include({ take: 1, skip: 1, count: 3 });
+      expect((page.body.records as MessageResponse[]).map((message) => message.id))
+        .to.deep.equal([expectedOrder[1]]);
+
+      const badFilter = await request(ctx.app).get('/v1/service-messages?take=-1')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(badFilter.status).to.equal(400);
+      expect(badFilter.body.code).to.equal('INVALID_FILTER');
     });
 
     it('should replace all editable fields on PUT, clearing omitted optional fields and maintenance', async () => {
@@ -632,7 +664,7 @@ describe('ServiceMessageController', (): void => {
       const list = await request(ctx.app).get('/v1/service-messages')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(list.status).to.equal(200);
-      expect((list.body as MessageResponse[]).map((item) => item.id)).to.not.include(message.id);
+      expect((list.body.records as MessageResponse[]).map((item) => item.id)).to.not.include(message.id);
 
       const publicRes = await request(ctx.app).get('/v1/public/service-messages');
       expect(publicRes.status).to.equal(200);
@@ -763,7 +795,7 @@ describe('ServiceMessageController', (): void => {
         const list = await request(ctx.app).get('/v1/service-messages')
           .set('Authorization', `Bearer ${ctx.bacPmToken}`);
         expect(list.status).to.equal(200);
-        expect((list.body as MessageResponse[]).map((message) => message.id)).to.include(id);
+        expect((list.body.records as MessageResponse[]).map((message) => message.id)).to.include(id);
 
         const publicRes = await request(ctx.app).get('/v1/public/service-messages');
         expect(publicRes.status).to.equal(200);
@@ -936,7 +968,7 @@ describe('ServiceMessageController', (): void => {
       expectAuditChange(entry.changes, 'timeframeEnd', TIMEFRAME_END, '2999-07-02T00:00:00.000Z');
     });
 
-    it('should log an update even when no field changed', async () => {
+    it('should not write an audit log entry when no field changed', async () => {
       const message = await saveMessage({
         level: ServiceMessageLevel.Warning,
         titleEn: 'Unchanged title',
@@ -968,8 +1000,7 @@ describe('ServiceMessageController', (): void => {
           entityId: String(message.id),
         },
       });
-      expect(entries).to.have.length(1);
-      expect(entries[0].changes).to.be.null;
+      expect(entries).to.have.length(0);
     });
 
     it('should record a snapshot of a deleted message', async () => {

@@ -30,7 +30,8 @@ import {
   ServiceMessageResponse,
 } from '../controller/response/service-message-response';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { InvalidInputError } from '../errors';
+import { InvalidInputError, NotFoundError } from '../errors';
+import { PaginationParameters } from '../helpers/pagination';
 import User from '../entity/user/user';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -217,11 +218,18 @@ export default class ServiceMessageService extends WithManager {
   }
 
   /**
-   * Returns all service messages, including expired ones, newest first.
+   * Returns service messages, including expired ones, newest first.
+   * @param pagination - Optional `take` and `skip` bounds.
+   * @returns The matching service messages and the total count.
    */
-  public async getServiceMessages(): Promise<ServiceMessage[]> {
-    return this.manager.find(ServiceMessage, {
+  public async getServiceMessages(
+    pagination: PaginationParameters = {},
+  ): Promise<[ServiceMessage[], number]> {
+    const { take, skip } = pagination;
+    return this.manager.findAndCount(ServiceMessage, {
       order: { createdAt: 'DESC', id: 'DESC' },
+      take,
+      skip,
     });
   }
 
@@ -259,22 +267,21 @@ export default class ServiceMessageService extends WithManager {
   }
 
   /**
-   * Replaces all editable fields of an existing service message, together with the
-   * audit entry for it. The entry is always written; its changes are undefined when
-   * nothing differed.
+   * Replaces all editable fields of an existing service message, together with an
+   * audit entry when at least one field changed.
    * @param id - The id of the message to replace.
    * @param serviceMessageReq - The replacement fields; dates are ISO 8601 strings.
    * @param actor - The user recorded in the audit log.
-   * @returns The updated message, or `undefined` when it does not exist.
+   * @throws NotFoundError when the message does not exist.
    * @throws InvalidInputError when a field has an invalid value; the message names the field.
    */
   public async updateServiceMessage(
     id: number, serviceMessageReq: ServiceMessageRequest, actor: User,
-  ): Promise<ServiceMessage | undefined> {
+  ): Promise<ServiceMessage> {
     return runInTransaction(this.manager, async (manager) => {
       const existing = await manager.findOne(ServiceMessage, { where: { id } });
       if (!existing) {
-        return undefined;
+        throw new NotFoundError('Service message not found.');
       }
 
       const normalized = ServiceMessageService.asServiceMessage(serviceMessageReq);
@@ -291,12 +298,15 @@ export default class ServiceMessageService extends WithManager {
       existing.timeframeEnd = normalized.timeframeEnd;
 
       const saved = await manager.save(ServiceMessage, existing);
-      await new AuditService(manager).log(actor, {
-        action: AuditAction.SERVICE_MESSAGE_UPDATE,
-        entityType: AuditEntityType.SERVICE_MESSAGE,
-        entityId: id,
-        changes: AuditService.diff(before, ServiceMessageService.auditedFields(saved)),
-      });
+      const changes = AuditService.diff(before, ServiceMessageService.auditedFields(saved));
+      if (changes) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.SERVICE_MESSAGE_UPDATE,
+          entityType: AuditEntityType.SERVICE_MESSAGE,
+          entityId: id,
+          changes,
+        });
+      }
       return saved;
     });
   }
@@ -306,13 +316,13 @@ export default class ServiceMessageService extends WithManager {
    * holding a snapshot of the deleted fields.
    * @param id - The id of the message to delete.
    * @param actor - The user recorded in the audit log.
-   * @returns The deleted message, or `undefined` when it does not exist.
+   * @throws NotFoundError when the message does not exist.
    */
-  public async deleteServiceMessage(id: number, actor: User): Promise<ServiceMessage | undefined> {
+  public async deleteServiceMessage(id: number, actor: User): Promise<ServiceMessage> {
     return runInTransaction(this.manager, async (manager) => {
       const existing = await manager.findOne(ServiceMessage, { where: { id } });
       if (!existing) {
-        return undefined;
+        throw new NotFoundError('Service message not found.');
       }
 
       await manager.delete(ServiceMessage, id);

@@ -24,6 +24,7 @@
 
 import BaseResponse from './base-response';
 import { ServiceMessageLevel } from '../../entity/service-message';
+import { PaginationResult } from '../../helpers/pagination';
 
 /**
  * API Response for the `service message` entity. Optional Dutch and timeframe
@@ -76,4 +77,15 @@ export interface PublicServiceMessageResponse {
   timeframeStart?: string;
   timeframeEnd?: string;
   maintenance: boolean;
+}
+
+/**
+ * Paginated API Response for the `service message` entity.
+ * @typedef {object} PaginatedServiceMessageResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<ServiceMessageResponse>} records.required - Returned service messages
+ */
+export interface PaginatedServiceMessageResponse {
+  _pagination: PaginationResult;
+  records: ServiceMessageResponse[];
 }

@@ -27,9 +27,12 @@ import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
+import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import ServiceMessageRequest from './request/service-message-request';
+import serviceMessageRequestSpec from './request/validators/service-message-request-spec';
 import ServiceMessageService from '../service/service-message-service';
-import { InvalidInputError } from '../errors';
+import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { InvalidInputError, NotFoundError } from '../errors';
 import {
   InternalServerErrorResponse,
   ServiceMessageErrorResponse,
@@ -42,6 +45,7 @@ export default class ServiceMessageController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
+    globalAsyncValidatorRegistry.register('ServiceMessageRequest', serviceMessageRequestSpec);
   }
 
   /**
@@ -56,6 +60,7 @@ export default class ServiceMessageController extends BaseController {
           restrictions: { availableDuringMaintenance: true },
         },
         POST: {
+          body: { modelName: 'ServiceMessageRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'ServiceMessage', ['*']),
           handler: this.createServiceMessage.bind(this),
           restrictions: { availableDuringMaintenance: true },
@@ -63,6 +68,7 @@ export default class ServiceMessageController extends BaseController {
       },
       '/:id(\\d+)': {
         PUT: {
+          body: { modelName: 'ServiceMessageRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ServiceMessage', ['*']),
           handler: this.updateServiceMessage.bind(this),
           restrictions: { availableDuringMaintenance: true },
@@ -78,19 +84,39 @@ export default class ServiceMessageController extends BaseController {
 
   /**
    * GET /service-messages
-   * @summary Returns all service messages, newest first
+   * @summary Returns service messages, newest first
    * @operationId getAllServiceMessages
    * @tags serviceMessages - Operations of the service message controller
    * @security JWT
-   * @return {Array<ServiceMessageResponse>} 200 - All service messages, including expired ones, newest first
+   * @param {integer} take.query - How many service messages the endpoint should return
+   * @param {integer} skip.query - How many service messages should be skipped (for pagination)
+   * @return {PaginatedServiceMessageResponse} 200 - Service messages, including expired ones, newest first
+   * @return {ServiceMessageErrorResponse} 400 - Invalid pagination parameter (`INVALID_FILTER`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllServiceMessages(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('service_message.list');
 
+    let take: number;
+    let skip: number;
     try {
-      const serviceMessages = await new ServiceMessageService().getServiceMessages();
-      res.json(serviceMessages.map(ServiceMessageService.asServiceMessageResponse));
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<ServiceMessageErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
+    try {
+      const [serviceMessages, count] = await new ServiceMessageService().getServiceMessages({ take, skip });
+      res.json(toResponse(
+        serviceMessages.map(ServiceMessageService.asServiceMessageResponse),
+        count,
+        { take, skip },
+      ));
     } catch (error) {
       this.logger.error('service_message.list.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -105,7 +131,9 @@ export default class ServiceMessageController extends BaseController {
    * @security JWT
    * @param {ServiceMessageRequest} request.body.required - The service message to create
    * @return {ServiceMessageResponse} 201 - The created service message
-   * @return {ServiceMessageErrorResponse} 400 - Validation error (`INVALID_SERVICE_MESSAGE`)
+   * @return {ValidationResponse|ServiceMessageErrorResponse} 400 - Validation error (`VALIDATION_ERROR`, `INVALID_SERVICE_MESSAGE`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createServiceMessage(req: RequestWithToken, res: Response): Promise<void> {
@@ -134,7 +162,9 @@ export default class ServiceMessageController extends BaseController {
    * @param {integer} id.path.required - The id of the service message
    * @param {ServiceMessageRequest} request.body.required - The replacement fields
    * @return {ServiceMessageResponse} 200 - The updated service message
-   * @return {ServiceMessageErrorResponse} 400 - Validation error (`INVALID_SERVICE_MESSAGE`)
+   * @return {ValidationResponse|ServiceMessageErrorResponse} 400 - Validation error (`VALIDATION_ERROR`, `INVALID_SERVICE_MESSAGE`)
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {ServiceMessageErrorResponse} 404 - Service message not found (`SERVICE_MESSAGE_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -145,12 +175,12 @@ export default class ServiceMessageController extends BaseController {
 
     try {
       const serviceMessage = await new ServiceMessageService().updateServiceMessage(id, body, req.token.user);
-      if (!serviceMessage) {
-        sendError<ServiceMessageErrorResponse>(res, 404, 'SERVICE_MESSAGE_NOT_FOUND', 'Service message not found.');
-        return;
-      }
       res.status(200).json(ServiceMessageService.asServiceMessageResponse(serviceMessage));
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<ServiceMessageErrorResponse>(res, 404, 'SERVICE_MESSAGE_NOT_FOUND', error.message);
+        return;
+      }
       if (error instanceof InvalidInputError) {
         sendError<ServiceMessageErrorResponse>(res, 400, 'INVALID_SERVICE_MESSAGE', error.message);
         return;
@@ -168,6 +198,8 @@ export default class ServiceMessageController extends BaseController {
    * @security JWT
    * @param {integer} id.path.required - The id of the service message
    * @return 204 - Success
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
    * @return {ServiceMessageErrorResponse} 404 - Service message not found (`SERVICE_MESSAGE_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -176,13 +208,13 @@ export default class ServiceMessageController extends BaseController {
     this.logger.trace('service_message.delete', { id });
 
     try {
-      const deleted = await new ServiceMessageService().deleteServiceMessage(id, req.token.user);
-      if (!deleted) {
-        sendError<ServiceMessageErrorResponse>(res, 404, 'SERVICE_MESSAGE_NOT_FOUND', 'Service message not found.');
-        return;
-      }
+      await new ServiceMessageService().deleteServiceMessage(id, req.token.user);
       res.status(204).send();
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<ServiceMessageErrorResponse>(res, 404, 'SERVICE_MESSAGE_NOT_FOUND', error.message);
+        return;
+      }
       this.logger.error('service_message.delete.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
