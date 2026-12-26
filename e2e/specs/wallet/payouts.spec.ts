@@ -119,7 +119,7 @@ test.describe('wallet/payouts', () => {
     await expect(scenario.arrangePosPurchase({ posId, buyerEmail: anna.email })).rejects.toThrow();
     expect(await api(token, 'POST', '/stripe/deposits', { amount: euros(2000) })).toMatchObject({
       status: 409,
-      code: 'USER_INACTIVE',
+      code: 'PAYOUT_REQUEST_OPEN',
     });
 
     expect((await deny(id)).status).toBe(200);

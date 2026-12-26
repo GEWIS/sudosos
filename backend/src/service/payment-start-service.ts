@@ -26,7 +26,7 @@ import { Dinero } from 'dinero.js';
 import WithManager from '../database/with-manager';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import User from '../entity/user/user';
-import { UserInactiveError } from '../errors';
+import { PayoutBlocksPaymentError, UserInactiveError } from '../errors';
 import { isPaymentIntentPayable, isPaymentIntentProcessing } from '../helpers/payment-intent-state';
 import BalanceService from './balance-service';
 import PayoutRequestService from './payout-request-service';
@@ -58,12 +58,13 @@ export default class PaymentStartService extends WithManager {
    * @param resolvedIntentIds - Abandoned intents that can no longer be paid at Stripe. Any other
    *   one refuses the payment. Leave it out when the caller can still cancel the returned intents.
    * @returns The abandoned checkouts of an inactive account. Always empty for an active one.
-   * @throws UserInactiveError when the payment may not start.
+   * @throws PayoutBlocksPaymentError when a payout request of the account waits for a decision.
+   * @throws UserInactiveError when the payment may not start for another reason.
    */
   public async assertMayStart(
     userId: number, amount: Dinero, ownIntentIds: number[] = [], resolvedIntentIds?: number[],
   ): Promise<StripePaymentIntent[]> {
-    if (await new PayoutRequestService(this.manager).hasOpenPayoutRequest(userId)) throw new UserInactiveError();
+    if (await new PayoutRequestService(this.manager).hasOpenPayoutRequest(userId)) throw new PayoutBlocksPaymentError();
 
     const user = await this.manager.findOne(User, UserService.getOptions({
       id: userId, allowDeleted: true, allowPos: true,

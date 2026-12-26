@@ -26,12 +26,25 @@ import { ConflictError } from './conflict-error';
 
 /**
  * Thrown when a payment to an account may not start, because the account is inactive and the
- * payment does not pay off its exact debt, or because a payout request is waiting. The message
- * reaches anyone who has the payment link, so it does not say which of the two it is.
+ * payment does not pay off its exact debt, or because a payout request is waiting
+ * ({@link PayoutBlocksPaymentError}). The message reaches anyone who has the payment link, so it
+ * does not say which of the two it is.
  */
 export class UserInactiveError extends ConflictError {
   public constructor() {
     super('This account can only pay off its exact debt, while no other payment is open and no payout is requested.');
     this.name = 'UserInactiveError';
+  }
+}
+
+/**
+ * Thrown when a payment to an account may not start because a payout request of it is waiting. It
+ * keeps the message of {@link UserInactiveError}, so payment links do not reveal the request. Only
+ * tell the owner of the account.
+ */
+export class PayoutBlocksPaymentError extends UserInactiveError {
+  public constructor() {
+    super();
+    this.name = 'PayoutBlocksPaymentError';
   }
 }

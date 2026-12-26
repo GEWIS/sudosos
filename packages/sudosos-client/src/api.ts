@@ -2666,7 +2666,7 @@ export type Deposit400Response = StripeDepositLimitResponse | ValidationResponse
  * @type Deposit409Response
  * @export
  */
-export type Deposit409Response = IdempotencyKeyErrorResponse | UserInactiveErrorResponse;
+export type Deposit409Response = IdempotencyKeyErrorResponse | PayoutRequestOpenErrorResponse | UserInactiveErrorResponse;
 
 /**
  * 
@@ -5189,6 +5189,32 @@ export const PayoutRequestErrorResponseCodeEnum = {
 } as const;
 
 export type PayoutRequestErrorResponseCodeEnum = typeof PayoutRequestErrorResponseCodeEnum[keyof typeof PayoutRequestErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
+ * @interface PayoutRequestOpenErrorResponse
+ */
+export interface PayoutRequestOpenErrorResponse {
+    /**
+     * A payout request of the account waits for a decision, so no payment to it can start
+     * @type {string}
+     * @memberof PayoutRequestOpenErrorResponse
+     */
+    'code': PayoutRequestOpenErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof PayoutRequestOpenErrorResponse
+     */
+    'message': string;
+}
+
+export const PayoutRequestOpenErrorResponseCodeEnum = {
+    PayoutRequestOpen: 'PAYOUT_REQUEST_OPEN'
+} as const;
+
+export type PayoutRequestOpenErrorResponseCodeEnum = typeof PayoutRequestOpenErrorResponseCodeEnum[keyof typeof PayoutRequestOpenErrorResponseCodeEnum];
 
 /**
  * 
@@ -9266,7 +9292,7 @@ export interface UserFineGroupResponse {
  */
 export interface UserInactiveErrorResponse {
     /**
-     * A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+     * A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time
      * @type {string}
      * @memberof UserInactiveErrorResponse
      */

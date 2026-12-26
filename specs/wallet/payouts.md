@@ -266,7 +266,7 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
   - `POST /v1/payout-requests/:id/approve` takes `{ amount }`, the amount the treasurer saw.
   - `closeAccount` is in the response, so the Backoffice can show it.
   - New codes on payout requests: `409 OPEN_REQUEST_EXISTS`, `409 AMOUNT_CHANGED`, `409 DEPOSIT_PENDING` and `400 CLOSE_ACCOUNT_NOT_ALLOWED`. A missing or invalid `amount` on approve answers `400 INVALID_AMOUNT`.
-  - New codes elsewhere: `409 PAYOUT_REQUEST_OPEN` when accepting terms or making an account active while a request waits, and `409 USER_INACTIVE` when starting a payment that `N8` does not allow.
+  - New codes elsewhere: `409 PAYOUT_REQUEST_OPEN` when accepting terms, making an account active or starting a top-up while a request waits, and `409 USER_INACTIVE` when starting a payment that `N8` does not allow.
 - **Domain wrapper (`packages/api/src/domains/payout-requests.ts`, exists):**
   - Add `useOwnPayoutRequests(userId, { page })` and `useOwnOpenPayoutRequest(userId)` (`status: ['CREATED']`, `take: 1`) with `staleTime: 0`. The second one decides the card and `/tos`, because the waiting request may not be on the current page of the list.
   - Add `getUsersPayoutRequests` to the three lists of query ids that mutations refresh.
