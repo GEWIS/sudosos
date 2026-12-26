@@ -9,8 +9,6 @@
     "saving": "Opslaan...",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
-    "previous": "Vorige",
-    "next": "Volgende",
     "close": "Sluiten",
     "waiveFines": "Boetes kwijtschelden",
     "deleteAccount": "Account verwijderen",
@@ -57,12 +55,9 @@
     "email": "E-mail",
     "status": "Status",
     "expiry": "Verloopdatum",
-    "empty": "Geen accounts gevonden voor de huidige filters.",
+    "empty": "Nog geen accounts.",
+    "noMatches": "Geen accounts gevonden voor de huidige filters.",
     "loadError": "Kan accounts niet laden. Controleer je verbinding en probeer opnieuw.",
-    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} accounts)",
-    "pageSize": "Rijen per pagina",
-    "paginationNav": "Pagina's",
-    "goToPage": "Pagina {{page}}",
     "createOnlyTitle": "Account aanmaken",
     "createOnlyBody": "Je account mag nieuwe accounts aanmaken, maar heeft geen rechten om bestaande accounts te bekijken."
   },
@@ -207,8 +202,7 @@
     "monthLabel": "Maand",
     "monthAll": "Alle periodes",
     "empty": "Geen financiele activiteit gevonden voor dit account.",
-    "loadError": "Kan financiele historie niet laden.",
-    "pageSummary": "Pagina {{page}} van {{totalPages}}"
+    "loadError": "Kan financiele historie niet laden."
   },
   "members": {
     "title": "Orgaanleden",

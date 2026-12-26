@@ -5,6 +5,7 @@ import { Plus, Search } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { createFeatureRouteApi } from '../../../route-trees';
 import { CreateRoleDialog } from '../components/CreateRoleDialog';
 import { RolesTable, type RolesTableState } from '../components/RolesTable';
@@ -39,6 +40,7 @@ export function RolesListContent({
 }: RolesListContentProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const id = useId();
+  const hasQuery = query.trim() !== '';
 
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1" data-viewport-fit="">
@@ -56,27 +58,42 @@ export function RolesListContent({
       />
 
       <Card className="shrink-0" data-testid="roles-filter-card">
-        <CardContent className="flex flex-col gap-1.5 p-4">
-          <Label htmlFor={`${id}-filter`}>{t('list.filterLabel')}</Label>
-          <div className="relative max-w-md">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              className="pl-9"
-              id={`${id}-filter`}
-              onChange={(event) => onQueryChange(event.target.value)}
-              type="search"
-              value={query}
-            />
+        <CardContent className="p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex w-full flex-col gap-1.5 sm:max-w-md">
+              <Label htmlFor={`${id}-filter`}>{t('list.filterLabel')}</Label>
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  className="pl-9"
+                  id={`${id}-filter`}
+                  onChange={(event) => onQueryChange(event.target.value)}
+                  type="search"
+                  value={query}
+                />
+              </div>
+            </div>
+
+            <div className="flex h-10 items-center justify-end">
+              <ClearFiltersButton
+                disabled={!hasQuery}
+                onClick={() => onQueryChange('')}
+              >
+                {t('list.clearFilters')}
+              </ClearFiltersButton>
+            </div>
           </div>
         </CardContent>
       </Card>
 
       <RolesTable
+        onClearQuery={() => onQueryChange('')}
         onRetry={onRetry}
         onSelectRole={onSelectRole}
+        query={query}
         roles={filterRoles(roles, query)}
         state={state}
       />

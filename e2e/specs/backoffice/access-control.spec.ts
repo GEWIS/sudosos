@@ -804,6 +804,7 @@ test.describe('backoffice/access-control', () => {
     await expect(driver.roleRow('Super admin')).toHaveCount(0);
     const loadingHeadingBox = await driver.listHeading().boundingBox();
     const loadingTableBox = await driver.rolesTable().boundingBox();
+    const loadingRowBox = await driver.rolesTable().getByRole('row').nth(1).boundingBox();
 
     heldList.release();
     await openingList;
@@ -811,6 +812,7 @@ test.describe('backoffice/access-control', () => {
     await expect(driver.loadingStatus()).toHaveCount(0);
     expectSteady(loadingHeadingBox, await driver.listHeading().boundingBox(), ['x', 'y', 'width', 'height']);
     expectSteady(loadingTableBox, await driver.rolesTable().boundingBox(), ['x', 'y', 'width']);
+    expectSteady(loadingRowBox, await driver.rolesTable().getByRole('row').nth(1).boundingBox(), ['height']);
     await heldList.dispose();
 
     const heldRole = await driver.holdRoleReads();

@@ -312,7 +312,7 @@ describe('RoleDetailView role contents', () => {
 
     expect(selectedTab()).toBe('People');
     expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading people');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading...');
   });
 
   it('says which AD group decides who has the role', async () => {

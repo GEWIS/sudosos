@@ -237,8 +237,9 @@ describe('UsersDirectoryContent', () => {
     expect(header?.querySelector('h1')?.textContent).toBe('Users');
     expect(header?.querySelector('p')).toBeNull();
 
-    const loadingTable = host.querySelector('[data-testid="users-loading-table"]');
-    expect(loadingTable?.getAttribute('aria-busy')).toBe('true');
+    const directoryCard = host.querySelector('[data-testid="users-directory-card"]');
+    expect(directoryCard?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-testid="users-directory-card-loading"]')).not.toBeNull();
     const headers = [...host.querySelectorAll('th')].map((th) => th.textContent);
     expect(headers).toEqual(['Name', 'Type', 'GEWIS ID', 'Email', 'Status', 'Expiry']);
     expect(host.querySelectorAll('tbody tr').length).toBe(8);
@@ -499,7 +500,10 @@ describe('UsersDirectoryContent', () => {
 
     expect(host.textContent).toContain('No accounts match the current filters.');
     expect(
-      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters'),
+      [
+        ...(host.querySelector('[data-testid="users-filters-card"]')?.querySelectorAll('button') ??
+          []),
+      ].find((b) => b.textContent === 'Clear filters'),
     ).toBeDefined();
 
     selectOptionByLabel('Type', 'All types', host);
@@ -572,7 +576,7 @@ describe('UsersDirectoryContent', () => {
         users={[]}
       />,
     );
-    expect(host.textContent).toContain('No accounts match the current filters.');
+    expect(host.textContent).toContain('No accounts yet.');
     expect(
       [...host.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters')?.disabled,
     ).toBe(true);
@@ -1038,7 +1042,7 @@ describe('UsersDirectoryView', () => {
       refetch: mocks.refetch,
     });
     render(<UsersDirectoryView />);
-    expect(host.querySelector('[data-testid="users-loading-table"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="users-directory-card-loading"]')).not.toBeNull();
 
     mocks.usersList.mockReturnValueOnce({
       isPending: false,
@@ -1048,7 +1052,7 @@ describe('UsersDirectoryView', () => {
       refetch: mocks.refetch,
     });
     render(<UsersDirectoryView />);
-    expect(host.querySelector('[data-testid="users-error-state"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="users-directory-card-error"]')).not.toBeNull();
     const retryBtn = [...host.querySelectorAll('button')].find(
       (b) => b.textContent === 'Try again',
     );

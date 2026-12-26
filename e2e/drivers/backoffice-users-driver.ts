@@ -133,7 +133,9 @@ export class BackofficeUsersDriver extends BackofficeDriver {
   }
 
   public clearFiltersButton(): Locator {
-    return this.button('Clear filters');
+    return this.usersPage
+      .getByTestId('users-filters-card')
+      .getByRole('button', { name: 'Clear filters', exact: true });
   }
 
   public newAccountButton(): Locator {
@@ -179,7 +181,7 @@ export class BackofficeUsersDriver extends BackofficeDriver {
   }
 
   public loadingTable(): Locator {
-    return this.usersPage.getByTestId('users-loading-table');
+    return this.usersPage.getByTestId('users-directory-card-loading');
   }
 
   public directoryTable(): Locator {

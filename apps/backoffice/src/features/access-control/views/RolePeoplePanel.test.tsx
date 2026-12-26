@@ -180,7 +180,7 @@ async function renderPanel({ role = TREASURER, initialPage = 1, usedByCashiers =
   });
   await vi.waitFor(() => {
     expect(host.textContent).toContain('Only direct assignments are listed.');
-    expect(host.textContent).not.toContain('Loading people');
+    expect(host.textContent).not.toContain('Loading...');
   });
 }
 
@@ -303,7 +303,7 @@ describe('RolePeoplePanel list', () => {
     await renderPanel({ initialPage: 9 });
 
     await vi.waitFor(() => expect(host.textContent).toContain('Anna de Vries'));
-    expect(host.textContent).toContain('Page 2 of 2 (21 people)');
+    expect(host.textContent).toContain('Page 2 of 2 (21 total)');
     await click(findButton('Previous', host));
     expect(onPageChange).toHaveBeenCalledExactlyOnceWith(1);
   });
@@ -546,7 +546,7 @@ describe('RolePeoplePanel remove', () => {
     await click(findButton('Remove', dialog() ?? undefined));
 
     await vi.waitFor(() => expect(onPageChange).toHaveBeenCalledExactlyOnceWith(1));
-    await vi.waitFor(() => expect(host.textContent).toContain('Page 1 of 1 (20 people)'));
+    await vi.waitFor(() => expect(host.textContent).toContain('Page 1 of 1 (20 total)'));
     expect(host.textContent).toContain('Brammetje');
   });
 

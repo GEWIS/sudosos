@@ -77,6 +77,7 @@ export function RolePeoplePanel({
     PICKER_ATTRIBUTES.every((attribute) => can('get', 'all', 'User', attribute));
   const records = people.data?.records ?? [];
   const state: RolePeopleState = people.data ? 'loaded' : people.isError ? 'error' : 'loading';
+  const canRemoveAny = can('delete', ['own', 'organ', 'all'], 'Roles', '*');
 
   function refetchAfterConflict(error: unknown) {
     if (personChangeError(error) !== 'changed-concurrently') return;
@@ -135,6 +136,7 @@ export function RolePeoplePanel({
         canAssign={canAssign}
         canOpenUsers={canOpenUsers(can)}
         canRemove={(target) => can('delete', sessionRelationTo(token, target.id), 'Roles', '*')}
+        canRemoveAny={canRemoveAny}
         lacksGrants={grantsSessionLacks(rows, can).length > 0}
         onAssign={() => {
           assignRole.reset();
