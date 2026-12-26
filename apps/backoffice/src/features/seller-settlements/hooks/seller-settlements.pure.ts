@@ -1,6 +1,5 @@
 import {
   ApiError,
-  SELLER_PAYOUTS_PAGE_SIZE,
   type CanCheck,
   type SalesDayResponse,
   type SellerPayoutErrorCode,
@@ -8,8 +7,12 @@ import {
   type SellerPayoutsListParams,
 } from '@sudosos/api';
 import { getApiErrorCode } from '../../../lib/api-error.pure';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
-export const SELLER_SETTLEMENT_PAGE_SIZES = [20, 50, 100] as const;
 export const REFERENCE_MAX_LENGTH = 240;
 
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -38,7 +41,7 @@ export interface SellerSettlementsSearch {
   from: string;
   till: string;
   page: number;
-  pageSize: number;
+  pageSize: TablePageSize;
 }
 
 export type SettlementDetailTab = 'overview' | 'sales';
@@ -353,12 +356,7 @@ export function parseSellerSettlementsSearch(raw: Record<string, unknown>): Sell
   const from = typeof raw.from === 'string' && isDay(raw.from) ? raw.from : '';
   const till = typeof raw.till === 'string' && isDay(raw.till) ? raw.till : '';
   const page = parsePositiveInt(raw.page) ?? 1;
-  const parsedPageSize = parsePositiveInt(raw.pageSize);
-  const pageSize =
-    parsedPageSize &&
-    (SELLER_SETTLEMENT_PAGE_SIZES as readonly number[]).includes(parsedPageSize)
-      ? parsedPageSize
-      : SELLER_PAYOUTS_PAGE_SIZE;
+  const pageSize = parseTablePageSize(raw.pageSize);
 
   return {
     tab,
@@ -383,7 +381,7 @@ export function toSellerSettlementsSearchParams(
     from: search.from || undefined,
     till: search.till || undefined,
     page: search.page > 1 ? search.page : undefined,
-    pageSize: search.pageSize !== SELLER_PAYOUTS_PAGE_SIZE ? search.pageSize : undefined,
+    pageSize: search.pageSize !== DEFAULT_TABLE_PAGE_SIZE ? search.pageSize : undefined,
   };
 }
 

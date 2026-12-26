@@ -9,6 +9,11 @@ import {
 import { z } from 'zod';
 import { getApiErrorCode } from '../../../lib/api-error.pure';
 import { billingAddressShape } from '../../../lib/billing-address.pure';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export const USER_DIRECTORY_TYPES = [
   'MEMBER',
@@ -28,10 +33,6 @@ export type CreateAccountType = (typeof CREATE_ACCOUNT_TYPES)[number];
 
 export const LOCAL_USER_TYPES: ReadonlySet<string> = new Set(['LOCAL_USER', 'LOCAL_ADMIN']);
 
-export const USER_PAGE_SIZES = [20, 50, 100] as const;
-
-export type UserPageSize = (typeof USER_PAGE_SIZES)[number];
-
 export type UserStatusFilter = 'all' | 'active' | 'inactive';
 export type UserAgeFilter = 'all' | 'true' | 'false';
 export type UserDetailTab = 'overview' | 'ledger' | 'members' | 'access' | 'invoicing';
@@ -43,7 +44,7 @@ export interface UsersDirectorySearch {
   ofAge: UserAgeFilter;
   deleted: boolean;
   page: number;
-  pageSize: UserPageSize;
+  pageSize: TablePageSize;
 }
 
 export interface UserDetailSearch {
@@ -131,13 +132,6 @@ function parsePositiveInt(value: unknown, fallback: number): number {
   return fallback;
 }
 
-function parsePageSize(value: unknown): UserPageSize {
-  const parsed = parsePositiveInt(value, 20);
-  return (USER_PAGE_SIZES as readonly number[]).includes(parsed)
-    ? (parsed as UserPageSize)
-    : 20;
-}
-
 export function parseUsersSearch(raw: Record<string, unknown>): UsersDirectorySearch {
   const q = typeof raw.q === 'string' ? raw.q : '';
   const type = isDirectoryType(raw.type) ? raw.type : '';
@@ -147,7 +141,7 @@ export function parseUsersSearch(raw: Record<string, unknown>): UsersDirectorySe
     raw.ofAge === 'true' || raw.ofAge === 'false' ? raw.ofAge : 'all';
   const deleted = raw.deleted === true || raw.deleted === 'true';
   const page = parsePositiveInt(raw.page, 1);
-  const pageSize = parsePageSize(raw.pageSize);
+  const pageSize = parseTablePageSize(raw.pageSize);
   return { q, type, status, ofAge, deleted, page, pageSize };
 }
 
@@ -161,7 +155,7 @@ export function toUsersSearchParams(
     ofAge: search.ofAge === 'all' ? undefined : search.ofAge,
     deleted: search.deleted ? 'true' : undefined,
     page: search.page > 1 ? String(search.page) : undefined,
-    pageSize: search.pageSize === 20 ? undefined : String(search.pageSize),
+    pageSize: search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize),
   };
 }
 

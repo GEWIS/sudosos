@@ -1,11 +1,12 @@
 import type { InvoicesListParams, InvoiceState } from '@sudosos/api';
 import { dayStartIso, isDay, tillDayToExclusiveIso } from './days.pure';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 const INVOICE_STATES: readonly InvoiceState[] = ['CREATED', 'SENT', 'PAID', 'DELETED'];
-const PAGE_SIZES = [20, 50, 100] as const;
-
-type InvoicesPageSize = (typeof PAGE_SIZES)[number];
-
 export type InvoicesDirectoryTab = 'all' | 'todo';
 
 export interface InvoicesSearch {
@@ -16,7 +17,7 @@ export interface InvoicesSearch {
   from: string;
   till: string;
   page: number;
-  pageSize: InvoicesPageSize;
+  pageSize: TablePageSize;
 }
 
 export type InvoiceCreateFrom = 'todo';
@@ -44,7 +45,6 @@ function parseDay(value: unknown): string {
 }
 
 export function parseInvoicesSearch(raw: Record<string, unknown>): InvoicesSearch {
-  const pageSize = parsePositiveInt(raw.pageSize);
   return {
     tab: raw.tab === 'todo' ? 'todo' : 'all',
     q: typeof raw.q === 'string' ? raw.q : '',
@@ -53,7 +53,7 @@ export function parseInvoicesSearch(raw: Record<string, unknown>): InvoicesSearc
     from: parseDay(raw.from),
     till: parseDay(raw.till),
     page: parsePositiveInt(raw.page) ?? 1,
-    pageSize: PAGE_SIZES.find((size) => size === pageSize) ?? 20,
+    pageSize: parseTablePageSize(raw.pageSize),
   };
 }
 
@@ -68,7 +68,7 @@ export function toInvoicesSearchParams(
     from: search.from || undefined,
     till: search.till || undefined,
     page: search.page > 1 ? String(search.page) : undefined,
-    pageSize: search.pageSize === 20 ? undefined : String(search.pageSize),
+    pageSize: search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize),
   };
 }
 

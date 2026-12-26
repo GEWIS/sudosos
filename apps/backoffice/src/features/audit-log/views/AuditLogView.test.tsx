@@ -200,8 +200,8 @@ describe('audit log', () => {
     respond = (url) =>
       url.pathname.endsWith('/audit-logs') && Number(url.searchParams.get('skip')) >= 64 ? page([], 64) : undefined;
     const router = await render('/audit-log?page=9');
-    await vi.waitFor(() => expect(router.state.location.search).toEqual({ page: '3' }));
-    await seen('Page 3 of 3 (64 entries)');
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({ page: '4' }));
+    await seen('Page 4 of 4 (64 total)');
   });
 
   it('offers a retry when the log cannot be loaded', async () => {

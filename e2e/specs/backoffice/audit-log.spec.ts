@@ -117,12 +117,12 @@ test.describe('backoffice/audit-log', () => {
     await expect(driver.heading('Audit log', { level: 1 })).toBeVisible();
     await driver.selectPeriod(MARCH.since, MARCH.until);
     await expect(driver.entryCount(30)).toBeVisible();
-    await expect(driver.rows()).toHaveCount(25);
+    await expect(driver.rows()).toHaveCount(20);
     expect(log.queries.at(-1)!.get('fromDate')).toBe(MARCH_START);
     expect(log.queries.at(-1)!.get('tillDate')).toBe(APRIL_START);
 
     await driver.button('Go to page 2').click();
-    await expect(driver.rows()).toHaveCount(5);
+    await expect(driver.rows()).toHaveCount(10);
     await expect(driver.row('Updated product')).toContainText('Piet Pietersen');
 
     await driver.chooseInMenu('Kinds', ['Product']);
@@ -192,7 +192,7 @@ test.describe('backoffice/audit-log', () => {
 
     const driver = new BackofficeAuditLogDriver(page);
     const token = await driver.signInMock(reader.id, `/backoffice/audit-log${MARCH_QUERY}`);
-    await expect(driver.rows()).toHaveCount(25);
+    await expect(driver.rows()).toHaveCount(20);
     const people = driver.recordQueries('/users');
     const log = driver.recordQueries('/audit-logs');
 
@@ -323,7 +323,7 @@ test.describe('backoffice/audit-log', () => {
 
     await driver.button('Clear filters').click();
     await expect(driver.changedBy()).toHaveText('Everyone');
-    await expect(driver.rows()).toHaveCount(25);
+    await expect(driver.rows()).toHaveCount(20);
     expect(driver.searchParams()).toEqual({});
     expect([...log.queries.at(-1)!.keys()].sort()).toEqual(['skip', 'take']);
     const times = await driver.rows().locator('td:first-child time').evaluateAll((elements) =>

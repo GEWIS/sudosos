@@ -289,7 +289,7 @@ describe('InvoicesDirectoryView', () => {
       '€\u00a0123,45',
     ]);
     expect(host.querySelector('a[href="/backoffice/invoices/7"]')?.getAttribute('title')).toBe('INV-7');
-    expect(host.textContent).toContain('Page 1 of 3 (45 invoices)');
+    expect(host.textContent).toContain('Page 1 of 3 (45 total)');
   });
 
   it('sends search, state and dates to the URL and the request, with till as the next day', () => {
@@ -545,16 +545,6 @@ describe('InvoicesDirectoryView', () => {
     mocks.user.mockReturnValue({ data: DELETED_USER });
     render();
     expect(control('Recipient').value).toBe('Adam Gone');
-  });
-
-  it('counts a single invoice in the singular in both languages', async () => {
-    mocks.invoicesList.mockReturnValue(listResult([INVOICES[0]!]));
-    render();
-    expect(host.textContent).toContain('Page 1 of 1 (1 invoice)');
-
-    await act(() => i18n.changeLanguage('nl'));
-    expect(host.textContent).toContain('Pagina 1 van 1 (1 factuur)');
-    await act(() => i18n.changeLanguage('en'));
   });
 
   it('falls back to the applied day when an implausible one is left behind', () => {

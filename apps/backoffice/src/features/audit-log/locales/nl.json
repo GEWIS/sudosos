@@ -7,9 +7,7 @@
   },
   "actions": {
     "retry": "Opnieuw proberen",
-    "clearFilters": "Filters wissen",
-    "previous": "Vorige",
-    "next": "Volgende"
+    "clearFilters": "Filters wissen"
   },
   "filters": {
     "since": "Vanaf",
@@ -58,11 +56,7 @@
     "noMatchesTitle": "Geen vermeldingen bij deze filters",
     "noMatchesDescription": "Wis een filter of kies een langere periode.",
     "loadError": "De auditlog kon niet worden geladen.",
-    "refreshError": "De auditlog kon niet worden ververst.",
-    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} vermeldingen)",
-    "pageSize": "Rijen per pagina",
-    "paginationNav": "Pagina's van de auditlog",
-    "goToPage": "Ga naar pagina {{page}}"
+    "refreshError": "De auditlog kon niet worden ververst."
   },
   "entry": {
     "automatic": "Automatisch",

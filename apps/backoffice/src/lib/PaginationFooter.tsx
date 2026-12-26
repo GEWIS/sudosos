@@ -9,41 +9,33 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import { buildPaginationItems } from './pagination.pure';
+import { offeredPageSizes, parseTablePageSize, type TablePageSize } from './table-search.pure';
 
-export interface PaginationFooterLabels {
-  summary: string;
-  pageSize: string;
-  navigation: string;
-  previous: string;
-  next: string;
-  goToPage: (page: number) => string;
-}
-
-export interface PaginationFooterProps<TSize extends number> {
+export interface PaginationFooterProps {
   state: 'loading' | 'error' | 'loaded';
   page: number;
-  totalPages: number;
-  pageSize: TSize;
-  pageSizes: readonly TSize[];
-  labels: PaginationFooterLabels;
+  totalCount: number;
+  pageSize: number;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: TSize) => void;
+  onPageSizeChange?: (pageSize: TablePageSize) => void;
   'data-testid'?: string;
 }
 
-export function PaginationFooter<TSize extends number>({
+export function PaginationFooter({
   state,
   page,
-  totalPages,
+  totalCount,
   pageSize,
-  pageSizes,
-  labels,
   onPageChange,
   onPageSizeChange,
   'data-testid': testId,
-}: PaginationFooterProps<TSize>) {
+}: PaginationFooterProps) {
+  const { t } = useTranslation();
   const id = useId();
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const shownPage = Math.min(page, totalPages);
 
   return (
     <div
@@ -54,50 +46,56 @@ export function PaginationFooter<TSize extends number>({
         {state === 'loading' ? (
           <Skeleton className="h-5 w-48" />
         ) : (
-          <p className="text-sm tabular-nums text-muted-foreground">{labels.summary}</p>
+          <p className="text-sm tabular-nums text-muted-foreground">
+            {state === 'loaded'
+              ? t('table.pageSummary', { page: shownPage, totalPages, count: totalCount })
+              : null}
+          </p>
         )}
-        <div className="flex items-center gap-2">
-          <Label
-            className="text-sm font-normal whitespace-nowrap text-muted-foreground"
-            htmlFor={`${id}-page-size`}
-            id={`${id}-page-size-label`}
-          >
-            {labels.pageSize}
-          </Label>
-          <Select
-            onValueChange={(value) => onPageSizeChange(Number(value) as TSize)}
-            value={String(pageSize)}
-          >
-            <SelectTrigger
-              aria-labelledby={`${id}-page-size-label`}
-              className="h-8 w-[4.5rem] tabular-nums"
-              id={`${id}-page-size`}
+        {onPageSizeChange ? (
+          <div className="flex items-center gap-2">
+            <Label
+              className="text-sm font-normal whitespace-nowrap text-muted-foreground"
+              htmlFor={`${id}-page-size`}
+              id={`${id}-page-size-label`}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {pageSizes.map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+              {t('table.pageSize')}
+            </Label>
+            <Select
+              onValueChange={(value) => onPageSizeChange(parseTablePageSize(value))}
+              value={String(pageSize)}
+            >
+              <SelectTrigger
+                aria-labelledby={`${id}-page-size-label`}
+                className="h-8 w-[4.5rem] tabular-nums"
+                id={`${id}-page-size`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {offeredPageSizes(pageSize).map((size) => (
+                  <SelectItem key={size} value={String(size)}>
+                    {size}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
       </div>
-      <nav aria-label={labels.navigation} className="flex flex-wrap items-center gap-1.5">
+      <nav aria-label={t('table.navigation')} className="flex flex-wrap items-center gap-1.5">
         <Button
           className="tabular-nums hover:shadow-xs"
-          disabled={state !== 'loaded' || page <= 1}
-          onClick={() => onPageChange(page - 1)}
+          disabled={state !== 'loaded' || shownPage <= 1}
+          onClick={() => onPageChange(shownPage - 1)}
           size="sm"
           type="button"
           variant="outline"
         >
-          {labels.previous}
+          {t('table.previous')}
         </Button>
         {state === 'loaded' && totalPages > 1
-          ? buildPaginationItems(page, totalPages).map((item, index) =>
+          ? buildPaginationItems(shownPage, totalPages).map((item, index) =>
               item === 'ellipsis' ? (
                 <span
                   aria-hidden="true"
@@ -108,16 +106,16 @@ export function PaginationFooter<TSize extends number>({
                 </span>
               ) : (
                 <Button
-                  aria-current={item === page ? 'page' : undefined}
-                  aria-label={labels.goToPage(item)}
+                  aria-current={item === shownPage ? 'page' : undefined}
+                  aria-label={t('table.goToPage', { page: item })}
                   className="min-w-8 px-2 tabular-nums hover:shadow-xs"
                   key={item}
                   onClick={() => {
-                    if (item !== page) onPageChange(item);
+                    if (item !== shownPage) onPageChange(item);
                   }}
                   size="sm"
                   type="button"
-                  variant={item === page ? 'primary' : 'outline'}
+                  variant={item === shownPage ? 'primary' : 'outline'}
                 >
                   {item}
                 </Button>
@@ -126,13 +124,13 @@ export function PaginationFooter<TSize extends number>({
           : null}
         <Button
           className="tabular-nums hover:shadow-xs"
-          disabled={state !== 'loaded' || page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
+          disabled={state !== 'loaded' || shownPage >= totalPages}
+          onClick={() => onPageChange(shownPage + 1)}
           size="sm"
           type="button"
           variant="outline"
         >
-          {labels.next}
+          {t('table.next')}
         </Button>
       </nav>
     </div>

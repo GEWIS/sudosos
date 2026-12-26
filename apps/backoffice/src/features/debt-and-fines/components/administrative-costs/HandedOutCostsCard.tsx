@@ -94,7 +94,7 @@ export function HandedOutCostsCard({
           type="button"
           variant="outline"
         >
-          <Trash2 aria-hidden="true" className="size-3.5" />
+          <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
           {t('administrativeCosts.delete.action')}
         </Button>
       ),

@@ -1,15 +1,17 @@
 import type { DebtorUserType } from '@sudosos/api';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 import { DEBT_SCREEN_TABS, type DebtTab } from './access.pure';
 import { isDay, parseId } from './debt.pure';
 
-export const DEBT_PAGE_SIZES = [5, 10, 20, 50, 100] as const;
-export type DebtPageSize = (typeof DEBT_PAGE_SIZES)[number];
-const DEFAULT_PAGE_SIZE: DebtPageSize = 20;
 
 export interface DebtSearch {
   tab: DebtTab | undefined;
   page: number;
-  pageSize: DebtPageSize;
+  pageSize: TablePageSize;
   sort: string | undefined;
   type: DebtorUserType | undefined;
   hasFine: boolean;
@@ -30,11 +32,10 @@ const TAB_FILTERS: Partial<Record<DebtTab, readonly DebtFilter[]>> = {
 };
 
 export function parseDebtSearch(raw: Record<string, unknown>): DebtSearch {
-  const pageSize = parseId(raw.pageSize);
   return {
     tab: ALL_TABS.find((tab) => tab === raw.tab),
     page: parseId(raw.page) ?? 1,
-    pageSize: DEBT_PAGE_SIZES.find((size) => size === pageSize) ?? DEFAULT_PAGE_SIZE,
+    pageSize: parseTablePageSize(raw.pageSize),
     sort: typeof raw.sort === 'string' && /^-?[a-zA-Z]+$/.test(raw.sort) ? raw.sort : undefined,
     type: raw.type === 'MEMBER' || raw.type === 'LOCAL_USER' ? raw.type : undefined,
     hasFine: raw.hasFine === 'true',
@@ -65,7 +66,7 @@ export function toDebtSearchParams(search: DebtSearch): Record<string, string> {
   }
   if (search.sort !== undefined) params.sort = search.sort;
   if (search.page > 1) params.page = String(search.page);
-  if (search.pageSize !== DEFAULT_PAGE_SIZE) params.pageSize = String(search.pageSize);
+  if (search.pageSize !== DEFAULT_TABLE_PAGE_SIZE) params.pageSize = String(search.pageSize);
   return params;
 }
 

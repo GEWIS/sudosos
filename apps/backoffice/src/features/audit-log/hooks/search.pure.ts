@@ -1,13 +1,14 @@
 import type { AuditLogFilters } from '@sudosos/api';
 import { amsterdamDayOf, dateRangeBounds, parseLocalDate, shiftLocalDate } from '../../../lib/period.pure';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 import { actionsOfKinds, ALL_KINDS, type AuditAction, type AuditKind } from './kinds.pure';
 
 export const AUTHORS = ['people', 'automatic'] as const;
 export type Author = (typeof AUTHORS)[number];
-
-export const PAGE_SIZES = [10, 25, 50, 100] as const;
-export type PageSize = (typeof PAGE_SIZES)[number];
-const DEFAULT_PAGE_SIZE: PageSize = 25;
 
 const MAX_ENTITY_ID_LENGTH = 64;
 const MAX_PAGE = 1_000_000;
@@ -28,7 +29,7 @@ export interface AuditLogSearch {
   id?: string;
   open: readonly number[];
   page: number;
-  pageSize: PageSize;
+  pageSize: TablePageSize;
 }
 
 export const EMPTY_SEARCH: AuditLogSearch = {
@@ -36,7 +37,7 @@ export const EMPTY_SEARCH: AuditLogSearch = {
   actions: [],
   open: [],
   page: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
+  pageSize: DEFAULT_TABLE_PAGE_SIZE,
 };
 
 function positiveInt(value: unknown): number | undefined {
@@ -63,7 +64,6 @@ export function parseAuditLogSearch(raw: Record<string, unknown>): AuditLogSearc
   const rawActions = listOf(raw.action);
   const kinds = ALL_KINDS.filter((kind) => rawKinds.includes(kind));
   const page = positiveInt(raw.page) ?? 1;
-  const pageSize = positiveInt(raw.pageSize);
   return {
     since: parseLocalDate(raw.since),
     until: parseLocalDate(raw.until),
@@ -74,7 +74,7 @@ export function parseAuditLogSearch(raw: Record<string, unknown>): AuditLogSearc
     id: kinds.length === 1 ? parseEntityId(raw.id) : undefined,
     open: [...new Set(listOf(raw.open).map(positiveInt))].filter((id) => id !== undefined),
     page: page <= MAX_PAGE ? page : 1,
-    pageSize: PAGE_SIZES.find((size) => size === pageSize) ?? DEFAULT_PAGE_SIZE,
+    pageSize: parseTablePageSize(raw.pageSize),
   };
 }
 
@@ -89,7 +89,7 @@ export function toSearchParams(search: AuditLogSearch): Record<string, string> {
     ['id', search.id],
     ['open', search.open.join(',')],
     ['page', search.page > 1 ? String(search.page) : undefined],
-    ['pageSize', search.pageSize === DEFAULT_PAGE_SIZE ? undefined : String(search.pageSize)],
+    ['pageSize', search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize)],
   ];
   return Object.fromEntries(entries.filter((entry): entry is [string, string] => !!entry[1]));
 }

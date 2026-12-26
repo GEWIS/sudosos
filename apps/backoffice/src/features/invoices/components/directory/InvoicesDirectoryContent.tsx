@@ -66,7 +66,6 @@ export interface InvoicesDirectoryContentProps {
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const STATES: readonly InvoiceState[] = ['CREATED', 'SENT', 'PAID', 'DELETED'];
-const PAGE_SIZES: readonly InvoicesSearch['pageSize'][] = [20, 50, 100];
 
 export function InvoicesDirectoryContent({
   state,
@@ -91,7 +90,6 @@ export function InvoicesDirectoryContent({
   const { t, i18n } = useTranslation();
   const id = useId();
   const [clearCount, setClearCount] = useState(0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActiveInvoiceFilters(search);
   const showTabs = canSeeTodo && (canList || canCreate);
   const activeTab: InvoicesDirectoryTab = showTabs ? search.tab : 'all';
@@ -339,25 +337,12 @@ export function InvoicesDirectoryContent({
 
           <PaginationFooter
             data-testid="invoices-pagination"
-            labels={{
-              summary: t('invoices.table.pageSummary', {
-                page: search.page,
-                totalPages,
-                count: totalCount,
-              }),
-              pageSize: t('invoices.table.pageSize'),
-              navigation: t('invoices.table.paginationNav'),
-              previous: t('invoices.actions.previous'),
-              next: t('invoices.actions.next'),
-              goToPage: (page) => t('invoices.table.goToPage', { page }),
-            }}
             onPageChange={(page) => onSearchChange({ page })}
             onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
             page={search.page}
             pageSize={search.pageSize}
-            pageSizes={PAGE_SIZES}
             state={state}
-            totalPages={totalPages}
+            totalCount={totalCount}
           />
         </CardContent>
       </Card>
