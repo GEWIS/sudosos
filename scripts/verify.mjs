@@ -31,7 +31,7 @@ import { startStaticFileServer } from './verify-static-server.mjs';
 import { startGewisdbStub } from './verify-gewisdb-stub.mjs';
 import { startPdfStub } from './verify-pdf-stub.mjs';
 import { startSmtpStub } from './verify-smtp-stub.mjs';
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -79,21 +79,29 @@ export function needsBackendWithoutStripe({ doctorOnly, targetArgs }) {
   return !targetArgs.length || targetArgs.some((arg) => slicesWithoutStripe.some((slice) => arg.includes(slice)));
 }
 
-function getFreePort() {
+// Linux hands out ephemeral ports from 32768 and macOS from 49152. A reserved port must stay below
+// both, or a stub or preview server on `listen(0)` can take it before the backend binds it.
+const RESERVED_PORT_MIN = 20_000;
+const RESERVED_PORT_MAX = 32_767;
+const reservedPorts = new Set();
+
+function canListen(port) {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
-    server.unref();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      if (!addr || typeof addr === 'string') {
-        server.close(() => reject(new Error('Failed to acquire free TCP port')));
-        return;
-      }
-      const { port } = addr;
-      server.close(() => resolve(port));
-    });
+    server.on('error', (err) => (err.code === 'EADDRINUSE' ? resolve(false) : reject(err)));
+    // No host: the backend binds every interface too.
+    server.listen(port, () => server.close(() => resolve(true)));
   });
+}
+
+export async function getFreePort() {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const port = randomInt(RESERVED_PORT_MIN, RESERVED_PORT_MAX + 1);
+    if (reservedPorts.has(port)) continue;
+    reservedPorts.add(port);
+    if (await canListen(port)) return port;
+  }
+  throw new Error('Failed to acquire free TCP port');
 }
 
 async function waitForHttp(url, label, timeoutMs = 45_000) {
