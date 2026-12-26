@@ -25,13 +25,7 @@
     "downloadPdf": "Download PDF",
     "downloading": "Downloading...",
     "backToList": "Back to transactions & transfers",
-    "remove": "Remove",
-    "previous": "Previous",
-    "next": "Next"
-  },
-  "pagination": {
-    "summary": "Showing {{from}}-{{to}} of {{total}}",
-    "pageOf": "Page {{page}} of {{pages}}"
+    "remove": "Remove"
   },
   "pickers": {
     "placeholder": "Search accounts...",
@@ -82,7 +76,9 @@
     "shareNote": "Amounts show only the filtered seller's or product's share of each purchase.",
     "loadError": "Could not load transactions.",
     "emptyTitle": "No transactions found",
-    "emptyDescription": "No purchases match the current filters.",
+    "emptyDescription": "Purchases will appear here once they have been made.",
+    "noMatchesTitle": "No transactions match these filters",
+    "noMatchesDescription": "No purchases match the current filters.",
     "columns": {
       "date": "Date",
       "number": "Number",
@@ -98,7 +94,9 @@
     "loadError": "Could not load transfers.",
     "summaryError": "Could not load the transfer summary.",
     "emptyTitle": "No transfers found",
-    "emptyDescription": "No transfers match the current filters.",
+    "emptyDescription": "Transfers will appear here once they have been made.",
+    "noMatchesTitle": "No transfers match these filters",
+    "noMatchesDescription": "No transfers match the current filters.",
     "totalVolume": "Total volume",
     "exactPeriod": "Exactly {{since}} – {{until}}",
     "selectedVolume": "Selected volume",

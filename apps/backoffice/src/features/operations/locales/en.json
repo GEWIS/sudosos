@@ -2,8 +2,6 @@
   "banners": {
     "title": "Banners",
     "nav": "Banners",
-    "refreshing": "Refreshing banners...",
-    "retry": "Retry",
     "noAccessTitle": "No access to banners",
     "noAccess": "Your account does not have permission to view banners.",
     "new": "New banner",
@@ -25,7 +23,8 @@
       "dates": "Dates",
       "dateStatus": "Date status",
       "actions": "Actions",
-      "empty": "No banners match these filters."
+      "empty": "No banners yet.",
+      "noMatches": "No banners match these filters."
     },
     "badges": {
       "active": "Active",
@@ -71,8 +70,7 @@
       "edit": "Edit",
       "delete": "Delete",
       "confirmDelete": "Delete this banner and its image?",
-      "previous": "Previous",
-      "next": "Next",
+      "clearFilters": "Clear filters",
       "deleteTitle": "Delete banner",
       "enlarge": "Enlarge {{name}}",
       "imagePreview": "Full-size banner image",

@@ -75,7 +75,8 @@ export const Loading: Story = {
   args: { state: 'loading', transactions: [], totalCount: 0 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('transactions-loading-table')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('transactions-table-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('transactions-table-card-loading')).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Buyer' })).toBeVisible();
   },
 };
@@ -124,7 +125,7 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilityHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const before = canvas.getByTestId('transactions-loading-table').querySelector('table')!.getBoundingClientRect();
+    const before = canvas.getByTestId('transactions-table-card-loading').querySelector('table')!.getBoundingClientRect();
     await userEvent.click(canvas.getByTestId('toggle-loaded'));
     await expect(canvas.getByRole('link', { name: '#101' })).toBeVisible();
     const after = canvas.getByTestId('transactions-table-card').querySelector('table')!.getBoundingClientRect();

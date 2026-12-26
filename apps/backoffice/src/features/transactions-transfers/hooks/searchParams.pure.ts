@@ -1,5 +1,10 @@
 import type { CanCheck } from '@sudosos/api';
 import { dateRangeBounds, parsePeriodEdge, transferPeriodBounds } from '../../../lib/period.pure';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export type TransactionsTransfersTab = 'transactions' | 'transfers';
 
@@ -26,6 +31,7 @@ export type TransferCategoryFilter = (typeof TRANSFER_CATEGORY_FILTERS)[number];
 export interface TransactionsTransfersSearch {
   tab?: TransactionsTransfersTab;
   page: number;
+  pageSize: TablePageSize;
   since?: string;
   until?: string;
   buyer?: number;
@@ -62,6 +68,7 @@ export function parseTransactionsTransfersSearch(raw: Record<string, unknown>): 
   return {
     tab,
     page: parsePositiveInt(raw.page) ?? 1,
+    pageSize: parseTablePageSize(raw.pageSize),
     since: parsePeriodEdge(raw.since),
     until: parsePeriodEdge(raw.until),
     buyer: parsePositiveInt(raw.buyer),
@@ -83,6 +90,7 @@ export function toTransactionsTransfersSearchParams(
   return {
     tab: search.tab,
     page: search.page > 1 ? String(search.page) : undefined,
+    pageSize: search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize),
     since: search.since,
     until: search.until,
     buyer: search.buyer !== undefined ? String(search.buyer) : undefined,
@@ -134,6 +142,7 @@ export function toTransactionsListQuery(
   const range = dateRangeBounds(search.since, search.until);
   return {
     page: search.page,
+    pageSize: search.pageSize,
     fromId: search.buyer,
     toId: options.organId ?? search.seller,
     createdById: search.cashier,
@@ -147,6 +156,7 @@ export function toTransactionsListQuery(
 
 export interface TransfersListQuery {
   page: number;
+  pageSize?: number;
   category?: string;
   fromId?: number;
   toId?: number;
@@ -158,6 +168,7 @@ export function toTransfersListQuery(search: TransactionsTransfersSearch): Trans
   const range = transferPeriodBounds(search.since, search.until);
   return {
     page: search.page,
+    pageSize: search.pageSize,
     category: search.category,
     fromId: search.from,
     toId: search.to,

@@ -2,8 +2,6 @@
   "banners": {
     "title": "Banners",
     "nav": "Banners",
-    "refreshing": "Banners verversen...",
-    "retry": "Opnieuw proberen",
     "noAccessTitle": "Geen toegang tot banners",
     "noAccess": "Je account heeft geen rechten om banners te bekijken.",
     "new": "Nieuwe banner",
@@ -25,7 +23,8 @@
       "dates": "Datums",
       "dateStatus": "Datumstatus",
       "actions": "Acties",
-      "empty": "Geen banners voor deze filters."
+      "empty": "Nog geen banners.",
+      "noMatches": "Geen banners voor deze filters."
     },
     "badges": {
       "active": "Actief",
@@ -71,8 +70,7 @@
       "edit": "Bewerken",
       "delete": "Verwijderen",
       "confirmDelete": "Deze banner en afbeelding verwijderen?",
-      "previous": "Vorige",
-      "next": "Volgende",
+      "clearFilters": "Filters wissen",
       "deleteTitle": "Banner verwijderen",
       "enlarge": "Vergroot {{name}}",
       "imagePreview": "Bannerafbeelding op volledige grootte",

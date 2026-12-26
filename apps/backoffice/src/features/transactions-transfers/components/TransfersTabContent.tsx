@@ -1,12 +1,9 @@
 import type { TransferResponse, TransferSummaryResponse } from '@sudosos/api';
 import {
-  Alert,
   Badge,
   Button,
   Card,
   CardContent,
-  DataTable,
-  EmptyState,
   Money,
   Skeleton,
   cn,
@@ -21,10 +18,12 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import { AccountPicker } from '../../../lib/AccountPicker';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
-import { parseInstant } from '../../../lib/period.pure';
 import { formatDateTime, formatExactTime, searchRecord, userFullName } from '../../../lib/format.pure';
+import { parseInstant } from '../../../lib/period.pure';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import { TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 import {
   hasActiveTransferFilters,
@@ -35,7 +34,6 @@ import {
 } from '../hooks/searchParams.pure';
 import { summaryGroups, summaryTotals } from '../hooks/summary.pure';
 import { transferCategory } from '../hooks/transferCategory.pure';
-import { AccountPicker } from '../../../lib/AccountPicker';
 
 export type TransfersListState = 'loading' | 'error' | 'loaded';
 export type SummaryListState = 'loading' | 'error' | 'loaded';
@@ -56,8 +54,6 @@ export interface TransfersTabContentProps {
   onSelectTransfer?: (id: number) => void;
 }
 
-const PAGE_SIZE = 25;
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const EMPTY_SELECTION: ReadonlySet<number> = new Set();
 
 interface SelectionState {
@@ -98,47 +94,6 @@ function TransferSelectionCheckbox({
   );
 }
 
-function TransfersTableSkeleton() {
-  const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
-  const headers = [
-    t('transfers.selectAll'),
-    t('transfers.columns.date'),
-    t('transfers.columns.number'),
-    t('transfers.columns.category'),
-    t('transfers.columns.from'),
-    t('transfers.columns.to'),
-    t('transfers.columns.description'),
-    t('transfers.columns.amount'),
-  ];
-  return (
-    <div aria-busy="true" className="w-full overflow-x-auto" data-testid="transfers-loading-table">
-      <table className="w-full caption-bottom text-sm">
-        <thead className="border-b border-border bg-muted/50">
-          <tr>
-            {headers.map((header) => (
-              <th className="h-9 px-4 text-left align-middle text-xs font-medium" key={header}>
-                <span className="sr-only">{header}</span>
-                <Skeleton aria-hidden="true" className="h-3 w-20" />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border bg-card">
-          {SKELETON_ROWS.map((row) => (
-            <tr key={row}>
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((column) => (
-                <td className="px-4 py-2.5" key={column}>
-                  <Skeleton className="h-6 w-full max-w-28" />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function CategoryChip({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
   return (
     <button
@@ -174,7 +129,7 @@ export function TransfersTabContent({
   onSelectTransfer,
 }: TransfersTabContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const filtersActive = hasActiveTransferFilters(search);
   const rowLinkState = breadcrumbLinkState(
     extendBreadcrumbTrail(trail, {
       label: t('title'),
@@ -202,6 +157,7 @@ export function TransfersTabContent({
     search.from ?? '',
     search.to ?? '',
     search.page,
+    search.pageSize,
   ].join('|');
   const [selection, setSelection] = useState<SelectionState>(() => ({ scope: scopeKey, ids: new Set() }));
   const selectedIds = selection.scope === scopeKey ? selection.ids : EMPTY_SELECTION;
@@ -274,7 +230,7 @@ export function TransfersTabContent({
       header: t('transfers.columns.number'),
       cell: ({ row }) => (
         <Link
-          className="font-medium text-accent-text underline-offset-4 hover:underline"
+          className={ROW_LINK_CLASS}
           params={{ transferId: String(row.original.id) }}
           state={rowLinkState}
           to="/transactions-transfers/transfers/$transferId"
@@ -324,23 +280,93 @@ export function TransfersTabContent({
     },
     {
       id: 'amount',
-      header: () => <span className="block text-right">{t('transfers.columns.amount')}</span>,
+      header: t('transfers.columns.amount'),
       cell: ({ row }) => (
-        <div className="flex justify-end">
-          <Money
-            cents={row.original.amountInclVat.amount}
-            className="whitespace-nowrap font-medium"
-            locale={i18n.language}
-          />
-        </div>
+        <Money
+          cents={row.original.amountInclVat.amount}
+          className="whitespace-nowrap font-medium"
+          locale={i18n.language}
+        />
       ),
     },
   ];
 
+  const tableHeader = (
+    <div className="flex shrink-0 flex-col gap-2 border-b border-border px-6 pt-4 pb-3">
+      <div
+        aria-label={t('filters.category')}
+        className="flex w-full flex-wrap items-center gap-1"
+        data-testid="transfers-category-filter"
+        role="group"
+      >
+        <CategoryChip
+          active={!search.category}
+          label={t('filters.allCategories')}
+          onClick={() => onSearchChange({ category: undefined, page: 1 })}
+        />
+        {TRANSFER_CATEGORY_FILTERS.map((category) => (
+          <CategoryChip
+            active={search.category === category}
+            key={category}
+            label={t(`categories.${category}`)}
+            onClick={() => onSearchChange({ category, page: 1 })}
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          data-testid="transfers-summary-line"
+        >
+          {displayTotal ? (
+            <>
+              <span>{selectedTotal ? t('transfers.selectedVolume') : t('transfers.totalVolume')}</span>
+              <span className="tabular-nums">{t('transfers.transferCount', { count: displayTotal.count })}</span>
+              <Money
+                cents={displayTotal.amountCents}
+                className="text-xs font-medium text-foreground"
+                locale={i18n.language}
+              />
+            </>
+          ) : summaryState === 'loading' ? (
+            <span aria-busy="true" data-testid="transfers-summary-loading">
+              <Skeleton className="h-4 w-40" />
+            </span>
+          ) : (
+            <span data-testid="transfers-summary-error">
+              {t('transfers.summaryError')}{' '}
+              <Button onClick={onRetrySummary} size="sm" variant="ghost">
+                {t('actions.retry')}
+              </Button>
+            </span>
+          )}
+          {exactSince && exactUntil ? (
+            <span data-testid="transfers-exact-period">
+              {t('transfers.exactPeriod', {
+                since: formatExactTime(exactSince, i18n.language),
+                until: formatExactTime(exactUntil, i18n.language),
+              })}
+            </span>
+          ) : null}
+        </div>
+        {selectedTransfers.length > 0 ? (
+          <Button
+            className="h-auto p-0 text-xs"
+            onClick={() => updateSelection(new Set())}
+            size="sm"
+            variant="link"
+          >
+            {t('actions.clearSelection')}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <Card className="shrink-0" data-testid="transfers-filters-card">
-        <CardContent className="p-3">
+        <CardContent className="p-4">
           <div className="flex flex-wrap items-end gap-x-2 gap-y-3" data-testid="transfers-filters-row">
             <DateRangeFields
               className="min-w-36 flex-1"
@@ -377,7 +403,7 @@ export function TransfersTabContent({
             ) : null}
             <ClearFiltersButton
               className="ml-auto"
-              disabled={!hasActiveTransferFilters(search)}
+              disabled={!filtersActive}
               onClick={onClearFilters}
             >
               {t('actions.clearFilters')}
@@ -386,154 +412,44 @@ export function TransfersTabContent({
         </CardContent>
       </Card>
 
-      <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1" data-testid="transfers-table-card">
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
-          <div className="flex shrink-0 flex-col gap-2 border-b border-border p-4 pb-3">
-            <div
-              aria-label={t('filters.category')}
-              className="flex w-full flex-wrap items-center gap-1"
-              data-testid="transfers-category-filter"
-              role="group"
-            >
-              <CategoryChip
-                active={!search.category}
-                label={t('filters.allCategories')}
-                onClick={() => onSearchChange({ category: undefined, page: 1 })}
-              />
-              {TRANSFER_CATEGORY_FILTERS.map((category) => (
-                <CategoryChip
-                  active={search.category === category}
-                  key={category}
-                  label={t(`categories.${category}`)}
-                  onClick={() => onSearchChange({ category, page: 1 })}
-                />
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
-                data-testid="transfers-summary-line"
-              >
-                {displayTotal ? (
-                  <>
-                    <span>{selectedTotal ? t('transfers.selectedVolume') : t('transfers.totalVolume')}</span>
-                    <span className="tabular-nums">{t('transfers.transferCount', { count: displayTotal.count })}</span>
-                    <Money
-                      cents={displayTotal.amountCents}
-                      className="text-xs font-medium text-foreground"
-                      locale={i18n.language}
-                    />
-                  </>
-                ) : summaryState === 'loading' ? (
-                  <span aria-busy="true" data-testid="transfers-summary-loading">
-                    <Skeleton className="h-4 w-40" />
-                  </span>
-                ) : (
-                  <span data-testid="transfers-summary-error">
-                    {t('transfers.summaryError')}{' '}
-                    <Button onClick={onRetrySummary} size="sm" variant="ghost">
-                      {t('actions.retry')}
-                    </Button>
-                  </span>
-                )}
-                {exactSince && exactUntil ? (
-                  <span data-testid="transfers-exact-period">
-                    {t('transfers.exactPeriod', {
-                      since: formatExactTime(exactSince, i18n.language),
-                      until: formatExactTime(exactUntil, i18n.language),
-                    })}
-                  </span>
-                ) : null}
-              </div>
-              {selectedTransfers.length > 0 ? (
-                <Button
-                  className="h-auto p-0 text-xs"
-                  onClick={() => updateSelection(new Set())}
-                  size="sm"
-                  variant="link"
-                >
-                  {t('actions.clearSelection')}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <div className="min-h-0 overflow-auto lg:flex-1" data-testid="transfers-table-body">
-            {state === 'loading' ? (
-              <TransfersTableSkeleton />
-            ) : state === 'error' ? (
-              <div className="p-6">
-                <Alert variant="destructive">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span>{t('transfers.loadError')}</span>
-                    <Button onClick={onRetry} size="sm" variant="outline">
-                      {t('actions.retry')}
-                    </Button>
-                  </div>
-                </Alert>
-              </div>
-            ) : transfers.length === 0 ? (
-              <div className="flex h-full min-h-56 items-center justify-center p-6">
-                <EmptyState description={t('transfers.emptyDescription')} title={t('transfers.emptyTitle')} />
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columnClassNames={{
-                  select: 'w-8 px-2',
-                  date: 'px-2',
-                  number: 'px-2',
-                  category: 'px-2',
-                  from: 'px-2',
-                  to: 'px-2',
-                  description: 'px-2',
-                  amount: 'px-2',
-                }}
-                columns={columns}
-                data={[...transfers]}
-                dense
-                isRowClickable={() => Boolean(onSelectTransfer)}
-                onRowClick={(row) => onSelectTransfer?.(row.id)}
-                stickyHeader
-              />
-            )}
-          </div>
-          {state === 'loaded' && transfers.length > 0 ? (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3">
-              <p className="text-sm tabular-nums text-muted-foreground">
-                {t('pagination.summary', {
-                  from: (search.page - 1) * PAGE_SIZE + 1,
-                  to: Math.min(totalCount, search.page * PAGE_SIZE),
-                  total: totalCount,
-                })}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  disabled={search.page <= 1}
-                  onClick={() => onSearchChange({ page: search.page - 1 })}
-                  size="sm"
-                  variant="outline"
-                >
-                  {t('actions.previous')}
-                </Button>
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {t('pagination.pageOf', {
-                    page: search.page,
-                    pages: totalPages,
-                  })}
-                </span>
-                <Button
-                  disabled={search.page >= totalPages}
-                  onClick={() => onSearchChange({ page: search.page + 1 })}
-                  size="sm"
-                  variant="outline"
-                >
-                  {t('actions.next')}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+      <TableCard
+        columnClassNames={{ amount: 'text-right' }}
+        columns={columns}
+        data-testid="transfers-table-card"
+        empty={{
+          title: t(filtersActive ? 'transfers.noMatchesTitle' : 'transfers.emptyTitle'),
+          description: t(
+            filtersActive ? 'transfers.noMatchesDescription' : 'transfers.emptyDescription',
+          ),
+          action: filtersActive ? (
+            <ClearFiltersButton onClick={onClearFilters}>{t('actions.clearFilters')}</ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={t('transfers.loadError')}
+        header={tableHeader}
+        isRowClickable={() => Boolean(onSelectTransfer)}
+        onRetry={onRetry}
+        onRowClick={(row) => onSelectTransfer?.(row.id)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        rows={transfers}
+        skeletonClassNames={{
+          select: 'w-4',
+          date: 'w-24',
+          number: 'w-12',
+          category: 'w-20',
+          from: 'w-28',
+          to: 'w-28',
+          description: 'w-40',
+          amount: 'w-16',
+        }}
+        state={state}
+      />
     </div>
   );
 }

@@ -119,6 +119,7 @@ export function TransactionsTransfersView() {
     go({
       ...parseTransactionsTransfersSearch({}),
       tab,
+      pageSize: search.pageSize,
     });
   }
 
@@ -127,6 +128,7 @@ export function TransactionsTransfersView() {
     go({
       ...parseTransactionsTransfersSearch({}),
       tab: activeTab ?? undefined,
+      pageSize: search.pageSize,
     });
   }
 

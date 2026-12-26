@@ -83,7 +83,8 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('transfers-summary-loading')).toHaveAttribute('aria-busy', 'true');
-    await expect(canvas.getByTestId('transfers-loading-table')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('transfers-table-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('transfers-table-card-loading')).toBeVisible();
   },
 };
 
@@ -133,7 +134,7 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilityHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const before = canvas.getByTestId('transfers-loading-table').querySelector('table')!.getBoundingClientRect();
+    const before = canvas.getByTestId('transfers-table-card-loading').querySelector('table')!.getBoundingClientRect();
     await userEvent.click(canvas.getByTestId('toggle-loaded'));
     await expect(canvas.getByRole('link', { name: '#201' })).toBeVisible();
     const after = canvas.getByTestId('transfers-table-card').querySelector('table')!.getBoundingClientRect();

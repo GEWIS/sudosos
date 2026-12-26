@@ -278,7 +278,7 @@ test.describe('backoffice/transactions-transfers', () => {
         request.searchParams.get('tillDate') !== null,
     );
     expect(listRequest).toBeDefined();
-    expect(listRequest?.searchParams.get('take')).toBe('25');
+    expect(listRequest?.searchParams.get('take')).toBe('20');
     expect(listRequest?.searchParams.get('skip')).toBe('0');
 
     await driver.reload();
@@ -668,7 +668,7 @@ test.describe('backoffice/transactions-transfers', () => {
     const driver = new BackofficeTransactionsTransfersDriver(page);
     await driver.openWithToken(adminAuth.token, '/backoffice/transactions-transfers?tab=transfers');
     await expect(driver.heading('Transactions & transfers', { level: 1 })).toBeVisible();
-    const transfersBody = page.getByTestId('transfers-table-body');
+    const transfersBody = page.getByTestId('transfers-table-card').locator('div.overflow-auto');
     await expect(transfersBody).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
     expect(await transfersBody.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
@@ -993,7 +993,7 @@ test.describe('backoffice/transactions-transfers', () => {
     await expect(driver.tab('Transfers')).toHaveCount(0);
     await expect(driver.main().getByTestId('transactions-filters-card')).toBeVisible();
     const filtersBefore = await driver.main().getByTestId('transactions-filters-card').boundingBox();
-    await expect(driver.main().getByTestId('transactions-loading-table')).toBeVisible();
+    await expect(driver.main().getByTestId('transactions-table-card-loading')).toBeVisible();
     await expect(driver.transactionLink(sale.transactionId)).toBeVisible();
     const filtersAfter = await driver.main().getByTestId('transactions-filters-card').boundingBox();
     expect(filtersAfter?.width).toBeCloseTo(filtersBefore?.width ?? 0, 0);

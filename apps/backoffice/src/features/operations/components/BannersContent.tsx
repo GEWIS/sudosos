@@ -1,11 +1,9 @@
 import { bannerImageUrl, type BannerResponse } from '@sudosos/api';
 import {
-  Alert,
   Badge,
   Button,
   Card,
   CardContent,
-  DataTable,
   Label,
   PageHeader,
   Select,
@@ -13,12 +11,14 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
-  type DataTableProps,
+  type ColumnDef,
 } from '@sudosos/ui';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
+import { TableCard } from '../../../lib/TableCard';
+import type { TablePageSize } from '../../../lib/table-search.pure';
 import {
   bannerDateStatus,
   isBannerVisibleInPos,
@@ -29,8 +29,6 @@ import {
 export type BannersContentState = 'loading' | 'error' | 'loaded';
 
 export interface BannersPagination {
-  take: number;
-  skip: number;
   count: number;
 }
 
@@ -38,11 +36,11 @@ export interface BannersContentProps {
   state: BannersContentState;
   banners: BannerResponse[];
   pagination?: BannersPagination;
-  fetching: boolean;
   error?: string | null;
   search: BannerListSearch;
   onSearchChange: (patch: Partial<BannerListSearch>) => void;
-  onPageChange: (skip: number) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: TablePageSize) => void;
   onRetry: () => void;
   onCreate: () => void;
   onEdit: (banner: BannerResponse) => void;
@@ -64,8 +62,6 @@ const statusVariant: Record<
   unknown: 'neutral',
 };
 
-const SKELETON_ROWS = [0, 1, 2] as const;
-
 function formatDate(value: string, locale: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
@@ -80,11 +76,11 @@ export function BannersContent({
   state,
   banners,
   pagination,
-  fetching,
   error,
   search,
   onSearchChange,
   onPageChange,
+  onPageSizeChange,
   onRetry,
   onCreate,
   onEdit,
@@ -98,11 +94,10 @@ export function BannersContent({
   const { t, i18n } = useTranslation();
   const id = useId();
   const showActionsColumn = canEdit || canDelete;
-  const from =
-    pagination && pagination.count > 0 ? Math.min(pagination.skip + 1, pagination.count) : 0;
-  const to = pagination ? Math.min(pagination.skip + pagination.take, pagination.count) : 0;
+  const hasFilters = search.active !== undefined || search.expired !== undefined;
+  const clearFilters = () => onSearchChange({ active: undefined, expired: undefined });
 
-  const columns: DataTableProps<BannerResponse, unknown>['columns'] = [
+  const columns: ColumnDef<BannerResponse>[] = [
     {
       id: 'image',
       header: t('operations.banners.table.image'),
@@ -110,7 +105,7 @@ export function BannersContent({
         const banner = row.original;
         if (!banner.image) {
           return (
-            <span className="flex h-12 w-24 items-center justify-center rounded bg-muted text-xs text-muted-foreground">
+            <span className="flex h-9 w-[4.5rem] items-center justify-center rounded bg-muted text-xs text-muted-foreground">
               -
             </span>
           );
@@ -118,13 +113,13 @@ export function BannersContent({
         return (
           <button
             aria-label={t('operations.banners.actions.enlarge', { name: banner.name })}
-            className="cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="block cursor-zoom-in rounded p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => onEnlarge(banner)}
             type="button"
           >
             <img
               alt=""
-              className="h-12 w-24 rounded object-cover"
+              className="block h-9 w-[4.5rem] rounded object-cover"
               src={bannerImageUrl(banner.image) ?? undefined}
             />
           </button>
@@ -137,10 +132,14 @@ export function BannersContent({
       cell: ({ row }) => {
         const banner = row.original;
         return (
-          <div className="flex flex-wrap items-center gap-2 font-medium">
-            <span>{banner.name}</span>
+          <div className="flex items-center gap-2 font-medium">
+            <span className="max-w-64 truncate" title={banner.name}>
+              {banner.name}
+            </span>
             {isBannerVisibleInPos(banner) ? (
-              <Badge variant="success">{t('operations.banners.badges.inPos')}</Badge>
+              <Badge className="whitespace-nowrap" variant="success">
+                {t('operations.banners.badges.inPos')}
+              </Badge>
             ) : null}
           </div>
         );
@@ -190,13 +189,15 @@ export function BannersContent({
       ? [
           {
             id: 'actions',
-            header: t('operations.banners.table.actions'),
-            cell: ({ row }: { row: { original: BannerResponse } }) => {
+            header: () => (
+              <span className="sr-only">{t('operations.banners.table.actions')}</span>
+            ),
+            cell: ({ row }) => {
               const banner = row.original;
               return (
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                   {canEdit ? (
-                    <Button size="sm" variant="outline" onClick={() => onEdit(banner)}>
+                    <Button size="sm" type="button" variant="outline" onClick={() => onEdit(banner)}>
                       {t('operations.banners.actions.edit')}
                     </Button>
                   ) : null}
@@ -204,50 +205,18 @@ export function BannersContent({
                     <Button
                       disabled={deletingId === banner.id}
                       size="sm"
-                      variant="destructive"
+                      type="button"
+                      variant="outline"
                       onClick={() => onDelete(banner)}
                     >
+                      <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
                       {t('operations.banners.actions.delete')}
                     </Button>
                   ) : null}
                 </div>
               );
             },
-          },
-        ]
-      : []),
-  ];
-
-  const skeletonColumns = [
-    { key: 'image', label: t('operations.banners.table.image'), width: 'w-24', cellHeight: 'h-12' },
-    { key: 'name', label: t('operations.banners.table.name'), width: 'w-40', cellHeight: 'h-5' },
-    {
-      key: 'duration',
-      label: t('operations.banners.table.duration'),
-      width: 'w-10',
-      cellHeight: 'h-5',
-    },
-    {
-      key: 'active',
-      label: t('operations.banners.table.active'),
-      width: 'w-16',
-      cellHeight: 'h-5',
-    },
-    { key: 'dates', label: t('operations.banners.table.dates'), width: 'w-40', cellHeight: 'h-8' },
-    {
-      key: 'dateStatus',
-      label: t('operations.banners.table.dateStatus'),
-      width: 'w-20',
-      cellHeight: 'h-5',
-    },
-    ...(showActionsColumn
-      ? [
-          {
-            key: 'actions',
-            label: t('operations.banners.table.actions'),
-            width: 'w-32',
-            cellHeight: 'h-8',
-          },
+          } satisfies ColumnDef<BannerResponse>,
         ]
       : []),
   ];
@@ -269,7 +238,7 @@ export function BannersContent({
 
       <Card className="shrink-0" data-testid="banners-filters-card">
         <CardContent className="p-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${id}-active`} id={`${id}-active-label`}>
                 {t('operations.banners.filters.active')}
@@ -335,115 +304,57 @@ export function BannersContent({
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="flex h-10 items-center justify-end sm:col-span-2 lg:col-span-1">
+              <ClearFiltersButton disabled={!hasFilters} onClick={clearFilters}>
+                {t('operations.banners.actions.clearFilters')}
+              </ClearFiltersButton>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      <Card
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ duration: 'text-right' }}
+        columns={columns}
         data-testid="banners-table-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div className="min-h-0 overflow-auto lg:flex-1">
-            {state === 'loading' ? (
-              <div className="w-full" data-testid="banners-loading-table">
-                <table aria-busy="true" className="w-full caption-bottom text-sm">
-                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr>
-                      {skeletonColumns.map((column) => (
-                        <th
-                          key={column.key}
-                          className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
-                        >
-                          {column.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border bg-card">
-                    {SKELETON_ROWS.map((rowIndex) => (
-                      <tr key={rowIndex}>
-                        {skeletonColumns.map((column) => (
-                          <td key={column.key} className="px-4 py-2.5 align-middle">
-                            <Skeleton className={`${column.cellHeight} ${column.width}`} />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : state === 'error' ? (
-              <div
-                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
-                data-testid="banners-error-state"
-              >
-                <Alert
-                  className="w-full"
-                  title={t('operations.banners.errors.load')}
-                  variant="destructive"
-                >
-                  {error || null}
-                </Alert>
-                <Button onClick={onRetry} type="button" variant="outline">
-                  {t('operations.banners.retry')}
-                </Button>
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={banners}
-                dense
-                emptyMessage={t('operations.banners.table.empty')}
-                stickyHeader
-              />
-            )}
-          </div>
-
-          <div
-            className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3 text-sm"
-            data-testid="banners-pagination"
-          >
-            <div className="flex items-center gap-3">
-              {state === 'loading' ? (
-                <Skeleton className="h-5 w-40" />
-              ) : (
-                <span className="tabular-nums text-muted-foreground">
-                  {pagination ? `${from}-${to} / ${pagination.count}` : ''}
-                </span>
-              )}
-              <span aria-live="polite" className="text-xs text-muted-foreground">
-                {fetching && state === 'loaded' ? t('operations.banners.refreshing') : null}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                disabled={state !== 'loaded' || search.skip === 0}
-                onClick={() => onPageChange(Math.max(0, search.skip - search.take))}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t('operations.banners.actions.previous')}
-              </Button>
-              <Button
-                disabled={
-                  state !== 'loaded' ||
-                  !pagination ||
-                  search.skip + search.take >= pagination.count
-                }
-                onClick={() => onPageChange(search.skip + search.take)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t('operations.banners.actions.next')}
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        empty={{
+          title: t(
+            hasFilters ? 'operations.banners.table.noMatches' : 'operations.banners.table.empty',
+          ),
+          action: hasFilters ? (
+            <ClearFiltersButton onClick={clearFilters}>
+              {t('operations.banners.actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={
+          error
+            ? `${t('operations.banners.errors.load')} ${error}`
+            : t('operations.banners.errors.load')
+        }
+        onRetry={onRetry}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount: pagination?.count ?? 0,
+          onPageChange,
+          onPageSizeChange,
+        }}
+        rows={banners}
+        skeletonClassNames={{
+          image: 'h-9 w-[4.5rem]',
+          name: 'h-5 w-40',
+          duration: 'h-5 w-10',
+          active: 'h-5 w-16',
+          dates: 'h-8 w-40',
+          dateStatus: 'h-5 w-20',
+          actions: 'h-8 w-32',
+        }}
+        skeletonRows={3}
+        state={state}
+        tallRows
+      />
     </div>
   );
 }
