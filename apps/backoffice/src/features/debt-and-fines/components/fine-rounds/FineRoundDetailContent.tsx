@@ -4,10 +4,8 @@ import {
   Button,
   Card,
   CardContent,
-  EmptyState,
   formatMoney,
   Money,
-  PageHeader,
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -21,6 +19,13 @@ import {
   type BreadcrumbCrumb,
 } from '../../../../layouts/breadcrumb.pure';
 import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../../lib/DetailPage';
+import {
   formatDateTime,
   formatUserName,
   moneyLocale,
@@ -30,7 +35,7 @@ import { useScreenCrumb } from '../../hooks/useScreenCrumb';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { Amount } from '../shared/Amount';
 import { DebtListCard } from '../shared/DebtListCard';
-import { ReportedMark, ReportedReason } from '../shared/ReportedMark';
+import { ReportedMark } from '../shared/ReportedMark';
 
 export interface FineRoundWarnings {
   unsentCount: number;
@@ -72,36 +77,32 @@ function UnavailableRound(
 ) {
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
   const fallback = useScreenCrumb('debt-and-fines', 'rounds');
+  const breadcrumb = (
+    <BackofficeBreadcrumb current={t('fineRounds.detail.fallbackTitle')} fallback={fallback} />
+  );
+  if (props.state === 'failed') {
+    return (
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        message={t('fineRounds.detail.failed')}
+        onRetry={props.onRetry}
+        title={t('fineRounds.detail.fallbackTitle')}
+      />
+    );
+  }
   return (
-    <div className="grid gap-4">
-      <BackofficeBreadcrumb current={t('fineRounds.detail.fallbackTitle')} fallback={fallback} />
-      <Card>
-        {props.state === 'failed' ? (
-          <CardContent className="flex flex-col items-start gap-4 p-6">
-            <Alert className="w-full" variant="destructive">
-              {t('fineRounds.detail.failed')}
-            </Alert>
-            <Button onClick={props.onRetry} variant="outline">
-              {t('common.retry')}
-            </Button>
-          </CardContent>
-        ) : (
-          <CardContent className="p-8">
-            <EmptyState
-              action={
-                <Button asChild variant="outline">
-                  <Link search={fallback.search as never} to={fallback.to}>
-                    {t('fineRounds.detail.backToList')}
-                  </Link>
-                </Button>
-              }
-              description={t(`fineRounds.detail.${props.state}.description`)}
-              title={t(`fineRounds.detail.${props.state}.title`)}
-            />
-          </CardContent>
-        )}
-      </Card>
-    </div>
+    <DetailPageUnavailable
+      back={
+        <Button asChild variant="outline">
+          <Link search={fallback.search as never} to={fallback.to}>
+            {t('fineRounds.detail.backToList')}
+          </Link>
+        </Button>
+      }
+      breadcrumb={breadcrumb}
+      description={t(`fineRounds.detail.${props.state}.description`)}
+      title={t(`fineRounds.detail.${props.state}.title`)}
+    />
   );
 }
 
@@ -130,6 +131,19 @@ function RoundPage(
     : undefined;
   const value = (content: ReactNode, skeleton: string) =>
     round ? content : <Skeleton className={`h-5 ${skeleton}`} />;
+  const actions: DetailAction[] = canDelete
+    ? [
+        {
+          id: 'delete-round',
+          label: t('fineRounds.detail.deleteRound'),
+          icon: Trash2,
+          tone: 'destructive',
+          disabled: !round || round.reported,
+          blockedReason: round?.reported ? t('common.reported.reason') : undefined,
+          onSelect: () => open({ type: 'round' }),
+        },
+      ]
+    : [];
 
   function open(next: DeleteTarget) {
     ready?.deletion.onReset();
@@ -144,43 +158,27 @@ function RoundPage(
   }
 
   return (
-    <div
-      aria-busy={round ? undefined : true}
-      className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
-      data-testid={round ? 'fine-round-detail' : 'fine-round-detail-loading'}
-      data-viewport-fit=""
-    >
-      <div className="grid shrink-0 gap-2">
+    <DetailPage
+      actions={actions}
+      breadcrumb={
         <BackofficeBreadcrumb
           current={title}
           fallback={fallback}
           isLoading={!round}
           proofMask
         />
-        <PageHeader
-          actions={
-            canDelete ? (
-              <Button
-                aria-describedby={round?.reported ? reasonId : undefined}
-                disabled={!round || round.reported}
-                onClick={() => open({ type: 'round' })}
-                variant="outline"
-              >
-                <Trash2 aria-hidden="true" className="size-4 text-destructive" />
-                {t('fineRounds.detail.deleteRound')}
-              </Button>
-            ) : undefined
-          }
-          title={
-            title ? (
-              <span data-proof-mask="fixed">{title}</span>
-            ) : (
-              t('fineRounds.detail.fallbackTitle')
-            )
-          }
-        />
-      </div>
-
+      }
+      busy={!round}
+      data-testid={round ? 'fine-round-detail' : 'fine-round-detail-loading'}
+      fit
+      title={
+        title ? (
+          <span data-proof-mask="fixed">{title}</span>
+        ) : (
+          <DetailTitleSkeleton label={t('fineRounds.detail.fallbackTitle')} />
+        )
+      }
+    >
       {ready && ready.skippedCount > 0 ? (
         <Alert className="shrink-0" variant="info">
           {t('fineRounds.detail.skipped', { count: ready.skippedCount })}
@@ -252,7 +250,20 @@ function RoundPage(
           {round?.reported ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
               <ReportedMark />
-              {canDelete ? <ReportedReason id={reasonId} /> : null}
+              {canDelete ? (
+                <>
+                  <span className="sr-only" id={reasonId}>
+                    {t('common.reported.reason')}
+                  </span>
+                  <Link
+                    className="font-medium text-accent-text underline-offset-4 hover:underline"
+                    search={{ tab: 'reports' } as never}
+                    to="/debt-and-fines"
+                  >
+                    {t('common.reported.link')}
+                  </Link>
+                </>
+              ) : null}
             </div>
           ) : null}
         </CardContent>
@@ -324,7 +335,7 @@ function RoundPage(
                       size="sm"
                       variant="outline"
                     >
-                      <Trash2 aria-hidden="true" className="size-3.5" />
+                      <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
                       {t('fineRounds.detail.deleteFine')}
                     </Button>
                   ),
@@ -387,7 +398,7 @@ function RoundPage(
           )}
         />
       ) : null}
-    </div>
+    </DetailPage>
   );
 }
 

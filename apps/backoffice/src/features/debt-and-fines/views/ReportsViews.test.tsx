@@ -460,6 +460,7 @@ describe('the report page', () => {
     await sees('Cancelled on May 3, 2025');
     await vi.waitFor(() => expect(button('Cancel report')).toBeUndefined());
     expect(button('Edit reference')).toBeUndefined();
+    expect(button('Download PDF')).toBeDefined();
     expect(callsTo('DELETE', '/fines/reports/12')).toHaveLength(1);
   });
 

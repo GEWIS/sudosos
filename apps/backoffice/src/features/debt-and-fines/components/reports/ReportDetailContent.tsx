@@ -7,8 +7,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  EmptyState,
-  PageHeader,
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -16,6 +14,13 @@ import { Ban, Download, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../../layouts/BackofficeBreadcrumb';
+import {
+  DetailColumns,
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  type DetailAction,
+} from '../../../../lib/DetailPage';
 import { REPORT_SCREEN } from '../../hooks/access.pure';
 import { useScreenCrumb } from '../../hooks/useScreenCrumb';
 import {
@@ -96,110 +101,69 @@ function ReportPage({
     if (failure === null || isAlreadyCancelled(failure)) setDialog(null);
   }
 
-  return (
-    <div
-      aria-busy={report === undefined}
-      className="grid gap-6"
-      data-testid={report ? 'report-detail' : 'report-detail-loading'}
-    >
-      <div className="grid gap-2">
-        <BackofficeBreadcrumb current={number} fallback={crumb} proofMask />
-        <PageHeader
-          badge={
-            report?.cancelledAt ? (
-              <Badge variant="neutral">
-                <span data-proof-mask="fixed">
-                  {t('reports.cancelledOn', {
-                    date: formatDate(report.cancelledAt, i18n.language),
-                  })}
-                </span>
-              </Badge>
-            ) : undefined
-          }
-          title={<span data-proof-mask="fixed">{number}</span>}
-        />
-      </div>
+  const actions: DetailAction[] = [
+    {
+      id: 'download-pdf',
+      label: t('common.downloadPdf'),
+      icon: Download,
+      tone: 'safe',
+      disabled: !report || pdf.pending,
+      onSelect: () =>
+        void pdf.download({ type: 'report', kind, id: reportId }, `${number}.pdf`),
+    },
+    ...(canUpdate && !cancelled
+      ? [
+          {
+            id: 'edit-reference',
+            label: t('reports.reference.edit'),
+            icon: Pencil,
+            tone: 'other' as const,
+            disabled: !report,
+            onSelect: () => showDialog('edit'),
+          },
+        ]
+      : []),
+    ...(canCancel && !cancelled
+      ? [
+          {
+            id: 'cancel-report',
+            label: t('reports.cancel.action'),
+            icon: Ban,
+            tone: 'destructive' as const,
+            disabled: !report,
+            onSelect: () => showDialog('cancel'),
+          },
+        ]
+      : []),
+  ];
 
+  return (
+    <DetailPage
+      actions={actions}
+      badge={
+        report?.cancelledAt ? (
+          <Badge variant="neutral">
+            <span data-proof-mask="fixed">
+              {t('reports.cancelledOn', {
+                date: formatDate(report.cancelledAt, i18n.language),
+              })}
+            </span>
+          </Badge>
+        ) : undefined
+      }
+      breadcrumb={<BackofficeBreadcrumb current={number} fallback={crumb} proofMask />}
+      busy={report === undefined}
+      data-testid={report ? 'report-detail' : 'report-detail-loading'}
+      status={pdf.pending ? t('common.downloading') : undefined}
+      title={<span data-proof-mask="fixed">{number}</span>}
+    >
       {error && dialog === null ? (
         <Alert variant="destructive">{t(`errors.${error}`)}</Alert>
       ) : null}
       {pdf.error ? <Alert variant="destructive">{t(`errors.${pdf.error}`)}</Alert> : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="grid gap-6">
-          <Card data-testid="report-details">
-            <CardHeader>
-              <CardTitle>{t(`reports.detail.title.${kind}`)}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-4 sm:grid-cols-2">
-                <Detail label={t('reports.table.period')}>
-                  {report && formatPeriod(report.fromDate, report.toDate, i18n.language)}
-                </Detail>
-                <Detail label={t('reports.table.reference')}>{report?.reference}</Detail>
-                <Detail label={t('reports.table.storedBy')}>
-                  {report && formatUserName(report.createdBy)}
-                </Detail>
-                <Detail label={t('reports.table.storedOn')}>
-                  {report && (
-                    <time dateTime={report.createdAt}>
-                      {formatDateTime(report.createdAt, i18n.language)}
-                    </time>
-                  )}
-                </Detail>
-              </dl>
-            </CardContent>
-          </Card>
-          <Card data-testid="report-figures-card">
-            <CardHeader>
-              <CardTitle>{t('reports.detail.figures')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ReportFigures figures={report} kind={kind} />
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid gap-6">
-          <Card data-testid="report-actions">
-            <CardHeader>
-              <CardTitle>{t('reports.detail.actions')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-2.5">
-              <Button
-                disabled={!report || pdf.pending}
-                onClick={() =>
-                  void pdf.download({ type: 'report', kind, id: reportId }, `${number}.pdf`)
-                }
-                type="button"
-              >
-                <Download aria-hidden="true" className="size-4" />
-                {pdf.pending ? t('common.downloading') : t('common.downloadPdf')}
-              </Button>
-              {canUpdate && !cancelled ? (
-                <Button
-                  disabled={!report}
-                  onClick={() => showDialog('edit')}
-                  type="button"
-                  variant="outline"
-                >
-                  <Pencil aria-hidden="true" className="size-4" />
-                  {t('reports.reference.edit')}
-                </Button>
-              ) : null}
-              {canCancel && !cancelled ? (
-                <Button
-                  disabled={!report}
-                  onClick={() => showDialog('cancel')}
-                  type="button"
-                  variant="outline"
-                >
-                  <Ban aria-hidden="true" className="size-4 text-destructive" />
-                  {t('reports.cancel.action')}
-                </Button>
-              ) : null}
-            </CardContent>
-          </Card>
+      <DetailColumns
+        rail={
           <PdfVersionsCard
             downloading={pdf.pending}
             onDownload={({ id: pdfId, version }) =>
@@ -211,8 +175,41 @@ function ReportPage({
             onRetry={onRetryVersions}
             versions={versions}
           />
-        </div>
-      </div>
+        }
+        railLabel={t('reports.versions.title')}
+      >
+        <Card data-testid="report-details">
+          <CardHeader>
+            <CardTitle>{t(`reports.detail.title.${kind}`)}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Detail label={t('reports.table.period')}>
+                {report && formatPeriod(report.fromDate, report.toDate, i18n.language)}
+              </Detail>
+              <Detail label={t('reports.table.reference')}>{report?.reference}</Detail>
+              <Detail label={t('reports.table.storedBy')}>
+                {report && formatUserName(report.createdBy)}
+              </Detail>
+              <Detail label={t('reports.table.storedOn')}>
+                {report && (
+                  <time dateTime={report.createdAt}>
+                    {formatDateTime(report.createdAt, i18n.language)}
+                  </time>
+                )}
+              </Detail>
+            </dl>
+          </CardContent>
+        </Card>
+        <Card data-testid="report-figures-card">
+          <CardHeader>
+            <CardTitle>{t('reports.detail.figures')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ReportFigures figures={report} kind={kind} />
+          </CardContent>
+        </Card>
+      </DetailColumns>
 
       {report ? (
         <>
@@ -239,7 +236,7 @@ function ReportPage({
           />
         </>
       ) : null}
-    </div>
+    </DetailPage>
   );
 }
 
@@ -247,35 +244,31 @@ export function ReportDetailContent(props: ReportDetailContentProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
   const crumb = useScreenCrumb(REPORT_SCREEN[props.kind], 'reports');
   if (props.state === 'report') return <ReportPage {...props} />;
+  const breadcrumb = (
+    <BackofficeBreadcrumb current={t(`reports.detail.title.${props.kind}`)} fallback={crumb} />
+  );
+  if (props.state === 'failed') {
+    return (
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        message={t('reports.detail.loadError')}
+        onRetry={props.onRetry}
+        title={t(`reports.detail.title.${props.kind}`)}
+      />
+    );
+  }
   return (
-    <div className="grid gap-4">
-      <BackofficeBreadcrumb current={t(`reports.detail.title.${props.kind}`)} fallback={crumb} />
-      <Card>
-        {props.state === 'failed' ? (
-          <CardContent className="flex flex-col items-start gap-4 p-6">
-            <Alert className="w-full" variant="destructive">
-              {t('reports.detail.loadError')}
-            </Alert>
-            <Button onClick={props.onRetry} type="button" variant="outline">
-              {t('common.retry')}
-            </Button>
-          </CardContent>
-        ) : (
-          <CardContent className="p-8">
-            <EmptyState
-              action={
-                <Button asChild variant="outline">
-                  <Link search={crumb.search as never} to={crumb.to}>
-                    {t('reports.detail.backToList')}
-                  </Link>
-                </Button>
-              }
-              description={t(`reports.detail.${props.state}.description`)}
-              title={t(`reports.detail.${props.state}.title`)}
-            />
-          </CardContent>
-        )}
-      </Card>
-    </div>
+    <DetailPageUnavailable
+      back={
+        <Button asChild variant="outline">
+          <Link search={crumb.search as never} to={crumb.to}>
+            {t('reports.detail.backToList')}
+          </Link>
+        </Button>
+      }
+      breadcrumb={breadcrumb}
+      description={t(`reports.detail.${props.state}.description`)}
+      title={t(`reports.detail.${props.state}.title`)}
+    />
   );
 }

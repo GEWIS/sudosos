@@ -6,9 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  EmptyState,
   Money,
-  PageHeader,
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -21,6 +19,13 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../../layouts/breadcrumb.pure';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../../lib/DetailPage';
 import {
   formatDateTime,
   formatUserName,
@@ -57,26 +62,35 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
   const fallback = useScreenCrumb('write-offs', 'history');
 
   if (props.state === 'notFound' || props.state === 'noAccess') {
-    const title = t(`writeOffs.detail.${props.state}.title`);
     return (
-      <div className="grid gap-4">
-        <BackofficeBreadcrumb current={title} fallback={fallback} />
-        <Card>
-          <CardContent className="p-8">
-            <EmptyState
-              action={
-                <Button asChild variant="outline">
-                  <Link search={fallback.search as never} to={fallback.to}>
-                    {t('writeOffs.detail.backToList')}
-                  </Link>
-                </Button>
-              }
-              description={t(`writeOffs.detail.${props.state}.description`)}
-              title={title}
-            />
-          </CardContent>
-        </Card>
-      </div>
+      <DetailPageUnavailable
+        back={
+          <Button asChild variant="outline">
+            <Link search={fallback.search as never} to={fallback.to}>
+              {t('writeOffs.detail.backToList')}
+            </Link>
+          </Button>
+        }
+        breadcrumb={
+          <BackofficeBreadcrumb current={t('writeOffs.detail.title')} fallback={fallback} />
+        }
+        data-testid={`write-off-detail-${props.state}`}
+        description={t(`writeOffs.detail.${props.state}.description`)}
+        title={t(`writeOffs.detail.${props.state}.title`)}
+      />
+    );
+  }
+  if (props.state === 'failed') {
+    return (
+      <DetailPageFailed
+        breadcrumb={
+          <BackofficeBreadcrumb current={t('writeOffs.detail.title')} fallback={fallback} />
+        }
+        data-testid="write-off-detail-failed"
+        message={t('writeOffs.detail.loadError')}
+        onRetry={props.onRetry}
+        title={t('writeOffs.detail.title')}
+      />
     );
   }
 
@@ -112,36 +126,39 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
     );
   }
 
+  const actions: DetailAction[] = [
+    {
+      id: 'download-pdf',
+      label: t('common.downloadPdf'),
+      icon: Download,
+      tone: 'safe',
+      disabled: !ready || ready.pdfPending,
+      onSelect: () => ready?.onDownloadPdf(),
+    },
+  ];
+
   return (
-    <div
-      aria-busy={props.state === 'loading' || undefined}
-      className="grid gap-6"
-      data-testid={`write-off-detail-${props.state}`}
-    >
-      <div className="grid gap-2">
+    <DetailPage
+      actions={actions}
+      breadcrumb={
         <BackofficeBreadcrumb
           current={props.state === 'loading' ? undefined : title}
           fallback={fallback}
           isLoading={props.state === 'loading'}
           proofMask={Boolean(number)}
         />
-        <PageHeader
-          actions={
-            props.state === 'failed' ? undefined : (
-              <Button
-                disabled={!ready || ready.pdfPending}
-                onClick={ready?.onDownloadPdf}
-                type="button"
-                variant="outline"
-              >
-                <Download aria-hidden="true" className="size-4" />
-                {t(ready?.pdfPending ? 'common.downloading' : 'common.downloadPdf')}
-              </Button>
-            )
-          }
-          title={number ? <span data-proof-mask="fixed">{number}</span> : title}
-        />
-      </div>
+      }
+      busy={props.state === 'loading'}
+      data-testid={`write-off-detail-${props.state}`}
+      status={ready?.pdfPending ? t('common.downloading') : undefined}
+      title={
+        ready ? (
+          <span data-proof-mask="fixed">{number}</span>
+        ) : (
+          <DetailTitleSkeleton label={title} />
+        )
+      }
+    >
       {ready?.pdfError ? (
         <Alert variant="destructive">{t(`errors.${ready.pdfError}`)}</Alert>
       ) : null}
@@ -150,51 +167,40 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
           <CardTitle>{t('writeOffs.detail.card')}</CardTitle>
         </CardHeader>
         <CardContent>
-          {props.state === 'failed' ? (
-            <div className="flex flex-col items-start gap-4">
-              <Alert className="w-full" variant="destructive">
-                {t('writeOffs.detail.loadError')}
-              </Alert>
-              <Button onClick={props.onRetry} type="button" variant="outline">
-                {t('common.retry')}
-              </Button>
-            </div>
-          ) : (
-            <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-              <Field label={t('writeOffs.table.person')}>
-                {ready ? (
-                  <span className="font-medium">{formatUserName(ready.writeOff.to)}</span>
-                ) : (
-                  <Skeleton className="h-5 w-36" />
-                )}
-              </Field>
-              <Field label={t('writeOffs.table.amount')}>
-                {ready ? (
-                  <Money
-                    className="text-lg font-bold"
-                    cents={ready.writeOff.amount.amount}
-                    locale={moneyLocale(i18n.language)}
-                  />
-                ) : (
-                  <Skeleton className="h-6 w-20" />
-                )}
-              </Field>
-              <Field label={t('writeOffs.table.date')}>
-                {ready ? (
-                  <time className="tabular-nums" dateTime={ready.writeOff.createdAt}>
-                    {formatDateTime(ready.writeOff.createdAt, i18n.language)}
-                  </time>
-                ) : (
-                  <Skeleton className="h-5 w-36" />
-                )}
-              </Field>
-              <Field label={t('writeOffs.detail.transfer')}>
-                {ready ? transferLink(ready) : <Skeleton className="h-5 w-16" />}
-              </Field>
-            </dl>
-          )}
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <Field label={t('writeOffs.table.person')}>
+              {ready ? (
+                <span className="font-medium">{formatUserName(ready.writeOff.to)}</span>
+              ) : (
+                <Skeleton className="h-5 w-36" />
+              )}
+            </Field>
+            <Field label={t('writeOffs.table.amount')}>
+              {ready ? (
+                <Money
+                  className="text-lg font-bold"
+                  cents={ready.writeOff.amount.amount}
+                  locale={moneyLocale(i18n.language)}
+                />
+              ) : (
+                <Skeleton className="h-6 w-20" />
+              )}
+            </Field>
+            <Field label={t('writeOffs.table.date')}>
+              {ready ? (
+                <time className="tabular-nums" dateTime={ready.writeOff.createdAt}>
+                  {formatDateTime(ready.writeOff.createdAt, i18n.language)}
+                </time>
+              ) : (
+                <Skeleton className="h-5 w-36" />
+              )}
+            </Field>
+            <Field label={t('writeOffs.detail.transfer')}>
+              {ready ? transferLink(ready) : <Skeleton className="h-5 w-16" />}
+            </Field>
+          </dl>
         </CardContent>
       </Card>
-    </div>
+    </DetailPage>
   );
 }

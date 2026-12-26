@@ -74,7 +74,6 @@
     "historySystem": "by system",
     "requesterCard": "Requester",
     "requesterName": "Account",
-    "actionsCard": "Actions",
     "inactiveBadge": "Inactive",
     "deletedBadge": "Deleted",
     "deletedWarning": "This account has been soft-deleted. Approving is blocked; you can still deny this request to close it.",
