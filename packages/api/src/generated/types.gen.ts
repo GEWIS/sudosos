@@ -1019,15 +1019,15 @@ export type AuditLogEntryResponse = BaseResponse & {
     /**
      * The part of the system that performed the mutation, absent when a user did
      */
-    systemActor?: 'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST';
+    systemActor?: 'TASK_QUEUE' | 'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST';
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
+    action: 'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
+    entityType: 'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
     /**
      * The id of the object that was mutated
      */
@@ -1972,7 +1972,7 @@ export type SyncErrorResponse = {
     /**
      * Reason the sync operation was rejected
      */
-    code: 'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_SOURCE_UNAVAILABLE';
+    code: 'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_ALREADY_RUNNING';
     /**
      * Human-readable error message
      */
@@ -1984,17 +1984,6 @@ export type SyncForbiddenErrorResponse = {
      * Reason access to the sync operation was rejected
      */
     code: 'TOS_NOT_ACCEPTED' | 'LESSER_TOKEN_FORBIDDEN' | 'INSUFFICIENT_PERMISSIONS';
-    /**
-     * Human-readable error message
-     */
-    message: string;
-};
-
-export type SyncUnavailableErrorResponse = {
-    /**
-     * Reason the sync operation is temporarily unavailable
-     */
-    code: 'MAINTENANCE_MODE' | 'SYNC_SOURCE_UNAVAILABLE';
     /**
      * Human-readable error message
      */
@@ -2019,6 +2008,17 @@ export type StripeDepositLimitResponse = {
     code: 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH';
     /**
      * Description of the limit violation
+     */
+    message: string;
+};
+
+export type TaskErrorResponse = {
+    /**
+     * Reason the task request was rejected
+     */
+    code: 'INVALID_FILTER' | 'INVALID_TASK_ID' | 'TASK_NOT_FOUND' | 'TASK_NOT_RETRYABLE';
+    /**
+     * Human-readable error message
      */
     message: string;
 };
@@ -2981,40 +2981,120 @@ export type StripePaymentTerminalResponse = {
 
 export type UserSyncResultUser = {
     /**
-     * The ID of the user
+     * User id
      */
     id: number;
     /**
-     * The first name of the user
+     * Outcome for this user
      */
-    firstName: string;
+    outcome: 'passed' | 'failed' | 'skipped';
     /**
-     * The last name of the user
+     * Current first name if the account is still available
      */
-    lastName: string;
+    firstName?: string;
     /**
-     * The type of the user
+     * Current last name if the account is still available
      */
-    type: 'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
-};
-
-export type UserSyncUsersResponse = {
+    lastName?: string;
     /**
-     * Users that passed the sync
+     * Current account type
      */
-    passed: Array<UserSyncResultUser>;
-    /**
-     * Users that failed the sync
-     */
-    failed: Array<UserSyncResultUser>;
-    /**
-     * Users that were skipped by the sync
-     */
-    skipped: Array<UserSyncResultUser>;
+    type?: 'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION';
 };
 
 export type UserSyncResponse = {
-    users: UserSyncUsersResponse;
+    task: TaskResponse;
+    _pagination: PaginationResult;
+    /**
+     * Empty until completion, failures first
+     */
+    records: Array<UserSyncResultUser>;
+};
+
+export type TaskProgress = {
+    /**
+     * Number of targets
+     */
+    total: number;
+    /**
+     * Successful targets
+     */
+    passed: number;
+    /**
+     * Failed targets
+     */
+    failed: number;
+    /**
+     * Skipped targets
+     */
+    skipped: number;
+};
+
+export type TaskResponse = BaseResponse & {
+    /**
+     * Registered handler
+     */
+    type: string;
+    /**
+     * Current state
+     */
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    /**
+     * Attempts since enqueue or manual retry
+     */
+    attempts: number;
+    /**
+     * Automatic attempt limit
+     */
+    maxAttempts: number;
+    /**
+     * Earliest next attempt while pending
+     */
+    nextAttemptAt?: string;
+    /**
+     * Start of the last attempt
+     */
+    startedAt?: string;
+    /**
+     * End of the final attempt
+     */
+    finishedAt?: string;
+    progress?: TaskProgress;
+    /**
+     * Whether the state and handler allow manual retry
+     */
+    retryable: boolean;
+    /**
+     * Last failure category
+     */
+    lastError?: 'DELIVERY_FAILED' | 'LEASE_EXPIRED' | 'SYNC_FAILED';
+};
+
+export type PaginatedTaskResponse = {
+    _pagination: PaginationResult;
+    /**
+     * Matching tasks
+     */
+    records: Array<TaskResponse>;
+};
+
+export type TaskStatsResponse = {
+    /**
+     * Waiting for a worker
+     */
+    pending: number;
+    /**
+     * Claimed by a worker
+     */
+    processing: number;
+    /**
+     * Successfully finished
+     */
+    completed: number;
+    /**
+     * Exhausted automatic attempts
+     */
+    failed: number;
 };
 
 export type TerminalPaymentResponse = BaseResponse & {
@@ -3287,11 +3367,11 @@ export type ExportedAuditLogEntryResponse = {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
+    action: 'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
+    entityType: 'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
     /**
      * The id of the object that was mutated
      */
@@ -4027,11 +4107,11 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the recorded mutation (OR relation; repeat the parameter for several)
          */
-        action?: Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>;
+        action?: Array<'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>;
         /**
          * Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
          */
-        entityType?: Array<'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>;
+        entityType?: Array<'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>;
         /**
          * Filter on the id of the object that was mutated. Needs exactly one entityType
          */
@@ -4039,7 +4119,7 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the part of the system that performed the mutation
          */
-        systemActor?: 'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST';
+        systemActor?: 'TASK_QUEUE' | 'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST';
         /**
          * Only mutations by the system (true), or leave them out (false)
          */
@@ -10111,51 +10191,232 @@ export type WebhookResponses = {
 
 export type WebhookResponse = WebhookResponses[keyof WebhookResponses];
 
-export type GetUserSyncResultsData = {
+export type StartUserSyncPreviewData = {
     body?: never;
     path?: never;
     query?: {
         /**
-         * Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
+         * Sources to preview, defaulting to all configured sources
          */
-        service?: Array<'LDAP' | 'GEWISDB'>;
+        service?: Array<'ldap' | 'gewisdb'>;
     };
     url: '/sync/users';
 };
 
-export type GetUserSyncResultsErrors = {
+export type StartUserSyncPreviewErrors = {
     /**
-     * Bad request (invalid service parameters)
+     * Invalid or unavailable sources
      */
     400: SyncErrorResponse;
     /**
-     * Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
+     * Authentication required
      */
     401: TokenErrorResponse;
     /**
-     * Access denied (`TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
+     * Access denied
      */
     403: SyncForbiddenErrorResponse;
     /**
-     * Internal server error
+     * A preview is already running
      */
-    500: InternalServerErrorResponse;
+    409: SyncErrorResponse;
+};
+
+export type StartUserSyncPreviewError = StartUserSyncPreviewErrors[keyof StartUserSyncPreviewErrors];
+
+export type StartUserSyncPreviewResponses = {
     /**
-     * Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
+     * Queued preview
      */
-    503: SyncUnavailableErrorResponse;
+    202: TaskResponse;
+};
+
+export type StartUserSyncPreviewResponse = StartUserSyncPreviewResponses[keyof StartUserSyncPreviewResponses];
+
+export type GetUserSyncResultsData = {
+    body?: never;
+    path: {
+        /**
+         * Preview task id
+         */
+        id: number;
+    };
+    query?: {
+        /**
+         * Return only users with this outcome
+         */
+        outcome?: 'passed' | 'failed' | 'skipped';
+        /**
+         * Page size
+         */
+        take?: number;
+        /**
+         * Number of outcomes to skip
+         */
+        skip?: number;
+    };
+    url: '/sync/users/{id}';
+};
+
+export type GetUserSyncResultsErrors = {
+    /**
+     * Invalid id or pagination
+     */
+    400: TaskErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: TokenErrorResponse;
+    /**
+     * Access denied
+     */
+    403: SyncForbiddenErrorResponse;
+    /**
+     * Unknown or expired preview
+     */
+    404: TaskErrorResponse;
 };
 
 export type GetUserSyncResultsError = GetUserSyncResultsErrors[keyof GetUserSyncResultsErrors];
 
 export type GetUserSyncResultsResponses = {
     /**
-     * Dry-run sync results
+     * Task with progress and available outcomes
      */
     200: UserSyncResponse;
 };
 
 export type GetUserSyncResultsResponse = GetUserSyncResultsResponses[keyof GetUserSyncResultsResponses];
+
+export type ListTasksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Match any of these states
+         */
+        status?: Array<'pending' | 'processing' | 'completed' | 'failed'>;
+        /**
+         * Exact handler name
+         */
+        type?: string;
+        /**
+         * Page size
+         */
+        take?: number;
+        /**
+         * Number of records to skip
+         */
+        skip?: number;
+    };
+    url: '/tasks';
+};
+
+export type ListTasksErrors = {
+    /**
+     * Invalid filter or pagination
+     */
+    400: TaskErrorResponse;
+};
+
+export type ListTasksError = ListTasksErrors[keyof ListTasksErrors];
+
+export type ListTasksResponses = {
+    /**
+     * Matching tasks
+     */
+    200: PaginatedTaskResponse;
+};
+
+export type ListTasksResponse = ListTasksResponses[keyof ListTasksResponses];
+
+export type GetTaskStatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/tasks/stats';
+};
+
+export type GetTaskStatsResponses = {
+    /**
+     * Counts across all handlers
+     */
+    200: TaskStatsResponse;
+};
+
+export type GetTaskStatsResponse = GetTaskStatsResponses[keyof GetTaskStatsResponses];
+
+export type GetTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/tasks/{id}';
+};
+
+export type GetTaskErrors = {
+    /**
+     * Invalid id
+     */
+    400: TaskErrorResponse;
+    /**
+     * Task not found
+     */
+    404: TaskErrorResponse;
+};
+
+export type GetTaskError = GetTaskErrors[keyof GetTaskErrors];
+
+export type GetTaskResponses = {
+    /**
+     * Task metadata
+     */
+    200: TaskResponse;
+};
+
+export type GetTaskResponse = GetTaskResponses[keyof GetTaskResponses];
+
+export type RetryTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/tasks/{id}/retry';
+};
+
+export type RetryTaskErrors = {
+    /**
+     * Invalid id
+     */
+    400: TaskErrorResponse;
+    /**
+     * Task not found
+     */
+    404: TaskErrorResponse;
+    /**
+     * Task cannot be retried
+     */
+    409: TaskErrorResponse;
+};
+
+export type RetryTaskError = RetryTaskErrors[keyof RetryTaskErrors];
+
+export type RetryTaskResponses = {
+    /**
+     * Pending task
+     */
+    200: TaskResponse;
+};
+
+export type RetryTaskResponse = RetryTaskResponses[keyof RetryTaskResponses];
 
 export type CreateTerminalPaymentData = {
     /**

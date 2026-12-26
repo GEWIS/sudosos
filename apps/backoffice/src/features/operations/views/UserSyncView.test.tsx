@@ -13,7 +13,6 @@ import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { navItems, registerRoutes } from '../routes';
 import {
-  USER_SYNC_BACKEND_TASKS_PR_URL,
   UserSyncPreview,
   UserSyncView,
 } from './UserSyncView';
@@ -34,6 +33,8 @@ vi.mock('@sudosos/api', async (original) => ({
 
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof RouterModule>()),
+  useSearch: () => ({}),
+  useNavigate: () => vi.fn(),
   Link: ({
     to,
     params,
@@ -57,15 +58,21 @@ vi.mock('@tanstack/react-router', async (original) => ({
 const i18n = createSudososI18n({ en: { operations: en }, nl: { operations: nl } });
 
 const PREVIEW: UserSyncPreviewResponse = {
-  users: {
-    passed: [{ id: 1, firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' }],
-    failed: [{ id: 2, firstName: '', lastName: '', type: 'MEMBER' }],
-    skipped: [{ id: 3, firstName: 'Organ', lastName: '', type: 'ORGAN' }],
-  },
+  task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
+    progress: { passed: 1, failed: 1, skipped: 1, total: 3 } },
+  _pagination: { count: 3, take: 50, skip: 0 },
+  records: [
+    { id: 1, outcome: 'passed', firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' },
+    { id: 2, outcome: 'failed', firstName: '', lastName: '', type: 'MEMBER' },
+    { id: 3, outcome: 'skipped', firstName: 'Organ', lastName: '', type: 'ORGAN' },
+  ],
 };
 
 const EMPTY: UserSyncPreviewResponse = {
-  users: { passed: [], failed: [], skipped: [] },
+  task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
+    progress: { passed: 0, failed: 0, skipped: 0, total: 0 } },
+  _pagination: { count: 0, take: 50, skip: 0 },
+  records: [],
 };
 
 let host: HTMLDivElement;
@@ -174,33 +181,8 @@ describe('UserSyncView', () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
 
-  it('shows the greyed-out WIP notice linking PR 54 and disables the preview', () => {
-    render(<UserSyncView />);
-
-    const notice = host.querySelector('[data-testid="user-sync-wip"]');
-    expect(notice?.textContent).toContain('Work in progress - user sync preview is disabled');
-    expect(notice?.textContent).toContain('3,000 members');
-    expect(notice?.textContent).toContain('long-running task support');
-    const link = notice?.querySelector<HTMLAnchorElement>('a');
-    expect(link?.textContent).toBe('See PR #54 for the backend update.');
-    expect(link?.getAttribute('href')).toBe(USER_SYNC_BACKEND_TASKS_PR_URL);
-
-    const content = host.querySelector('[data-testid="user-sync-wip-content"]');
-    expect(content?.getAttribute('aria-disabled')).toBe('true');
-    expect(content?.hasAttribute('inert')).toBe(true);
-    expect(content?.className).toContain('opacity-60');
-    expect(content?.className).toContain('grayscale');
-    expect(content?.className).toContain('pointer-events-none');
-    expect(findTriggerByLabel('Sync source')).toHaveProperty('disabled', true);
-    expect(buttonByText('Run preview')?.disabled).toBe(true);
-    expect(buttonByText('How this works')?.disabled).toBe(true);
-    expect(mocks.run).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-testid="user-sync-summary"]')).toBeNull();
-    expect(host.querySelector('table')).toBeNull();
-  });
-
   it('shows explicit run controls and opens the dry-run explanation dialog without a request on mount', async () => {
-    render(<UserSyncPreview />);
+    render(<UserSyncView />);
 
     expect(host.textContent).toContain('User sync preview');
     expect(findTriggerByLabel('Sync source').textContent).toContain('All configured sources');
@@ -215,7 +197,7 @@ describe('UserSyncView', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain('What this preview does');
-    expect(dialog?.textContent).toContain('Nothing is saved and no accounts are changed.');
+    expect(dialog?.textContent).toContain('No accounts are changed.');
     expect(dialog?.textContent).toContain('15-minute LDAP account and role fetch');
     expect(dialog?.textContent).toContain('allowGewisSyncDelete');
     expect(mocks.run).not.toHaveBeenCalled();
@@ -278,7 +260,7 @@ describe('UserSyncView', () => {
     mocks.preview.mockReturnValue(previewState({ data: PREVIEW, pending: true }));
     render(<UserSyncPreview />);
 
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Refreshing preview…');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Refreshing preview… Waiting for the preview to start…');
     expect(host.querySelector('[data-testid="user-sync-summary"]')).not.toBeNull();
     expect(findTriggerByLabel('Sync source')).toHaveProperty('disabled', true);
     expect(buttonByText('Run preview again', host)?.disabled).toBe(true);
@@ -307,7 +289,7 @@ describe('UserSyncView', () => {
 
 describe('operations routes include user sync', () => {
   it('registers the user-sync nav guard and authenticated route', () => {
-    expect(navItems).toHaveLength(3);
+    expect(navItems).toHaveLength(4);
     const item = navItems.find((candidate) => candidate.id === 'user-sync');
     expect(item).toMatchObject({
       domain: 'operations',

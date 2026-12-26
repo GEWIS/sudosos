@@ -70,7 +70,8 @@
     "USER_EXPIRY": "Verlopen accounts",
     "STRIPE": "Stripe",
     "PAYMENT_LINK": "Openbare betaallink",
-    "PASSWORD_RESET_REQUEST": "Aanvraag wachtwoordherstel"
+    "PASSWORD_RESET_REQUEST": "Aanvraag wachtwoordherstel",
+    "TASK_QUEUE": "Achtergrondtaken"
   },
   "kinds": {
     "Invoice": "Factuur",
@@ -97,7 +98,8 @@
     "ServerSetting": "Serverinstelling",
     "Banner": "Banner",
     "TerminalPayment": "Pinbetaling",
-    "StripeDeposit": "Stripe-storting"
+    "StripeDeposit": "Stripe-storting",
+    "Task": "Taak"
   },
   "events": {
     "invoice": {
@@ -233,6 +235,15 @@
       "cancel": "Storting geannuleerd",
       "settle": "Storting bijgeschreven",
       "settle_failed": "Betaling ontvangen maar niet geboekt"
+    },
+    "task": {
+      "enqueue": "Taak ingepland",
+      "claim": "Poging gestart",
+      "renew": "Taakperiode verlengd",
+      "complete": "Taak afgerond",
+      "fail": "Poging mislukt",
+      "retry": "Taak opnieuw ingepland",
+      "expire": "Verlopen resultaten verwijderd"
     }
   },
   "changes": {

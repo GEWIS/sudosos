@@ -20,6 +20,12 @@ export default defineConfig(({ mode }) => {
   const secretaryEmail = purchaseReportRecipient(env.VITE_APP_SECRETARY_EMAIL);
   const privacyEmail = purchaseReportRecipient(env.VITE_APP_PRIVACY_EMAIL);
   const proxy = {
+    '/ws': {
+      target: process.env.VITE_WS_TARGET ?? 'http://localhost:8080',
+      changeOrigin: true,
+      ws: true,
+      rewrite: (path: string) => path.replace(/^\/ws/, ''),
+    },
     '/api': {
       target: apiTarget,
       changeOrigin: true,

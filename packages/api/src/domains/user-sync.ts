@@ -1,80 +1,93 @@
-import { useCallback, useRef, useState } from 'react';
-import { getUserSyncResults } from '../generated/sdk.gen';
-import type {
-  GetUserSyncResultsData,
-  UserSyncResponse,
-  UserSyncResultUser,
-} from '../generated/types.gen';
-import { zUserSyncResponse } from '../generated/zod.gen';
-import { ApiError, toApiError, unwrap } from '../http';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { getUserSyncResults, startUserSyncPreview } from '../generated/sdk.gen';
+import type { UserSyncResponse, UserSyncResultUser } from '../generated/types.gen';
+import { zTaskResponse, zUserSyncResponse } from '../generated/zod.gen';
+import { ApiError, unwrap } from '../http';
+import { invalidateTasks } from './tasks';
 
 export type UserSyncSource = 'LDAP' | 'GEWISDB';
 export type UserSyncPreviewSource = UserSyncSource | 'ALL';
 export type UserSyncPreviewResponse = UserSyncResponse;
-export type { UserSyncResponse, UserSyncResultUser };
+export type { UserSyncResultUser };
 
-export function userSyncRequestForSource(
-  source: UserSyncPreviewSource,
-): Pick<GetUserSyncResultsData, 'query'> {
-  if (source === 'ALL') return {};
-  return { query: { service: [source] } };
+interface PreviewPage {
+  task?: number;
+  outcome: UserSyncResultUser['outcome'];
+  page: number;
+  pageSize: number;
 }
 
-export async function fetchUserSyncPreview(
-  source: UserSyncPreviewSource = 'ALL',
-): Promise<UserSyncPreviewResponse> {
-  let raw: unknown;
-  try {
-    raw = await unwrap(getUserSyncResults(userSyncRequestForSource(source)));
-  } catch (error) {
-    throw toApiError(error, undefined);
-  }
-  const parsed = zUserSyncResponse.safeParse(raw);
-  if (!parsed.success) {
-    throw new ApiError(0, 'Invalid user sync preview response.', parsed.error);
-  }
+export async function beginPreview(source: UserSyncPreviewSource) {
+  const task = await unwrap(
+    startUserSyncPreview({
+      query: source === 'ALL' ? undefined : { service: [source === 'LDAP' ? 'ldap' : 'gewisdb'] },
+    }),
+  );
+  const parsed = zTaskResponse.safeParse(task);
+  if (!parsed.success) throw new ApiError(0, 'Invalid preview task.');
   return parsed.data;
 }
 
-export interface UserSyncPreviewHook {
-  run: (source: UserSyncPreviewSource) => Promise<UserSyncPreviewResponse | null>;
-  pending: boolean;
-  data: UserSyncPreviewResponse | null;
-  error: ApiError | null;
-  reset: () => void;
+export async function readPreview({ task, outcome, page, pageSize }: PreviewPage, signal?: AbortSignal) {
+  if (!task) throw new ApiError(0, 'Missing preview task.');
+  const result = await unwrap(
+    getUserSyncResults({
+      signal,
+      path: { id: task },
+      query: { outcome, take: pageSize, skip: (page - 1) * pageSize },
+    }),
+  );
+  const parsed = zUserSyncResponse.safeParse(result);
+  if (!parsed.success || parsed.data.task.id !== task) throw new ApiError(0, 'Invalid preview response.');
+  return parsed.data;
 }
 
-export function useUserSyncPreview(): UserSyncPreviewHook {
-  const [pending, setPending] = useState(false);
-  const [data, setData] = useState<UserSyncPreviewResponse | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const runIdRef = useRef(0);
-
-  const run = useCallback(async (source: UserSyncPreviewSource) => {
-    runIdRef.current += 1;
-    const runId = runIdRef.current;
-    setPending(true);
-    setError(null);
-    try {
-      const response = await fetchUserSyncPreview(source);
-      if (runIdRef.current !== runId) return null;
-      setData(response);
-      return response;
-    } catch (caught) {
-      if (runIdRef.current !== runId) return null;
-      setError(toApiError(caught, undefined));
-      return null;
-    } finally {
-      if (runIdRef.current === runId) setPending(false);
-    }
-  }, []);
-
-  const reset = useCallback(() => {
-    runIdRef.current += 1;
-    setPending(false);
-    setData(null);
-    setError(null);
-  }, []);
-
-  return { run, pending, data, error, reset };
+export function useUserSyncPreview(search: PreviewPage, onStart: (id: number) => void) {
+  const client = useQueryClient();
+  const [previous, setPrevious] = useState<UserSyncResponse | null>(null);
+  const start = useMutation({
+    mutationFn: beginPreview,
+    retry: false,
+    onSuccess: ({ id }) => onStart(id),
+    onSettled: () => invalidateTasks(client),
+  });
+  const query = useQuery({
+    queryKey: ['user-sync', search],
+    enabled: Boolean(search.task),
+    queryFn: ({ signal }) => readPreview(search, signal),
+    placeholderData: (last) =>
+      last?.task.id === search.task && last?.task.status === 'completed'
+        ? { ...last, records: [] }
+        : undefined,
+    refetchInterval: ({ state }) => {
+      const status = state.data?.task.status;
+      return !state.error && (status === 'pending' || status === 'processing') ? 2500 : false;
+    },
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const task = query.data?.task;
+  const data = task?.status === 'completed' ? query.data : previous;
+  const readError = !start.error && query.error;
+  const expired = readError instanceof ApiError && readError.status === 404;
+  const pending =
+    start.isPending ||
+    Boolean(
+      search.task && !query.error && (!task || task.status === 'pending' || task.status === 'processing'),
+    );
+  return {
+    run: (source: UserSyncPreviewSource) => {
+      setPrevious(data ?? null);
+      start.mutate(source);
+    },
+    resume: readError && !expired ? () => void query.refetch() : undefined,
+    loadingPage: query.isPlaceholderData,
+    data: expired ? null : (data ?? null),
+    error: start.error || query.error,
+    failed: !start.error && task?.status === 'failed',
+    progress: pending ? task?.progress : undefined,
+    pending,
+  };
 }
