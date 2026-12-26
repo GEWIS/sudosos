@@ -1,5 +1,14 @@
 import { isBackofficeSession, useSession } from '@sudosos/api';
-import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader, Topbar } from '@sudosos/ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DocumentTitle,
+  PageHeader,
+  Topbar,
+} from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBrandLink } from './BackofficeBrandLink';
@@ -14,6 +23,7 @@ export function BackofficeNotFound() {
   if (status === 'anonymous' || !user) {
     return (
       <div className="flex min-h-screen flex-col">
+        <DocumentTitle name={t('shell.notFound.title')} />
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-6">
           <Card>
             <CardHeader>
@@ -40,6 +50,7 @@ export function BackofficeNotFound() {
   if (status === 'pre-tos' && isBackofficeSession(user, token)) {
     return (
       <div className="flex min-h-screen flex-col">
+        <DocumentTitle name={t('shell.notFound.title')} />
         <Topbar
           brand={<BackofficeBrandLink />}
           containerClassName="max-w-none"
@@ -75,6 +86,7 @@ export function BackofficeNotFoundContent() {
 
   return (
     <div className="flex flex-col gap-6">
+      <DocumentTitle name={t('shell.notFound.title')} />
       <PageHeader title={t('shell.notFound.title')} />
       <Card>
         <CardContent className="flex flex-col items-start gap-4 p-6">

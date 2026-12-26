@@ -96,6 +96,12 @@ export {
   type DropdownMenuSeparatorProps,
 } from './components/DropdownMenu';
 export { DatePicker, type DatePickerLabels, type DatePickerProps } from './components/DatePicker';
+export {
+  DocumentTitle,
+  DocumentTitleProvider,
+  type DocumentTitleProps,
+  type DocumentTitleProviderProps,
+} from './components/DocumentTitle';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState';
 export { FileDropzone, type FileDropzoneProps } from './components/FileDropzone';
 export { FormField, type FormFieldProps } from './components/FormField';

@@ -1,5 +1,5 @@
 import { TermsOfServiceGate } from '@sudosos/auth';
-import { PageHeader } from '@sudosos/ui';
+import { DocumentTitle, PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 
 export function TosGateView() {
@@ -7,6 +7,7 @@ export function TosGateView() {
 
   return (
     <div className="flex flex-col gap-6">
+      <DocumentTitle name={t('shell.tos.title')} />
       <PageHeader title={t('shell.tos.title')} />
       <TermsOfServiceGate />
     </div>
