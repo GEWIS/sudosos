@@ -66,6 +66,8 @@ export abstract class SyncService<T> extends WithManager {
    * @param entity - The entity to synchronize.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    * @returns True if the entity was synchronized, false otherwise.
+   * @throws RateLimitedError when the data source limits requests. The sync may be tried again,
+   * so throw it before changing anything.
    */
   protected abstract sync(entity: T, isDryRun?: boolean): Promise<boolean>;
 
@@ -89,6 +91,7 @@ export abstract class SyncService<T> extends WithManager {
 
   /**
    * Called before a sync batch is started.
+   * @throws RateLimitedError when the data source limits requests. The call may be tried again.
    */
   pre(): Promise<void> {
     return Promise.resolve();

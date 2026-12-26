@@ -50,6 +50,7 @@ export { PayoutAmountChangedError } from './payout-amount-changed-error';
 export { PdfError } from './pdf-error';
 export { ReportedRecordError } from './reported-record-error';
 export { ReportedWaiverError } from './reported-waiver-error';
+export { RateLimitedError } from './rate-limited-error';
 export {
   isRbacAssignmentError,
   isRbacWriteError,
