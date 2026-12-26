@@ -196,6 +196,20 @@ describe('AuthenticationSecureController', () => {
   });
 
   describe( 'GET /authentication/pointofsale/{id}', () => {
+    it('issues a device token for the destination when a signed-in operator switches tills', async () => {
+      const [current, destination] = ctx.pointsOfSale.filter((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const token = await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [], current.id);
+      const res = await request(ctx.app)
+        .get(`/authentication/pointofsale/${destination.id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).to.equal(200);
+      const deviceToken = await ctx.tokenHandler.verifyToken(res.body.token);
+      expect(deviceToken.user.id).to.equal(destination.user.id);
+      expect(deviceToken.user.type).to.equal(UserType.POINT_OF_SALE);
+      expect(deviceToken.posId).to.be.undefined;
+    });
+
     it('should return a token for a point of sale if admin', async () => {
       // Admin does not own the POS
       const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.adminUser.id);
@@ -278,16 +292,15 @@ describe('AuthenticationSecureController', () => {
       expect(res.status).to.equal(404);
       expect(res.body).to.equal('Point of sale not found.');
     });
-    it('should return an HTTP 403 if user cannot access POS', async () => {
-      // User part of the organ of POS
-      const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id);
-      expect(pos).to.not.be.undefined;
-
+    it.each(['wallet', 'till'])('denies a %s session access to an unrelated till', async (session) => {
+      const current = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
+      const unrelated = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.id === ctx.adminUser.id);
+      const token = session === 'wallet' ? ctx.userToken
+        : await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [ctx.organUser], current.id);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
-        .set('Authorization', `Bearer ${ctx.userToken}`);
-
-      expect(res.status).to.equal(403);
+        .get(`/authentication/pointofsale/${unrelated.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status, res.text).to.equal(403);
       expect(res.body).to.be.empty;
     });
   });
@@ -391,7 +404,32 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Session not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_FOUND',
+        message: 'Session not found.',
+      });
+
+      // Verify no WebSocket emission
+      expect(mockToMethod.called).to.be.false;
+      expect(mockEmitMethod.called).to.be.false;
+    });
+
+    it('should return 404 when the confirming user is not found', async () => {
+      const pendingQr = ctx.qrAuthenticators.find(qr => qr.status === QRAuthenticatorStatus.PENDING);
+      expect(pendingQr).to.not.be.undefined;
+
+      qrServiceStub.get.resolves(pendingQr);
+      const posToken = await signTokenFor(ctx.pointOfSaleUsers[0], ctx.tokenHandler);
+
+      const res = await request(ctx.app)
+        .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
+        .set('Authorization', `Bearer ${posToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -409,7 +447,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(410);
-      expect(res.body).to.equal('Session has expired.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_EXPIRED',
+        message: 'Session has expired.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -427,7 +468,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Session is no longer pending.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_PENDING',
+        message: 'Session is no longer pending.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -445,7 +489,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Session is no longer pending.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_PENDING',
+        message: 'Session is no longer pending.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -461,7 +508,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -479,7 +529,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -506,7 +559,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
       // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
@@ -569,7 +625,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should verify correct token parameters passed to authentication service', async () => {
@@ -614,7 +673,10 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Session is no longer pending.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_PENDING',
+        message: 'Session is no longer pending.',
+      });
       expect(authenticationServiceStub.getSaltedToken.called).to.be.false;
       expect(mockToMethod.called).to.be.false;
     });

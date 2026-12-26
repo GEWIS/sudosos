@@ -72,7 +72,7 @@ export default class ServerSettingsController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Maintenance', ['*']),
           handler: this.setMaintenanceMode.bind(this),
           body: { modelName: 'UpdateMaintenanceModeRequest' },
-          restrictions: { availableDuringMaintenance: true },
+          restrictions: { availableDuringMaintenance: true, acceptedTOS: false },
         },
       },
       '/wrapped-enabled': {

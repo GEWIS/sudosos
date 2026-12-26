@@ -455,5 +455,18 @@ describe('BalanceController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
+    it('should return 400 when date is missing', async () => {
+      const res = await request(ctx.app)
+        .get('/balances/summary')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+    });
+    it('should return 400 when date is malformed', async () => {
+      const res = await request(ctx.app)
+        .get('/balances/summary')
+        .query({ date: 'not-a-date' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+    });
   });
 });

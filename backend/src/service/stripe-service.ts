@@ -32,6 +32,7 @@ import StripeDeposit from '../entity/stripe/stripe-deposit';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
 import {
+  StripeDepositReceiptResponse,
   StripeDepositResponse,
   StripePaymentIntentStatusResponse,
   StripePaymentTerminalResponse,
@@ -166,20 +167,59 @@ export default class StripeService extends WithManager {
           id: userId,
         },
         transfer: IsNull(),
-        stripePaymentIntent: {
-          paymentIntentStatuses: {
-            state: StripePaymentIntentState.PROCESSING,
-          },
-        },
       },
       relations: {
         to: true,
+        stripePaymentIntent: {
+          paymentIntentStatuses: true,
+        },
       },
     });
 
-    return deposits.filter((d) => !d.stripePaymentIntent.paymentIntentStatuses.some(
-      (s) => s.state === StripePaymentIntentState.SUCCEEDED
-        || s.state === StripePaymentIntentState.FAILED));
+    return deposits.filter((d) => {
+      const statuses = d.stripePaymentIntent?.paymentIntentStatuses ?? [];
+      const hasProcessing = statuses.some((s) => s.state === StripePaymentIntentState.PROCESSING);
+      const isTerminal = statuses.some(
+        (s) => s.state === StripePaymentIntentState.SUCCEEDED
+          || s.state === StripePaymentIntentState.FAILED
+          || s.state === StripePaymentIntentState.CANCELLED,
+      );
+      return hasProcessing && !isTerminal;
+    });
+  }
+
+  public static async getOwnStripeDeposit(id: number, userId: number): Promise<StripeDeposit | null> {
+    return StripeDeposit.findOne({
+      where: { id, to: { id: userId } },
+      relations: { stripePaymentIntent: { paymentIntentStatuses: true }, transfer: true },
+    });
+  }
+
+  public static asStripeDepositReceiptResponse(deposit: StripeDeposit): StripeDepositReceiptResponse {
+    const { id, stripePaymentIntent, transfer } = deposit;
+    const { amount, paymentIntentStatuses } = stripePaymentIntent;
+    const receipt: StripeDepositReceiptResponse = {
+      id, amount: amount.toObject(), status: 'PENDING', transferId: null,
+    };
+
+    // Events are unordered. Conflicting terminal states cannot confirm an outcome.
+    const states = new Set(paymentIntentStatuses.map((event) => event.state));
+    const terminal = [...states].filter((state) => state !== StripePaymentIntentState.CREATED
+      && state !== StripePaymentIntentState.PROCESSING);
+    if (terminal.length > 1) return receipt;
+
+    if (transfer) {
+      if (terminal[0] === StripePaymentIntentState.SUCCEEDED && transfer.fromId === null
+        && transfer.toId === deposit.to.id && amount.getAmount() > 0 && amount.equalsTo(transfer.amountInclVat)) {
+        return { ...receipt, status: 'POSTED', transferId: transfer.id };
+      }
+      return receipt;
+    }
+
+    if (terminal[0] === StripePaymentIntentState.FAILED) receipt.status = 'FAILED';
+    else if (terminal[0] === StripePaymentIntentState.CANCELLED) receipt.status = 'CANCELLED';
+    else if (!terminal.length && states.has(StripePaymentIntentState.PROCESSING)) receipt.status = 'PROCESSING';
+    return receipt;
   }
 
   public static async getStripeDeposit(
@@ -200,7 +240,7 @@ export default class StripeService extends WithManager {
    * @param stripeId
    */
   public async getPaymentIntent(stripeId: string): Promise<StripePaymentIntent | null> {
-    return this.manager.getRepository(StripePaymentIntent).findOne({ where: { stripeId } });
+    return this.manager.getRepository(StripePaymentIntent).findOne({ where: { stripeId }, relations: { deposit: { transfer: true } } });
   }
 
   /**
@@ -212,12 +252,20 @@ export default class StripeService extends WithManager {
    * payment captured automatically by a Stripe Terminal.
    * @param metadata Optional extra metadata to attach to the payment intent
    * @returns The saved {@link StripePaymentIntent} and the Stripe client secret
-   * (null when Stripe does not return one).
+   * (nullable for terminal payments).
    */
   public async createStripePaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>): Promise<{
     stripePaymentIntent: StripePaymentIntent,
     clientSecret: string | null,
   }> {
+    const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
+    const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
+      stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
+    });
+    return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
+  }
+
+  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
     const config = Config.get();
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
@@ -233,6 +281,9 @@ export default class StripeService extends WithManager {
           'userId': user.id,
         },
       });
+      if (!paymentIntent.client_secret?.trim()) {
+        throw new Error('Stripe did not return a usable client secret.');
+      }
     } else if (paymentMethod === 'terminal') {
       paymentIntent = await this.stripe.paymentIntents.create({
         amount: DineroTransformer.Instance.to(amount),
@@ -250,12 +301,7 @@ export default class StripeService extends WithManager {
       });
     }
 
-    const stripePaymentIntent = await this.manager.getRepository(StripePaymentIntent).save({
-      stripeId: paymentIntent.id,
-      amount,
-      paymentIntentStatuses: [],
-    });
-    return { stripePaymentIntent, clientSecret: paymentIntent.client_secret };
+    return paymentIntent;
   }
 
   /**
@@ -267,17 +313,16 @@ export default class StripeService extends WithManager {
    */
   public async createStripeDeposit(
     user: User, amount: Dinero, metadata?: Record<string, any>,
-  ): Promise<{ deposit: StripeDeposit, clientSecret: string | null }> {
-    const { stripePaymentIntent, clientSecret } = await this.createStripePaymentIntent(user, amount, 'digital', metadata);
-    const deposit = await this.manager.getRepository(StripeDeposit).save({
-      stripePaymentIntent,
-      to: user,
+  ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
+    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital', metadata);
+    // Webhooks must only see a committed wallet intent together with its recipient.
+    const deposit = await this.manager.transaction(async (manager) => {
+      const stripePaymentIntent = await manager.save(StripePaymentIntent, {
+        stripeId: paymentIntent.id, amount, paymentIntentStatuses: [],
+      });
+      return manager.save(StripeDeposit, { stripePaymentIntent, to: user });
     });
-
-    return {
-      deposit,
-      clientSecret,
-    };
+    return { deposit, clientSecret: paymentIntent.client_secret };
   }
 
   /**
@@ -288,14 +333,17 @@ export default class StripeService extends WithManager {
     if (!paymentIntent.deposit) throw new Error('Given paymentIntent does not have a deposit');
     if (paymentIntent.deposit.transfer) throw new Error('Given paymentIntent\'s deposit already has a transfer attached');
 
-    paymentIntent.deposit.transfer = await new TransferService(this.manager).createTransfer({
+    const transfer = await new TransferService(this.manager).createTransfer({
       amount: paymentIntent.amount.toObject(),
       toId: paymentIntent.deposit.to.id,
       description: paymentIntent.stripeId,
       fromId: undefined,
     });
 
-    await this.manager.save(paymentIntent.deposit);
+    // Another delivery may have settled the deposit since we read it. Roll back the losing transfer.
+    const { affected } = await this.manager.update(StripeDeposit, { id: paymentIntent.deposit.id, transfer: IsNull() }, { transfer });
+    if (affected !== 1) throw new Error('Deposit already settled');
+    paymentIntent.deposit.transfer = transfer;
   }
 
   /**

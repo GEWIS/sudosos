@@ -449,4 +449,24 @@ describe('RBACService', () => {
       await expect(RBACService.removePermission(role.id, permission)).to.eventually.be.rejectedWith('Cannot change permissions of system default role.');
     });
   });
+
+  describe('#asPermissionResponse', () => {
+    it('should union and deduplicate attributes across rows sharing entity, action, and relation', () => {
+      const result = RBACService.asPermissionResponse([
+        { entity: 'User', action: 'get', relation: 'own', attributes: ['firstName', 'email'] },
+        { entity: 'User', action: 'get', relation: 'own', attributes: ['email', 'nickname'] },
+      ] as any);
+
+      expect(result).to.deep.equal([{
+        entity: 'User',
+        actions: [{
+          action: 'get',
+          relations: [{
+            relation: 'own',
+            attributes: ['firstName', 'email', 'nickname'],
+          }],
+        }],
+      }]);
+    });
+  });
 });

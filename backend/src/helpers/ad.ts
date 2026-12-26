@@ -91,6 +91,11 @@ export async function getLDAPConnection(): Promise<Client> {
   const logger: Logger = log4js.getLogger('LDAP');
   applyConfiguredLogLevel(logger);
 
+  if (!Config.get().ldap.enabled) {
+    logger.trace('ldap.disabled');
+    return undefined;
+  }
+
   const ldapSettings = getLDAPSettings();
 
   const client = new Client({

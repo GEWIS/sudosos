@@ -31,7 +31,6 @@
  *   `expiryDate`. See {@link LocalUserTypes}.
  * - `ORGAN`: a shared account for a committee, fraternity or board, created by the LDAP sync. See
  *   {@link organ!OrganMembership | OrganMembership}.
- * - `VOUCHER`: a pre-paid account from a {@link vouchers!VoucherGroup | VoucherGroup}.
  * - `INVOICE`: an account that pays by invoice. See {@link invoicing!InvoiceUser | InvoiceUser}.
  * - `POINT_OF_SALE`: the account a {@link catalogue/point-of-sale!PointOfSale | PointOfSale} logs
  *   in as. Hidden from user lists.
@@ -83,7 +82,6 @@ export enum TermsOfServiceStatus {
 export enum UserType {
   MEMBER = 'MEMBER',
   ORGAN = 'ORGAN',
-  VOUCHER = 'VOUCHER',
   LOCAL_USER = 'LOCAL_USER',
   LOCAL_ADMIN = 'LOCAL_ADMIN',
   INVOICE = 'INVOICE',

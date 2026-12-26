@@ -77,16 +77,22 @@ export default class RBACService {
         // Map every action permission to response
         actions: actions.map((actionName): ActionResponse => {
           const actionPermissions = entityPermissions.filter((p) => p.action === actionName);
-          const relationPermissions = actionPermissions.reduce((r: Permission[], permission) => {
-            if (r.some((r2) => r2.relation === permission.relation)) return r;
-            return [...r, permission];
-          }, []);
+          const relationMap = new Map<string, string[]>();
+          for (const permission of actionPermissions) {
+            const existing = relationMap.get(permission.relation) ?? [];
+            for (const attribute of permission.attributes) {
+              if (!existing.includes(attribute)) {
+                existing.push(attribute);
+              }
+            }
+            relationMap.set(permission.relation, existing);
+          }
           return {
             action: actionName,
             // Map every relation permission to response
-            relations: relationPermissions.map((relationPerm): RelationResponse => ({
-              relation: relationPerm.relation,
-              attributes: relationPerm.attributes,
+            relations: Array.from(relationMap.entries()).map(([relation, attributes]): RelationResponse => ({
+              relation,
+              attributes,
             })),
           };
         }),

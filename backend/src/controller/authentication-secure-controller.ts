@@ -46,6 +46,7 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../entity/authenticator/ean-authenticator';
 import { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
+import { ErrorResponse, QRErrorResponse } from './response/error-response';
 
 /**
  * Handles authenticated-only authentication endpoints for token management and specialized flows.
@@ -95,34 +96,32 @@ export default class AuthenticationSecureController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'authenticate', await PointOfSaleController.getRelation(req), 'User', ['pointOfSale']),
           handler: this.authenticatePointOfSale.bind(this),
+          // Switching tills exchanges the authorized operator's token for the selected till's device token.
+          restrictions: { lesser: true },
         },
       },
       '/qr/:sessionId/confirm': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.confirmQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/pin': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.pinLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/nfc': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.nfcLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/ean': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.eanLogin.bind(this),
-          restrictions: { lesser: false },
         },
       },
     };
@@ -217,10 +216,10 @@ export default class AuthenticationSecureController extends BaseController {
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 200 - Successfully confirmed
-   * @return {string} 400 - Session is no longer pending
-   * @return {string} 404 - Session not found
-   * @return {string} 410 - Session expired
-   * @return {string} 500 - Internal server error
+   * @return {QRErrorResponse} 400 - Session is no longer pending (`SESSION_NOT_PENDING`)
+   * @return {QRErrorResponse} 404 - Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
+   * @return {QRErrorResponse} 410 - Session expired (`SESSION_EXPIRED`)
+   * @return {ErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async confirmQRCode(req: RequestWithToken, res: Response): Promise<void> {
     const { sessionId } = req.params;
@@ -230,29 +229,44 @@ export default class AuthenticationSecureController extends BaseController {
       const service = new QRService();
       const qrAuthenticator = await service.get(sessionId);
       if (!qrAuthenticator) {
-        res.status(404).json('Session not found.');
+        res.status(404).json({
+          code: 'SESSION_NOT_FOUND',
+          message: 'Session not found.',
+        } satisfies QRErrorResponse);
         return;
       }
 
       if (qrAuthenticator.status === QRAuthenticatorStatus.EXPIRED) {
-        res.status(410).json('Session has expired.');
+        res.status(410).json({
+          code: 'SESSION_EXPIRED',
+          message: 'Session has expired.',
+        } satisfies QRErrorResponse);
         return;
       }
 
       if (qrAuthenticator.status !== QRAuthenticatorStatus.PENDING) {
-        res.status(400).json('Session is no longer pending.');
+        res.status(400).json({
+          code: 'SESSION_NOT_PENDING',
+          message: 'Session is no longer pending.',
+        } satisfies QRErrorResponse);
         return;
       }
 
       const user = await User.findOne(UserService.getOptions({ id: req.token.user.id }));
       if (!user) {
-        res.status(404).json('User not found.');
+        res.status(404).json({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        } satisfies QRErrorResponse);
         return;
       }
 
       // Claim the session before signing, so a concurrent confirm cannot also succeed.
       if (!await service.confirm(qrAuthenticator, user)) {
-        res.status(400).json('Session is no longer pending.');
+        res.status(400).json({
+          code: 'SESSION_NOT_PENDING',
+          message: 'Session is no longer pending.',
+        } satisfies QRErrorResponse);
         return;
       }
 
@@ -270,7 +284,10 @@ export default class AuthenticationSecureController extends BaseController {
       res.status(200).json({ message: 'QR code confirmed successfully.' });
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);
-      res.status(500).json('Internal server error.');
+      res.status(500).json({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      } satisfies ErrorResponse);
     }
   }
 

@@ -21,6 +21,7 @@
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, UserFactory, ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { TermsOfServiceStatus } from '../../../src/entity/user/user';
 import chai from 'chai';
 
 import SyncController from '../../../src/controller/sync-controller';
@@ -65,6 +66,18 @@ describe('SyncController', () => {
       const res = await request(ctx.app)
         .get('/sync/user')
         .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 403 for a Seller role token with only User.get.all', async () => {
+      const sellerUser = await (await UserFactory()).get();
+      const sellerToken = await ctx.tokenHandler.signToken(
+        { user: sellerUser, roles: ['Seller'], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED },
+        'nonce seller',
+      );
+      const res = await request(ctx.app)
+        .get('/sync/user')
+        .set('Authorization', `Bearer ${sellerToken}`);
       expect(res.status).to.equal(403);
     });
 

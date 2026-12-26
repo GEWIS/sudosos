@@ -25,7 +25,10 @@
  */
 
 import { Response } from 'express';
+import validator from 'validator';
 import log4js, { Logger } from 'log4js';
+import Notifier, { ChangedPinOptions } from '../notifications';
+import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -71,7 +74,10 @@ import { updateNfcRequestSpecFactory } from './request/validators/update-nfc-req
 import UpdateNfcRequest from './request/update-nfc-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
+import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
+import { AuthenticatorStatusResponse } from './response/user-response';
 import UpdateKeyResponse from './response/update-key-response';
+import { AcceptTosErrorResponse, ErrorResponse } from './response/error-response';
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import AuditService from '../service/audit-service';
@@ -87,6 +93,9 @@ import Role from '../entity/rbac/role';
 import WrappedService from '../service/wrapped-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
 import { PatchUserSettingsRequest } from './request/user-request';
+import OrganSettingsStore from '../organ-settings/organ-settings-store';
+import { PatchOrganSettingsRequest } from './request/organ-settings-request';
+import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
 import BalanceService from '../service/balance-service';
 import { UserTosResponse } from './response/terms-of-service-response';
@@ -169,6 +178,17 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
           ),
           handler: this.getRecentlyChargedUsers.bind(this),
+          // The POS shows recently charged users, fetched with the buyer's
+          // lesser (posId) token.
+          restrictions: { lesser: true },
+        },
+      },
+      '/:id(\\d+)/authenticators': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', UserController.getRelation(req), 'Authenticator', ['*'],
+          ),
+          handler: this.getUserAuthenticatorStatus.bind(this),
         },
       },
       '/:id(\\d+)/authenticator/pin': {
@@ -187,12 +207,16 @@ export default class UserController extends BaseController {
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['nfcCode'],
           ),
           handler: this.updateUserNfc.bind(this),
+          // Members can link their NFC card at the POS, where they only hold a
+          // lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(
-            req.token.roles, 'delete', UserController.getRelation(req), 'Authenticator', [],
+            req.token.roles, 'delete', UserController.getRelation(req), 'Authenticator', ['nfcCode'],
           ),
           handler: this.deleteUserNfc.bind(this),
+          restrictions: { lesser: true, own: true },
         },
       },
 
@@ -301,6 +325,8 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'PointOfSale', ['*'],
           ),
           handler: this.getUsersPointsOfSale.bind(this),
+          // The till switcher lists the signed-in operator's points of sale.
+          restrictions: { lesser: true, own: true },
         },
       },
       '/:id(\\d+)/transactions': {
@@ -309,6 +335,9 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'Transaction', ['*'],
           ),
           handler: this.getUsersTransactions.bind(this),
+          // The POS shows the logged-in buyer's recent purchases, fetched with
+          // that buyer's lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
       },
       '/:id(\\d+)/transactions/sales/report': {
@@ -369,11 +398,14 @@ export default class UserController extends BaseController {
       },
       '/:id(\\d+)/financialmutations': {
         GET: {
-          policy: async (req) => this.roleManager.can(
-            req.token.roles, 'get', UserController.getRelation(req), 'Transfer', ['*'],
-          ) && this.roleManager.can(
-            req.token.roles, 'get', UserController.getRelation(req), 'Transaction', ['*'],
-          ),
+          policy: async (req) => {
+            const relation = UserController.getRelation(req);
+            const [canGetTransfers, canGetTransactions] = await Promise.all([
+              this.roleManager.can(req.token.roles, 'get', relation, 'Transfer', ['*']),
+              this.roleManager.can(req.token.roles, 'get', relation, 'Transaction', ['*']),
+            ]);
+            return canGetTransfers && canGetTransactions;
+          },
           handler: this.getUsersFinancialMutations.bind(this),
         },
       },
@@ -411,6 +443,17 @@ export default class UserController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['settings']),
           handler: this.patchUserSettings.bind(this),
           body: { modelName: 'PatchUserSettingsRequest', allowExtraProperties: false },
+        },
+      },
+      '/:id(\\d+)/organ-settings': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'OrganSetting', ['*']),
+          handler: this.getOrganSettings.bind(this),
+        },
+        PATCH: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'OrganSetting', ['*']),
+          handler: this.patchOrganSettings.bind(this),
+          body: { modelName: 'PatchOrganSettingsRequest', allowExtraProperties: false },
         },
       },
       '/:id(\\d+)/usertype': {
@@ -466,8 +509,11 @@ export default class UserController extends BaseController {
    * @param {string} search.query - Filter based on first name, last name, nickname & email
    * @param {boolean} active.query - Filter based if the user is active
    * @param {boolean} ofAge.query - Filter based if the user is 18+
+   * @param {boolean} deleted.query - Filter based on whether the user is soft-deleted (defaults to false)
    * @param {integer} id.query - Filter based on user ID
-   * @param {string} type.query - enum:MEMBER,ORGAN,VOUCHER,LOCAL_USER,LOCAL_ADMIN,INVOICE,AUTOMATIC_INVOICE - Filter based on user type.
+   * @param {integer} organ.query - Filter based on organ membership ID
+   * @param {Array<integer>} assignedRoleIds.query - Filter based on assigned role IDs
+   * @param {string} type.query - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
    * @return {PaginatedUserResponse} 200 - A list of all users
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
@@ -536,6 +582,42 @@ export default class UserController extends BaseController {
   }
 
   /**
+   * GET /users/{id}/authenticators
+   * @summary Get which authentication methods are configured for a user
+   * @operationId getUserAuthenticatorStatus
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the user
+   * @security JWT
+   * @return {AuthenticatorStatusResponse} 200 - Configured authenticator flags
+   * @return {string} 404 - Nonexistent user id
+   */
+  public async getUserAuthenticatorStatus(req: RequestWithToken, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    this.logger.trace('user.get_authenticator_status', { id });
+
+    try {
+      const exists = await User.exists({ where: { id, deleted: false } });
+      if (!exists) {
+        res.status(404).json('Unknown user ID.');
+        return;
+      }
+
+      const [pin, nfc, local, key, ldap] = await Promise.all([
+        PinAuthenticator.exists({ where: { userId: id } }),
+        NfcAuthenticator.exists({ where: { userId: id } }),
+        LocalAuthenticator.exists({ where: { userId: id } }),
+        KeyAuthenticator.exists({ where: { userId: id } }),
+        LDAPAuthenticator.exists({ where: { userId: id } }),
+      ]);
+      const response: AuthenticatorStatusResponse = { pin, nfc, local, key, ldap };
+      res.status(200).json(response);
+    } catch (error) {
+      this.logger.error('user.get_authenticator_status.failed', error);
+      res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
    * PUT /users/{id}/authenticator/pin
    * @summary Put an users pin code
    * @operationId updateUserPin
@@ -564,6 +646,11 @@ export default class UserController extends BaseController {
 
       await new AuthenticationService().setUserAuthenticationHash(user,
         updatePinRequest.pin.toString(), PinAuthenticator);
+      await Notifier.getInstance().notify({
+        type: NotificationTypes.ChangedPin,
+        userId: user.id,
+        params: new ChangedPinOptions(),
+      });
       res.status(204).json();
     } catch (error) {
       this.logger.error('user.update_pin.failed', error);
@@ -614,7 +701,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
-   * @return 200 - Delete nfc success
+   * @return 204 - Delete nfc success
    * @return {string} 400 - Validation Error
    * @return {string} 403 - Nonexistent user nfc
    * @return {string} 404 - Nonexistent user id
@@ -624,8 +711,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.delete_nfc', { id: parameters.id });
 
     try {
-      // Get the user object if it exists
-      const user = await User.findOne({ where: { id: parseInt(parameters.id, 10), deleted: false } });
+      // Get the user object if it exists (include deleted users so admins can unlink stale NFC cards)
+      const user = await User.findOne({ where: { id: parseInt(parameters.id, 10) } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -688,7 +775,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
-   * @return  200 - Deletion succesfull
+   * @return 204 - Deletion successful
    * @return {string} 400 - Validation Error
    * @return {string} 404 - Nonexistent user id
    */
@@ -739,6 +826,11 @@ export default class UserController extends BaseController {
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
+        return;
+      }
+
+      if (!LocalUserTypes.includes(user.type)) {
+        res.status(400).json('Local password can only be set for local user accounts.');
         return;
       }
 
@@ -851,17 +943,25 @@ export default class UserController extends BaseController {
    * @param {CreateUserRequest} request.body.required -
    * The user which should be created
    * @security JWT
-   * @return {UserResponse} 200 - New user
+   * @return {UserResponse} 201 - New user
    * @return {string} 400 - Bad request
+   * @return {string} 409 - Email already in use by another local account
    */
-  // eslint-disable-next-line class-methods-use-this
   public async createUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as CreateUserRequest;
     this.logger.trace('user.create', { type: body.type });
 
     try {
+      if (LocalUserTypes.includes(body.type) && await UserService.isLocalEmailTaken(body.email)) {
+        res.status(409).json('Email address is already in use by another local account.');
+        return;
+      }
       const user = await UserService.createUser(body);
-      res.status(201).json(asUserResponse(user, true));
+      const response = asUserResponse(user, true);
+      if (!await this.canSeeEmail(req, 'all')) {
+        response.email = undefined;
+      }
+      res.status(201).json(response);
     } catch (error) {
       this.logger.error('user.create.failed', error);
       res.status(500).json('Internal server error.');
@@ -878,12 +978,17 @@ export default class UserController extends BaseController {
    * @security JWT
    * @return {UserResponse} 200 - New user
    * @return {string} 400 - Bad request
+   * @return {string} 409 - Email already in use by another local account
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateUserRequest;
     const parameters = req.params;
     this.logger.trace('user.update', { id: parameters.id });
 
+    if (body.deleted === true) {
+      res.status(400).json('Cannot delete a user via PATCH; use DELETE /users/:id.');
+      return;
+    }
     if (body.firstName !== undefined && body.firstName.length === 0) {
       res.status(400).json('firstName cannot be empty');
       return;
@@ -895,6 +1000,16 @@ export default class UserController extends BaseController {
     if (body.lastName !== undefined && body.lastName.length > 64) {
       res.status(400).json('lastName too long');
       return;
+    }
+    if (body.email !== undefined) {
+      if (body.email.length > 64) {
+        res.status(400).json('email too long');
+        return;
+      }
+      if (!validator.isEmail(body.email)) {
+        res.status(400).json('invalid e-mail');
+        return;
+      }
     }
     if (body.nickname !== undefined && body.nickname.length > 64) {
       res.status(400).json('nickname too long');
@@ -924,7 +1039,7 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Get the user object if it exists
-      let user = await User.findOne({ where: { id, deleted: false } });
+      const user = await User.findOne({ where: { id, deleted: false } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -940,18 +1055,26 @@ export default class UserController extends BaseController {
         res.status(400).json('productSelfService can only be set for organ accounts');
         return;
       }
-
-      user = { ...body } as unknown as User;
-      if (parsedExpiryDate !== undefined) {
-        user.expiryDate = parsedExpiryDate;
-        user.expiryNotificationSent = false;
-      } else {
-        delete (user as Partial<User>).expiryDate;
+      if (
+        isLocalUser
+        && body.email !== undefined
+        && await UserService.isLocalEmailTaken(body.email, id)
+      ) {
+        res.status(409).json('Email address is already in use by another local account.');
+        return;
       }
 
-      await User.update(parameters.id, user);
-      const updatedUser = await UserService.getSingleUser(asNumber(parameters.id));
-      res.status(200).json(asUserResponse(updatedUser, true));
+      const { expiryDate, ...fields } = body;
+      const changes = expiryDate === undefined ? fields : {
+        ...fields, expiryDate: parsedExpiryDate, expiryNotificationSent: false,
+      };
+      await UserService.patchUser(id, changes);
+      const updatedUser = await UserService.getSingleUser(id);
+      const response = asUserResponse(updatedUser, true);
+      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
+        response.email = undefined;
+      }
+      res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.update.failed', error);
       res.status(500).json('Internal server error.');
@@ -994,7 +1117,12 @@ export default class UserController extends BaseController {
       }
 
       user.deleted = true;
-      await user.save();
+      user.active = false;
+      user.canGoIntoDebt = false;
+      await AppDataSource.manager.transaction(async (manager) => {
+        await manager.save(user);
+        await manager.delete(NfcAuthenticator, id);
+      });
       res.status(204).json('User deleted');
     } catch (error) {
       this.logger.error('user.delete.failed', error);
@@ -1044,8 +1172,9 @@ export default class UserController extends BaseController {
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
-   * @return {string} 400 - Given version is not the current TOS version, or this version was already accepted
-   * @return {string} 404 - User not found
+   * @return {AcceptTosErrorResponse} 400 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
+   * @return {ErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {ErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async acceptToS(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.accept_tos');
@@ -1057,13 +1186,22 @@ export default class UserController extends BaseController {
       const result = await UserService.acceptToS(id, body);
       switch (result) {
         case AcceptTosResult.USER_NOT_FOUND:
-          res.status(404).json('User not found.');
+          res.status(404).json({
+            code: 'USER_NOT_FOUND',
+            message: 'User not found.',
+          } satisfies ErrorResponse);
           return;
         case AcceptTosResult.NOT_CURRENT_VERSION:
-          res.status(400).json('Given version is not the current Terms of Service version.');
+          res.status(400).json({
+            code: 'NOT_CURRENT_VERSION',
+            message: 'Given version is not the current Terms of Service version.',
+          } satisfies AcceptTosErrorResponse);
           return;
         case AcceptTosResult.ALREADY_ACCEPTED:
-          res.status(400).json('User already accepted this ToS version.');
+          res.status(400).json({
+            code: 'ALREADY_ACCEPTED',
+            message: 'User already accepted this ToS version.',
+          } satisfies AcceptTosErrorResponse);
           return;
         case AcceptTosResult.SUCCESS:
           res.status(204).json();
@@ -1071,7 +1209,10 @@ export default class UserController extends BaseController {
       }
     } catch (error) {
       this.logger.error('user.accept_tos.failed', error);
-      res.status(500).json('Internal server error.');
+      res.status(500).json({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      } satisfies ErrorResponse);
     }
   }
 
@@ -1091,7 +1232,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Include deleted users so admins can open closed accounts
+      const user = await User.findOne(UserService.getOptions({ id, allowDeleted: true }));
       if (user == null) {
         res.status(404).json('User not found.');
         return;
@@ -1250,7 +1392,7 @@ export default class UserController extends BaseController {
 
       const [revisions, count] = await PointOfSaleService
         .getPointsOfSale({}, { take, skip }, user);
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('user.get_points_of_sale.failed', error);
@@ -1676,8 +1818,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists
-      const user = await User.findOne({ where: { id, deleted: false } });
+      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      const user = await User.findOne({ where: { id } });
       // If it does not exist, return a 404 error
       if (user == null) {
         res.status(404).json('Unknown user ID.');
@@ -2010,6 +2152,19 @@ export default class UserController extends BaseController {
     const { id: rawUserId } = req.params;
     const body = req.body as PatchUserSettingsRequest;
 
+    if (body.themeChoice === null) {
+      res.status(400).json('themeChoice cannot be null.');
+      return;
+    }
+    if (body.themeChoice) {
+      const { mode, organId } = body.themeChoice;
+      if (mode === 'organ' && (!Number.isInteger(organId) || organId <= 0)) {
+        res.status(400).json('themeChoice.organId must be a positive integer when themeChoice.mode is organ.');
+        return;
+      }
+      body.themeChoice = mode === 'organ' ? { mode, organId } : { mode };
+    }
+
     try {
       const userId = parseInt(rawUserId, 10);
       
@@ -2027,6 +2182,86 @@ export default class UserController extends BaseController {
       res.json(UserSettingsStore.toResponse(settings));
     } catch (error) {
       this.logger.error('user.update_settings.failed', error);
+      res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
+   * Find the organ with the given id, or send the error response.
+   * @param rawId - The id from the request path
+   * @param res - The response to send errors on
+   * @returns The organ, or undefined if a response was sent
+   */
+  private async findOrganOrRespond(rawId: string, res: Response): Promise<User | undefined> {
+    const organ = await User.findOne(UserService.getOptions({ id: parseInt(rawId, 10) }));
+    if (!organ) {
+      res.status(404).json('User not found.');
+      return undefined;
+    }
+    if (organ.type !== UserType.ORGAN) {
+      res.status(400).json('Organ settings can only be used for organ accounts.');
+      return undefined;
+    }
+    return organ;
+  }
+
+  /**
+   * GET /users/{id}/organ-settings
+   * @summary Get all settings of an organ, like its theme
+   * @operationId getOrganSettings
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the organ
+   * @security JWT
+   * @return {OrganSettingsResponse} 200 - The organ's settings
+   * @return {string} 400 - User is not an organ
+   * @return {string} 404 - User not found
+   * @return {string} 500 - Internal server error
+   */
+  private async getOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
+    try {
+      const organ = await this.findOrganOrRespond(req.params.id, res);
+      if (!organ) return;
+
+      const settings = await new OrganSettingsStore().getAllSettings(organ.id);
+      res.json(OrganSettingsStore.toResponse(settings));
+    } catch (error) {
+      this.logger.error('user.get_organ_settings.failed', error);
+      res.status(500).json('Internal server error.');
+    }
+  }
+
+  /**
+   * PATCH /users/{id}/organ-settings
+   * @summary Update settings of an organ, like its theme
+   * @operationId patchOrganSettings
+   * @tags users - Operations of user controller
+   * @param {integer} id.path.required - The id of the organ
+   * @param {PatchOrganSettingsRequest} request.body.required - The settings to update
+   * @security JWT
+   * @return {OrganSettingsResponse} 200 - The updated organ settings
+   * @return {string} 400 - User is not an organ, or the theme key is invalid
+   * @return {string} 404 - User not found
+   * @return {string} 500 - Internal server error
+   */
+  private async patchOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
+    const body = req.body as PatchOrganSettingsRequest;
+
+    try {
+      const organ = await this.findOrganOrRespond(req.params.id, res);
+      if (!organ) return;
+
+      if (body.theme != null
+        && (body.theme.length > THEME_KEY_MAX_LENGTH || !THEME_KEY_PATTERN.test(body.theme))) {
+        res.status(400).json(`theme must be a lowercase slug of at most ${THEME_KEY_MAX_LENGTH} characters, like grolsch-green.`);
+        return;
+      }
+
+      const store = new OrganSettingsStore();
+      await store.setSettings(organ.id, body);
+      const settings = await store.getAllSettings(organ.id);
+      res.json(OrganSettingsStore.toResponse(settings));
+    } catch (error) {
+      this.logger.error('user.update_organ_settings.failed', error);
       res.status(500).json('Internal server error.');
     }
   }
@@ -2086,9 +2321,21 @@ export default class UserController extends BaseController {
         return;
       }
 
+      if (
+        LocalUserTypes.includes(body.userType)
+        && await UserService.isLocalEmailTaken(user.email, userId)
+      ) {
+        res.status(409).json('Email address is already in use by another local account.');
+        return;
+      }
+
       await UserService.updateUserType(user, body.userType);
       const updatedUser = await UserService.getSingleUser(userId);
-      res.status(200).json(asUserResponse(updatedUser, true));
+      const response = asUserResponse(updatedUser, true);
+      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
+        response.email = undefined;
+      }
+      res.status(200).json(response);
     } catch (e) {
       res.status(500).send('Internal server error.');
       this.logger.error('user.update_type.failed', e);

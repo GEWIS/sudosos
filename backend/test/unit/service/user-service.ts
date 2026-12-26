@@ -19,7 +19,8 @@
  */
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
+import Dinero from 'dinero.js';
 import UserService, { AcceptTosResult, parseGetUsersFilters, parseGetFinancialMutationsFilters, asUserResponse } from '../../../src/service/user-service';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
@@ -47,6 +48,8 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import Wrapped from '../../../src/entity/wrapped';
+import WrappedService from '../../../src/service/wrapped-service';
 
 describe('UserService', async (): Promise<void> => {
   let ctx: {
@@ -167,7 +170,44 @@ describe('UserService', async (): Promise<void> => {
 
       expect(filters.search).to.be.undefined;
       expect(filters.active).to.be.undefined;
+      expect(filters.ofAge).to.be.undefined;
       expect(filters.id).to.be.undefined;
+      expect(filters.deleted).to.be.false;
+    });
+
+    it('should parse ofAge without active', () => {
+      const reqTrue = { query: { ofAge: 'true' } } as any as RequestWithToken;
+      const reqFalse = { query: { ofAge: 'false' } } as any as RequestWithToken;
+
+      expect(parseGetUsersFilters(reqTrue).ofAge).to.be.true;
+      expect(parseGetUsersFilters(reqTrue).active).to.be.undefined;
+      expect(parseGetUsersFilters(reqFalse).ofAge).to.be.false;
+      expect(parseGetUsersFilters(reqFalse).active).to.be.undefined;
+    });
+
+    it('should parse deleted without active', () => {
+      const reqTrue = { query: { deleted: 'true' } } as any as RequestWithToken;
+      const reqFalse = { query: { deleted: 'false' } } as any as RequestWithToken;
+
+      expect(parseGetUsersFilters(reqTrue).deleted).to.be.true;
+      expect(parseGetUsersFilters(reqTrue).active).to.be.undefined;
+      expect(parseGetUsersFilters(reqFalse).deleted).to.be.false;
+      expect(parseGetUsersFilters(reqFalse).active).to.be.undefined;
+    });
+
+    it('should ignore empty string boolean query parameters', () => {
+      const req = {
+        query: {
+          active: '',
+          ofAge: '',
+          deleted: '',
+        },
+      } as any as RequestWithToken;
+
+      const filters = parseGetUsersFilters(req);
+
+      expect(filters.active).to.be.undefined;
+      expect(filters.ofAge).to.be.undefined;
       expect(filters.deleted).to.be.false;
     });
   });
@@ -429,6 +469,24 @@ describe('UserService', async (): Promise<void> => {
 
       user.deleted = false;
       await user.save();
+    });
+
+    it('should return deleted users when searching with deleted=true', async () => {
+      const user = ctx.users[0];
+      user.deleted = true;
+      await user.save();
+      try {
+        const [records] = await UserService.getUsers(
+          { deleted: true, search: user.firstName },
+          { take: 100 },
+        );
+
+        expect(records.some((u) => u.id === user.id)).to.be.true;
+        expect(records.every((u) => u.deleted)).to.be.true;
+      } finally {
+        user.deleted = false;
+        await user.save();
+      }
     });
 
     it('should exclude POINT_OF_SALE users by default', async () => {
@@ -794,6 +852,76 @@ describe('UserService', async (): Promise<void> => {
       });
       expect(result).to.equal(AcceptTosResult.USER_NOT_FOUND);
     });
+
+    it('should roll back acceptance, consent change, and Wrapped deletion on failure, then succeed on retry', async () => {
+      const user = ctx.users[0];
+      const currentVersion = await TermsOfServiceService.getCurrentVersion();
+      await TermsOfServiceAcceptance.delete({ userId: user.id });
+      await User.update(user.id, { extensiveDataProcessing: true });
+      await Wrapped.delete({ userId: user.id });
+      await Wrapped.save(Object.assign(new Wrapped(), {
+        userId: user.id,
+        year: 2021,
+        transactionCount: 1,
+        transactionPercentile: 50,
+        transactionMaxDate: new Date(2021, 0, 1),
+        transactionMaxAmount: 1,
+        transactionHeatmap: [],
+        previousTransactionCount: 0,
+        totalSpent: Dinero({ amount: 100 }),
+        previousTotalSpent: Dinero({ amount: 0 }),
+        borrelSpent: Dinero({ amount: 0 }),
+        spentPercentile: 50,
+        topProducts: [],
+        categories: [],
+        hourHistogram: new Array(24).fill(0),
+        daytimeTransactionCount: 0,
+        itemCount: 1,
+        alcoholicItemCount: 0,
+        distinctProducts: 1,
+        biggestRoundItems: 1,
+        biggestRoundSpent: Dinero({ amount: 100 }),
+        biggestRoundDate: new Date(2021, 0, 1),
+        topUpCount: 0,
+        topUpTotal: Dinero({ amount: 0 }),
+        fineCount: 0,
+        fineTotal: Dinero({ amount: 0 }),
+      }));
+
+      const cleanup = WrappedService.prototype.deleteWrappedForUser;
+      const failingCleanup = sinon.stub(WrappedService.prototype, 'deleteWrappedForUser')
+        .callsFake(async function (this: WrappedService, userId: number) {
+          await cleanup.call(this, userId);
+          throw new QueryFailedError('DELETE FROM wrapped', [], new Error('Simulated DB failure'));
+        });
+
+      try {
+        let thrown: unknown;
+        try {
+          await UserService.acceptToS(user.id, {
+            extensiveDataProcessing: false,
+            version: currentVersion,
+          });
+        } catch (err) {
+          thrown = err;
+        }
+        expect(thrown).to.be.instanceOf(QueryFailedError);
+        expect(await TermsOfServiceAcceptance.countBy({ userId: user.id, versionNumber: currentVersion })).to.equal(0);
+        expect((await User.findOneByOrFail({ id: user.id })).extensiveDataProcessing).to.be.true;
+        expect(await Wrapped.countBy({ userId: user.id, year: 2021 })).to.equal(1);
+      } finally {
+        failingCleanup.restore();
+      }
+
+      const retryResult = await UserService.acceptToS(user.id, {
+        extensiveDataProcessing: false,
+        version: currentVersion,
+      });
+      expect(retryResult).to.equal(AcceptTosResult.SUCCESS);
+      expect(await TermsOfServiceAcceptance.countBy({ userId: user.id, versionNumber: currentVersion })).to.equal(1);
+      expect((await User.findOneByOrFail({ id: user.id })).extensiveDataProcessing).to.be.false;
+      expect(await Wrapped.countBy({ userId: user.id, year: 2021 })).to.equal(0);
+    });
   });
 
   describe('getUserFinancialMutations', () => {
@@ -1011,6 +1139,33 @@ describe('UserService', async (): Promise<void> => {
         } });
         expect(localAuth).to.be.null;
       });
+
+      it('should clear expiryDate and expiryNotificationSent when converting to MEMBER', async () => {
+        const user = await User.save(Object.assign(new User(), {
+          firstName: 'Expiring',
+          lastName: 'Local',
+          email: 'expiring-to-member@gewis.nl',
+          type: UserType.LOCAL_USER,
+          active: true,
+          tosRequired: true,
+          expiryDate: new Date('2027-01-01T00:00:00Z'),
+          expiryNotificationSent: true,
+        } as User));
+
+        await UserService.updateUserType(user, UserType.MEMBER);
+
+        await user.reload();
+        expect(user.type).to.equal(UserType.MEMBER);
+        expect(user.expiryDate).to.be.null;
+        expect(user.expiryNotificationSent).to.be.false;
+      });
+    });
+  });
+
+  describe('patchUser', () => {
+    it('should be a no-op when called with an empty changes object', async () => {
+      const user = ctx.users[0];
+      await expect(UserService.patchUser(user.id, {})).to.be.fulfilled;
     });
   });
 });

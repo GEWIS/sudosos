@@ -104,18 +104,21 @@ export default class TransactionController extends BaseController {
           body: { modelName: 'TransactionRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.createTransaction.bind(this),
+          // Kiosk purchases are made with the buyer's lesser (posId) token, which
+          // must additionally pass the POSTokenVerifier check in the handler.
+          restrictions: { lesser: true },
         },
       },
       '/:id(\\d+)': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await TransactionController.getRelation(req), 'Transaction', ['*']),
           handler: this.getTransaction.bind(this),
+          restrictions: { lesser: true },
         },
         PATCH: {
           body: { modelName: 'TransactionRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.updateTransaction.bind(this),
-          restrictions: { lesser: false },
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await TransactionController.getRelation(req), 'Transaction', ['*']),
@@ -134,7 +137,7 @@ export default class TransactionController extends BaseController {
           handler: this.getTransactionInvoices.bind(this),
         },
       },
-      '/:validate': {
+      '/validate': {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.validateTransaction.bind(this),
@@ -432,7 +435,7 @@ export default class TransactionController extends BaseController {
    * @return {boolean} 200 - Transaction validated
    * @security JWT
    * @return {string} 400 - Validation error
-   * @return {string} 403 - Invalid POS token
+   * @return {string} 403 - Requires a full token with permission to create the transaction
    * @return {string} 500 - Internal server error
    */
   public async validateTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -525,9 +528,9 @@ export default class TransactionController extends BaseController {
 
       // Check organ relation
       if (
-        (fromId && (await UserService.areInSameOrgan(userId, fromId))) ||
-          (toId && (await UserService.areInSameOrgan(userId, toId))) ||
-          (createdById && (await UserService.areInSameOrgan(userId, createdById)))
+        (fromId && (userTokenInOrgan(req, fromId) || (await UserService.areInSameOrgan(userId, fromId)))) ||
+          (toId && (userTokenInOrgan(req, toId) || (await UserService.areInSameOrgan(userId, toId)))) ||
+          (createdById && (userTokenInOrgan(req, createdById) || (await UserService.areInSameOrgan(userId, createdById))))
       ) {
         return 'organ';
       }
@@ -572,7 +575,9 @@ export default class TransactionController extends BaseController {
       relations: {
         from: true,
         createdBy: true,
-
+        subTransactions: {
+          to: true,
+        },
         pointOfSale: {
           pointOfSale: {
             owner: true,
@@ -581,10 +586,15 @@ export default class TransactionController extends BaseController {
       },
     });
     if (!transaction) return 'all';
+    const subTransactions = transaction.subTransactions ?? [];
+    const posOwnerId = transaction.pointOfSale?.pointOfSale?.owner?.id;
     if (userTokenInOrgan(req, transaction.from.id)
         || userTokenInOrgan(req, transaction.createdBy.id)
-        || userTokenInOrgan(req, transaction.pointOfSale.pointOfSale.owner.id)) return 'organ';
-    if (transaction.from.id === req.token.user.id || transaction.createdBy.id === req.token.user.id) return 'own';
+        || (posOwnerId !== undefined && userTokenInOrgan(req, posOwnerId))
+        || subTransactions.some((st) => st.to && userTokenInOrgan(req, st.to.id))) return 'organ';
+    if (transaction.from.id === req.token.user.id
+        || transaction.createdBy.id === req.token.user.id
+        || subTransactions.some((st) => st.to?.id === req.token.user.id)) return 'own';
     return 'all';
   }
 }

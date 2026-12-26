@@ -26,6 +26,33 @@ import { BASE_PATH, COLLECTION_FORMATS, BaseAPI, RequiredError, operationServerM
 /**
  * 
  * @export
+ * @interface AcceptTosErrorResponse
+ */
+export interface AcceptTosErrorResponse {
+    /**
+     * Reason the ToS acceptance was rejected
+     * @type {string}
+     * @memberof AcceptTosErrorResponse
+     */
+    'code': AcceptTosErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof AcceptTosErrorResponse
+     */
+    'message': string;
+}
+
+export const AcceptTosErrorResponseCodeEnum = {
+    NotCurrentVersion: 'NOT_CURRENT_VERSION',
+    AlreadyAccepted: 'ALREADY_ACCEPTED'
+} as const;
+
+export type AcceptTosErrorResponseCodeEnum = typeof AcceptTosErrorResponseCodeEnum[keyof typeof AcceptTosErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface AcceptTosRequest
  */
 export interface AcceptTosRequest {
@@ -191,6 +218,19 @@ export const AuditLogEntryResponseEntityTypeEnum = {
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
 
+/**
+ * 
+ * @export
+ * @interface AuthProvidersResponse
+ */
+export interface AuthProvidersResponse {
+    /**
+     * Whether LDAP authentication is enabled.
+     * @type {boolean}
+     * @memberof AuthProvidersResponse
+     */
+    'ldap': boolean;
+}
 /**
  * 
  * @export
@@ -393,6 +433,12 @@ export interface AuthenticationResponse {
      */
     'organs': Array<UserResponse>;
     /**
+     * The theme of each of the user\'s organs that has one. Organs without a theme are left out.
+     * @type {Array<OrganBrandingResponse>}
+     * @memberof AuthenticationResponse
+     */
+    'organBranding': Array<OrganBrandingResponse>;
+    /**
      * The JWT token that can be used as Bearer token for authentication.
      * @type {string}
      * @memberof AuthenticationResponse
@@ -410,6 +456,43 @@ export interface AuthenticationResponse {
      * @memberof AuthenticationResponse
      */
     'rolesWithPermissions': Array<RoleWithPermissionsResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface AuthenticatorStatusResponse
+ */
+export interface AuthenticatorStatusResponse {
+    /**
+     * Whether the user has a PIN configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'pin': boolean;
+    /**
+     * Whether the user has an NFC card linked
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'nfc': boolean;
+    /**
+     * Whether the user has a local password configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'local': boolean;
+    /**
+     * Whether the user has an API key configured
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'key': boolean;
+    /**
+     * Whether the user is bound to an LDAP account
+     * @type {boolean}
+     * @memberof AuthenticatorStatusResponse
+     */
+    'ldap': boolean;
 }
 /**
  * 
@@ -494,7 +577,7 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'fineSince'?: string;
+    'fineSince'?: string | null;
     /**
      * The number of fines this user has received. 0 if no unpaid fines.
      * @type {number}
@@ -512,7 +595,7 @@ export interface BalanceResponse {
      * @type {string}
      * @memberof BalanceResponse
      */
-    'lastTransactionDate'?: string;
+    'lastTransactionDate'?: string | null;
     /**
      * The ID of the last transfer that was present when the balance was cached. -1 if the user has not made any transfers
      * @type {number}
@@ -524,7 +607,7 @@ export interface BalanceResponse {
      * @type {number}
      * @memberof BalanceResponse
      */
-    'memberId'?: number;
+    'memberId'?: number | null;
 }
 /**
  * API Request for creating a `banner` entity.
@@ -2243,11 +2326,30 @@ export interface DineroObjectResponse {
 /**
  * 
  * @export
+ * @interface ErrorResponse
+ */
+export interface ErrorResponse {
+    /**
+     * Machine-readable error code
+     * @type {string}
+     * @memberof ErrorResponse
+     */
+    'code': string;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ErrorResponse
+     */
+    'message': string;
+}
+/**
+ * 
+ * @export
  * @interface FinancialMutationResponse
  */
 export interface FinancialMutationResponse {
     /**
-     * Type of mutation (\'transfer\' or \'transaction\') (Optional)
+     * Type of mutation (\'transfer\' or \'transaction\')
      * @type {string}
      * @memberof FinancialMutationResponse
      */
@@ -2257,7 +2359,7 @@ export interface FinancialMutationResponse {
      * @type {FinancialMutationResponseMutation}
      * @memberof FinancialMutationResponse
      */
-    'mutation'?: FinancialMutationResponseMutation;
+    'mutation': FinancialMutationResponseMutation;
 }
 
 export const FinancialMutationResponseTypeEnum = {
@@ -2414,6 +2516,18 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'user': BaseUserResponse;
+    /**
+     * ID of the fine handout round that created this fine
+     * @type {number}
+     * @memberof FineResponse
+     */
+    'fineHandoutEventId'?: number;
+    /**
+     * Reference date of the fine handout round
+     * @type {string}
+     * @memberof FineResponse
+     */
+    'referenceDate'?: string;
 }
 /**
  * 
@@ -3078,6 +3192,66 @@ export interface NotifyDebtRequest {
 /**
  * 
  * @export
+ * @interface OrganBrandingResponse
+ */
+export interface OrganBrandingResponse {
+    /**
+     * The ID of the organ
+     * @type {number}
+     * @memberof OrganBrandingResponse
+     */
+    'organId': number;
+    /**
+     * Key of the organ\'s theme, like grolsch-green
+     * @type {string}
+     * @memberof OrganBrandingResponse
+     */
+    'theme': string;
+    /**
+     * A fraternity theme wins over a committee theme
+     * @type {string}
+     * @memberof OrganBrandingResponse
+     */
+    'themeTier': OrganBrandingResponseThemeTierEnum;
+}
+
+export const OrganBrandingResponseThemeTierEnum = {
+    Fraternity: 'fraternity',
+    Committee: 'committee'
+} as const;
+
+export type OrganBrandingResponseThemeTierEnum = typeof OrganBrandingResponseThemeTierEnum[keyof typeof OrganBrandingResponseThemeTierEnum];
+
+/**
+ * 
+ * @export
+ * @interface OrganSettingsResponse
+ */
+export interface OrganSettingsResponse {
+    /**
+     * Key of the organ\'s theme, like grolsch-green, or null for none
+     * @type {string}
+     * @memberof OrganSettingsResponse
+     */
+    'theme': string | null;
+    /**
+     * How strongly the theme is preferred
+     * @type {string}
+     * @memberof OrganSettingsResponse
+     */
+    'themeTier': OrganSettingsResponseThemeTierEnum;
+}
+
+export const OrganSettingsResponseThemeTierEnum = {
+    Fraternity: 'fraternity',
+    Committee: 'committee'
+} as const;
+
+export type OrganSettingsResponseThemeTierEnum = typeof OrganSettingsResponseThemeTierEnum[keyof typeof OrganSettingsResponseThemeTierEnum];
+
+/**
+ * 
+ * @export
  * @interface PaginatedAuditLogEntryResponse
  */
 export interface PaginatedAuditLogEntryResponse {
@@ -3458,25 +3632,6 @@ export interface PaginatedVatGroupResponse {
 /**
  * 
  * @export
- * @interface PaginatedVoucherGroupResponse
- */
-export interface PaginatedVoucherGroupResponse {
-    /**
-     * 
-     * @type {PaginationResult}
-     * @memberof PaginatedVoucherGroupResponse
-     */
-    '_pagination': PaginationResult;
-    /**
-     * Returned voucher groups
-     * @type {Array<VoucherGroupResponse>}
-     * @memberof PaginatedVoucherGroupResponse
-     */
-    'records': Array<VoucherGroupResponse>;
-}
-/**
- * 
- * @export
  * @interface PaginatedWriteOffResponse
  */
 export interface PaginatedWriteOffResponse {
@@ -3521,6 +3676,33 @@ export interface PaginationResult {
 /**
  * 
  * @export
+ * @interface PatchOrganSettingsRequest
+ */
+export interface PatchOrganSettingsRequest {
+    /**
+     * Key of the organ\'s theme, like grolsch-green. Null removes the theme.
+     * @type {string}
+     * @memberof PatchOrganSettingsRequest
+     */
+    'theme'?: string | null;
+    /**
+     * How strongly the theme is preferred. Null resets it to committee.
+     * @type {string}
+     * @memberof PatchOrganSettingsRequest
+     */
+    'themeTier'?: PatchOrganSettingsRequestThemeTierEnum | null;
+}
+
+export const PatchOrganSettingsRequestThemeTierEnum = {
+    Fraternity: 'fraternity',
+    Committee: 'committee'
+} as const;
+
+export type PatchOrganSettingsRequestThemeTierEnum = typeof PatchOrganSettingsRequestThemeTierEnum[keyof typeof PatchOrganSettingsRequestThemeTierEnum];
+
+/**
+ * 
+ * @export
  * @interface PatchUserSettingsRequest
  */
 export interface PatchUserSettingsRequest {
@@ -3542,6 +3724,12 @@ export interface PatchUserSettingsRequest {
      * @memberof PatchUserSettingsRequest
      */
     'language'?: PatchUserSettingsRequestLanguageEnum;
+    /**
+     * 
+     * @type {ThemeChoice}
+     * @memberof PatchUserSettingsRequest
+     */
+    'themeChoice'?: ThemeChoice;
 }
 
 export const PatchUserSettingsRequestLanguageEnum = {
@@ -3886,6 +4074,12 @@ export interface PointOfSaleResponse {
      * @memberof PointOfSaleResponse
      */
     'cashierRoles': Array<RoleResponse>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * @type {string}
+     * @memberof PointOfSaleResponse
+     */
+    'theme': string | null;
 }
 /**
  * 
@@ -3947,6 +4141,12 @@ export interface PointOfSaleWithContainersResponse {
      * @memberof PointOfSaleWithContainersResponse
      */
     'cashierRoles': Array<RoleResponse>;
+    /**
+     * Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.
+     * @type {string}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'theme': string | null;
     /**
      * The containers in the point-of-sale.
      * @type {Array<ContainerWithProductsResponse>}
@@ -4210,6 +4410,37 @@ export interface QRCodeResponse {
      */
     'expiresAt': string;
 }
+/**
+ * 
+ * @export
+ * @interface QRErrorResponse
+ */
+export interface QRErrorResponse {
+    /**
+     * Reason the QR authentication request was rejected
+     * @type {string}
+     * @memberof QRErrorResponse
+     */
+    'code': QRErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof QRErrorResponse
+     */
+    'message': string;
+}
+
+export const QRErrorResponseCodeEnum = {
+    SessionNotFound: 'SESSION_NOT_FOUND',
+    SessionExpired: 'SESSION_EXPIRED',
+    SessionNotPending: 'SESSION_NOT_PENDING',
+    UserNotFound: 'USER_NOT_FOUND',
+    NotPointOfSale: 'NOT_POINT_OF_SALE',
+    SessionOwnerMismatch: 'SESSION_OWNER_MISMATCH'
+} as const;
+
+export type QRErrorResponseCodeEnum = typeof QRErrorResponseCodeEnum[keyof typeof QRErrorResponseCodeEnum];
+
 /**
  * The point of sale that requested a QR session, shown to the user before confirming.
  * @export
@@ -4764,6 +4995,75 @@ export interface SimpleFileResponse {
 /**
  * 
  * @export
+ * @interface StripeDepositLimitResponse
+ */
+export interface StripeDepositLimitResponse {
+    /**
+     * Violated top-up limit
+     * @type {string}
+     * @memberof StripeDepositLimitResponse
+     */
+    'code': StripeDepositLimitResponseCodeEnum;
+    /**
+     * Description of the limit violation
+     * @type {string}
+     * @memberof StripeDepositLimitResponse
+     */
+    'error': string;
+}
+
+export const StripeDepositLimitResponseCodeEnum = {
+    Low: 'AMOUNT_TOO_LOW',
+    High: 'AMOUNT_TOO_HIGH'
+} as const;
+
+export type StripeDepositLimitResponseCodeEnum = typeof StripeDepositLimitResponseCodeEnum[keyof typeof StripeDepositLimitResponseCodeEnum];
+
+/**
+ * 
+ * @export
+ * @interface StripeDepositReceiptResponse
+ */
+export interface StripeDepositReceiptResponse {
+    /**
+     * Deposit ID returned by deposit
+     * @type {number}
+     * @memberof StripeDepositReceiptResponse
+     */
+    'id': number;
+    /**
+     * 
+     * @type {DineroObjectResponse}
+     * @memberof StripeDepositReceiptResponse
+     */
+    'amount': DineroObjectResponse;
+    /**
+     * Only POSTED confirms credit
+     * @type {string}
+     * @memberof StripeDepositReceiptResponse
+     */
+    'status': StripeDepositReceiptResponseStatusEnum;
+    /**
+     * Verified credit ID, null unless POSTED
+     * @type {number}
+     * @memberof StripeDepositReceiptResponse
+     */
+    'transferId': number | null;
+}
+
+export const StripeDepositReceiptResponseStatusEnum = {
+    Pending: 'PENDING',
+    Processing: 'PROCESSING',
+    Posted: 'POSTED',
+    Failed: 'FAILED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type StripeDepositReceiptResponseStatusEnum = typeof StripeDepositReceiptResponseStatusEnum[keyof typeof StripeDepositReceiptResponseStatusEnum];
+
+/**
+ * 
+ * @export
  * @interface StripeDepositResponse
  */
 export interface StripeDepositResponse {
@@ -4956,6 +5256,18 @@ export interface StripePublicKeyResponse {
      * @memberof StripePublicKeyResponse
      */
     'returnUrl': string;
+    /**
+     * Minimum top-up amount in euro cents
+     * @type {number}
+     * @memberof StripePublicKeyResponse
+     */
+    'minTopupAmount': number;
+    /**
+     * Maximum balance allowed after a top-up in euro cents
+     * @type {number}
+     * @memberof StripePublicKeyResponse
+     */
+    'maxBalanceAmount': number;
 }
 /**
  * 
@@ -4968,7 +5280,7 @@ export interface StripeRequest {
      * @type {DineroObjectRequest}
      * @memberof StripeRequest
      */
-    'amount'?: DineroObjectRequest;
+    'amount': DineroObjectRequest;
 }
 /**
  * 
@@ -5230,6 +5542,61 @@ export const TermsOfServiceStatus = {
 
 export type TermsOfServiceStatus = typeof TermsOfServiceStatus[keyof typeof TermsOfServiceStatus];
 
+
+/**
+ * 
+ * @export
+ * @interface ThemeChoice
+ */
+export interface ThemeChoice {
+    /**
+     * auto picks the theme of the user\'s organs, default is the plain SudoSOS theme, organ is the theme of the organ in organId
+     * @type {string}
+     * @memberof ThemeChoice
+     */
+    'mode': ThemeChoiceModeEnum;
+    /**
+     * The organ whose theme the user picked. Required when mode is organ.
+     * @type {number}
+     * @memberof ThemeChoice
+     */
+    'organId'?: number;
+}
+
+export const ThemeChoiceModeEnum = {
+    Auto: 'auto',
+    Default: 'default',
+    Organ: 'organ'
+} as const;
+
+export type ThemeChoiceModeEnum = typeof ThemeChoiceModeEnum[keyof typeof ThemeChoiceModeEnum];
+
+/**
+ * 
+ * @export
+ * @interface TokenErrorResponse
+ */
+export interface TokenErrorResponse {
+    /**
+     * Reason the JWT authorization header was rejected
+     * @type {string}
+     * @memberof TokenErrorResponse
+     */
+    'code': TokenErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TokenErrorResponse
+     */
+    'message': string;
+}
+
+export const TokenErrorResponseCodeEnum = {
+    MissingToken: 'MISSING_TOKEN',
+    InvalidToken: 'INVALID_TOKEN'
+} as const;
+
+export type TokenErrorResponseCodeEnum = typeof TokenErrorResponseCodeEnum[keyof typeof TokenErrorResponseCodeEnum];
 
 /**
  * 
@@ -5770,6 +6137,24 @@ export interface TransferResponse {
      * @memberof TransferResponse
      */
     'sellerPayout'?: SellerPayoutResponse;
+    /**
+     * 
+     * @type {BaseInvoiceResponse}
+     * @memberof TransferResponse
+     */
+    'creditInvoice'?: BaseInvoiceResponse;
+    /**
+     * 
+     * @type {TransferTerminalPaymentResponse}
+     * @memberof TransferResponse
+     */
+    'terminalPayment'?: TransferTerminalPaymentResponse;
+    /**
+     * 
+     * @type {BasePaymentRequestResponse}
+     * @memberof TransferResponse
+     */
+    'paymentRequest'?: BasePaymentRequestResponse;
 }
 /**
  * 
@@ -5842,6 +6227,18 @@ export interface TransferSummaryResponse {
      * @type {TransferAggregateResponse}
      * @memberof TransferSummaryResponse
      */
+    'terminalPayments': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
+    'paymentRequests': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
     'manualCreations': TransferAggregateResponse;
     /**
      * 
@@ -5849,6 +6246,25 @@ export interface TransferSummaryResponse {
      * @memberof TransferSummaryResponse
      */
     'manualDeletions': TransferAggregateResponse;
+}
+/**
+ * 
+ * @export
+ * @interface TransferTerminalPaymentResponse
+ */
+export interface TransferTerminalPaymentResponse {
+    /**
+     * ID of the terminal payment
+     * @type {number}
+     * @memberof TransferTerminalPaymentResponse
+     */
+    'id': number;
+    /**
+     * ID of the transaction that was paid, if any
+     * @type {number}
+     * @memberof TransferTerminalPaymentResponse
+     */
+    'transactionId'?: number | null;
 }
 /**
  * API Request for updating a `container` entity.
@@ -6352,11 +6768,11 @@ export interface UserNotificationPreferenceRequest {
  */
 export interface UserNotificationPreferenceUpdateRequest {
     /**
-     * The user notification preference id
+     * Optional for older clients. Must match the id in the path.
      * @type {number}
      * @memberof UserNotificationPreferenceUpdateRequest
      */
-    'userNotificationPreferenceId': number;
+    'userNotificationPreferenceId'?: number;
     /**
      * Whether the preference should be enabled or not
      * @type {boolean}
@@ -6490,6 +6906,12 @@ export interface UserResponse {
      * @memberof UserResponse
      */
     'expiryDate'?: string | null;
+    /**
+     * Whether organ members can manage this organ\'s products and containers
+     * @type {boolean}
+     * @memberof UserResponse
+     */
+    'productSelfService'?: boolean;
 }
 
 
@@ -6517,6 +6939,12 @@ export interface UserSettingsResponse {
      * @memberof UserSettingsResponse
      */
     'language'?: UserSettingsResponseLanguageEnum;
+    /**
+     * 
+     * @type {ThemeChoice}
+     * @memberof UserSettingsResponse
+     */
+    'themeChoice': ThemeChoice;
 }
 
 export const UserSettingsResponseLanguageEnum = {
@@ -6655,7 +7083,6 @@ export interface UserTosResponse {
 export const UserType = {
     Member: 'MEMBER',
     Organ: 'ORGAN',
-    Voucher: 'VOUCHER',
     LocalUser: 'LOCAL_USER',
     LocalAdmin: 'LOCAL_ADMIN',
     Invoice: 'INVOICE',
@@ -6864,110 +7291,6 @@ export interface VatGroupResponse {
      * @memberof VatGroupResponse
      */
     'deleted': boolean;
-}
-/**
- * 
- * @export
- * @interface VoucherGroupRequest
- */
-export interface VoucherGroupRequest {
-    /**
-     * Name of the group
-     * @type {string}
-     * @memberof VoucherGroupRequest
-     */
-    'name': string;
-    /**
-     * Date from which the included cards are active
-     * @type {string}
-     * @memberof VoucherGroupRequest
-     */
-    'activeStartDate': string;
-    /**
-     * Date from which cards are no longer active
-     * @type {string}
-     * @memberof VoucherGroupRequest
-     */
-    'activeEndDate': string;
-    /**
-     * 
-     * @type {DineroObjectRequest}
-     * @memberof VoucherGroupRequest
-     */
-    'balance': DineroObjectRequest;
-    /**
-     * Amount of users to be assigned to the voucher group
-     * @type {number}
-     * @memberof VoucherGroupRequest
-     */
-    'amount': number;
-}
-/**
- * 
- * @export
- * @interface VoucherGroupResponse
- */
-export interface VoucherGroupResponse {
-    /**
-     * The unique id of the entity.
-     * @type {number}
-     * @memberof VoucherGroupResponse
-     */
-    'id': number;
-    /**
-     * The creation Date of the entity.
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'createdAt'?: string;
-    /**
-     * The last update Date of the entity.
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'updatedAt'?: string;
-    /**
-     * The version of the entity.
-     * @type {number}
-     * @memberof VoucherGroupResponse
-     */
-    'version'?: number;
-    /**
-     * Name of the voucher group
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'name': string;
-    /**
-     * Start date of the voucher group
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'activeStartDate'?: string;
-    /**
-     * End date of the voucher group
-     * @type {string}
-     * @memberof VoucherGroupResponse
-     */
-    'activeEndDate': string;
-    /**
-     * Users in the voucher group
-     * @type {Array<UserResponse>}
-     * @memberof VoucherGroupResponse
-     */
-    'users': Array<UserResponse>;
-    /**
-     * 
-     * @type {DineroObjectRequest}
-     * @memberof VoucherGroupResponse
-     */
-    'balance': DineroObjectRequest;
-    /**
-     * Amount of users to be assigned to the voucher group
-     * @type {number}
-     * @memberof VoucherGroupResponse
-     */
-    'amount': number;
 }
 /**
  * The total request and all its fields are optional for backwards compatibility\'s sake. If this request object is extended, it is probably best to make everything required and remove the backwards compatibility, as the frontend will (and should) already use this new object. See https://github.com/GEWIS/sudosos-backend/pull/344
@@ -7861,6 +8184,36 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAuthProviders: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/authentication/providers`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get the GEWISWeb public token used by SudoSOS
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8475,6 +8828,18 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAuthProviders(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthProvidersResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAuthProviders(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.getAuthProviders']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get the GEWISWeb public token used by SudoSOS
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -8723,6 +9088,15 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
          */
         generateQRCode(options?: RawAxiosRequestConfig): AxiosPromise<QRCodeResponse> {
             return localVarFp.generateQRCode(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get which optional authentication providers are enabled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAuthProviders(options?: RawAxiosRequestConfig): AxiosPromise<AuthProvidersResponse> {
+            return localVarFp.getAuthProviders(options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -9162,6 +9536,17 @@ export class AuthenticateApi extends BaseAPI {
      */
     public generateQRCode(options?: RawAxiosRequestConfig) {
         return AuthenticateApiFp(this.configuration).generateQRCode(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get which optional authentication providers are enabled
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public getAuthProviders(options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).getAuthProviders(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15716,13 +16101,13 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {string} [status] Status of the payout requests (OR relation)
+         * @param {Array<string>} [status] Status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payoutrequests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15759,7 +16144,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
                 localVarQueryParameter['tillDate'] = tillDate;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -15937,13 +16322,13 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
          * @param {string} [fromDate] Start date for selected transactions (inclusive)
          * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {string} [status] Status of the payout requests (OR relation)
+         * @param {Array<string>} [status] Status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
@@ -16103,10 +16488,10 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
 
     /**
      * Status of the payout requests (OR relation)
-     * @type {string}
+     * @type {Array<string>}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly status?: string
+    readonly status?: Array<string>
 
     /**
      * How many payout requests the endpoint should return
@@ -20247,6 +20632,44 @@ export const StripeApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * 
+         * @summary Get a deposit receipt for the authenticated recipient
+         * @param {number} depositId Deposit ID returned by deposit
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStripeDepositReceipt: async (depositId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'depositId' is not null or undefined
+            assertParamExists('getStripeDepositReceipt', 'depositId', depositId)
+            const localVarPath = `/stripe/deposits/{depositId}`
+                .replace(`{${"depositId"}}`, encodeURIComponent(String(depositId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get the Stripe public key
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20330,6 +20753,19 @@ export const StripeApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get a deposit receipt for the authenticated recipient
+         * @param {number} depositId Deposit ID returned by deposit
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStripeDepositReceipt(depositId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<StripeDepositReceiptResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStripeDepositReceipt(depositId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['StripeApi.getStripeDepositReceipt']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get the Stripe public key
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20374,6 +20810,16 @@ export const StripeApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * 
+         * @summary Get a deposit receipt for the authenticated recipient
+         * @param {StripeApiGetStripeDepositReceiptRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStripeDepositReceipt(requestParameters: StripeApiGetStripeDepositReceiptRequest, options?: RawAxiosRequestConfig): AxiosPromise<StripeDepositReceiptResponse> {
+            return localVarFp.getStripeDepositReceipt(requestParameters.depositId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get the Stripe public key
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -20408,6 +20854,20 @@ export interface StripeApiDepositRequest {
 }
 
 /**
+ * Request parameters for getStripeDepositReceipt operation in StripeApi.
+ * @export
+ * @interface StripeApiGetStripeDepositReceiptRequest
+ */
+export interface StripeApiGetStripeDepositReceiptRequest {
+    /**
+     * Deposit ID returned by deposit
+     * @type {number}
+     * @memberof StripeApiGetStripeDepositReceipt
+     */
+    readonly depositId: number
+}
+
+/**
  * StripeApi - object-oriented interface
  * @export
  * @class StripeApi
@@ -20424,6 +20884,18 @@ export class StripeApi extends BaseAPI {
      */
     public deposit(requestParameters: StripeApiDepositRequest, options?: RawAxiosRequestConfig) {
         return StripeApiFp(this.configuration).deposit(requestParameters.stripeRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get a deposit receipt for the authenticated recipient
+     * @param {StripeApiGetStripeDepositReceiptRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof StripeApi
+     */
+    public getStripeDepositReceipt(requestParameters: StripeApiGetStripeDepositReceiptRequest, options?: RawAxiosRequestConfig) {
+        return StripeApiFp(this.configuration).getStripeDepositReceipt(requestParameters.depositId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -22469,7 +22941,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -22576,7 +23048,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22763,7 +23235,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -22795,7 +23267,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22980,7 +23452,7 @@ export interface TransfersApiGetAllTransfersRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
      * @type {string}
      * @memberof TransfersApiGetAllTransfers
      */
@@ -23050,7 +23522,7 @@ export interface TransfersApiGetTransferAggregateRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
      * @type {string}
      * @memberof TransfersApiGetTransferAggregate
      */
@@ -23214,10 +23686,13 @@ export const UserNotificationPreferencesApiAxiosParamCreator = function (configu
          * @param {string} [type] Filter on the notification type
          * @param {string} [channel] Filter on the notification channel
          * @param {boolean} [enabled] Filter on enabled preferences
+         * @param {boolean} [isMandatory] Filter on mandatory preferences
+         * @param {number} [take] How many notification preferences the endpoint should return
+         * @param {number} [skip] How many notification preferences should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllUserNotificationPreferences: async (userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllUserNotificationPreferences: async (userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/user-notification-preferences`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23252,6 +23727,18 @@ export const UserNotificationPreferencesApiAxiosParamCreator = function (configu
 
             if (enabled !== undefined) {
                 localVarQueryParameter['enabled'] = enabled;
+            }
+
+            if (isMandatory !== undefined) {
+                localVarQueryParameter['isMandatory'] = isMandatory;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
             }
 
 
@@ -23365,11 +23852,14 @@ export const UserNotificationPreferencesApiFp = function(configuration?: Configu
          * @param {string} [type] Filter on the notification type
          * @param {string} [channel] Filter on the notification channel
          * @param {boolean} [enabled] Filter on enabled preferences
+         * @param {boolean} [isMandatory] Filter on mandatory preferences
+         * @param {number} [take] How many notification preferences the endpoint should return
+         * @param {number} [skip] How many notification preferences should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllUserNotificationPreferences(userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserNotificationPreferenceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUserNotificationPreferences(userNotificationPreferenceId, userId, type, channel, enabled, options);
+        async getAllUserNotificationPreferences(userNotificationPreferenceId?: number, userId?: number, type?: string, channel?: string, enabled?: boolean, isMandatory?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserNotificationPreferenceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUserNotificationPreferences(userNotificationPreferenceId, userId, type, channel, enabled, isMandatory, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UserNotificationPreferencesApi.getAllUserNotificationPreferences']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -23419,7 +23909,7 @@ export const UserNotificationPreferencesApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getAllUserNotificationPreferences(requestParameters: UserNotificationPreferencesApiGetAllUserNotificationPreferencesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserNotificationPreferenceResponse> {
-            return localVarFp.getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -23484,6 +23974,27 @@ export interface UserNotificationPreferencesApiGetAllUserNotificationPreferences
      * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
      */
     readonly enabled?: boolean
+
+    /**
+     * Filter on mandatory preferences
+     * @type {boolean}
+     * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
+     */
+    readonly isMandatory?: boolean
+
+    /**
+     * How many notification preferences the endpoint should return
+     * @type {number}
+     * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
+     */
+    readonly take?: number
+
+    /**
+     * How many notification preferences should be skipped (for pagination)
+     * @type {number}
+     * @memberof UserNotificationPreferencesApiGetAllUserNotificationPreferences
+     */
+    readonly skip?: number
 }
 
 /**
@@ -23537,7 +24048,7 @@ export class UserNotificationPreferencesApi extends BaseAPI {
      * @memberof UserNotificationPreferencesApi
      */
     public getAllUserNotificationPreferences(requestParameters: UserNotificationPreferencesApiGetAllUserNotificationPreferencesRequest = {}, options?: RawAxiosRequestConfig) {
-        return UserNotificationPreferencesApiFp(this.configuration).getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, options).then((request) => request(this.axios, this.basePath));
+        return UserNotificationPreferencesApiFp(this.configuration).getAllUserNotificationPreferences(requestParameters.userNotificationPreferenceId, requestParameters.userId, requestParameters.type, requestParameters.channel, requestParameters.enabled, requestParameters.isMandatory, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -23899,12 +24410,15 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {string} [search] Filter based on first name, last name, nickname &amp; email
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
+         * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
          * @param {number} [id] Filter based on user ID
+         * @param {number} [organ] Filter based on organ membership ID
+         * @param {Array<number>} [assignedRoleIds] Filter based on assigned role IDs
          * @param {GetAllUsersTypeEnum} [type] Filter based on user type.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllUsers: async (take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, id?: number, type?: GetAllUsersTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllUsers: async (take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, deleted?: boolean, id?: number, organ?: number, assignedRoleIds?: Array<number>, type?: GetAllUsersTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/users`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23941,8 +24455,20 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
                 localVarQueryParameter['ofAge'] = ofAge;
             }
 
+            if (deleted !== undefined) {
+                localVarQueryParameter['deleted'] = deleted;
+            }
+
             if (id !== undefined) {
                 localVarQueryParameter['id'] = id;
+            }
+
+            if (organ !== undefined) {
+                localVarQueryParameter['organ'] = organ;
+            }
+
+            if (assignedRoleIds) {
+                localVarQueryParameter['assignedRoleIds'] = assignedRoleIds;
             }
 
             if (type !== undefined) {
@@ -24096,6 +24622,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get all settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getOrganSettings: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getOrganSettings', 'id', id)
+            const localVarPath = `/users/{id}/organ-settings`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
          * @param {number} [take] Maximum number of users to return (default 50)
          * @param {*} [options] Override http request option.
@@ -24121,6 +24685,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
             if (take !== undefined) {
                 localVarQueryParameter['take'] = take;
             }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserAuthenticatorStatus: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUserAuthenticatorStatus', 'id', id)
+            const localVarPath = `/users/{id}/authenticators`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -25033,6 +25635,50 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Update settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {PatchOrganSettingsRequest} patchOrganSettingsRequest The settings to update
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        patchOrganSettings: async (id: number, patchOrganSettingsRequest: PatchOrganSettingsRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('patchOrganSettings', 'id', id)
+            // verify required parameter 'patchOrganSettingsRequest' is not null or undefined
+            assertParamExists('patchOrganSettings', 'patchOrganSettingsRequest', patchOrganSettingsRequest)
+            const localVarPath = `/users/{id}/organ-settings`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(patchOrganSettingsRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update user settings
          * @param {number} id The id of the user
          * @param {PatchUserSettingsRequest} patchUserSettingsRequest The settings to update
@@ -25537,13 +26183,16 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {string} [search] Filter based on first name, last name, nickname &amp; email
          * @param {boolean} [active] Filter based if the user is active
          * @param {boolean} [ofAge] Filter based if the user is 18+
+         * @param {boolean} [deleted] Filter based on whether the user is soft-deleted (defaults to false)
          * @param {number} [id] Filter based on user ID
+         * @param {number} [organ] Filter based on organ membership ID
+         * @param {Array<number>} [assignedRoleIds] Filter based on assigned role IDs
          * @param {GetAllUsersTypeEnum} [type] Filter based on user type.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllUsers(take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, id?: number, type?: GetAllUsersTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUsers(take, skip, search, active, ofAge, id, type, options);
+        async getAllUsers(take?: number, skip?: number, search?: string, active?: boolean, ofAge?: boolean, deleted?: boolean, id?: number, organ?: number, assignedRoleIds?: Array<number>, type?: GetAllUsersTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllUsers(take, skip, search, active, ofAge, deleted, id, organ, assignedRoleIds, type, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getAllUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -25593,6 +26242,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get all settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getOrganSettings(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<OrganSettingsResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getOrganSettings(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getOrganSettings']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
          * @param {number} [take] Maximum number of users to return (default 50)
          * @param {*} [options] Override http request option.
@@ -25602,6 +26264,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getRecentlyChargedUsers(take, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getRecentlyChargedUsers']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getUserAuthenticatorStatus(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthenticatorStatusResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUserAuthenticatorStatus(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getUserAuthenticatorStatus']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -25875,6 +26550,20 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Update settings of an organ, like its theme
+         * @param {number} id The id of the organ
+         * @param {PatchOrganSettingsRequest} patchOrganSettingsRequest The settings to update
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async patchOrganSettings(id: number, patchOrganSettingsRequest: PatchOrganSettingsRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<OrganSettingsResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.patchOrganSettings(id, patchOrganSettingsRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.patchOrganSettings']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update user settings
          * @param {number} id The id of the user
          * @param {PatchUserSettingsRequest} patchUserSettingsRequest The settings to update
@@ -26095,7 +26784,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getAllUsers(requestParameters: UsersApiGetAllUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserResponse> {
-            return localVarFp.getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.id, requestParameters.type, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.deleted, requestParameters.id, requestParameters.organ, requestParameters.assignedRoleIds, requestParameters.type, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26129,6 +26818,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
+         * @summary Get all settings of an organ, like its theme
+         * @param {UsersApiGetOrganSettingsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getOrganSettings(requestParameters: UsersApiGetOrganSettingsRequest, options?: RawAxiosRequestConfig): AxiosPromise<OrganSettingsResponse> {
+            return localVarFp.getOrganSettings(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
          * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -26136,6 +26835,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<Array<UserResponse>> {
             return localVarFp.getRecentlyChargedUsers(requestParameters.take, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get which authentication methods are configured for a user
+         * @param {UsersApiGetUserAuthenticatorStatusRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig): AxiosPromise<AuthenticatorStatusResponse> {
+            return localVarFp.getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26307,6 +27016,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         getWrapped(requestParameters: UsersApiGetWrappedRequest, options?: RawAxiosRequestConfig): AxiosPromise<WrappedResponse> {
             return localVarFp.getWrapped(requestParameters.id, requestParameters.year, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Update settings of an organ, like its theme
+         * @param {UsersApiPatchOrganSettingsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        patchOrganSettings(requestParameters: UsersApiPatchOrganSettingsRequest, options?: RawAxiosRequestConfig): AxiosPromise<OrganSettingsResponse> {
+            return localVarFp.patchOrganSettings(requestParameters.id, requestParameters.patchOrganSettingsRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26569,6 +27288,13 @@ export interface UsersApiGetAllUsersRequest {
     readonly ofAge?: boolean
 
     /**
+     * Filter based on whether the user is soft-deleted (defaults to false)
+     * @type {boolean}
+     * @memberof UsersApiGetAllUsers
+     */
+    readonly deleted?: boolean
+
+    /**
      * Filter based on user ID
      * @type {number}
      * @memberof UsersApiGetAllUsers
@@ -26576,8 +27302,22 @@ export interface UsersApiGetAllUsersRequest {
     readonly id?: number
 
     /**
+     * Filter based on organ membership ID
+     * @type {number}
+     * @memberof UsersApiGetAllUsers
+     */
+    readonly organ?: number
+
+    /**
+     * Filter based on assigned role IDs
+     * @type {Array<number>}
+     * @memberof UsersApiGetAllUsers
+     */
+    readonly assignedRoleIds?: Array<number>
+
+    /**
      * Filter based on user type.
-     * @type {'MEMBER' | 'ORGAN' | 'VOUCHER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'AUTOMATIC_INVOICE'}
+     * @type {'MEMBER' | 'ORGAN' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'POINT_OF_SALE' | 'INTEGRATION'}
      * @memberof UsersApiGetAllUsers
      */
     readonly type?: GetAllUsersTypeEnum
@@ -26654,6 +27394,20 @@ export interface UsersApiGetOrganMembersRequest {
 }
 
 /**
+ * Request parameters for getOrganSettings operation in UsersApi.
+ * @export
+ * @interface UsersApiGetOrganSettingsRequest
+ */
+export interface UsersApiGetOrganSettingsRequest {
+    /**
+     * The id of the organ
+     * @type {number}
+     * @memberof UsersApiGetOrganSettings
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for getRecentlyChargedUsers operation in UsersApi.
  * @export
  * @interface UsersApiGetRecentlyChargedUsersRequest
@@ -26665,6 +27419,20 @@ export interface UsersApiGetRecentlyChargedUsersRequest {
      * @memberof UsersApiGetRecentlyChargedUsers
      */
     readonly take?: number
+}
+
+/**
+ * Request parameters for getUserAuthenticatorStatus operation in UsersApi.
+ * @export
+ * @interface UsersApiGetUserAuthenticatorStatusRequest
+ */
+export interface UsersApiGetUserAuthenticatorStatusRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiGetUserAuthenticatorStatus
+     */
+    readonly id: number
 }
 
 /**
@@ -27235,6 +28003,27 @@ export interface UsersApiGetWrappedRequest {
 }
 
 /**
+ * Request parameters for patchOrganSettings operation in UsersApi.
+ * @export
+ * @interface UsersApiPatchOrganSettingsRequest
+ */
+export interface UsersApiPatchOrganSettingsRequest {
+    /**
+     * The id of the organ
+     * @type {number}
+     * @memberof UsersApiPatchOrganSettings
+     */
+    readonly id: number
+
+    /**
+     * The settings to update
+     * @type {PatchOrganSettingsRequest}
+     * @memberof UsersApiPatchOrganSettings
+     */
+    readonly patchOrganSettingsRequest: PatchOrganSettingsRequest
+}
+
+/**
  * Request parameters for patchUserSettings operation in UsersApi.
  * @export
  * @interface UsersApiPatchUserSettingsRequest
@@ -27521,7 +28310,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getAllUsers(requestParameters: UsersApiGetAllUsersRequest = {}, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.id, requestParameters.type, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getAllUsers(requestParameters.take, requestParameters.skip, requestParameters.search, requestParameters.active, requestParameters.ofAge, requestParameters.deleted, requestParameters.id, requestParameters.organ, requestParameters.assignedRoleIds, requestParameters.type, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -27562,6 +28351,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get all settings of an organ, like its theme
+     * @param {UsersApiGetOrganSettingsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getOrganSettings(requestParameters: UsersApiGetOrganSettingsRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getOrganSettings(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
      * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -27570,6 +28371,18 @@ export class UsersApi extends BaseAPI {
      */
     public getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).getRecentlyChargedUsers(requestParameters.take, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get which authentication methods are configured for a user
+     * @param {UsersApiGetUserAuthenticatorStatusRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getUserAuthenticatorStatus(requestParameters: UsersApiGetUserAuthenticatorStatusRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getUserAuthenticatorStatus(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -27779,6 +28592,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Update settings of an organ, like its theme
+     * @param {UsersApiPatchOrganSettingsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public patchOrganSettings(requestParameters: UsersApiPatchOrganSettingsRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).patchOrganSettings(requestParameters.id, requestParameters.patchOrganSettingsRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Update user settings
      * @param {UsersApiPatchUserSettingsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -27892,11 +28717,11 @@ export class UsersApi extends BaseAPI {
 export const GetAllUsersTypeEnum = {
     Member: 'MEMBER',
     Organ: 'ORGAN',
-    Voucher: 'VOUCHER',
     LocalUser: 'LOCAL_USER',
     LocalAdmin: 'LOCAL_ADMIN',
     Invoice: 'INVOICE',
-    AutomaticInvoice: 'AUTOMATIC_INVOICE'
+    PointOfSale: 'POINT_OF_SALE',
+    Integration: 'INTEGRATION'
 } as const;
 export type GetAllUsersTypeEnum = typeof GetAllUsersTypeEnum[keyof typeof GetAllUsersTypeEnum];
 /**
@@ -28496,423 +29321,6 @@ export class VatGroupsApi extends BaseAPI {
      */
     public updateVatGroup(requestParameters: VatGroupsApiUpdateVatGroupRequest, options?: RawAxiosRequestConfig) {
         return VatGroupsApiFp(this.configuration).updateVatGroup(requestParameters.id, requestParameters.updateVatGroupRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-}
-
-
-
-/**
- * VouchergroupsApi - axios parameter creator
- * @export
- */
-export const VouchergroupsApiAxiosParamCreator = function (configuration?: Configuration) {
-    return {
-        /**
-         * 
-         * @summary Creates a new voucher group
-         * @param {VoucherGroupRequest} voucherGroupRequest The voucher group which should be created
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        createVouchergroup: async (voucherGroupRequest: VoucherGroupRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'voucherGroupRequest' is not null or undefined
-            assertParamExists('createVouchergroup', 'voucherGroupRequest', voucherGroupRequest)
-            const localVarPath = `/vouchergroups`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(voucherGroupRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Returns all existing voucher groups
-         * @param {number} [take] How many voucher groups the endpoint should return
-         * @param {number} [skip] How many voucher groups should be skipped (for pagination)
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getAllVouchergroups: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/vouchergroups`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (take !== undefined) {
-                localVarQueryParameter['take'] = take;
-            }
-
-            if (skip !== undefined) {
-                localVarQueryParameter['skip'] = skip;
-            }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Returns the requested voucher group
-         * @param {number} id The id of the voucher group which should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getVouchergroupId: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getVouchergroupId', 'id', id)
-            const localVarPath = `/vouchergroups/{id}`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Updates the requested voucher group
-         * @param {number} id The id of the voucher group which should be updated
-         * @param {VoucherGroupRequest} voucherGroupRequest The updated voucher group
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        updateVoucherGroup: async (id: number, voucherGroupRequest: VoucherGroupRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('updateVoucherGroup', 'id', id)
-            // verify required parameter 'voucherGroupRequest' is not null or undefined
-            assertParamExists('updateVoucherGroup', 'voucherGroupRequest', voucherGroupRequest)
-            const localVarPath = `/vouchergroups/{id}`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(voucherGroupRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-    }
-};
-
-/**
- * VouchergroupsApi - functional programming interface
- * @export
- */
-export const VouchergroupsApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = VouchergroupsApiAxiosParamCreator(configuration)
-    return {
-        /**
-         * 
-         * @summary Creates a new voucher group
-         * @param {VoucherGroupRequest} voucherGroupRequest The voucher group which should be created
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async createVouchergroup(voucherGroupRequest: VoucherGroupRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.createVouchergroup(voucherGroupRequest, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.createVouchergroup']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Returns all existing voucher groups
-         * @param {number} [take] How many voucher groups the endpoint should return
-         * @param {number} [skip] How many voucher groups should be skipped (for pagination)
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getAllVouchergroups(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedVoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllVouchergroups(take, skip, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.getAllVouchergroups']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Returns the requested voucher group
-         * @param {number} id The id of the voucher group which should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getVouchergroupId(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getVouchergroupId(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.getVouchergroupId']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Updates the requested voucher group
-         * @param {number} id The id of the voucher group which should be updated
-         * @param {VoucherGroupRequest} voucherGroupRequest The updated voucher group
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async updateVoucherGroup(id: number, voucherGroupRequest: VoucherGroupRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<VoucherGroupResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.updateVoucherGroup(id, voucherGroupRequest, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['VouchergroupsApi.updateVoucherGroup']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-    }
-};
-
-/**
- * VouchergroupsApi - factory interface
- * @export
- */
-export const VouchergroupsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = VouchergroupsApiFp(configuration)
-    return {
-        /**
-         * 
-         * @summary Creates a new voucher group
-         * @param {VouchergroupsApiCreateVouchergroupRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        createVouchergroup(requestParameters: VouchergroupsApiCreateVouchergroupRequest, options?: RawAxiosRequestConfig): AxiosPromise<VoucherGroupResponse> {
-            return localVarFp.createVouchergroup(requestParameters.voucherGroupRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Returns all existing voucher groups
-         * @param {VouchergroupsApiGetAllVouchergroupsRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getAllVouchergroups(requestParameters: VouchergroupsApiGetAllVouchergroupsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedVoucherGroupResponse> {
-            return localVarFp.getAllVouchergroups(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Returns the requested voucher group
-         * @param {VouchergroupsApiGetVouchergroupIdRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getVouchergroupId(requestParameters: VouchergroupsApiGetVouchergroupIdRequest, options?: RawAxiosRequestConfig): AxiosPromise<VoucherGroupResponse> {
-            return localVarFp.getVouchergroupId(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Updates the requested voucher group
-         * @param {VouchergroupsApiUpdateVoucherGroupRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        updateVoucherGroup(requestParameters: VouchergroupsApiUpdateVoucherGroupRequest, options?: RawAxiosRequestConfig): AxiosPromise<VoucherGroupResponse> {
-            return localVarFp.updateVoucherGroup(requestParameters.id, requestParameters.voucherGroupRequest, options).then((request) => request(axios, basePath));
-        },
-    };
-};
-
-/**
- * Request parameters for createVouchergroup operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiCreateVouchergroupRequest
- */
-export interface VouchergroupsApiCreateVouchergroupRequest {
-    /**
-     * The voucher group which should be created
-     * @type {VoucherGroupRequest}
-     * @memberof VouchergroupsApiCreateVouchergroup
-     */
-    readonly voucherGroupRequest: VoucherGroupRequest
-}
-
-/**
- * Request parameters for getAllVouchergroups operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiGetAllVouchergroupsRequest
- */
-export interface VouchergroupsApiGetAllVouchergroupsRequest {
-    /**
-     * How many voucher groups the endpoint should return
-     * @type {number}
-     * @memberof VouchergroupsApiGetAllVouchergroups
-     */
-    readonly take?: number
-
-    /**
-     * How many voucher groups should be skipped (for pagination)
-     * @type {number}
-     * @memberof VouchergroupsApiGetAllVouchergroups
-     */
-    readonly skip?: number
-}
-
-/**
- * Request parameters for getVouchergroupId operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiGetVouchergroupIdRequest
- */
-export interface VouchergroupsApiGetVouchergroupIdRequest {
-    /**
-     * The id of the voucher group which should be returned
-     * @type {number}
-     * @memberof VouchergroupsApiGetVouchergroupId
-     */
-    readonly id: number
-}
-
-/**
- * Request parameters for updateVoucherGroup operation in VouchergroupsApi.
- * @export
- * @interface VouchergroupsApiUpdateVoucherGroupRequest
- */
-export interface VouchergroupsApiUpdateVoucherGroupRequest {
-    /**
-     * The id of the voucher group which should be updated
-     * @type {number}
-     * @memberof VouchergroupsApiUpdateVoucherGroup
-     */
-    readonly id: number
-
-    /**
-     * The updated voucher group
-     * @type {VoucherGroupRequest}
-     * @memberof VouchergroupsApiUpdateVoucherGroup
-     */
-    readonly voucherGroupRequest: VoucherGroupRequest
-}
-
-/**
- * VouchergroupsApi - object-oriented interface
- * @export
- * @class VouchergroupsApi
- * @extends {BaseAPI}
- */
-export class VouchergroupsApi extends BaseAPI {
-    /**
-     * 
-     * @summary Creates a new voucher group
-     * @param {VouchergroupsApiCreateVouchergroupRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public createVouchergroup(requestParameters: VouchergroupsApiCreateVouchergroupRequest, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).createVouchergroup(requestParameters.voucherGroupRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Returns all existing voucher groups
-     * @param {VouchergroupsApiGetAllVouchergroupsRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public getAllVouchergroups(requestParameters: VouchergroupsApiGetAllVouchergroupsRequest = {}, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).getAllVouchergroups(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Returns the requested voucher group
-     * @param {VouchergroupsApiGetVouchergroupIdRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public getVouchergroupId(requestParameters: VouchergroupsApiGetVouchergroupIdRequest, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).getVouchergroupId(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Updates the requested voucher group
-     * @param {VouchergroupsApiUpdateVoucherGroupRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof VouchergroupsApi
-     */
-    public updateVoucherGroup(requestParameters: VouchergroupsApiUpdateVoucherGroupRequest, options?: RawAxiosRequestConfig) {
-        return VouchergroupsApiFp(this.configuration).updateVoucherGroup(requestParameters.id, requestParameters.voucherGroupRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

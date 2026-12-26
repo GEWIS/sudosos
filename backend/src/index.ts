@@ -43,6 +43,9 @@ import TokenHandler from './authentication/token-handler';
 import TokenMiddleware from './middleware/token-middleware';
 import RequestContextMiddleware from './middleware/request-context-middleware';
 import AuthenticationController from './controller/authentication-controller';
+import AuthenticationService from './service/authentication-service';
+import UserService from './service/user-service';
+import User, { UserType } from './entity/user/user';
 import RoleManager from './rbac/role-manager';
 import BannerController from './controller/banner-controller';
 import { BaseControllerOptions } from './controller/base-controller';
@@ -50,7 +53,6 @@ import UserController from './controller/user-controller';
 import ProductController from './controller/product-controller';
 import ProductCategoryController from './controller/product-category-controller';
 import TransactionController from './controller/transaction-controller';
-import VoucherGroupController from './controller/voucher-group-controller';
 import BalanceController from './controller/balance-controller';
 import RbacController from './controller/rbac-controller';
 import GewisAuthenticationController from './gewis/controller/gewis-authentication-controller';
@@ -183,7 +185,28 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   application.app.use('/v1/authentication', gewisController.getRouter());
 
   // Define middleware to be used by any other route.
-  const tokenMiddleware = new TokenMiddleware({ refreshFactor: 0.5, tokenHandler });
+  const tokenMiddleware = new TokenMiddleware({
+    refreshFactor: 0.5,
+    tokenHandler,
+    resolveRefreshPayload: async (token) => {
+      const user = await User.findOne(UserService.getOptions({ id: token.user.id, allowPos: true }));
+      if (!user || (user.type === UserType.LOCAL_ADMIN && !user.active)) {
+        return null;
+      }
+      const [froles, organs] = await Promise.all([
+        application.roleManager.getRoles(user, true),
+        application.roleManager.getUserOrgans(user),
+      ]);
+      const roles = froles.filter((role) => role);
+      const roleNames = roles.map((r) => r.name);
+      const overrideMaintenance = await application.roleManager.can(
+        roleNames, 'override', 'all', 'Maintenance', ['*'],
+      );
+      return new AuthenticationService().makeJsonWebToken(
+        user, roles, organs, overrideMaintenance, token.posId,
+      );
+    },
+  });
   application.app.use(tokenMiddleware.getMiddleware());
   return controller;
 }
@@ -300,7 +323,6 @@ export default async function createApp(): Promise<Application> {
   // the specific endpoints all return 405 (somehow).
   application.app.use('/v1/transactions/summary', new TransactionSummaryController(options).getRouter());
   application.app.use('/v1/transactions', new TransactionController(options).getRouter());
-  application.app.use('/v1/vouchergroups', new VoucherGroupController(options).getRouter());
   application.app.use('/v1/transfers', new TransferController(options).getRouter());
   application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
   application.app.use('/v1/fines', new DebtorController(options).getRouter());

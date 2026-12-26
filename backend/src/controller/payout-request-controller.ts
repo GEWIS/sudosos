@@ -119,9 +119,7 @@ export default class PayoutRequestController extends BaseController {
    * @param {integer | Array<integer>} approvedById.query - ID of user(s) who approved a payout
    * @param {string} fromDate.query - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {string} status.query - Status of the payout requests (OR relation)
-   * @array
-   * @items.type {string}
+   * @param {Array<string>} status.query - Status of the payout requests (OR relation)
    * @param {integer} take.query - How many payout requests the endpoint should return
    * @param {integer} skip.query - How many payout requests should be skipped (for pagination)
    * @return {PaginatedBasePayoutRequestResponse} 200 - All existing payout requests
@@ -263,7 +261,7 @@ export default class PayoutRequestController extends BaseController {
 
     // Everyone can cancel their own payout requests, but only admins can update to other states.
     if (body.state !== PayoutRequestState.CANCELLED) {
-      if (!this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*'])) {
+      if (!(await this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*']))) {
         res.status(403).send('You can only cancel your own payout requests.');
         return;
       }

@@ -22,7 +22,8 @@ import { NotificationChannel } from './abstract-channel';
 import User from '../../entity/user/user';
 import { EmailTemplate, TemplateOptions } from '../notification-types';
 import Mailer from '../../mailer';
-import MailMessage from '../../mailer/mail-message';
+import MailMessage, { Language } from '../../mailer/mail-message';
+import UserSettingsStore from '../../user-settings/user-settings-store';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 import {
   ChangedPinTemplate,
@@ -83,6 +84,8 @@ MailMessage<EmailTemplate<any>>
   }
 
   async send(user: User, email: MailMessage<EmailTemplate<any>>): Promise<void> {
-    await Mailer.getInstance().send(user, email);
+    const storedLanguage = await new UserSettingsStore().getSetting(user.id, 'language');
+    const language = storedLanguage === Language.DUTCH ? Language.DUTCH : Language.ENGLISH;
+    await Mailer.getInstance().send(user, email, language);
   }
 }

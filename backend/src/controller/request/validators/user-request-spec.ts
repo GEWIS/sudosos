@@ -62,8 +62,9 @@ function validUserType(u: CreateUserRequest) {
  */
 const updateUserSpec: <T extends BaseUserRequest>() => Specification<T, ValidationError> = () => [
   [nameSpec(), 'firstName', new ValidationError('Firstname: ')],
-  [[validEmail], 'email', new ValidationError('E-mail: ')],
+  [[validEmail, maxLength(64)], 'email', new ValidationError('E-mail: ')],
   [[maxLength(64)], 'lastName', new ValidationError('Lastname: ')],
+  [[maxLength(64)], 'nickname', new ValidationError('Nickname: ')],
 ];
 
 /**

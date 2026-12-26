@@ -37,11 +37,13 @@ import Swagger from '../../../src/start/swagger';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
 import Container from '../../../src/entity/container/container';
+import { PointOfSaleResponse } from '../../../src/controller/response/point-of-sale-response';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import seedDatabase from '../../seed';
+import RbacSeeder from '../../seed/rbac-seeder';
 import { verifyUserResponse } from '../validators';
 import RoleManager from '../../../src/rbac/role-manager';
 import { TransactionResponse } from '../../../src/controller/response/transaction-response';
@@ -49,6 +51,9 @@ import { defaultPagination, PaginationResult } from '../../../src/helpers/pagina
 import { TransferResponse } from '../../../src/controller/response/transfer-response';
 import Transfer from '../../../src/entity/transactions/transfer';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
+import OrganSetting from '../../../src/entity/organ-setting';
+import UserSetting from '../../../src/entity/user-setting';
+import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
 import {
@@ -65,6 +70,7 @@ import {
 import UpdateLocalRequest from '../../../src/controller/request/update-local-request';
 import { AcceptTosRequest } from '../../../src/controller/request/accept-tos-request';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
+import UserService, { AcceptTosResult } from '../../../src/service/user-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import { UserTosResponse } from '../../../src/controller/response/terms-of-service-response';
 import { CreateUserRequest, UpdateUserRequest } from '../../../src/controller/request/user-request';
@@ -90,9 +96,12 @@ import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Wrapped from '../../../src/entity/wrapped';
+import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
 import Redis from 'ioredis';
 import Mailer from '../../../src/mailer';
+import Notifier from '../../../src/notifications';
+import { NotificationTypes } from '../../../src/notifications/notification-types';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 const { expect, request } = chai;
@@ -415,6 +424,46 @@ describe('UserController', (): void => {
       expect(filteredUsers).length.to.be.gt(0);
       expect(searchRes.body.records.length).to.equal(filteredUsers.length);
     });
+    it('should filter by ofAge without requiring active', async () => {
+      const resTrue = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resTrue.status).to.equal(200);
+      const ofAgeUsers = resTrue.body.records as UserResponse[];
+      expect(ofAgeUsers.length).to.be.gt(0);
+      expect(ofAgeUsers.every((u) => u.ofAge === true)).to.be.true;
+
+      const resFalse = await request(ctx.app)
+        .get('/users')
+        .query({ ofAge: 'false', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(resFalse.status).to.equal(200);
+      const underageUsers = resFalse.body.records as UserResponse[];
+      expect(underageUsers.every((u) => u.ofAge === false)).to.be.true;
+    });
+    it('should filter by deleted without requiring active', async () => {
+      const res = await request(ctx.app)
+        .get('/users')
+        .query({ deleted: 'true', take: 100 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const deletedUsers = res.body.records as UserResponse[];
+      expect(deletedUsers.some((u) => u.id === ctx.deletedUser.id)).to.be.true;
+      expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
+    });
+    it('should document deleted, organ, assignedRoleIds, and valid UserType values in Swagger', async () => {
+      const spec = await Swagger.importSpecification();
+      const params = (spec as any).paths['/users'].get.parameters as Array<{
+        name: string;
+        schema?: { enum?: string[] };
+      }>;
+      const names = params.map((p) => p.name);
+      expect(names).to.include.members(['deleted', 'organ', 'assignedRoleIds', 'type']);
+      const typeParam = params.find((p) => p.name === 'type');
+      expect(typeParam?.schema?.enum).to.include(UserType.INTEGRATION);
+      expect(typeParam?.schema?.enum).to.not.include('AUTOMATIC_INVOICE');
+    });
   });
 
   describe('GET /users/nfc/:id', () => {
@@ -646,7 +695,10 @@ describe('UserController', (): void => {
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${deletedUserToken}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('Invalid token supplied.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TOKEN',
+        message: 'Invalid token supplied.',
+      });
     });
     it('should include email when admin requests a user (all relation)', async () => {
       const res = await request(ctx.app)
@@ -804,6 +856,26 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
     });
 
+    it('should give HTTP 400 when too long email', async () => {
+      const userObj = { ...ctx.user, email: `${'a'.repeat(56)}@gewis.nl` };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
+    it('should give HTTP 400 when too long nickname', async () => {
+      const userObj = { ...ctx.user, nickname: 'a'.repeat(65) };
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(userObj);
+      expect(res.status).to.equal(400);
+    });
+
     it('should give HTTP 400 when no firstName', async () => {
       const userObj = { ...ctx.user };
       delete userObj.firstName;
@@ -853,6 +925,51 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(userObj);
       expect(res.status).to.equal(400);
+    });
+
+    it('should give HTTP 409 when creating a local user with an email already used by another local account', async () => {
+      const email = 'duplicate-local@gewis.nl';
+      const firstRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(firstRes.status).to.equal(201);
+
+      const secondRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_ADMIN, email });
+      expect(secondRes.status).to.equal(409);
+
+      const caseConflictRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email: 'Duplicate-Local@GEWIS.nl' });
+      expect(caseConflictRes.status).to.equal(409);
+
+      const memberRes = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.MEMBER, email });
+      expect(memberRes.status).to.equal(201);
+    });
+
+    it('should allow creating a local user with an email only used by a soft-deleted local account', async () => {
+      const email = 'deleted-local-reuse@gewis.nl';
+      await User.save({
+        firstName: 'DeletedLocal',
+        email,
+        type: UserType.LOCAL_USER,
+        deleted: true,
+        active: false,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
+      expect(res.status).to.equal(201);
     });
   });
 
@@ -996,6 +1113,39 @@ describe('UserController', (): void => {
         .send({ active: undefined });
       expect(res.status).to.equal(400);
     });
+    it('should give HTTP 409 when updating a local user email to one already in use by another local user', async () => {
+      const first = await User.save({
+        firstName: 'LocalOne',
+        email: 'local-one@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const second = await User.save({
+        firstName: 'LocalTwo',
+        email: 'local-two@gewis.nl',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const conflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email });
+      expect(conflict.status).to.equal(409);
+
+      const caseConflict = await request(ctx.app)
+        .patch(`/users/${second.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(caseConflict.status).to.equal(409);
+
+      const unchanged = await request(ctx.app)
+        .patch(`/users/${first.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: first.email.toUpperCase() });
+      expect(unchanged.status).to.equal(200);
+    });
     it('should return 403 when user tries to update own firstName (only admins can)', async () => {
       const res = await request(ctx.app)
         .patch(`/users/${ctx.users[0].id}`)
@@ -1017,6 +1167,60 @@ describe('UserController', (): void => {
       expect(user.extensiveDataProcessing).to.deep.equal(!processing);
       verifyUserResponse(spec, user);
     });
+    it('should expose productSelfService on GET and PATCH /users/:id for organ accounts', async () => {
+      const initial = ctx.organ.productSelfService;
+      try {
+        const patchRes = await request(ctx.app)
+          .patch(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ productSelfService: !initial });
+        expect(patchRes.status).to.equal(200);
+        expect(patchRes.body.productSelfService).to.equal(!initial);
+        const spec = await Swagger.importSpecification();
+        verifyUserResponse(spec, patchRes.body as UserResponse);
+
+        const getRes = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(getRes.status).to.equal(200);
+        expect(getRes.body.productSelfService).to.equal(!initial);
+        verifyUserResponse(spec, getRes.body as UserResponse);
+      } finally {
+        ctx.organ.productSelfService = initial;
+        await ctx.organ.save();
+      }
+    });
+    it('should return HTTP 400 when attempting to set deleted to true via PATCH', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ deleted: true });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.equal('Cannot delete a user via PATCH; use DELETE /users/:id.');
+    });
+    it('should return HTTP 400 on an empty PATCH body without crashing', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({});
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+    });
+    it('should return HTTP 400 for an invalid or overly long email on PATCH', async () => {
+      const invalidRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: 'not-an-email' });
+      expect(invalidRes.status).to.equal(400);
+      expect(invalidRes.body).to.equal('invalid e-mail');
+
+      const longRes = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ email: `${'a'.repeat(60)}@gewis.nl` });
+      expect(longRes.status).to.equal(400);
+      expect(longRes.body).to.equal('email too long');
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1025,6 +1229,7 @@ describe('UserController', (): void => {
       lastName: 'Balance',
       type: UserType.LOCAL_USER,
       active: true,
+      canGoIntoDebt: true,
     } as User));
 
     it('should give HTTP 403 when user is not an admin', async () => {
@@ -1041,11 +1246,27 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
 
+      const deletedUser = await User.findOne({ where: { id: user.id } });
+      expect(deletedUser.deleted).to.be.true;
+      expect(deletedUser.active).to.be.false;
+      expect(deletedUser.canGoIntoDebt).to.be.false;
+
       // User does not exist anymore
       res = await request(ctx.app)
         .get(`/users/${user.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+    });
+
+    it('should remove the user NFC authenticator when deleting a user', async () => {
+      const user = await createUserWithoutBalance();
+      await NfcAuthenticator.save({ userId: user.id, nfcCode: 'deletedUserNfcToRemove' });
+
+      const res = await request(ctx.app)
+        .delete(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+      expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
     });
 
     it('should give HTTP 400 if user has a non-zero balance', async () => {
@@ -1186,6 +1407,22 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/:id/pointsofsale', () => {
+    it('lists the operator-owned tills in the till switcher', async () => {
+      const till = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.type === UserType.LOCAL_ADMIN);
+      const operator = await User.findOneByOrFail({ id: till.owner.id });
+      const token = await signTokenFor(operator, ctx.tokenHandler, 'operator', [], till.id);
+      const res = await request(ctx.app)
+        .get(`/users/${operator.id}/pointsofsale`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records.map((p: PointOfSaleResponse) => p.id)).to.include(till.id);
+
+      const denied = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/pointsofsale`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(denied.status).to.equal(403);
+    });
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/users/1/pointsofsale')
@@ -1464,6 +1701,32 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/:id/financialmutations', () => {
+    describe('organ permissions', () => {
+      beforeAll(async () => {
+        await new RbacSeeder().seed(['Transfer', 'Transaction'].map((entity) => ({
+          name: `Organ ${entity} reader`,
+          permissions: { [entity]: { get: { organ: new Set(['*']) } } },
+          assignmentCheck: async () => true,
+        })));
+      });
+
+      it.each([
+        { roles: [], status: 403 },
+        { roles: ['Organ Transfer reader'], status: 403 },
+        { roles: ['Organ Transaction reader'], status: 403 },
+        { roles: ['Organ Transfer reader', 'Organ Transaction reader'], status: 200 },
+      ])('should return $status with organ roles $roles', async ({ roles, status }) => {
+        const { user } = await ctx.tokenHandler.verifyToken(ctx.userToken);
+        const token = await ctx.tokenHandler.signToken({
+          user, organs: [ctx.organ], roles: ['User', ...roles],
+        }, '1');
+        const res = await request(ctx.app)
+          .get(`/users/${ctx.organ.id}/financialmutations`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(status);
+      });
+    });
+
     it('should return correct model', async () => {
       const user = ctx.users[0];
       const res = await request(ctx.app)
@@ -1554,6 +1817,13 @@ describe('UserController', (): void => {
       expect(pagination.skip).to.equal(skip);
       expect(pagination.count).to.equal(userTransactions.length + userTransfers.length);
       expect(mutations.length).to.be.at.most(take);
+    });
+    it('should allow reading financial mutations for a deleted user', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/financialmutations`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.be.an('array');
     });
   });
 
@@ -1646,7 +1916,10 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('User already accepted this ToS version.');
+      expect(res.body).to.deep.equal({
+        code: 'ALREADY_ACCEPTED',
+        message: 'User already accepted this ToS version.',
+      });
     });
     it('should return 400 if version is not the current version', async () => {
       const res = await request(ctx.app)
@@ -1657,7 +1930,10 @@ describe('UserController', (): void => {
           version: '0.1',
         } as AcceptTosRequest);
       expect(res.status).to.equal(400);
-      expect(res.body).to.equal('Given version is not the current Terms of Service version.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_CURRENT_VERSION',
+        message: 'Given version is not the current Terms of Service version.',
+      });
     });
     it('should return 400 if version is missing', async () => {
       const res = await request(ctx.app)
@@ -1665,6 +1941,38 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ extensiveDataProcessing: true });
       expect(res.status).to.equal(400);
+    });
+    it('should return 404 with USER_NOT_FOUND when user does not exist', async () => {
+      const stub = sinon.stub(UserService, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
+      try {
+        const res = await request(ctx.app)
+          .post('/users/acceptToS')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send(body);
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        });
+      } finally {
+        stub.restore();
+      }
+    });
+    it('should return 500 with INTERNAL_SERVER_ERROR on unexpected service error', async () => {
+      const stub = sinon.stub(UserService, 'acceptToS').rejects(new Error('Database error'));
+      try {
+        const res = await request(ctx.app)
+          .post('/users/acceptToS')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send(body);
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+      } finally {
+        stub.restore();
+      }
     });
   });
 
@@ -1697,6 +2005,39 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
+    it('should return TOS status and acceptance history of a deleted user if admin', async () => {
+      const currentVersion = await TermsOfServiceService.getCurrentVersion();
+      await TermsOfServiceAcceptance.save({
+        userId: ctx.deletedUser.id,
+        versionNumber: currentVersion,
+      });
+      try {
+        const res = await request(ctx.app)
+          .get(`/users/${ctx.deletedUser.id}/tos`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const body = res.body as UserTosResponse;
+        expect(body.status).to.equal(TermsOfServiceStatus.ACCEPTED);
+        expect(body.currentVersion).to.equal(currentVersion);
+        expect(body.acceptances.map((a) => a.versionNumber)).to.include(currentVersion);
+      } finally {
+        await TermsOfServiceAcceptance.delete({ userId: ctx.deletedUser.id, versionNumber: currentVersion });
+      }
+    });
+    it('should return 403 when getting TOS status of a deleted user if not admin', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.deletedUser.id}/tos`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return 404 for a point of sale user', async () => {
+      const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE } });
+      expect(posUser).to.not.be.null;
+      const res = await request(ctx.app)
+        .get(`/users/${posUser.id}/tos`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+    });
     it('should return 404 for a non-existent user', async () => {
       const res = await request(ctx.app)
         .get('/users/9999999/tos')
@@ -1705,20 +2046,60 @@ describe('UserController', (): void => {
     });
   });
 
-  describe('PUT /users/{id}/authenticator/pin', () => {
-    it('should return an HTTP 204 if authorized', async () => {
+  describe('GET /users/{id}/authenticators', () => {
+    it('should return configured authenticator flags for own account', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'statusCheckNfcUid' });
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: '1000',
-        };
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.status).to.equal(204);
+          .get(`/users/${user.id}/authenticators`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.deep.equal({
+          pin: false,
+          nfc: true,
+          local: false,
+          key: false,
+          ldap: false,
+        });
       });
+    });
+    it('should return HTTP 403 when querying another user without permission', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/authenticators`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 404 for a nonexistent user as admin', async () => {
+      const res = await request(ctx.app)
+        .get('/users/999999999/authenticators')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+    });
+  });
+  describe('PUT /users/{id}/authenticator/pin', () => {
+    it('should return an HTTP 204 if authorized', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+          const updatePinRequest: UpdatePinRequest = {
+            pin: '1000',
+          };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.status).to.equal(204);
+          expect(notifyStub.calledOnce).to.be.true;
+          expect(notifyStub.firstCall.args[0].type).to.equal(NotificationTypes.ChangedPin);
+          expect(notifyStub.firstCall.args[0].userId).to.equal(user.id);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
     it('should return an 403 if unauthorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
@@ -1738,16 +2119,16 @@ describe('UserController', (): void => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
-        const updatePinRequest: UpdatePinRequest = {
-          pin: 'wrong',
-        };
-        const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/pin`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updatePinRequest);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors[0]).to.include(INVALID_PIN().value);
-        expect(res.status).to.equal(400);
+        for (const pin of ['wrong', '-123', '0x1F', '+123', '1e20', ' 123', '123', '12345']) {
+          const updatePinRequest: UpdatePinRequest = { pin };
+          const res = await request(ctx.app)
+            .put(`/users/${user.id}/authenticator/pin`)
+            .set('Authorization', `Bearer ${userToken}`)
+            .send(updatePinRequest);
+          expect(res.body.valid, pin).to.be.false;
+          expect(res.body.errors[0], pin).to.include(INVALID_PIN().value);
+          expect(res.status, pin).to.equal(400);
+        }
       });
     });
     it('should return an 404 if the user does not exists', async () => {
@@ -1895,6 +2276,70 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(403);
       });
     });
+    it('should return an HTTP 204 when a member unlinks their own nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        expect(user.type).to.equal(UserType.MEMBER);
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'memberOwnNfc' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+    it('should return an HTTP 403 when a user unlinks the nfc of another user', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (user: User, other: User) => {
+        await NfcAuthenticator.save({ userId: other.id, nfcCode: 'otherUsersNfc' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+
+        const res = await request(ctx.app)
+          .delete(`/users/${other.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(403);
+        expect(await NfcAuthenticator.count({ where: { userId: other.id } })).to.equal(1);
+      });
+    });
+    it('should allow an admin to unlink nfc from a soft-deleted user', async () => {
+      const deleted = await User.save(Object.assign(new User(), {
+        firstName: 'DeletedNfc',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: false,
+        deleted: true,
+        tosRequired: false,
+      } as User));
+      await NfcAuthenticator.save({ userId: deleted.id, nfcCode: 'legacyDeletedUserNfc' });
+
+      const res = await request(ctx.app)
+        .delete(`/users/${deleted.id}/authenticator/nfc`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+      expect(await NfcAuthenticator.count({ where: { userId: deleted.id } })).to.equal(0);
+    });
+    it('should return an HTTP 403 when a point of sale unlinks a user nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'posTargetNfc' });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${ctx.posToken}`);
+        expect(res.status).to.equal(403);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(1);
+      });
+    });
+    it('should return an HTTP 204 when an admin unlinks a user nfc', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'adminTargetNfc' });
+
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticator/nfc`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
   });
   describe('DELETE /users/{id}/authenticator/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -1971,6 +2416,8 @@ describe('UserController', (): void => {
   describe('PUT /users/{id}/authenticator/local', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        user.type = UserType.LOCAL_USER;
+        await user.save();
         // Use adminToken — production MEMBER users don't have Authenticator.update.own(password)
         // (only LOCAL_USER via "Local User" role has password update)
         const updateLocalRequest: UpdateLocalRequest = {
@@ -1981,6 +2428,17 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(updateLocalRequest);
         expect(res.status).to.equal(204);
+      });
+    });
+    it('should return an HTTP 400 when target user is not a local user type', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        expect(user.type).to.equal(UserType.MEMBER);
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticator/local`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ password: 'P4ssword1!@' });
+        expect(res.status).to.equal(400);
+        expect(res.body).to.equal('Local password can only be set for local user accounts.');
       });
     });
     it('should return an HTTP 400 if the password is weak', async () => {
@@ -2936,6 +3394,36 @@ describe('UserController', (): void => {
     await Wrapped.createQueryBuilder().delete().execute();
   };
 
+  describe('PATCH /users/:id when withdrawing consent', () => {
+    it('rolls back consent and Wrapped on cleanup failure, then withdraws both on retry', async () => {
+      const { id } = ctx.users[0];
+      await User.update(id, { extensiveDataProcessing: true });
+      await saveWrapped(id, 2021);
+      const withdraw = () => request(ctx.app)
+        .patch(`/users/${id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ extensiveDataProcessing: false });
+
+      const cleanup = WrappedService.prototype.deleteWrappedForUser;
+      const failingCleanup = sinon.stub(WrappedService.prototype, 'deleteWrappedForUser')
+        .callsFake(async function (this: WrappedService, userId: number) {
+          await cleanup.call(this, userId);
+          throw new Error('Simulated cleanup failure');
+        });
+      try {
+        expect((await withdraw()).status).to.equal(500);
+        expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.true;
+        expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(1);
+      } finally {
+        failingCleanup.restore();
+      }
+
+      expect((await withdraw()).status).to.equal(200);
+      expect((await User.findOneByOrFail({ id })).extensiveDataProcessing).to.be.false;
+      expect(await Wrapped.countBy({ userId: id, year: 2021 })).to.equal(0);
+    });
+  });
+
   describe('GET /users/:id/wrapped', () => {
     beforeEach(deleteWrapped);
 
@@ -3066,6 +3554,256 @@ describe('UserController', (): void => {
       const res = await request(ctx.app)
         .post(`/users/${ctx.users[1].id}/wrapped`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(403);
+    });
+  });
+
+  describe('PATCH /users/:id/settings themeChoice', () => {
+    afterEach(async () => {
+      await UserSetting.delete({ userId: ctx.users[0].id });
+    });
+
+    it('should default to auto', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'auto' });
+    });
+
+    it('should store an organ choice', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'organ', organId: ctx.organ.id } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'organ', organId: ctx.organ.id });
+    });
+
+    it('should drop organId when the mode is not organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'default', organId: ctx.organ.id } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeChoice).to.deep.equal({ mode: 'default' });
+    });
+
+    it('should return HTTP 400 for an organ choice without organId', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'organ' } });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for a non-positive organId', async () => {
+      for (const organId of [0, -1]) {
+        const res = await request(ctx.app)
+          .patch(`/users/${ctx.users[0].id}/settings`)
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({ themeChoice: { mode: 'organ', organId } });
+
+        expect(res.status).to.equal(400);
+      }
+    });
+
+    it('should return HTTP 400 when themeChoice is null', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: null });
+
+      expect(res.status).to.equal(400);
+      expect(await UserSetting.count({ where: { userId: ctx.users[0].id, key: 'themeChoice' } })).to.equal(0);
+    });
+
+    it('should return HTTP 400 for an unknown mode', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'beta' } });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should keep dashboardTheme untouched for the legacy dashboard', async () => {
+      await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ dashboardTheme: { organId: 1, organName: 'Legacy' } });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ themeChoice: { mode: 'auto' } });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.dashboardTheme).to.deep.equal({ organId: 1, organName: 'Legacy' });
+    });
+  });
+
+  async function organMemberToken(): Promise<string> {
+    const member = await User.save(Object.assign(new User(), {
+      firstName: 'Organ', lastName: 'Member', type: UserType.MEMBER, active: true, tosRequired: false,
+    } as User));
+    return signTokenFor(member, ctx.tokenHandler, 'nonce', [ctx.organ]);
+  }
+
+  describe('GET /users/:id/organ-settings', () => {
+    afterEach(async () => {
+      await OrganSetting.clear();
+    });
+
+    it('should return HTTP 200 and the defaults for an organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ theme: null, themeTier: 'committee' });
+      expect(ctx.specification.validateModel('OrganSettingsResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    it('should return HTTP 403 for a member of the organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${await organMemberToken()}`);
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 400 for a user that is not an organ', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 404 for a user that does not exist', async () => {
+      const res = await request(ctx.app)
+        .get('/users/99999/organ-settings')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+    });
+
+    it('should return HTTP 404 for a soft-deleted organ', async () => {
+      const deletedOrgan = await User.save(Object.assign(new User(), {
+        firstName: 'Deleted Organ', lastName: '', type: UserType.ORGAN, active: false, deleted: true, tosRequired: false,
+      } as User));
+
+      const res = await request(ctx.app)
+        .get(`/users/${deletedOrgan.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      await User.delete({ id: deletedOrgan.id });
+    });
+
+    it('should return HTTP 404 for a point of sale user', async () => {
+      const posUser = await User.save(Object.assign(new User(), {
+        firstName: 'POS', lastName: '', type: UserType.POINT_OF_SALE, active: true, tosRequired: false,
+      } as User));
+
+      const res = await request(ctx.app)
+        .get(`/users/${posUser.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      await User.delete({ id: posUser.id });
+    });
+  });
+
+  describe('PATCH /users/:id/organ-settings', () => {
+    afterEach(async () => {
+      await OrganSetting.clear();
+    });
+
+    it('should return HTTP 200 and update the theme and tier', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy', themeTier: 'fraternity' });
+
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
+      expect(await new OrganSettingsStore().getAllSettings(ctx.organ.id))
+        .to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
+    });
+
+    it('should remove the theme when set to null', async () => {
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: null });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.theme).to.be.null;
+    });
+
+    it('should reset themeTier to committee when set to null', async () => {
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' });
+
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ themeTier: null });
+
+      expect(res.status).to.equal(200);
+      expect(res.body.themeTier).to.equal('committee');
+      expect(await OrganSetting.count({ where: { organId: ctx.organ.id, key: 'themeTier' } })).to.equal(0);
+    });
+
+    it('should return HTTP 400 for a theme key that is not a slug', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'Grolsch Green' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for an unknown tier', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ themeTier: 'board' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 for a user that is not an organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.users[0].id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 403 for a member of the organ', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${await organMemberToken()}`)
+        .send({ theme: 'ivv-navy' });
+
+      expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 403 for a regular user', async () => {
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ theme: 'ivv-navy' });
 
       expect(res.status).to.equal(403);
     });
@@ -3410,6 +4148,29 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(400);
       expect(res.body).to.equal('Cannot change to MEMBER since no memberId is associated to this user.');
     });
+
+    it('should return HTTP 409 when converting a member to LOCAL_USER if email is already used by a local account', async () => {
+      await User.save({
+        firstName: 'ExistingLocal',
+        email: 'convert-conflict@gewis.nl',
+        type: UserType.LOCAL_ADMIN,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const member = await User.save({
+        firstName: 'ConvertMember',
+        email: 'Convert-Conflict@GEWIS.nl',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+
+      const res = await request(ctx.app)
+        .patch(`/users/${member.id}/usertype`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userType: UserType.LOCAL_USER });
+      expect(res.status).to.equal(409);
+    });
   });
 
   describe('GET /users/recently-charged', () => {
@@ -3458,6 +4219,73 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect((res.body as UserResponse[]).length).to.be.at.most(1);
+    });
+  });
+
+  describe('Lesser token restrictions', () => {
+    /**
+     * Signs a lesser (posId) token for the given user id with roles that pass the
+     * RBAC policies, so the restriction middleware behaviour is exercised in
+     * isolation from authorization. The payload is a plain object: signToken
+     * JSON-stringifies it, and a loaded User entity can carry circular
+     * relations (e.g. currentFines) at this point in the suite.
+     */
+    const lesserToken = (userId: number): Promise<string> => ctx.tokenHandler.signToken(
+      { user: { id: userId } as User, roles: ['Super admin'], acceptedToS: TermsOfServiceStatus.ACCEPTED, posId: 1 },
+      '39',
+    );
+
+    it('should reject lesser tokens on the PIN reset endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .put(`/users/${ctx.users[1].id}/authenticator/pin`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ pin: '1000' } as UpdatePinRequest);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    });
+
+    it('should reject lesser tokens on the key reset endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .post(`/users/${ctx.users[1].id}/authenticator/key`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    });
+
+    it('should reject lesser tokens on the local password endpoint', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .put(`/users/${ctx.users[1].id}/authenticator/local`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ password: 'P4ssword1!@' } as UpdateLocalRequest);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+    });
+
+    it('should allow lesser tokens for their own account on GET /users/{id}/transactions', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[0].id}/transactions`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+    });
+
+    it('should reject lesser tokens for another account on GET /users/{id}/transactions', async () => {
+      const token = await lesserToken(ctx.users[0].id);
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/transactions`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts requests for your own account.');
+    });
+
+    it('should allow full tokens for another account on GET /users/{id}/transactions', async () => {
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.users[1].id}/transactions`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
     });
   });
 });

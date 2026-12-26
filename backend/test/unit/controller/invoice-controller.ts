@@ -958,8 +958,33 @@ describe('InvoiceController', async () => {
         expect(res.status).to.equal(404);
         expect(res.body).to.equal('Invoice User not found.');
       });
-      it('should return an HTTP 400 if user is not of type INVOICE', async () => {
-        const user = await User.findOne({ where: { type: Not(UserType.INVOICE) } });
+      it('should return an HTTP 200 and the InvoiceUser for an ORGAN user', async () => {
+        await inUserContext(await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            await InvoiceUser.save(Object.assign(new InvoiceUser(), {
+              automatic: false,
+              city: 'Eindhoven',
+              country: 'Nederland',
+              postalCode: '5612 AE',
+              street: 'Groene Loper 5',
+              userId: organ.id,
+            }));
+
+            const res = await request(ctx.app)
+              .get(`/invoices/users/${organ.id}`)
+              .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+            expect(res.status).to.equal(200);
+            expect(ctx.specification.validateModel(
+              'InvoiceUserResponse',
+              res.body,
+              false,
+              true,
+            ).valid).to.be.true;
+          });
+      });
+      it('should return an HTTP 400 if user is not of type INVOICE or ORGAN', async () => {
+        const user = await User.findOne({ where: { type: Not(In([UserType.INVOICE, UserType.ORGAN])) } });
         expect(user).to.not.be.null;
 
         const res = await request(ctx.app)
@@ -967,7 +992,7 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(400);
-        expect(res.body).to.equal(`User is of type ${UserType[user.type]} and not of type INVOICE.`);
+        expect(res.body).to.equal(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
       });
     });
     describe('DELETE /invoices/users/{id}', () => {

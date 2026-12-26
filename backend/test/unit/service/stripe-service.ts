@@ -25,7 +25,8 @@ import Database from '../../../src/database/database';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripeService from '../../../src/service/stripe-service';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
-import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import BalanceResponse from '../../../src/controller/response/balance-response';
 import { StripeRequest } from '../../../src/controller/request/stripe-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -70,7 +71,8 @@ describe.skipIf(shouldSkipStripe)('StripeService', async (): Promise<void> => {
   describe('getProcessingStripeDepositsFromUser', () => {
     it('should return the correct deposits', async () => {
       const processingDeposits = ctx.stripeDeposits.filter((d) => {
-        return d.stripePaymentIntent.paymentIntentStatuses.length === 2
+        return !d.transfer
+          && d.stripePaymentIntent.paymentIntentStatuses.length === 2
           && d.stripePaymentIntent.paymentIntentStatuses
             .some((s) => s.state === StripePaymentIntentState.PROCESSING);
       });
@@ -86,6 +88,52 @@ describe.skipIf(shouldSkipStripe)('StripeService', async (): Promise<void> => {
           .map((s) => s.state);
         expect(states[states.length - 1]).to.equal(StripePaymentIntentState.PROCESSING);
       });
+    });
+
+    it('should exclude processing deposits that later failed or were cancelled', async () => {
+      const user = ctx.users[0];
+      const makeDepositWithStates = async (suffix: string, states: StripePaymentIntentState[]) => {
+        const intent = await StripePaymentIntent.save(Object.assign(new StripePaymentIntent(), {
+          stripeId: `pi_proc_test_${suffix}`,
+          amount: ctx.dineroTransformer.from(1000),
+        }));
+        for (const state of states) {
+          // eslint-disable-next-line no-await-in-loop
+          await StripePaymentIntentStatus.save(Object.assign(new StripePaymentIntentStatus(), {
+            stripePaymentIntent: intent,
+            state,
+          }));
+        }
+        return StripeDeposit.save(Object.assign(new StripeDeposit(), {
+          to: user,
+          stripePaymentIntent: intent,
+        }));
+      };
+
+      const stillProcessing = await makeDepositWithStates('open', [StripePaymentIntentState.PROCESSING]);
+      const laterFailed = await makeDepositWithStates('failed', [
+        StripePaymentIntentState.PROCESSING,
+        StripePaymentIntentState.FAILED,
+      ]);
+      const laterCancelled = await makeDepositWithStates('cancelled', [
+        StripePaymentIntentState.PROCESSING,
+        StripePaymentIntentState.CANCELLED,
+      ]);
+      try {
+        const resultIds = (await StripeService.getProcessingStripeDepositsFromUser(user.id)).map((d) => d.id);
+        expect(resultIds).to.include(stillProcessing.id);
+        expect(resultIds).to.not.include(laterFailed.id);
+        expect(resultIds).to.not.include(laterCancelled.id);
+      } finally {
+        for (const dep of [stillProcessing, laterFailed, laterCancelled]) {
+          // eslint-disable-next-line no-await-in-loop
+          await StripeDeposit.delete(dep.id);
+          // eslint-disable-next-line no-await-in-loop
+          await StripePaymentIntentStatus.delete({ stripePaymentIntent: { id: dep.stripePaymentIntent.id } });
+          // eslint-disable-next-line no-await-in-loop
+          await StripePaymentIntent.delete(dep.stripePaymentIntent.id);
+        }
+      }
     });
   });
 

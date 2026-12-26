@@ -125,6 +125,7 @@ export function parseUserToResponse(user: User, timestamps = false): UserRespons
     extensiveDataProcessing: user.extensiveDataProcessing,
     ofAge: user.ofAge,
     canGoIntoDebt: user.canGoIntoDebt,
+    productSelfService: user.productSelfService,
   };
 }
 

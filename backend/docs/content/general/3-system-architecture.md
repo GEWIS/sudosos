@@ -129,7 +129,6 @@ invite a retry that repeats it. That covers:
 
 - payout requests: create, status update (`PayoutRequestService` is static)
 - products: create, update, delete (`ProductService` is static)
-- voucher groups: create, update (`VoucherGroupService` is static)
 - fine handouts: `DebtorService.handOutFines` commits its own transaction and
   emails the fined users before the entry can be written
 

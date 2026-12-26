@@ -29,8 +29,8 @@ import { BaseTransactionResponse } from './transaction-response';
 
 /**
  * @typedef {object} FinancialMutationResponse
- * @property {string} type.required - enum:transfer,transaction - Type of mutation ('transfer' or 'transaction') (Optional)
- * @property {oneOf|TransferResponse|BaseTransactionResponse} mutation - Details of mutation, this can be either of type TransferResponse or BaseTransactionResponse
+ * @property {string} type.required - enum:transfer,transaction - Type of mutation ('transfer' or 'transaction')
+ * @property {oneOf|TransferResponse|BaseTransactionResponse} mutation.required - Details of mutation, this can be either of type TransferResponse or BaseTransactionResponse
  */
 export interface FinancialMutationResponse {
   type: 'transfer' | 'transaction',

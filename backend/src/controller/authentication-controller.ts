@@ -28,7 +28,7 @@ import { Request, Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import User, { UserType } from '../entity/user/user';
+import User, { LocalUserTypes, UserType } from '../entity/user/user';
 import AuthenticationMockRequest from './request/authentication-mock-request';
 import TokenHandler from '../authentication/token-handler';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
@@ -47,6 +47,9 @@ import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeWithResetOptions } from '../notifications';
 import UserService from '../service/user-service';
 import Config from '../config';
+import { AuthProvidersResponse } from './response/authentication-response';
+import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
+import { authenticationResetTokenRequestSpecFactory } from './request/validators/authentication-reset-token-request-spec';
 
 /**
  * The authentication controller is responsible for verifying user authentications and handing out json web tokens.
@@ -74,6 +77,10 @@ export default class AuthenticationController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
+    globalAsyncValidatorRegistry.register(
+      'AuthenticationResetTokenRequest',
+      authenticationResetTokenRequestSpecFactory,
+    );
   }
 
   /**
@@ -99,6 +106,13 @@ export default class AuthenticationController extends BaseController {
           body: { modelName: 'AuthenticationLDAPRequest' },
           policy: async () => true,
           handler: this.LDAPLogin.bind(this),
+        },
+      },
+      '/providers': {
+        GET: {
+          policy: async () => true,
+          handler: this.getProviders.bind(this),
+          restrictions: { availableDuringMaintenance: true },
         },
       },
       '/key': {
@@ -218,6 +232,21 @@ export default class AuthenticationController extends BaseController {
   }
 
   /**
+   * GET /authentication/providers
+   * @summary Get which optional authentication providers are enabled
+   * @operationId getAuthProviders
+   * @tags authenticate - Operations of authentication controller
+   * @return {AuthProvidersResponse} 200 - Enabled authentication providers
+   */
+  public async getProviders(req: Request, res: Response): Promise<void> {
+    this.logger.trace('authentication.providers', { ip: req.ip });
+    const response: AuthProvidersResponse = {
+      ldap: Config.get().ldap.enabled,
+    };
+    res.status(200).json(response);
+  }
+
+  /**
    * POST /authentication/LDAP
    * @summary LDAP login and hand out token
    * If user has never signed in before this also creates an account.
@@ -227,9 +256,15 @@ export default class AuthenticationController extends BaseController {
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {string} 400 - Validation error.
    * @return {string} 403 - Authentication error.
+   * @return {MessageResponse} 503 - LDAP authentication is disabled.
    */
   public async LDAPLogin(req: Request, res: Response): Promise<void> {
     this.logger.trace('authentication.ldap_login');
+
+    if (!Config.get().ldap.enabled) {
+      res.status(503).json({ message: 'LDAP authentication is disabled.' });
+      return;
+    }
 
     try {
       await AppDataSource.transaction(async (manager) => {
@@ -248,6 +283,11 @@ export default class AuthenticationController extends BaseController {
   public static LDAPLoginConstructor(roleManager: RoleManager, tokenHandler: TokenHandler,
     onNewUser: (ADUser: LDAPUser) => Promise<User>) {
     return async (req: Request, res: Response) => {
+      if (!Config.get().ldap.enabled) {
+        res.status(503).json({ message: 'LDAP authentication is disabled.' });
+        return;
+      }
+
       const service = new AuthenticationService();
       const body = req.body as AuthenticationLDAPRequest;
       const user = await service.LDAPAuthentication(
@@ -288,10 +328,24 @@ export default class AuthenticationController extends BaseController {
     this.logger.trace('authentication.local_login');
 
     try {
+      const normalizedMail = body.accountMail?.trim().toLowerCase();
+      if (!normalizedMail) {
+        res.status(403).json({
+          message: 'Invalid credentials.',
+        });
+        return;
+      }
+
       // Email-based lookup is specific to local auth; UserService.getOptions does not support email filter
-      const user = await User.findOne({
-        where: { email: body.accountMail, deleted: false },
-      });
+      const user = await User.createQueryBuilder('user')
+        .where('LOWER(user.email) = :email', { email: normalizedMail })
+        .andWhere('user.deleted = :deleted', { deleted: false })
+        .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
+        .andWhere('(user.type != :adminType OR user.active = :active)', {
+          adminType: UserType.LOCAL_ADMIN,
+          active: true,
+        })
+        .getOne();
 
       if (!user) {
         res.status(403).json({
@@ -340,6 +394,7 @@ export default class AuthenticationController extends BaseController {
    * @tags authenticate - Operations of authentication controller
    * @param {AuthenticationResetTokenRequest} request.body.required - The reset token.
    * @return 204 - Successfully reset
+   * @return {string} 400 - Validation error.
    * @return {string} 403 - Authentication error.
    */
   public async resetLocalUsingToken(req: Request, res: Response): Promise<void> {
@@ -394,7 +449,13 @@ export default class AuthenticationController extends BaseController {
         return;
       }
 
-      const resetTokenInfo = await new AuthenticationService().createResetToken(user);
+      const resetTokenInfo = await new AuthenticationService().requestResetToken(user);
+      // Silently succeed if within cooldown or active-token cap so we neither leak accounts nor flood inboxes.
+      if (!resetTokenInfo) {
+        res.status(204).send();
+        return;
+      }
+
       await Notifier.getInstance().notify({
         type: NotificationTypes.PasswordReset,
         userId: user.id,

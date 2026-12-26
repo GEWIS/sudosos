@@ -32,6 +32,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import StripeService from '../service/stripe-service';
 import { StripeRequest } from './request/stripe-request';
+import { StripeDepositLimitResponse, StripePaymentIntentResponse } from './response/stripe-response';
 import BalanceService from '../service/balance-service';
 
 export default class StripeController extends BaseController {
@@ -54,6 +55,14 @@ export default class StripeController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
+      '/deposits/:depositId': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', 'own', 'Transfer', ['*'],
+          ),
+          handler: this.getStripeDepositReceipt.bind(this),
+        },
+      },
       '/deposit': {
         POST: {
           policy: async (req) => this.roleManager.can(
@@ -67,18 +76,63 @@ export default class StripeController extends BaseController {
   }
 
   /**
+   * GET /stripe/deposits/{depositId}
+   * @summary Get a deposit receipt for the authenticated recipient
+   * @operationId getStripeDepositReceipt
+   * @tags stripe - Operations of the stripe controller
+   * @param {integer} depositId.path.required - Deposit ID returned by deposit
+   * @return {StripeDepositReceiptResponse} 200 - Deposit receipt
+   * @return {string} 400 - Invalid deposit ID
+   * @return {string} 401 - Authentication required
+   * @return {string} 403 - Insufficient permissions
+   * @return {string} 404 - Deposit not found for this recipient
+   * @return {string} 500 - Internal server error
+   * @return {string} 503 - Maintenance mode
+   * @security JWT
+   */
+  public async getStripeDepositReceipt(req: RequestWithToken, res: Response): Promise<void> {
+    const id = Number(req.params.depositId);
+    if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== req.params.depositId) {
+      res.status(400).send('Invalid deposit ID.');
+      return;
+    }
+
+    try {
+      const deposit = await StripeService.getOwnStripeDeposit(id, req.token.user.id);
+      if (!deposit) {
+        res.status(404).send('Deposit not found.');
+        return;
+      }
+      res.json(StripeService.asStripeDepositReceiptResponse(deposit));
+    } catch (error) {
+      this.logger.error('stripe.get_deposit_receipt.failed', error);
+      res.status(500).send('Internal server error.');
+    }
+  }
+
+  /**
    * POST /stripe/deposit
    * @summary Start the stripe deposit flow
    * @operationId deposit
    * @tags stripe - Operations of the stripe controller
    * @param {StripeRequest} request.body.required - The deposit that should be created
    * @return {StripePaymentIntentResponse} 200 - Payment Intent information
+   * @return {ValidationResponse} 400 - Invalid amount, currency or precision
+   * @return {string} 401 - Authentication required
+   * @return {string} 403 - Insufficient permissions
+   * @return {StripeDepositLimitResponse} 422 - Below the minimum without settling debt exactly, or above the balance cap
    * @return {string} 500 - Internal server error
+   * @return {string} 503 - Maintenance mode
    * @security JWT
    */
   public async createStripeDeposit(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('stripe.create_deposit');
-    const request = req.body as StripeRequest;
+    const request: StripeRequest = req.body;
+    if (!Number.isSafeInteger(request.amount?.amount) || request.amount.currency !== Dinero.defaultCurrency
+      || request.amount.precision !== Dinero.defaultPrecision) {
+      res.status(400).json({ valid: false, errors: ['Invalid amount, currency or precision.'] });
+      return;
+    }
 
     try {
       const amount = Dinero(request.amount);
@@ -86,13 +140,17 @@ export default class StripeController extends BaseController {
 
       // Check if top-up satisfies minimum in accordance with TOS.
       if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) {
-        res.status(422).json({ error: 'Top-up amount is too low' });
+        res.status(422).json({
+          code: 'AMOUNT_TOO_LOW', error: 'Top-up amount is too low',
+        } satisfies StripeDepositLimitResponse);
         return;
       }
 
       // Check if top-up satisfies maximum in accordance with TOS.
       if (!StripeService.validateStripeRequestMaximumAmount(balance, request)) {
-        res.status(422).json({ error: 'Top-up amount is too high' });
+        res.status(422).json({
+          code: 'AMOUNT_TOO_HIGH', error: 'Top-up amount is too high',
+        } satisfies StripeDepositLimitResponse);
         return;
       }
 
@@ -103,7 +161,7 @@ export default class StripeController extends BaseController {
         updatedAt: deposit.updatedAt.toISOString(),
         stripeId: deposit.stripePaymentIntent.stripeId,
         clientSecret,
-      });
+      } satisfies StripePaymentIntentResponse);
     } catch (error) {
       this.logger.error('stripe.create_deposit.failed', error);
       res.status(500).send('Internal server error.');

@@ -27,6 +27,10 @@
  * - `betaEnabled`: whether the user opted in to dashboard beta features.
  * - `dashboardTheme`: the organ theme the dashboard shows, as a {@link DashboardTheme}.
  * - `language`: the preferred language, one of {@link SUPPORTED_LANGUAGES}.
+ * - `themeChoice`: the theme the user picked in the wallet, as a {@link ThemeChoice}. `auto` lets
+ *   the frontend pick the theme of the user's organs; `default` is the plain SudoSOS theme; `organ`
+ *   is the theme of the organ in `organId`. The frontend falls back to `auto` when the user is no
+ *   longer a member of that organ. The legacy dashboard uses `dashboardTheme` instead.
  *
  * A user only has rows for settings they changed. {@link UserSettingsStore} fills in the defaults.
  * `GET /users/{id}/settings` returns all settings. `PATCH /users/{id}/settings` updates the given
@@ -47,6 +51,15 @@ export interface DashboardTheme {
   organName: string;
 }
 
+export const THEME_CHOICE_MODES = ['auto', 'default', 'organ'] as const;
+
+export type ThemeChoiceMode = typeof THEME_CHOICE_MODES[number];
+
+export interface ThemeChoice {
+  mode: ThemeChoiceMode;
+  organId?: number;
+}
+
 export const SUPPORTED_LANGUAGES = ['nl-NL', 'en-US'] as const;
 
 export type SupportedLanguage = typeof SUPPORTED_LANGUAGES[number];
@@ -55,6 +68,7 @@ export interface IUserSettings {
   betaEnabled: boolean;
   dashboardTheme: DashboardTheme | null;
   language: SupportedLanguage | undefined;
+  themeChoice: ThemeChoice;
 }
 
 /**

@@ -87,6 +87,8 @@ export default class PointOfSaleController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'PointOfSale', ['*']),
           handler: this.returnAllPointsOfSale.bind(this),
+          // The till switcher lists all tills with the signed-in operator's token when authorized.
+          restrictions: { lesser: true },
         },
         POST: {
           body: { modelName: 'CreatePointOfSaleRequest' },
@@ -161,7 +163,7 @@ export default class PointOfSaleController extends BaseController {
     // handle request
     try {
       const revision = await PointOfSaleService.createPointOfSale(body);
-      res.json(PointOfSaleService.revisionToResponse(revision));
+      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.create.failed', error);
       res.status(500).json('Internal server error.');
@@ -197,7 +199,7 @@ export default class PointOfSaleController extends BaseController {
     // Handle request
     try {
       const [revisions, count] = await PointOfSaleService.getPointsOfSale({}, { take, skip });
-      const records = revisions.map((r) => PointOfSaleService.revisionToResponse(r));
+      const records = await PointOfSaleService.revisionsToResponses(revisions);
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('point_of_sale.list.failed', error);
@@ -232,7 +234,7 @@ export default class PointOfSaleController extends BaseController {
       const [revisions] = await PointOfSaleService
         .getPointsOfSale({ pointOfSaleId, returnContainers: true, returnProducts: true });
       if (revisions[0]) {
-        res.json(PointOfSaleService.revisionToResponse(revisions[0]));
+        res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
       }
     } catch (error) {
       this.logger.error('point_of_sale.get.failed', { id }, error);
@@ -278,7 +280,7 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      res.json(PointOfSaleService.revisionToResponse(revisions[0]));
+      res.json((await PointOfSaleService.revisionsToResponses([revisions[0]]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.get_revision.failed', { id, revision }, error);
       res.status(500).json('Internal server error.');
@@ -319,7 +321,7 @@ export default class PointOfSaleController extends BaseController {
       }
 
       const revision = await PointOfSaleService.updatePointOfSale(params);
-      res.json(PointOfSaleService.revisionToResponse(revision));
+      res.json((await PointOfSaleService.revisionsToResponses([revision]))[0]);
     } catch (error) {
       this.logger.error('point_of_sale.update.failed', { id }, error);
       res.status(500).json('Internal server error.');
@@ -548,7 +550,7 @@ export default class PointOfSaleController extends BaseController {
     const request = req.body as CreatePointOfSaleRequest;
     if (request.ownerId && request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) return 'organ';
-    return 'own';
+    return 'all';
   }
 
   /**

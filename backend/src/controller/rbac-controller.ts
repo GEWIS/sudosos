@@ -91,9 +91,13 @@ export default class RbacController extends BaseController {
       },
       '/roles/:id(\\d+)/users': {
         GET: {
-          policy: async (req) => this.roleManager.can(
-            req.token.roles, 'get', 'all', 'User', ['*'],
-          ),
+          policy: async (req) => {
+            const [canGetRole, canGetRoles] = await Promise.all([
+              this.roleManager.can(req.token.roles, 'get', 'all', 'Role', ['*']),
+              this.roleManager.can(req.token.roles, 'get', 'all', 'Roles', ['*']),
+            ]);
+            return canGetRole || canGetRoles;
+          },
           handler: this.getRoleUsers.bind(this),
         },
       },
@@ -193,6 +197,9 @@ export default class RbacController extends BaseController {
       const pagination = parseRequestPagination(req);
       const [users, count] = await RBACService.getRoleUsers(roleId, pagination);
       const records = users.map((u) => asUserResponse(u, true));
+      if (!await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email'])) {
+        records.forEach((u) => { u.email = undefined; });
+      }
       res.json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('rbac.get_role_users.failed', { id }, error);

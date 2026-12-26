@@ -25,6 +25,7 @@
  */
 
 import log4js, { Logger } from 'log4js';
+import Transfer from '../entity/transactions/transfer';
 import WithManager from '../database/with-manager';
 import { EntityManager } from 'typeorm';
 import Stripe from 'stripe';
@@ -35,6 +36,8 @@ import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
 import TerminalPaymentService from './terminal-payment-service';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
+
+class ConflictingPaymentIntentStateError extends Error {}
 
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
@@ -80,8 +83,10 @@ export default class StripeWebhookService extends WithManager {
   public async createNewPaymentIntentStatus(
     paymentIntentId: number, state: StripePaymentIntentState,
   ): Promise<StripePaymentIntentStatus> {
-    const paymentIntent = await this.manager.getRepository(StripePaymentIntent)
-      .findOne({ where: { id: paymentIntentId }, relations: { deposit: true, paymentRequestAttempt: { paymentRequest: true }, terminalPayment: true } });
+    const paymentIntent = await this.manager.getRepository(StripePaymentIntent).findOne({
+      where: { id: paymentIntentId },
+      relations: { deposit: { transfer: true }, paymentRequestAttempt: { paymentRequest: true }, terminalPayment: true },
+    });
     if (!paymentIntent) {
       throw new Error(`PaymentIntent with id "${paymentIntentId}" not found.`);
     }
@@ -97,7 +102,9 @@ export default class StripeWebhookService extends WithManager {
       const forbiddenStates = [...mutuallyExclusiveStates];
       forbiddenStates.splice(forbiddenStates.indexOf(state), 1);
       for (const s of forbiddenStates) {
-        if (states.includes(s)) throw new Error(`Cannot create status ${StripePaymentIntentState[state]}, because ${StripePaymentIntentState[s]} already exists`);
+        if (states.includes(s)) {
+          throw new ConflictingPaymentIntentStateError(`Cannot create status ${StripePaymentIntentState[state]}, because ${StripePaymentIntentState[s]} already exists`);
+        }
       }
     }
 
@@ -150,20 +157,11 @@ export default class StripeWebhookService extends WithManager {
   /**
    * Handle the event by making the appropriate database additions
    * @param event {Stripe.Event} Event received from Stripe webhook
+   * @param paymentIntent Intent loaded with its deposit and transfer in the webhook transaction.
    */
-  public async handleWebhookEvent(event: Stripe.Event) {
+  public async handleWebhookEvent(event: Stripe.Event, paymentIntent: StripePaymentIntent) {
+    const eventPaymentIntent = event.data.object as Stripe.PaymentIntent;
     try {
-      const eventPaymentIntent = event.data.object as Stripe.PaymentIntent;
-      const paymentIntent = await StripePaymentIntent.findOne({
-        where: { stripeId: eventPaymentIntent.id },
-        relations: {
-          deposit: { transfer: true },
-          paymentIntentStatuses: true,
-          paymentRequestAttempt: { paymentRequest: true },
-          terminalPayment: true,
-        },
-      });
-
       if (!paymentIntent) {
         throw new Error(`Could not find payment intent with ID "${eventPaymentIntent.id}"`);
       }
@@ -176,6 +174,16 @@ export default class StripeWebhookService extends WithManager {
           await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.PROCESSING);
           break;
         case 'payment_intent.succeeded':
+          if (paymentIntent.deposit && paymentIntent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)) {
+            if (paymentIntent.deposit.transfer) return;
+            // Older settlements could save the transfer before its link. A matching
+            // description is enough to flag a possible credit, never to claim it.
+            if (await this.manager.existsBy(Transfer, { description: paymentIntent.stripeId })) {
+              throw new Error(`Deposit ${paymentIntent.deposit.id} needs reconciliation: a transfer already references ${paymentIntent.stripeId}.`);
+            }
+            await new StripeService(this.manager).handleStripeDepositPaid(paymentIntent);
+            break;
+          }
           await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.SUCCEEDED);
           break;
         case 'payment_intent.payment_failed':
@@ -192,6 +200,10 @@ export default class StripeWebhookService extends WithManager {
         eventId: event.id, type: event.type, stripeId: eventPaymentIntent.id, paymentIntentId: paymentIntent.id,
       });
     } catch (error) {
+      // A deposit success must roll back with its transfer so Stripe can retry it.
+      if (paymentIntent?.deposit && event.type === 'payment_intent.succeeded' && !(error instanceof ConflictingPaymentIntentStateError)) {
+        throw error;
+      }
       this.logger.error('stripe_webhook.event_processed.failed', { eventId: event.id, type: event.type }, error);
     }
   }

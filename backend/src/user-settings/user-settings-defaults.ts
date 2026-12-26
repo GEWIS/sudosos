@@ -30,6 +30,7 @@ const UserSettingsDefaults: IUserSettings = {
   betaEnabled: false,
   dashboardTheme: null,
   language: undefined,
+  themeChoice: { mode: 'auto' },
 };
 
 export default UserSettingsDefaults;

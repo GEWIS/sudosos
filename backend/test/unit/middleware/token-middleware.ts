@@ -110,6 +110,21 @@ describe('TokenMiddleware', (): void => {
         .get('/');
 
       expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_TOKEN',
+        message: 'No token in Authorization header.',
+      });
+    });
+    it('should give an HTTP 401 when Authorization header is not a Bearer token', async () => {
+      const res = await request(ctx.app)
+        .get('/')
+        .set('Authorization', 'Basic dXNlcjpwYXNz');
+
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_TOKEN',
+        message: 'No token in Authorization header.',
+      });
     });
     it('should give an HTTP 403 when token is invalid', async () => {
       const tokenString = await await util.promisify(jwt.sign).bind(null, { user: ctx.user },
@@ -122,6 +137,10 @@ describe('TokenMiddleware', (): void => {
         .set('Authorization', `Bearer ${tokenString}`);
 
       expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TOKEN',
+        message: 'Invalid token supplied.',
+      });
     });
     it('should give an HTTP 403 and not refresh when the token user is deleted', async () => {
       // eslint-disable-next-line @typescript-eslint/dot-notation
@@ -133,6 +152,10 @@ describe('TokenMiddleware', (): void => {
           .set('Authorization', `Bearer ${ctx.tokenString}`);
 
         expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
         expect(res.header['set-authorization']).to.not.exist;
         expect(ctx.req).to.be.undefined;
       } finally {
@@ -152,6 +175,10 @@ describe('TokenMiddleware', (): void => {
           .set('Authorization', `Bearer ${ctx.tokenString}`);
 
         expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
         expect(ctx.req).to.be.undefined;
       } finally {
         // eslint-disable-next-line @typescript-eslint/dot-notation
@@ -217,7 +244,87 @@ describe('TokenMiddleware', (): void => {
       const res = await request(app).get('/');
 
       expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_TOKEN',
+        message: 'No token in Authorization header.',
+      });
       expect(seen).to.be.undefined;
+    });
+  });
+
+  describe('sliding refresh claim resolution', () => {
+    it('should re-derive claims via resolveRefreshPayload on refresh', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['resolveRefreshPayload'] = async (token) => ({
+        ...token,
+        roles: ['UpdatedRole'],
+        overrideMaintenance: true,
+      });
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(200);
+        expect(ctx.req.token.roles).to.deep.equal(['UpdatedRole']);
+        expect(ctx.req.token.overrideMaintenance).to.equal(true);
+        const refreshed = await ctx.handler.verifyToken(res.header['set-authorization']);
+        expect(refreshed.roles).to.deep.equal(['UpdatedRole']);
+        expect(refreshed.overrideMaintenance).to.equal(true);
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['resolveRefreshPayload'] = undefined;
+      }
+    });
+
+    it('should return 403 and omit Set-Authorization when resolveRefreshPayload returns null', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['resolveRefreshPayload'] = async () => null;
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['resolveRefreshPayload'] = undefined;
+      }
+    });
+
+    it('should return 500 and omit Set-Authorization when resolveRefreshPayload throws', async () => {
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['refreshFactor'] = 0;
+      // eslint-disable-next-line @typescript-eslint/dot-notation
+      ctx.middleware['options']['resolveRefreshPayload'] = async () => { throw new Error('Database down'); };
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+        expect(ctx.req).to.be.undefined;
+      } finally {
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+        // eslint-disable-next-line @typescript-eslint/dot-notation
+        ctx.middleware['options']['resolveRefreshPayload'] = undefined;
+      }
     });
   });
 });

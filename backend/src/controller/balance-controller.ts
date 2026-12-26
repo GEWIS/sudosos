@@ -72,6 +72,9 @@ export default class BalanceController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', UserController.getRelation(req), 'Balance', ['*']),
           handler: this.getBalance.bind(this),
+          // The POS shows the logged-in buyer's balance, fetched with that
+          // buyer's lesser (posId) token for their own account.
+          restrictions: { lesser: true, own: true },
         },
       },
       '/summary': {
@@ -204,8 +207,19 @@ export default class BalanceController extends BaseController {
    * @return {string} 500 - Internal server error
    */
   private async calculateTotalBalances(req: RequestWithToken, res: Response): Promise<void> {
+    let date: Date | undefined;
     try {
-      const date = asDate(req.query.date);
+      date = asDate(req.query.date);
+    } catch {
+      res.status(400).json('Invalid date.');
+      return;
+    }
+    if (!date) {
+      res.status(400).json('Date is required.');
+      return;
+    }
+
+    try {
       const allowDeleted = asBoolean(req.query.allowDeleted);
 
       const balances = await new BalanceService().calculateTotalBalances(date, allowDeleted);

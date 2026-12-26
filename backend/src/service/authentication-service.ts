@@ -26,8 +26,9 @@ import bcrypt from 'bcrypt';
 // @ts-ignore
 import { filter } from 'ldap-escape';
 import log4js, { Logger } from 'log4js';
-import { FindOptionsRelations, FindOptionsWhere, In } from 'typeorm';
+import { EntityManager, FindOptionsRelations, FindOptionsWhere, In, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
+import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../entity/user/user';
 import JsonWebToken from '../authentication/json-web-token';
 import AuthenticationResponse from '../controller/response/authentication-response';
@@ -67,6 +68,10 @@ export interface AuthenticationResult {
   user: User,
   roles: Role[],
   organs: User[],
+  /**
+   * The theme of each of the user's organs that has one.
+   */
+  organBranding?: OrganBranding[],
   token: string,
   acceptedToS: TermsOfServiceStatus,
 }
@@ -94,6 +99,47 @@ export default class AuthenticationService extends WithManager {
    */
   private RESET_TOKEN_EXPIRES: () => number =
     () => Config.get().auth.resetTokenExpiresInSeconds;
+
+  /**
+   * Minimum seconds between self-service reset token requests for the same user.
+   */
+  private RESET_TOKEN_COOLDOWN: () => number =
+    () => Config.get().auth.resetTokenCooldownSeconds;
+
+  /**
+   * Maximum number of active (unexpired) reset tokens kept per user.
+   */
+  private MAX_ACTIVE_RESET_TOKENS: () => number =
+    () => Config.get().auth.maxActiveResetTokens;
+
+  /**
+   * Per-user promise chains that serialize concurrent self-service reset requests within one
+   * process so parallel calls cannot bypass cooldown/cap or trigger duplicate bcrypt work.
+   */
+  private static readonly resetRequestLocks = new Map<number, Promise<void>>();
+
+  private static async withResetRequestLock<T>(
+    userId: number,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const previous = AuthenticationService.resetRequestLocks.get(userId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => current);
+    AuthenticationService.resetRequestLocks.set(userId, tail);
+
+    await previous;
+    try {
+      return await work();
+    } finally {
+      release();
+      if (AuthenticationService.resetRequestLocks.get(userId) === tail) {
+        AuthenticationService.resetRequestLocks.delete(userId);
+      }
+    }
+  }
 
   /**
    * Helper function hashes the given string with salt.
@@ -194,15 +240,20 @@ export default class AuthenticationService extends WithManager {
     });
     if (!user) return undefined;
 
-    const resetToken = await ResetToken.findOne({ where: { user: { id: user.id } }, relations: {
-      user: true,
-    } });
-    if (!resetToken) return undefined;
+    const resetTokens = await ResetToken.find({
+      where: { userId: user.id },
+      relations: { user: true },
+      order: { createdAt: 'DESC' },
+    });
+    if (resetTokens.length === 0) return undefined;
 
-    // Test if the hash matches the token
-    if (!(await this.compareHash(request.token, resetToken.hash))) return undefined;
-
-    return resetToken;
+    // Compare against every stored token so an earlier valid link still works and response timing
+    // does not vary sharply by token position.
+    const matches = await Promise.all(
+      resetTokens.map((candidate) => this.compareHash(request.token, candidate.hash)),
+    );
+    const matchIndex = matches.findIndex(Boolean);
+    return matchIndex >= 0 ? resetTokens[matchIndex] : undefined;
   }
 
   public static isTokenExpired(resetToken: ResetToken) {
@@ -218,10 +269,11 @@ export default class AuthenticationService extends WithManager {
   public static asAuthenticationResponse(
     result: AuthenticationResult,
   ): AuthenticationResponse {
-    const { user, roles, organs, token, acceptedToS } = result;
+    const { user, roles, organs, organBranding, token, acceptedToS } = result;
     return {
       user: asUserResponse(user, true),
       organs: organs.map((organ) => asUserResponse(organ, false)),
+      organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.toBrandingResponse(b)),
       roles: roles.map((r) => r.name),
       token,
       acceptedToS,
@@ -508,26 +560,118 @@ export default class AuthenticationService extends WithManager {
     const auth = await this.setUserAuthenticationHash(
       resetToken.user, newPassword, LocalAuthenticator,
     );
-    await this.manager.delete(ResetToken, resetToken.userId);
+    await this.manager.delete(ResetToken, { userId: resetToken.userId });
     return auth;
   }
 
-  /**
-   * Creates a ResetToken for the given user.
-   * @param user
-   */
-  public async createResetToken(user: User): Promise<ResetTokenInfo> {
-    const password = randomBytes(32).toString('hex');
-    const resetToken = await this.setUserAuthenticationHash(user, password, ResetToken);
+  private isResetRequestSuppressed(activeTokens: ResetToken[], now: Date): boolean {
+    const cooldownMs = this.RESET_TOKEN_COOLDOWN() * 1000;
+    if (
+      cooldownMs > 0
+      && activeTokens.length > 0
+      && now.getTime() - activeTokens[0].createdAt.getTime() < cooldownMs
+    ) {
+      return true;
+    }
 
-    const expiration = new Date().getTime() + this.RESET_TOKEN_EXPIRES() * 1000;
-    resetToken.expires = new Date(expiration);
-    await resetToken.save();
+    const maxActive = this.MAX_ACTIVE_RESET_TOKENS();
+    return maxActive > 0 && activeTokens.length >= maxActive;
+  }
+
+  private async saveResetToken(
+    manager: EntityManager,
+    user: User,
+    password: string,
+    hash: string,
+    now: Date,
+  ): Promise<ResetTokenInfo> {
+    const expiration = now.getTime() + this.RESET_TOKEN_EXPIRES() * 1000;
+    const resetToken = Object.assign(new ResetToken(), {
+      userId: user.id,
+      user,
+      hash,
+      expires: new Date(expiration),
+    });
+    await manager.save(ResetToken, resetToken);
 
     return {
       resetToken,
       password,
     };
+  }
+
+  /**
+   * Creates a ResetToken for the given user without invalidating existing unexpired tokens.
+   * @param user
+   */
+  public async createResetToken(user: User): Promise<ResetTokenInfo> {
+    const now = new Date();
+    await this.manager.delete(ResetToken, { userId: user.id, expires: LessThanOrEqual(now) });
+
+    const password = randomBytes(32).toString('hex');
+    const hash = await this.hashPassword(password);
+    return this.saveResetToken(this.manager, user, password, hash, now);
+  }
+
+  /**
+   * Creates a self-service reset token unless the user already requested one within the cooldown
+   * window or has reached the maximum number of active reset tokens.
+   * @param user
+   */
+  public async requestResetToken(user: User): Promise<ResetTokenInfo | null> {
+    return AuthenticationService.withResetRequestLock(user.id, async () => {
+      const precheckNow = new Date();
+      const precheckActive = await this.manager.find(ResetToken, {
+        where: { userId: user.id, expires: MoreThan(precheckNow) },
+        order: { createdAt: 'DESC' },
+      });
+      if (this.isResetRequestSuppressed(precheckActive, precheckNow)) {
+        return null;
+      }
+
+      // Hash outside the DB transaction so bcrypt does not hold a connection or row lock.
+      const password = randomBytes(32).toString('hex');
+      const hash = await this.hashPassword(password);
+
+      const persistIfAllowed = async (
+        manager: EntityManager,
+        lockRows: boolean,
+      ): Promise<ResetTokenInfo | null> => {
+        if (lockRows) {
+          await manager.createQueryBuilder(User, 'u')
+            .setLock('pessimistic_write')
+            .where('u.id = :id', { id: user.id })
+            .getOne();
+        }
+
+        const now = new Date();
+        await manager.delete(ResetToken, { userId: user.id, expires: LessThanOrEqual(now) });
+
+        const activeTokens = lockRows
+          ? await manager.createQueryBuilder(ResetToken, 'rt')
+            .setLock('pessimistic_write')
+            .where('rt.userId = :userId', { userId: user.id })
+            .andWhere('rt.expires > :now', { now })
+            .orderBy('rt.createdAt', 'DESC')
+            .getMany()
+          : await manager.find(ResetToken, {
+            where: { userId: user.id, expires: MoreThan(now) },
+            order: { createdAt: 'DESC' },
+          });
+
+        if (this.isResetRequestSuppressed(activeTokens, now)) {
+          return null;
+        }
+
+        return this.saveResetToken(manager, user, password, hash, now);
+      };
+
+      if (Config.get().database.isSqlite) {
+        return persistIfAllowed(this.manager, false);
+      }
+
+      return this.manager.transaction((manager) => persistIfAllowed(manager, true));
+    });
   }
 
   /**
@@ -571,8 +715,9 @@ export default class AuthenticationService extends WithManager {
     const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId);
     const finalSalt = salt || (await bcrypt.genSalt(AuthenticationService.BCRYPT_ROUNDS));
     const token = await context.tokenHandler.signToken(contents, finalSalt, expiry);
+    const organBranding = await new OrganSettingsStore(this.manager).getBranding(organs.map((o) => o.id));
 
-    return { user: contents.user, roles, organs: contents.organs, token, acceptedToS: contents.acceptedToS };
+    return { user: contents.user, roles, organs: contents.organs, organBranding, token, acceptedToS: contents.acceptedToS };
   }
 
   public async compareHash(password: string, hash: string): Promise<boolean> {

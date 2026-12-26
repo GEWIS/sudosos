@@ -61,7 +61,7 @@ export default class SyncController extends BaseController {
       '/user': {
         GET: {
           policy: async (req) => this.roleManager.can(
-            req.token.roles, 'get', 'all', 'User', ['*'],
+            req.token.roles, 'update', 'all', 'User', ['*'],
           ),
           handler: this.getUserSyncResults.bind(this),
         },

@@ -937,10 +937,12 @@ export default class TransactionService extends WithManager {
       fromId: user.id,
     });
 
-    // For the "to" side
+    // For the "to" side (exclude transactions already returned by the "from" side so
+    // a user who is both buyer and seller on a transaction is never returned twice)
     const qbTo = this.buildGetTransactionsQueryBase({
       ...params,
       toId: user.id,
+      excludeFromId: user.id,
     });
 
     // Convert to positional SQL and params

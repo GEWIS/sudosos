@@ -498,7 +498,7 @@ export default class InvoiceController extends BaseController {
    * @param {integer} id.path.required - The id of the invoice user to return.
    * @return {string} 404 - Invoice User not found
    * @return {string} 404 - User not found
-   * @return {string} 400 - User is not of type INVOICE
+   * @return {string} 400 - User is not of type INVOICE or ORGAN
    * @return {InvoiceUserResponse} 200 - The requested Invoice User
    * @return {string} 500 - Internal server error
    */
@@ -514,8 +514,8 @@ export default class InvoiceController extends BaseController {
         return;
       }
 
-      if (user.type !== UserType.INVOICE) {
-        res.status(400).json(`User is of type ${UserType[user.type]} and not of type INVOICE.`);
+      if (!([UserType.INVOICE, UserType.ORGAN].includes(user.type))) {
+        res.status(400).json(`User is of type ${UserType[user.type]} and not of type INVOICE or ORGAN.`);
         return;
       }
 
@@ -543,7 +543,7 @@ export default class InvoiceController extends BaseController {
    * @param {integer} id.path.required - The id of the user to update
    * @param {UpdateInvoiceUserRequest} request.body.required - The invoice user which should be updated
    * @return {string} 404 - User not found
-   * @return {string} 400 - User is not of type INVOICE
+   * @return {string} 400 - User is not of type INVOICE or ORGAN
    * @return {InvoiceUserResponse} 200 - The updated / created Invoice User
    * @return {string} 500 - Internal server error
    */

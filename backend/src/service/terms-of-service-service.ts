@@ -43,30 +43,15 @@ export interface TermsOfService {
 export default class TermsOfServiceService {
 
   /**
-   * Cached current TOS version.
-   */
-  private static currentVersion: string | undefined;
-
-  /**
    * Get the current TOS version (highest version number).
    * Throws an error if no TOS files exist.
    */
   public static async getCurrentVersion(): Promise<string> {
-    if (TermsOfServiceService.currentVersion === undefined) {
-      const versions = await TermsOfServiceService.listVersions();
-      if (versions.length === 0) {
-        throw new Error('No terms of service versions found');
-      }
-      TermsOfServiceService.currentVersion = versions[versions.length - 1];
+    const versions = await TermsOfServiceService.listVersions();
+    if (versions.length === 0) {
+      throw new Error('No terms of service versions found');
     }
-    return TermsOfServiceService.currentVersion;
-  }
-
-  /**
-   * Clear the ToS version cache, used for testing.
-   */
-  public static resetVersionCache() {
-    TermsOfServiceService.currentVersion = undefined;
+    return versions[versions.length - 1];
   }
 
   /**
@@ -216,11 +201,7 @@ export default class TermsOfServiceService {
    * Throws an error if no TOS files exist.
    */
   public static async getLatestTermsOfService(): Promise<TermsOfService> {
-    const versions = await TermsOfServiceService.listVersions();
-    if (versions.length === 0) {
-      throw new Error('No terms of service versions found');
-    }
-    const latest = versions[versions.length - 1];
+    const latest = await TermsOfServiceService.getCurrentVersion();
     return TermsOfServiceService.getTermsOfService(latest);
   }
 }
