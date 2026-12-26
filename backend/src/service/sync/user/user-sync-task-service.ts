@@ -37,11 +37,18 @@ const RESULT_LIFETIME = 24 * 60 * 60 * 1000;
 const outcomes = ['failed', 'skipped', 'passed'] as const;
 type Outcome = typeof outcomes[number];
 
+/** Stored on a nightly sync that a rate limit kept from checking every user. */
+interface NightlyResult {
+  /** The id of the first user that was not checked. */
+  startAt: number;
+}
+
 function counts(results: SyncResults<User>): TaskProgress {
-  const { passed, failed, skipped } = results;
+  const { passed, failed, skipped, unchecked } = results;
   return {
     passed: passed.length, failed: failed.length, skipped: skipped.length,
     total: passed.length + failed.length + skipped.length,
+    unchecked: unchecked.length,
   };
 }
 
@@ -67,6 +74,19 @@ export default class UserSyncTaskService extends WithManager {
     return this.schedule(TaskType.NightlyUserSync, []);
   }
 
+  /**
+   * Where the next nightly sync starts. A failed sync stores nothing, so only completed ones count.
+   * @returns `undefined` when the last completed sync checked every user.
+   */
+  private async getNightlyStart(): Promise<number | undefined> {
+    const last = await this.manager.createQueryBuilder(Task, 'task').addSelect('task.result')
+      .where({ type: TaskType.NightlyUserSync, status: TaskStatus.Completed })
+      .orderBy('task.id', 'DESC').getOne();
+    if (!last?.result) return undefined;
+    const { startAt }: NightlyResult = JSON.parse(last.result);
+    return startAt;
+  }
+
   /** The trusted task type determines the mode. The payload only selects sources. */
   public async execute(claim: Task, signal: AbortSignal): Promise<Completion> {
     if (claim.type !== TaskType.UserSyncPreview && claim.type !== TaskType.NightlyUserSync) {
@@ -90,13 +110,16 @@ export default class UserSyncTaskService extends WithManager {
       nextReport = Date.now() + 2500;
     };
     const preview = claim.type === TaskType.UserSyncPreview;
-    const results = preview ? await sync.runDry(report) : await sync.run(false, report);
+    const results = preview ? await sync.runDry(report) : await sync.run(false, report, await this.getNightlyStart());
     return async (_manager, task) => {
       task.progress = counts(results);
       if (preview) {
         task.result = JSON.stringify(Object.fromEntries(
           outcomes.map((outcome) => [outcome, results[outcome].map(({ id }) => id)]),
         ));
+      } else if (results.unchecked.length) {
+        const result: NightlyResult = { startAt: results.unchecked[0].id };
+        task.result = JSON.stringify(result);
       }
     };
   }

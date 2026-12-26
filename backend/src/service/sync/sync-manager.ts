@@ -26,6 +26,9 @@ import { RateLimitedError } from '../../errors';
 /** How often one rate-limited call is tried again before its service is stopped. */
 const MAX_RETRIES = 3;
 
+/** The shortest single wait, for a service that asks for no time or for a time that has passed. */
+const MIN_WAIT_MS = 1_000;
+
 /** The longest single wait. A service that asks for more is stopped. */
 const MAX_WAIT_MS = 60_000;
 
@@ -35,20 +38,22 @@ const MAX_WAIT_MS = 60_000;
  */
 const MAX_RUN_WAIT_MS = 10 * 60_000;
 
-/** The same for a dry run, which runs while an HTTP request waits for the result. */
-const MAX_DRY_RUN_WAIT_MS = 5_000;
-
 export interface SyncResults<T> {
   passed: T[];
   failed: T[];
   skipped: T[];
+  /**
+   * Entities that a rate-limited service could not check, in the order of the run. They are also in
+   * one of the other lists, based on what the other services found.
+   */
+  unchecked: T[];
 }
 
 export type ReportProgress<T> = (result: SyncResults<T>, total: number) => Promise<void>;
 
 /**
- * How a single run deals with rate limits. It belongs to the run and not to the manager, because
- * `fetch` can use the same services while a run is busy.
+ * How a single run deals with rate limits. It belongs to the run and not to the manager, so every
+ * run tries all services again.
  */
 interface RateLimitState<S> {
   /** Services that get no more calls in this run. */
@@ -61,6 +66,8 @@ interface ServiceSyncOutcome<S> {
   service: S;
   status: 'passed' | 'failed' | 'skipped';
   threw?: boolean;
+  /** The service should have checked the entity, but a rate limit prevented it. */
+  rateLimited?: boolean;
 }
 
 /**
@@ -85,17 +92,26 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
 
   abstract getTargets(): Promise<T[]>;
 
-  async run(isDryRun: boolean = false, report?: ReportProgress<T>): Promise<SyncResults<T>> {
+  /**
+   * Syncs all targets with every service.
+   * @param isDryRun - Whether to leave out all changes.
+   * @param report - Called before every entity. The run stops when it throws.
+   * @param startAt - The id of the entity to start with. The entities before it come last. Pass the
+   * first unchecked one of the previous run, or the entities at the end are never checked when the
+   * rate limit is too low for a whole run.
+   */
+  async run(isDryRun: boolean = false, report?: ReportProgress<T>, startAt?: unknown): Promise<SyncResults<T>> {
     this.logger.trace('sync.run.started', { isDryRun });
     const result: SyncResults<T> = {
       passed: [],
       failed: [],
       skipped: [],
+      unchecked: [],
     };
 
     let entities: T[];
     try {
-      entities = await this.getTargets();
+      entities = SyncManager.rotate(await this.getTargets(), startAt);
     } catch (error) {
       this.logger.error('sync.targets.failed');
       throw error;
@@ -103,7 +119,7 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
 
     const limits: RateLimitState<S> = {
       stopped: new Set(),
-      waitLeftMs: isDryRun ? MAX_DRY_RUN_WAIT_MS : MAX_RUN_WAIT_MS,
+      waitLeftMs: MAX_RUN_WAIT_MS,
     };
 
     try {
@@ -118,6 +134,8 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
       for (const entity of entities) {
         if (report) await report(result, entities.length);
         const outcomes = await this.syncWithServices(entity, isDryRun, limits);
+
+        if (outcomes.some((outcome) => outcome.rateLimited)) result.unchecked.push(entity);
 
         if (outcomes.every((outcome) => outcome.status === 'skipped')) {
           this.logger.trace('sync.entity_skipped', { id: entityId(entity) });
@@ -143,11 +161,21 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     } finally {
       await this.post();
     }
+    if (result.unchecked.length > 0) {
+      this.logger.warn('sync.incomplete', { unchecked: result.unchecked.length, total: entities.length });
+    }
     return result;
   }
 
   async runDry(report?: ReportProgress<T>): Promise<SyncResults<T>> {
     return this.run(true, report);
+  }
+
+  /** Moves the entities before `startAt` to the end. Keeps the order when `startAt` is not a target. */
+  private static rotate<E>(entities: E[], startAt: unknown): E[] {
+    if (startAt === undefined) return entities;
+    const start = entities.findIndex((entity) => entityId(entity) === startAt);
+    return start > 0 ? [...entities.slice(start), ...entities.slice(0, start)] : entities;
   }
 
   /**
@@ -165,17 +193,18 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
         if (!(error instanceof RateLimitedError)) throw error;
 
         const { retryAfterMs } = error;
+        const waitMs = retryAfterMs === undefined ? undefined : Math.max(retryAfterMs, MIN_WAIT_MS);
         const details = { service: service.constructor.name, retries, retryAfterMs, waitLeftMs: limits.waitLeftMs };
-        if (retries === MAX_RETRIES || retryAfterMs === undefined
-          || retryAfterMs > Math.min(MAX_WAIT_MS, limits.waitLeftMs)) {
+        if (retries === MAX_RETRIES || waitMs === undefined
+          || waitMs > Math.min(MAX_WAIT_MS, limits.waitLeftMs)) {
           limits.stopped.add(service);
           this.logger.warn('sync.rate_limited', details);
           throw error;
         }
 
         this.logger.trace('sync.rate_limit_wait', details);
-        limits.waitLeftMs -= retryAfterMs;
-        await new Promise<void>((resolve) => { setTimeout(resolve, retryAfterMs); });
+        limits.waitLeftMs -= waitMs;
+        await new Promise<void>((resolve) => { setTimeout(resolve, waitMs); });
       }
     }
   }
@@ -186,19 +215,19 @@ export default abstract class SyncManager<T, S extends SyncService<T>> extends W
     const outcomes: ServiceSyncOutcome<S>[] = [];
 
     for (const service of this.services) {
-      if (limits.stopped.has(service)) {
-        outcomes.push({ service, status: 'skipped' });
-        continue;
-      }
-
       try {
+        if (limits.stopped.has(service)) {
+          // An entity that the service would have skipped anyway does not count as unchecked.
+          outcomes.push({ service, status: 'skipped', rateLimited: await service.guard(entity) });
+          continue;
+        }
         const result = await this.callWithinLimits(service, limits, () => service.up(entity, isDryRun));
         const status = result.skipped ? 'skipped' : result.result ? 'passed' : 'failed';
         outcomes.push({ service, status });
       } catch (error) {
         if (error instanceof RateLimitedError) {
           // Nothing is known about this entity, so it must not count as failed or reach `down`.
-          outcomes.push({ service, status: 'skipped' });
+          outcomes.push({ service, status: 'skipped', rateLimited: true });
           continue;
         }
         this.logger.error('sync.entity.failed', {

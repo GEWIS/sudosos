@@ -72,3 +72,8 @@ back the migration, which drops the task table.
   enqueue time. Setup failure triggers automatic retry. Individual failures
   remain part of the results. After a crash the attempt restarts from current
   database state. Progress resets on a new attempt.
+* When a source limits requests, the attempt waits at most 10 minutes in total. Then
+  it goes on without that source and counts the users it could not check as
+  `unchecked`. The attempt only fails when the limits leave no source during setup.
+  The nightly task stores the first unchecked user, and the next nightly task starts
+  there. A failed task keeps the earlier starting point.

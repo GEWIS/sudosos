@@ -618,7 +618,7 @@ describe('UserSyncManager', (): void => {
       expect(ids(results.passed)).to.deep.equal(ids(members));
       expect(testService1.downCalled).to.be.false;
       expect(testService1.postCalled).to.be.true;
-      expect(warn).to.have.been.calledOnceWith('sync.rate_limited');
+      expect(warn.withArgs('sync.rate_limited')).to.have.been.calledOnce;
     });
 
     it('should skip the users that no service could check', async (): Promise<void> => {
@@ -662,20 +662,7 @@ describe('UserSyncManager', (): void => {
       expect(clock.now).to.equal(10 * 60_000);
       expect(results.passed).to.have.length(10);
       expect(results.skipped).to.have.length(2);
-      expect(warn).to.have.been.calledOnce;
-    });
-
-    it('should wait at most 5 seconds in a dry run', async (): Promise<void> => {
-      testService2.shouldSkip = true;
-      const sync = sinon.stub(testService1, 'sync').resolves(true);
-      sync.onCall(0).rejects(limited(3_000));
-      sync.onCall(2).rejects(limited(3_000));
-
-      const results = await finishWithFakeTimers(clock, syncManager.runDry());
-
-      expect(clock.now).to.equal(3_000);
-      expect(ids(results.passed)).to.deep.equal([members[0].id]);
-      expect(ids(results.skipped)).to.deep.equal([members[1].id, members[2].id]);
+      expect(warn.withArgs('sync.rate_limited')).to.have.been.calledOnce;
     });
 
     it('should call a stopped service again in the next run', async (): Promise<void> => {
@@ -686,6 +673,26 @@ describe('UserSyncManager', (): void => {
       expect(sync.callCount).to.equal(1);
       await finishWithFakeTimers(clock, syncManager.run());
       expect(sync.callCount).to.equal(1 + members.length);
+    });
+
+    it('should still check everyone when the user to start with is gone', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+
+      await finishWithFakeTimers(clock, syncManager.run(false, undefined, -1));
+
+      expect(ids(sync.args.map(([user]) => user))).to.deep.equal(ids(members));
+    });
+
+    it('should count only users that the limited service would have checked', async (): Promise<void> => {
+      await User.save({ firstName: 'Organ', type: UserType.ORGAN, active: true });
+      testService1.targets = [UserType.MEMBER];
+      sinon.stub(testService1, 'sync').rejects(limited());
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(results.passed).to.have.length(4);
+      expect(ids(results.unchecked)).to.deep.equal(ids(members));
+      expect(warn).to.have.been.calledWith('sync.incomplete', { unchecked: 3, total: 4 });
     });
 
     it('should stay stopped when a fetch runs at the same time', async (): Promise<void> => {
@@ -732,7 +739,8 @@ describe('UserSyncManager', (): void => {
       expect(testService1.downCalled).to.be.false;
       expect(testService2.syncCalled).to.be.true;
       expect(results.passed).to.have.length(3);
-      expect(warn).to.have.been.calledOnceWith('sync.rate_limited');
+      expect(ids(results.unchecked)).to.deep.equal(ids(members));
+      expect(warn.withArgs('sync.rate_limited')).to.have.been.calledOnce;
     });
 
     it('should reject when pre() stays limited for every service', async (): Promise<void> => {

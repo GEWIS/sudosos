@@ -7739,6 +7739,12 @@ export interface TaskProgress {
      * @memberof TaskProgress
      */
     'skipped': number;
+    /**
+     * Targets that a rate-limited source could not check, also counted in one of the outcomes. The results are incomplete when this is not 0
+     * @type {number}
+     * @memberof TaskProgress
+     */
+    'unchecked': number;
 }
 /**
  * 
