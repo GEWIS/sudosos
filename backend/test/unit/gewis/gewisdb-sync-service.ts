@@ -35,6 +35,8 @@ import UserService from '../../../src/service/user-service';
 import Redis from 'ioredis';
 import PayoutRequestService from '../../../src/service/payout-request-service';
 import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import UserSyncManager from '../../../src/service/sync/user/user-sync-manager';
+import { finishWithFakeTimers } from '../../helpers/fake-timers';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 async function createMemberUser(user: User, memberId: number): Promise<MemberUser> {
@@ -339,6 +341,127 @@ describe('GewisDBSyncService', () => {
           expect(result).to.be.true;
         });
     }); 
+
+    describe('when GEWISDB limits requests', () => {
+      let clock: sinon.SinonFakeTimers;
+
+      beforeEach(async () => {
+        await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+      });
+
+      const httpError = (status: number, headers = {}) => Object.assign(
+        new Error(`Request failed with status code ${status}`), { response: { status, headers } },
+      );
+      const limitedFor = (retryAfter?: string) => httpError(429, retryAfter ? { 'retry-after': retryAfter } : {});
+
+      /** Runs the sync for two members, with all waits skipped. */
+      async function runForTwoMembers(test: (
+        run: () => ReturnType<UserSyncManager['run']>, members: MemberUser[], down: sinon.SinonSpy,
+      ) => Promise<void>) {
+        await inUserContext(await (await UserFactory()).clone(2), async (...users: User[]) => {
+          const members = [await createMemberUser(users[0], users[0].id), await createMemberUser(users[1], users[1].id)];
+          for (const member of members) {
+            membersApiStub.membersLidnrGet.withArgs(member.memberId)
+              .resolves({ data: { data: toWebResponse(member) } } as any);
+          }
+          const manager = new UserSyncManager([syncService]);
+          sandbox.stub(manager, 'getTargets').resolves(users);
+          const down = sandbox.spy(syncService, 'down');
+          clock = sandbox.useFakeTimers({
+            now: new Date('2026-01-01T00:00:00Z'), toFake: ['setTimeout', 'clearTimeout', 'Date'],
+          });
+          await test(() => finishWithFakeTimers(clock, manager.run()), members, down);
+        });
+      }
+
+      [
+        { form: 'seconds', header: '5' },
+        { form: 'an HTTP date', header: 'Thu, 01 Jan 2026 00:00:05 GMT' },
+      ].forEach(({ form, header }) => {
+        it(`should honor a Retry-After in ${form}`, async () => {
+          await runForTwoMembers(async (run, members) => {
+            membersApiStub.membersLidnrGet.withArgs(members[0].memberId).onFirstCall().rejects(limitedFor(header));
+            const start = clock.now;
+
+            const results = await run();
+
+            expect(clock.now - start).to.equal(5_000);
+            expect(membersApiStub.membersLidnrGet.args.map(([memberId]) => memberId)).to.deep.equal(
+              [members[0].memberId, members[0].memberId, members[1].memberId],
+            );
+            expect(results.passed).to.have.length(2);
+          });
+        });
+      });
+
+      [
+        { name: 'is missing', header: undefined },
+        { name: 'is not a time', header: 'soon' },
+        { name: 'is negative', header: '-5' },
+        { name: 'is a fraction', header: '1.5' },
+        { name: 'asks for too many seconds', header: '61' },
+        { name: 'is a date too far away', header: 'Thu, 01 Jan 2026 01:00:00 GMT' },
+      ].forEach(({ name, header }) => {
+        it(`should stop asking GEWISDB when Retry-After ${name}`, async () => {
+          await runForTwoMembers(async (run, members, down) => {
+            membersApiStub.membersLidnrGet.withArgs(members[0].memberId).onFirstCall().rejects(limitedFor(header));
+            const start = clock.now;
+
+            const results = await run();
+
+            expect(clock.now).to.equal(start);
+            expect(membersApiStub.membersLidnrGet.callCount).to.equal(1);
+            expect(results.failed).to.be.empty;
+            expect(results.skipped).to.have.length(2);
+            expect(down).to.not.have.been.called;
+            for (const { user } of members) {
+              expect(await User.findOneBy({ id: user.id })).to.deep.include({
+                active: true, deleted: false, version: user.version,
+              });
+            }
+          });
+        });
+      });
+
+      it('should honor Retry-After for the health check', async () => {
+        await runForTwoMembers(async (run) => {
+          basicApiStub.healthGet.onFirstCall().rejects(limitedFor('5'));
+          const start = clock.now;
+
+          const results = await run();
+
+          expect(clock.now - start).to.equal(5_000);
+          expect(basicApiStub.healthGet.callCount).to.equal(2);
+          expect(results.passed).to.have.length(2);
+        });
+      });
+
+      it('should not ask for members when the health check stays limited', async () => {
+        await runForTwoMembers(async (run, _members, down) => {
+          basicApiStub.healthGet.rejects(limitedFor());
+
+          await expect(run()).to.be.rejectedWith('GEWISDB is limiting the number of requests');
+
+          expect(membersApiStub.membersLidnrGet).to.not.have.been.called;
+          expect(down).to.not.have.been.called;
+        });
+      });
+
+      it('should go on with the next member after another error', async () => {
+        await runForTwoMembers(async (run, members, down) => {
+          membersApiStub.membersLidnrGet.withArgs(members[0].memberId).onFirstCall().rejects(httpError(503, { 'retry-after': '5' }));
+          const start = clock.now;
+
+          const results = await run();
+
+          expect(clock.now).to.equal(start);
+          expect(membersApiStub.membersLidnrGet.callCount).to.equal(2);
+          expect(results.failed.map(({ id }) => id)).to.deep.equal([members[0].user.id]);
+          expect(results.passed.map(({ id }) => id)).to.deep.equal([members[1].user.id]);
+          expect(down).to.not.have.been.called;
+        });
+      });
+    });
 
     describe('with a waiting payout request', () => {
       const requestPayout = (user: User) => new PayoutRequestService().createPayoutRequest({
