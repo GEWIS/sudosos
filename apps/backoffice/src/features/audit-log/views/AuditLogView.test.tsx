@@ -148,6 +148,29 @@ describe('audit log', () => {
     expect(calls.some((url) => url.pathname.includes('/users'))).toBe(false);
   });
 
+  it('marks an API key and finds everything it changed', async () => {
+    const [change] = SAMPLE_ENTRIES;
+    respond = (url) =>
+      url.pathname.endsWith('/audit-logs')
+        ? page([
+            {
+              ...change,
+              actor: { id: 91, firstName: 'Webshop sync', lastName: '' },
+              actorName: 'Webshop sync',
+              apiKey: { id: 91, name: 'Webshop sync' },
+            },
+          ])
+        : undefined;
+    const router = await render('/audit-log');
+    await seen('Webshop sync');
+    await seen('API key');
+    expect(document.body.querySelector('a[href="/users/91"]')).toBeNull();
+
+    await click('Updated product');
+    await click('All changes by this key');
+    expect(router.state.location.search).toEqual({ actor: '91' });
+  });
+
   it('never sends a value the backend would refuse', async () => {
     await render('/audit-log?kind=Robot&action=robot.dance&id=12&actor=x&since=2025-02-30&by=robots');
     await seen('Piet Pietersen');

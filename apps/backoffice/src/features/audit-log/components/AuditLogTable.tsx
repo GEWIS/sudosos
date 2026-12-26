@@ -112,6 +112,12 @@ function PageAnchor({
   );
 }
 
+function actorMark(entry: AuditLogEntryResponse): 'automatic' | 'removed' | 'apiKey' | undefined {
+  if (entry.systemActor) return 'automatic';
+  if (entry.apiKey) return 'apiKey';
+  return isRemovedAccount(entry) ? 'removed' : undefined;
+}
+
 function EntryRows({
   entry,
   isOpen,
@@ -133,7 +139,8 @@ function EntryRows({
   const who = systemActor
     ? t(`systemActors.${systemActor}`, { defaultValue: entry.actorName })
     : entry.actorName;
-  const mark = systemActor ? t('entry.automatic') : isRemovedAccount(entry) ? t('entry.removed') : null;
+  const markKey = actorMark(entry);
+  const mark = markKey && t(`entry.${markKey}`);
   const objectNumber =
     entityId !== undefined && entityType === 'ServerSetting'
       ? t(`changes.fields.${entityId}`, { defaultValue: entityId })
@@ -241,7 +248,7 @@ function EntryRows({
                   type="button"
                   variant="outline"
                 >
-                  {t('entry.allOfPerson')}
+                  {t(entry.apiKey ? 'entry.allOfApiKey' : 'entry.allOfPerson')}
                 </Button>
               ) : null}
             </div>

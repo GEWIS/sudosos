@@ -62,7 +62,9 @@
     "automatic": "Automatic",
     "removed": "Removed account",
     "allOfObject": "All changes to this object",
-    "allOfPerson": "All changes by this person"
+    "allOfPerson": "All changes by this person",
+    "apiKey": "API key",
+    "allOfApiKey": "All changes by this key"
   },
   "systemActors": {
     "LDAP_SYNC": "LDAP sync",
@@ -94,6 +96,7 @@
     "InactiveAdministrativeCostReport": "Inactivity cost report",
     "PaymentRequest": "Payment request",
     "Role": "Role",
+    "ApiKey": "API key",
     "User": "Account",
     "ServerSetting": "Server setting",
     "Banner": "Banner",
@@ -194,6 +197,12 @@
       "delete_permission": "Removed permission from role",
       "assign": "Gave role to account",
       "unassign": "Took role from account"
+    },
+    "api_key": {
+      "create": "Created API key",
+      "update": "Updated API key",
+      "roll": "Rolled API key",
+      "delete": "Revoked API key"
     },
     "user": {
       "create": "Created account",
@@ -324,6 +333,8 @@
       "totalExclVat": "Total excl. VAT",
       "vatAmount": "VAT amount",
       "vatPercentage": "VAT (%)",
+      "scopes": "Scopes",
+      "expiresOn": "Expires on",
       "permissions": "Permissions",
       "permission": "Permission",
       "entity": "Resource",
