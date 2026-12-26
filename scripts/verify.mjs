@@ -212,7 +212,6 @@ function buildBackendEnv({
     GEWISDB_API_KEY: 'sudosos-verify-gewisdb',
     GEWISDB_API_URL: gewisdbUrl,
     HTML_PDF_GEN_URL: pdfUrl,
-    // Nothing listens on the Redis port, so the backend sends mail straight to the SMTP stub.
     REDIS_PORT: String(redisPort),
     SMTP_HOST: '127.0.0.1',
     SMTP_PORT: String(smtpPort),
@@ -449,6 +448,7 @@ async function main() {
         const backofficeServer = await startAppPreviewServer({
           distDir: path.join(scratchDir, 'dist', 'backoffice'),
           basePath: '/backoffice/',
+          wsTarget: `http://127.0.0.1:${wsPort}`,
           apiTarget: backendOrigin,
           staticTarget: staticFileServer.url,
         });
@@ -459,6 +459,7 @@ async function main() {
             apiTarget: backendOrigin,
             staticTarget: staticFileServer.url,
             backofficeTarget: backofficeServer.origin,
+            wsTarget: `http://127.0.0.1:${wsPort}`,
           }),
           startAppPreviewServer({
             distDir: path.join(scratchDir, 'dist', 'pos'),

@@ -1,6 +1,6 @@
-import { canOpenServerSettings, canPreviewUserSync } from '@sudosos/api';
+import { canOpenTasks, canOpenServerSettings, canPreviewUserSync } from '@sudosos/api';
 import { createRoute } from '@tanstack/react-router';
-import { Image as ImageIcon, RefreshCw, Settings } from 'lucide-react';
+import { ListChecks, Image as ImageIcon, RefreshCw, Settings } from 'lucide-react';
 import type {
   BackofficeFeatureRouter,
   BackofficeFeatureRoutes,
@@ -10,6 +10,8 @@ import type {
 import { parseBannerListSearch, toBannerSearchParams } from './hooks/banners.pure';
 import { BannersView } from './views/BannersView';
 import { ServerSettingsView } from './views/ServerSettingsView';
+import { parseTaskSearch, parsePreviewSearch } from './hooks/tasks.pure';
+import { TasksView } from './views/TasksView';
 import { UserSyncView } from './views/UserSyncView';
 
 export const navItems: readonly BackofficeNavItem[] = [
@@ -40,6 +42,15 @@ export const navItems: readonly BackofficeNavItem[] = [
     icon: RefreshCw,
     isAllowed: ({ can }) => canPreviewUserSync(can),
   },
+  {
+    id: 'tasks',
+    domain: 'operations',
+    order: 5,
+    to: '/operations/tasks',
+    labelKey: 'operations.tasks.title',
+    icon: ListChecks,
+    isAllowed: ({ can }) => canOpenTasks(can),
+  },
 ];
 
 export function registerRoutes(trees: BackofficeRouteTrees) {
@@ -57,10 +68,17 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
   const userSync = createRoute({
     getParentRoute: () => trees.authenticated,
     path: '/operations/user-sync',
+    validateSearch: parsePreviewSearch,
     component: UserSyncView,
   });
+  const tasks = createRoute({
+    getParentRoute: () => trees.authenticated,
+    path: '/operations/tasks',
+    validateSearch: parseTaskSearch,
+    component: TasksView,
+  });
 
-  return { authenticated: [banners, serverSettings, userSync] } as const satisfies BackofficeFeatureRoutes;
+  return { authenticated: [banners, serverSettings, userSync, tasks] } as const satisfies BackofficeFeatureRoutes;
 }
 
 export type OperationsRouter = BackofficeFeatureRouter<ReturnType<typeof registerRoutes>>;

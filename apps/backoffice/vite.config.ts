@@ -27,6 +27,12 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
+        '/ws': {
+          target: process.env.VITE_WS_TARGET ?? 'http://localhost:8080',
+          ws: true,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/ws/, ''),
+        },
         '/static': {
           target: staticTarget,
           changeOrigin: true,

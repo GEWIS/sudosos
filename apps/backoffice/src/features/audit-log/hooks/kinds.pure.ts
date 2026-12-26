@@ -4,6 +4,13 @@ export type AuditKind = AuditLogEntityType;
 export type AuditAction = AuditLogAction;
 
 export const KIND_OF_ACTION: Readonly<Record<AuditAction, AuditKind>> = {
+  'task.enqueue': 'Task',
+  'task.claim': 'Task',
+  'task.renew': 'Task',
+  'task.complete': 'Task',
+  'task.fail': 'Task',
+  'task.retry': 'Task',
+  'task.expire': 'Task',
   'invoice.create': 'Invoice',
   'invoice.update': 'Invoice',
   'invoice.delete': 'Invoice',

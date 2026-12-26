@@ -27,7 +27,7 @@ import {
 } from '../components/UserSyncContent';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
-import { UserSyncAccessDenied, UserSyncWipFrame } from './UserSyncView';
+import { UserSyncAccessDenied } from './UserSyncView';
 
 const shellLocale = {
   shell: {
@@ -64,38 +64,30 @@ const SHELL_ACCESS: BackofficeAccessInput = {
 };
 
 const PREVIEW: UserSyncPreviewResponse = {
-  users: {
-    passed: [{ id: 1, firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' }],
-    failed: [{ id: 2, firstName: '', lastName: '', type: 'MEMBER' }],
-    skipped: [{ id: 3, firstName: 'Organ', lastName: '', type: 'ORGAN' }],
-  },
+  task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
+    progress: { passed: 1, failed: 1, skipped: 1, total: 3 } },
+  _pagination: { count: 3, take: 50, skip: 0 },
+  records: [
+    { id: 1, outcome: 'passed', firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' },
+    { id: 2, outcome: 'failed', firstName: '', lastName: '', type: 'MEMBER' },
+    { id: 3, outcome: 'skipped', firstName: 'Organ', lastName: '', type: 'ORGAN' },
+  ],
 };
 
 const EMPTY: UserSyncPreviewResponse = {
-  users: { passed: [], failed: [], skipped: [] },
+  task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
+    progress: { passed: 0, failed: 0, skipped: 0, total: 0 } },
+  _pagination: { count: 0, take: 50, skip: 0 },
+  records: [],
 };
 
 const MANY_PREVIEW: UserSyncPreviewResponse = {
-  users: {
-    passed: Array.from({ length: 30 }, (_, index) => ({
-      id: index + 1,
-      firstName: 'Passed',
-      lastName: `Member ${String(index + 1).padStart(2, '0')}`,
-      type: 'MEMBER' as const,
-    })),
-    failed: Array.from({ length: 10 }, (_, index) => ({
-      id: index + 31,
-      firstName: 'Failed',
-      lastName: `Member ${String(index + 1).padStart(2, '0')}`,
-      type: 'MEMBER' as const,
-    })),
-    skipped: Array.from({ length: 8 }, (_, index) => ({
-      id: index + 41,
-      firstName: 'Skipped',
-      lastName: `Member ${String(index + 1).padStart(2, '0')}`,
-      type: 'MEMBER' as const,
-    })),
-  },
+  task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
+    progress: { passed: 30, failed: 10, skipped: 8, total: 48 } },
+  _pagination: { count: 48, take: 50, skip: 0 },
+  records: Array.from({ length: 30 }, (_, index) => ({
+    id: index + 1, outcome: 'passed', firstName: 'Passed', lastName: `Member ${String(index + 1).padStart(2, '0')}`, type: 'MEMBER',
+  })),
 };
 
 function UserSyncShellStory({
@@ -252,7 +244,7 @@ export const Idle: Story = {
     const body = within(canvasElement.ownerDocument.body);
     const dialog = await body.findByRole('dialog', { name: 'What this preview does' });
     await waitFor(() => expect(dialog).toBeVisible());
-    await expect(within(dialog).getByText(/Nothing is saved and no accounts are changed\./)).toBeVisible();
+    await expect(within(dialog).getByText(/No accounts are changed\./)).toBeVisible();
     await expect(within(dialog).getByText('15-minute LDAP account and role fetch', { exact: false })).toBeVisible();
     await expect(within(dialog).getByText(/allowGewisSyncDelete/)).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
@@ -340,7 +332,7 @@ export const FailedWithPrevious: Story = {
 };
 
 export const Refreshing: Story = {
-  args: { data: PREVIEW, pending: true, announcement: 'Preview finished.' },
+  args: { data: PREVIEW, pending: true, announcement: 'Checked 125 of 3000 users' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('status')).toHaveTextContent('Refreshing preview…');
@@ -358,37 +350,6 @@ export const NotAuthorized: Story = {
     await expect(canvas.getByRole('alert')).toHaveTextContent(
       'Your account does not have permission to preview user sync.',
     );
-  },
-};
-
-export const WorkInProgress: Story = {
-  parameters: { shellFrame: true },
-  render: (args) => (
-    <UserSyncWipFrame>
-      <UserSyncContent {...args} disabled />
-    </UserSyncWipFrame>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const notice = canvas.getByTestId('user-sync-wip');
-    await expect(notice).toBeVisible();
-    await expect(notice).toHaveTextContent('Work in progress - user sync preview is disabled');
-    await expect(notice).toHaveTextContent('3,000 members');
-    await expect(notice).toHaveTextContent('long-running task support');
-    await expect(canvas.getByRole('link', { name: 'See PR #54 for the backend update.' })).toHaveAttribute(
-      'href',
-      'https://github.com/GEWIS/sudosos/pull/54',
-    );
-    const content = canvas.getByTestId('user-sync-wip-content');
-    await expect(content).toHaveAttribute('aria-disabled', 'true');
-    await expect(content).toHaveAttribute('inert');
-    const controls = within(content).getByTestId('user-sync-controls');
-    await expect(controls.querySelector('#user-sync-source')).toBeDisabled();
-    await expect(controls.querySelector('button')).toBeDisabled();
-    await expect(content.querySelector('button[aria-disabled="true"]')).toBeNull();
-    const doc = document.documentElement;
-    await expect(doc.scrollHeight).toBe(doc.clientHeight);
-    await expect(doc.scrollWidth).toBe(doc.clientWidth);
   },
 };
 
@@ -414,7 +375,7 @@ export const DesktopShellFit: Story = {
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBe(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
-    const body = canvas.getByTestId('user-sync-table-passed');
+    const body = canvas.getByTestId('user-sync-table-passed').querySelector('.overflow-auto')!;
     await expect(body).not.toBeNull();
     await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   },
@@ -430,7 +391,7 @@ export const FullHdShellFit: Story = {
     const doc = document.documentElement;
     await expect(doc.scrollHeight).toBe(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
-    const body = canvas.getByTestId('user-sync-table-passed');
+    const body = canvas.getByTestId('user-sync-table-passed').querySelector('.overflow-auto')!;
     await expect(body).not.toBeNull();
     await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   },

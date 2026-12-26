@@ -11,11 +11,14 @@ import {
 } from './user-sync.pure';
 
 const PREVIEW: UserSyncPreviewResponse = {
-  users: {
-    passed: [{ id: 1, firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' }],
-    failed: [{ id: 2, firstName: '', lastName: '', type: 'MEMBER' }],
-    skipped: [{ id: 3, firstName: 'Organ', lastName: '', type: 'ORGAN' }],
-  },
+  task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
+    progress: { passed: 1, failed: 1, skipped: 1, total: 3 } },
+  _pagination: { count: 3, take: 50, skip: 0 },
+  records: [
+    { id: 1, outcome: 'passed', firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' },
+    { id: 2, outcome: 'failed', firstName: '', lastName: '', type: 'MEMBER' },
+    { id: 3, outcome: 'skipped', firstName: 'Organ', lastName: '', type: 'ORGAN' },
+  ],
 };
 
 describe('userSyncPhase', () => {

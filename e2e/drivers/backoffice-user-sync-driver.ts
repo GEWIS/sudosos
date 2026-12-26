@@ -32,21 +32,6 @@ export class BackofficeUserSyncDriver extends BackofficeDriver {
     return token;
   }
 
-  public wipNotice(): Locator {
-    return this.syncPage.getByTestId('user-sync-wip');
-  }
-
-  public wipContent(): Locator {
-    return this.syncPage.getByTestId('user-sync-wip-content');
-  }
-
-  public wipLink(): Locator {
-    return this.wipNotice().getByRole('link', {
-      name: 'See PR #54 for the backend update.',
-      exact: true,
-    });
-  }
-
   public explanationButton(): Locator {
     return this.syncPage.getByRole('button', { name: 'How this works', exact: true });
   }

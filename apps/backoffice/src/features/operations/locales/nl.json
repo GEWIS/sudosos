@@ -126,19 +126,14 @@
     "nav": "Gebruikerssynchronisatie",
     "noAccessTitle": "Geen toegang tot gebruikerssynchronisatie",
     "noAccess": "Je account heeft geen rechten om een voorbeeld van gebruikerssynchronisatie te bekijken.",
-    "wip": {
-      "title": "Werk in uitvoering - gebruikerssynchronisatievoorbeeld is uitgeschakeld",
-      "body": "De volledige gebruikerssynchronisatie voor ongeveer 3.000 leden duurt langer dan de HTTP-requesttime-out. De backend heeft ondersteuning voor langdurige taken nodig voordat deze pagina gebruikt kan worden.",
-      "link": "Zie PR #54 voor de backend-update."
-    },
     "explanation": {
       "trigger": "Hoe dit werkt",
       "close": "Sluiten",
       "title": "Wat dit voorbeeld doet",
-      "intro": "Proefdraai van de nachtelijke gebruikersclassificatie. Er wordt niets opgeslagen en er worden geen accounts gewijzigd. De echte synchronisatie draait automatisch volgens het serverplan.",
+      "intro": "Er worden geen accounts gewijzigd. Dit voorbeeld controleert dezelfde gebruikers als de nachtelijke synchronisatie. De resultaten blijven 24 uur beschikbaar.",
       "fetch": "Dit omvat niet de aparte 15-minuten LDAP-ophaling van accounts en rollen.",
       "passed": "Geslaagde gebruikers worden door minstens één geselecteerde bron afgehandeld, inclusief accounts die al actueel zijn.",
-      "failed": "Mislukte gebruikers kunnen bij de volgende echte synchronisatie worden aangepakt: LDAP-fouten verwijderen LDAP-koppelingen en kunnen accounts sluiten, terwijl GEWISDB-fouten alleen accounts sluiten wanneer allowGewisSyncDelete aanstaat (standaard uit en hier niet zichtbaar). Fouten per gebruiker bij een bron verschijnen ook als Mislukt.",
+      "failed": "Een mislukte controle kan wijzen op een storing of een ontbrekend account. De nachtelijke synchronisatie kan een LDAP-koppeling verwijderen of een account sluiten. GEWISDB kan accounts alleen sluiten als allowGewisSyncDelete aanstaat.",
       "skipped": "Overgeslagen gebruikers worden door geen enkele geselecteerde bron beheerd."
     },
     "sourceLabel": "Synchronisatiebron",
@@ -152,7 +147,9 @@
     "retry": "Opnieuw proberen",
     "refreshing": "Voorbeeld verversen…",
     "status": {
-      "completed": "Voorbeeld afgerond."
+      "completed": "Voorbeeld afgerond.",
+      "queued": "Wachten tot de controle begint…",
+      "progress": "{{done}} van {{total}} gebruikers gecontroleerd"
     },
     "summary": {
       "passed": "Geslaagd",
@@ -181,7 +178,51 @@
     "emptyTitle": "Er zijn geen gebruikers teruggekomen voor dit voorbeeld.",
     "emptyDescription": "Dit voorbeeld gaf geen gebruikers terug. Controleer of de geselecteerde bron is ingesteld voordat je dit als gezond beschouwt.",
     "errors": {
-      "run": "Het gebruikerssynchronisatievoorbeeld kon niet worden uitgevoerd."
+      "run": "Het gebruikerssynchronisatievoorbeeld kon niet worden uitgevoerd.",
+      "expired": "Dit voorbeeld ontbreekt of is verlopen. Start een nieuwe controle.",
+      "failed": "De controle kon niet worden afgerond. Controleer de bron en probeer het opnieuw.",
+      "busy": "Er loopt al een controle. Wacht tot deze klaar is.",
+      "unavailable": "De gekozen bron is niet beschikbaar."
+    }
+  },
+  "tasks": {
+    "title": "Achtergrondtaken",
+    "denied": "Je hebt geen toegang tot achtergrondtaken.",
+    "task": "Taak",
+    "refresh": "Vernieuwen",
+    "status": "Status",
+    "pending": "In wachtrij",
+    "processing": "Bezig",
+    "completed": "Afgerond",
+    "failed": "Mislukt",
+    "checked": "Gecontroleerde gebruikers",
+    "type": "Taaktype",
+    "all": "Alle taaktypen",
+    "clear": "Filters wissen",
+    "attempts": "Pogingen",
+    "createdAt": "Aangemaakt",
+    "startedAt": "Gestart",
+    "nextAttemptAt": "Volgende poging",
+    "finishedAt": "Afgerond",
+    "lastError": "Laatste fout",
+    "progress": "{{done}} / {{total}}",
+    "outcomes": "Resultaten",
+    "summary": "{{passed}} geslaagd, {{failed}} mislukt, {{skipped}} overgeslagen",
+    "DELIVERY_FAILED": "Bezorging mislukt",
+    "LEASE_EXPIRED": "Geen reactie van de uitvoerder",
+    "SYNC_FAILED": "Synchronisatie mislukt",
+    "noMatches": "Geen taken met deze filters",
+    "empty": "Nog geen achtergrondtaken",
+    "error": "Laden van achtergrondtaken mislukt.",
+    "stale": "Bijwerken mislukt. Vernieuw voor de nieuwste taken.",
+    "retryFailed": "Opnieuw proberen mislukt. Controleer de huidige status.",
+    "close": "Sluiten",
+    "retry": "Opnieuw bezorgen",
+    "preview": "Voorbeeld openen",
+    "types": {
+      "send-notification": "Melding",
+      "user-sync-preview": "Proefcontrole gebruikers",
+      "nightly-user-sync": "Nachtelijke synchronisatie"
     }
   }
 }

@@ -48,6 +48,6 @@ describe('kinds and actions', () => {
     ];
     const missing = paths.filter((path) => typeof labelAt(labels, path) !== 'string');
     expect(missing).toEqual([]);
-    expect(ALL_KINDS).toHaveLength(25);
+    expect(ALL_KINDS).toHaveLength(26);
   });
 });

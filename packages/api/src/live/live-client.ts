@@ -1,11 +1,12 @@
 import { io } from 'socket.io-client';
-import type { TerminalPaymentResponse, TransactionResponse } from '../generated/types.gen';
+import type { TaskResponse, TerminalPaymentResponse, TransactionResponse } from '../generated/types.gen';
 
 export type PosRoom = `pos:${number}:transactions`;
 export type TerminalPaymentRoom = `terminal_payment:${number}:updates`;
-export type LiveRoom = PosRoom | TerminalPaymentRoom;
+export type LiveRoom = 'tasks:all' | PosRoom | TerminalPaymentRoom;
 
 export interface LiveEvents {
+  'task:updated': TaskResponse;
   'transaction:created': TransactionResponse;
   'transaction:updated': TransactionResponse;
   'transaction:deleted': {
@@ -46,6 +47,7 @@ export const connectLiveSocket: LiveSocketFactory = (token) =>
 const ACK_TIMEOUT_MS = 5_000;
 const RETRY_MS = 10_000;
 const EVENTS = [
+  'task:updated',
   'transaction:created',
   'transaction:updated',
   'transaction:deleted',
@@ -54,6 +56,7 @@ const EVENTS = [
 const NOT_JOINED: LiveRoomState = { status: 'joining', joins: 0 };
 
 function roomFor<E extends keyof LiveEvents>(event: E, payload: LiveEvents[E]): LiveRoom {
+  if (event === 'task:updated') return 'tasks:all';
   if (event === 'terminal_payment:updated') {
     return `terminal_payment:${(payload as TerminalPaymentResponse).id}:updates`;
   }

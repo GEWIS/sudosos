@@ -70,7 +70,8 @@
     "USER_EXPIRY": "Account expiry",
     "STRIPE": "Stripe",
     "PAYMENT_LINK": "Public payment link",
-    "PASSWORD_RESET_REQUEST": "Password reset request"
+    "PASSWORD_RESET_REQUEST": "Password reset request",
+    "TASK_QUEUE": "Background tasks"
   },
   "kinds": {
     "Invoice": "Invoice",
@@ -97,7 +98,8 @@
     "ServerSetting": "Server setting",
     "Banner": "Banner",
     "TerminalPayment": "Terminal payment",
-    "StripeDeposit": "Stripe deposit"
+    "StripeDeposit": "Stripe deposit",
+    "Task": "Task"
   },
   "events": {
     "invoice": {
@@ -233,6 +235,15 @@
       "cancel": "Deposit cancelled",
       "settle": "Deposit credited",
       "settle_failed": "Payment received but not booked"
+    },
+    "task": {
+      "enqueue": "Queued a task",
+      "claim": "Started an attempt",
+      "renew": "Renewed a task lease",
+      "complete": "Completed a task",
+      "fail": "Task attempt failed",
+      "retry": "Retried a task",
+      "expire": "Removed expired preview results"
     }
   },
   "changes": {

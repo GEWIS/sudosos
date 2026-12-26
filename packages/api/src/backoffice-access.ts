@@ -131,11 +131,16 @@ export function canPreviewUserSync(can: CanCheck): boolean {
   return can('update', 'all', 'User', '*');
 }
 
+export function canOpenTasks(can: CanCheck): boolean {
+  return can('get', 'all', 'Task', '*');
+}
+
 export function canOpenOperations(can: CanCheck): boolean {
   return (
     can('get', 'all', 'Banner', '*') ||
     canOpenServerSettings(can) ||
-    canPreviewUserSync(can)
+    canPreviewUserSync(can) ||
+    canOpenTasks(can)
   );
 }
 

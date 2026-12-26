@@ -8,6 +8,7 @@ export type RbacAction =
   | 'override'
   | 'notify'
   | 'approve'
+  | 'retry'
   | 'cancel';
 export type RbacRelation = 'own' | 'organ' | 'all';
 
