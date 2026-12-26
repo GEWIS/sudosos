@@ -249,20 +249,7 @@
     "passwordTitle": "Lokaal wachtwoord instellen",
     "passwordField": "Nieuw wachtwoord",
     "passwordSaved": "Lokaal wachtwoord bijgewerkt.",
-    "passwordError": "Kan lokaal wachtwoord niet bijwerken.",
-    "apiKeyLabel": "API-sleutel",
-    "apiKeyGenerate": "Nieuwe API-sleutel genereren",
-    "apiKeyRevoke": "API-sleutel intrekken",
-    "apiKeyConfirmTitle": "Nieuwe API-sleutel genereren?",
-    "apiKeyConfirmBody": "Dit vervangt een eventuele bestaande API-sleutel direct. De nieuwe sleutel wordt maar een keer getoond.",
-    "apiKeyGeneratedTitle": "Nieuwe API-sleutel gegenereerd",
-    "apiKeyGeneratedBody": "Kopieer deze sleutel nu. Je kunt hem na het sluiten van dit venster niet meer bekijken.",
-    "apiKeyCopy": "Sleutel kopieren",
-    "apiKeyCopied": "Gekopieerd",
-    "apiKeyRevokeConfirmTitle": "API-sleutel intrekken?",
-    "apiKeyRevokeConfirmBody": "Elke integratie die deze API-sleutel gebruikt verliest direct toegang.",
-    "apiKeyRevoked": "API-sleutel ingetrokken.",
-    "apiKeyError": "Kan API-sleutel niet bijwerken."
+    "passwordError": "Kan lokaal wachtwoord niet bijwerken."
   },
   "invoicing": {
     "title": "Factuurgegevens",

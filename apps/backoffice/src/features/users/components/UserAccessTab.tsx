@@ -1,9 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   canOpenAccessControl,
-  useGenerateUserApiKey,
   useLinkUserNfc,
-  useRevokeUserApiKey,
   useSession,
   useSetUserLocalPassword,
   useSetUserPin,
@@ -24,10 +22,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  ConfirmDialog,
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -36,7 +32,7 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Ban, Check, Copy, Unlink } from 'lucide-react';
+import { ArrowUpRight, Unlink } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -67,8 +63,7 @@ export function canAccessUserAccessTab(
       (canCheck('update', relation, 'Authenticator', 'pin') ||
         canCheck('update', relation, 'Authenticator', 'nfcCode') ||
         canCheck('delete', relation, 'Authenticator', 'nfcCode') ||
-        (isLocalUserType(user.type) && canCheck('update', relation, 'Authenticator', 'password')) ||
-        canCheck('update', relation, 'Authenticator', 'key')))
+        (isLocalUserType(user.type) && canCheck('update', relation, 'Authenticator', 'password'))))
   );
 }
 
@@ -375,161 +370,6 @@ function SetLocalPasswordDialog({
   );
 }
 
-function GenerateApiKeyDialog({
-  open,
-  onOpenChange,
-  userId,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  userId: number;
-}) {
-  const { t } = useTranslation();
-  const mutation = useGenerateUserApiKey(userId);
-  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  function close() {
-    setGeneratedKey(null);
-    setCopied(false);
-    mutation.reset();
-    onOpenChange(false);
-  }
-
-  async function handleGenerate() {
-    try {
-      const response = await mutation.mutateAsync({ path: { id: userId } });
-      setGeneratedKey(response.key);
-      setCopied(false);
-    } catch {
-      return;
-    }
-  }
-
-  async function handleCopy() {
-    if (!generatedKey) return;
-    try {
-      await navigator.clipboard?.writeText(generatedKey);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  return (
-    <Dialog
-      busy={mutation.isPending}
-      onOpenChange={(next) => {
-        if (!next) close();
-        else onOpenChange(true);
-      }}
-      open={open}
-    >
-      <DialogContent closeLabel={t('users.actions.close')}>
-        {generatedKey === null ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>{t('users.access.apiKeyConfirmTitle')}</DialogTitle>
-              <DialogDescription>{t('users.access.apiKeyConfirmBody')}</DialogDescription>
-            </DialogHeader>
-            {mutation.isError ? (
-              <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
-            ) : null}
-            <DialogFooter>
-              <Button disabled={mutation.isPending} onClick={close} variant="outline">
-                {t('users.actions.cancel')}
-              </Button>
-              <Button disabled={mutation.isPending} onClick={() => void handleGenerate()}>
-                {mutation.isPending ? t('users.actions.saving') : t('users.access.apiKeyGenerate')}
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>{t('users.access.apiKeyGeneratedTitle')}</DialogTitle>
-              <DialogDescription>{t('users.access.apiKeyGeneratedBody')}</DialogDescription>
-            </DialogHeader>
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label={t('users.access.apiKeyLabel')}
-                className="font-mono text-xs"
-                readOnly
-                value={generatedKey}
-              />
-              <Button onClick={() => void handleCopy()} variant="outline">
-                {copied ? (
-                  <>
-                    <Check aria-hidden="true" className="size-4" />
-                    {t('users.access.apiKeyCopied')}
-                  </>
-                ) : (
-                  <>
-                    <Copy aria-hidden="true" className="size-4" />
-                    {t('users.access.apiKeyCopy')}
-                  </>
-                )}
-              </Button>
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function RevokeApiKeyDialog({
-  open,
-  onOpenChange,
-  userId,
-  onRevoked,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  userId: number;
-  onRevoked: () => void;
-}) {
-  const { t } = useTranslation();
-  const mutation = useRevokeUserApiKey(userId);
-
-  function close() {
-    mutation.reset();
-    onOpenChange(false);
-  }
-
-  async function handleRevoke() {
-    try {
-      await mutation.mutateAsync({ path: { id: userId } });
-      onOpenChange(false);
-      onRevoked();
-    } catch {
-      return;
-    }
-  }
-
-  return (
-    <ConfirmDialog
-      busy={mutation.isPending}
-      cancelLabel={t('users.actions.cancel')}
-      closeLabel={t('users.actions.close')}
-      confirmLabel={t('users.access.apiKeyRevoke')}
-      description={t('users.access.apiKeyRevokeConfirmBody')}
-      onConfirm={() => void handleRevoke()}
-      onOpenChange={(next) => {
-        if (!next) close();
-        else onOpenChange(true);
-      }}
-      open={open}
-      pendingLabel={t('users.actions.saving')}
-      title={t('users.access.apiKeyRevokeConfirmTitle')}
-    >
-      {mutation.isError ? (
-        <Alert variant="destructive">{t('users.access.apiKeyError')}</Alert>
-      ) : null}
-    </ConfirmDialog>
-  );
-}
-
 export function UserAccessTab({ user, relation }: UserAccessTabProps) {
   const { t, i18n } = useTranslation();
   const { can } = useSession();
@@ -542,9 +382,7 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
   const canUnlinkNfc = !isDeleted && can('delete', relation, 'Authenticator', 'nfcCode');
   const canSetLocalPassword =
     !isDeleted && isLocalUserType(user.type) && can('update', relation, 'Authenticator', 'password');
-  const canManageApiKey = !isDeleted && can('update', relation, 'Authenticator', 'key');
-  const canShowCredentials =
-    canSetPin || canLinkNfc || canUnlinkNfc || canSetLocalPassword || canManageApiKey;
+  const canShowCredentials = canSetPin || canLinkNfc || canUnlinkNfc || canSetLocalPassword;
 
   const tosQuery = useUserTos(user.id, canReadTos);
   const rolesQuery = useUserRoles(user.id, canReadRoles);
@@ -553,13 +391,10 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [nfcDialogOpen, setNfcDialogOpen] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
-  const [generateKeyDialogOpen, setGenerateKeyDialogOpen] = useState(false);
-  const [revokeKeyDialogOpen, setRevokeKeyDialogOpen] = useState(false);
 
   const [pinFeedback, setPinFeedback] = useState<InlineFeedback | null>(null);
   const [nfcFeedback, setNfcFeedback] = useState<InlineFeedback | null>(null);
   const [passwordFeedback, setPasswordFeedback] = useState<InlineFeedback | null>(null);
-  const [apiKeyFeedback, setApiKeyFeedback] = useState<InlineFeedback | null>(null);
 
   async function handleUnlinkNfc() {
     setNfcFeedback(null);
@@ -869,44 +704,6 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
                   </div>
                 </div>
               ) : null}
-
-              {canManageApiKey ? (
-                <div className="flex flex-col gap-2">
-                  <p className="text-sm font-medium text-foreground">
-                    {t('users.access.apiKeyLabel')}
-                  </p>
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        onClick={() => {
-                          setApiKeyFeedback(null);
-                          setGenerateKeyDialogOpen(true);
-                        }}
-                        size="sm"
-                        variant="outline"
-                      >
-                        {t('users.access.apiKeyGenerate')}
-                      </Button>
-                      <Button
-                        onClick={() => {
-                          setApiKeyFeedback(null);
-                          setRevokeKeyDialogOpen(true);
-                        }}
-                        size="sm"
-                        variant="outline"
-                      >
-                        <Ban aria-hidden="true" className="size-4 text-destructive" />
-                        {t('users.access.apiKeyRevoke')}
-                      </Button>
-                    </div>
-                    {apiKeyFeedback ? (
-                      <Alert className="py-2 text-xs" variant={apiKeyFeedback.tone}>
-                        {apiKeyFeedback.message}
-                      </Alert>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -939,24 +736,6 @@ export function UserAccessTab({ user, relation }: UserAccessTabProps) {
           open={passwordDialogOpen}
           userId={user.id}
         />
-      ) : null}
-
-      {canManageApiKey ? (
-        <>
-          <GenerateApiKeyDialog
-            onOpenChange={setGenerateKeyDialogOpen}
-            open={generateKeyDialogOpen}
-            userId={user.id}
-          />
-          <RevokeApiKeyDialog
-            onOpenChange={setRevokeKeyDialogOpen}
-            onRevoked={() =>
-              setApiKeyFeedback({ tone: 'success', message: t('users.access.apiKeyRevoked') })
-            }
-            open={revokeKeyDialogOpen}
-            userId={user.id}
-          />
-        </>
       ) : null}
     </div>
   );

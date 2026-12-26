@@ -124,20 +124,6 @@ vi.mock('@sudosos/api', async (original) => ({
     error: null,
     reset: vi.fn(),
   }),
-  useGenerateUserApiKey: () => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-    reset: vi.fn(),
-  }),
-  useRevokeUserApiKey: () => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-    reset: vi.fn(),
-  }),
 }));
 
 vi.mock('@tanstack/react-router', async (original) => ({

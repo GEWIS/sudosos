@@ -371,18 +371,6 @@ export class BackofficeUsersDriver extends BackofficeDriver {
     return this.dialog('Set local password');
   }
 
-  public apiKeyConfirmDialog(): Locator {
-    return this.dialog('Generate a new API key?');
-  }
-
-  public apiKeyGeneratedDialog(): Locator {
-    return this.dialog('New API key generated');
-  }
-
-  public apiKeyRevokeDialog(): Locator {
-    return this.dialog('Revoke API key?');
-  }
-
   public waitForApiResponse(
     method: string,
     path: string | RegExp,

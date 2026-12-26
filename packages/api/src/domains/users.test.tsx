@@ -18,22 +18,18 @@ import { userBalanceOptions, useUserBalance } from './balance';
 import {
   createUserOptions,
   deleteUserOptions,
-  generateUserApiKeyOptions,
   linkUserNfcOptions,
   organMembersOptions,
   patchUserTypeOptions,
-  revokeUserApiKeyOptions,
   setUserLocalPasswordOptions,
   setUserPinOptions,
   unlinkUserNfcOptions,
   updateUserOptions,
   useCreateUser,
   useDeleteUser,
-  useGenerateUserApiKey,
   useLinkUserNfc,
   useOrganMembers,
   usePatchUserType,
-  useRevokeUserApiKey,
   userDetailOptions,
   userRolesOptions,
   USERS_PAGE_SIZE,
@@ -268,8 +264,6 @@ describe('users domain mutation option invalidations', () => {
       linkUserNfcOptions,
       unlinkUserNfcOptions,
       setUserLocalPasswordOptions,
-      generateUserApiKeyOptions,
-      revokeUserApiKeyOptions,
     ];
     for (const factory of factories) {
       const { client, keys } = seedClient();
@@ -415,9 +409,6 @@ describe('users, balance, and ledger React hooks', () => {
   it('executes every user mutation hook against its expected endpoint and invalidates affected keys', async () => {
     const { calls } = makeFetchRecorder((request) => {
       const url = new URL(request.url);
-      if (request.method === 'POST' && url.pathname === '/users/7/authenticators/key') {
-        return Response.json({ key: 'secret-api-key' });
-      }
       if (request.method === 'DELETE' || url.pathname === '/users/7/fines/waive') {
         return new Response(null, { status: 204 });
       }
@@ -438,8 +429,6 @@ describe('users, balance, and ledger React hooks', () => {
       linkUserNfc: ReturnType<typeof useLinkUserNfc>;
       unlinkUserNfc: ReturnType<typeof useUnlinkUserNfc>;
       setUserLocalPassword: ReturnType<typeof useSetUserLocalPassword>;
-      generateUserApiKey: ReturnType<typeof useGenerateUserApiKey>;
-      revokeUserApiKey: ReturnType<typeof useRevokeUserApiKey>;
     };
 
     function Probe() {
@@ -453,8 +442,6 @@ describe('users, balance, and ledger React hooks', () => {
         linkUserNfc: useLinkUserNfc(7),
         unlinkUserNfc: useUnlinkUserNfc(7),
         setUserLocalPassword: useSetUserLocalPassword(7),
-        generateUserApiKey: useGenerateUserApiKey(7),
-        revokeUserApiKey: useRevokeUserApiKey(7),
       };
       return null;
     }
@@ -549,20 +536,6 @@ describe('users, balance, and ledger React hooks', () => {
     });
     expect(client.getQueryState(userKey)?.isInvalidated).toBe(true);
 
-    resetCache();
-    let keyResponse: { key: string } | undefined;
-    await act(async () => {
-      keyResponse = await hooks.generateUserApiKey.mutateAsync({ path: { id: 7 } });
-    });
-    expect(keyResponse).toEqual({ key: 'secret-api-key' });
-    expect(client.getQueryState(userKey)?.isInvalidated).toBe(true);
-
-    resetCache();
-    await act(async () => {
-      await hooks.revokeUserApiKey.mutateAsync({ path: { id: 7 } });
-    });
-    expect(client.getQueryState(userKey)?.isInvalidated).toBe(true);
-
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       'POST /users',
       'PATCH /users/7',
@@ -573,8 +546,6 @@ describe('users, balance, and ledger React hooks', () => {
       'PUT /users/7/authenticators/nfc',
       'DELETE /users/7/authenticators/nfc',
       'PUT /users/7/authenticators/local',
-      'POST /users/7/authenticators/key',
-      'DELETE /users/7/authenticators/key',
     ]);
   });
 });
