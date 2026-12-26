@@ -28,6 +28,16 @@
     "contactLocal": "Wrong details, or extend your account?",
     "contactOther": "Wrong details?"
   },
+  "email": {
+    "description": "For signing in, receipts and reminders",
+    "changeEmail": "Change email",
+    "newEmail": "New email",
+    "invalid": "Enter a valid email address.",
+    "tooLong": "Use at most 64 characters.",
+    "taken": "This email address is already in use by another account.",
+    "cancel": "Cancel",
+    "changed": "Your email has changed. Sign in with {{email}} from now on."
+  },
   "till": {
     "title": "Paying at the till",
     "memberNumber": "Member number",
@@ -70,6 +80,7 @@
     "parts": {
       "pin": "PIN",
       "password": "password",
+      "email": "email",
       "card": "NFC card"
     },
     "pinDescription": "The 4 digits you type at the till.",

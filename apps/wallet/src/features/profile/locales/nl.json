@@ -28,6 +28,16 @@
     "contactLocal": "Klopt er iets niet, of je account verlengen?",
     "contactOther": "Klopt er iets niet?"
   },
+  "email": {
+    "description": "Voor inloggen, bonnen en herinneringen",
+    "changeEmail": "E-mailadres wijzigen",
+    "newEmail": "Nieuw e-mailadres",
+    "invalid": "Vul een geldig e-mailadres in.",
+    "tooLong": "Gebruik maximaal 64 tekens.",
+    "taken": "Dit e-mailadres is al in gebruik bij een ander account.",
+    "cancel": "Annuleren",
+    "changed": "Je e-mailadres is gewijzigd. Log voortaan in met {{email}}."
+  },
   "till": {
     "title": "Betalen aan de kassa",
     "memberNumber": "Lidnummer",
@@ -70,6 +80,7 @@
     "parts": {
       "pin": "pincode",
       "password": "wachtwoord",
+      "email": "e-mailadres",
       "card": "NFC-pas"
     },
     "pinDescription": "De 4 cijfers die je aan de kassa typt.",

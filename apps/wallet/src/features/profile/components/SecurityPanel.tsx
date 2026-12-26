@@ -2,8 +2,10 @@ import { Alert } from '@sudosos/ui';
 import { ChevronRight } from 'lucide-react';
 import { useId, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { EmailControl } from '../hooks/useEmailChange';
 import type { PasswordControl } from '../hooks/usePasswordChange';
 import type { PinControl, TillNotice, UnlinkControl } from '../hooks/useTillActions';
+import { ChangeEmailDialog } from './ChangeEmailDialog';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { ChangePinDialog } from './ChangePinDialog';
 import { TillNoticeAlert } from './TillCard';
@@ -14,8 +16,10 @@ export interface SecurityPanelProps {
   pin: PinControl | null;
   unlink: UnlinkControl | null;
   password: PasswordControl | null;
+  email: EmailControl | null;
   notice: TillNotice | null;
   passwordChanged: boolean;
+  emailChangedTo: string | null;
 }
 
 function SecurityActionButton({
@@ -45,7 +49,16 @@ function SecurityActionButton({
   );
 }
 
-export function SecurityPanel({ loading, pin, unlink, password, notice, passwordChanged }: SecurityPanelProps) {
+export function SecurityPanel({
+  loading,
+  pin,
+  unlink,
+  password,
+  email,
+  notice,
+  passwordChanged,
+  emailChangedTo,
+}: SecurityPanelProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
     <div className="grid gap-4">
@@ -72,6 +85,17 @@ export function SecurityPanel({ loading, pin, unlink, password, notice, password
             }
           />
         ) : null}
+        {email ? (
+          <ChangeEmailDialog
+            {...email}
+            trigger={
+              <SecurityActionButton
+                description={t('email.description')}
+                name={t('email.changeEmail')}
+              />
+            }
+          />
+        ) : null}
         {unlink ? (
           <UnlinkCardButton
             {...unlink}
@@ -89,6 +113,9 @@ export function SecurityPanel({ loading, pin, unlink, password, notice, password
           {notice ? <TillNoticeAlert notice={notice} /> : null}
           {passwordChanged ? (
             <Alert role="none" variant="success">{t('password.passwordChanged')}</Alert>
+          ) : null}
+          {emailChangedTo ? (
+            <Alert role="none" variant="success">{t('email.changed', { email: emailChangedTo })}</Alert>
           ) : null}
         </div>
       )}

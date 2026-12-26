@@ -9,9 +9,11 @@ import { SecurityPanel, type SecurityPanelProps } from './SecurityPanel';
 const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
 const onPinOpenChange = fn();
 const onPasswordOpenChange = fn();
+const onEmailOpenChange = fn();
 const onUnlinkOpenChange = fn();
 const onPinSubmit = fn();
 const onPasswordSubmit = fn();
+const onEmailSubmit = fn();
 const onUnlinkConfirm = fn();
 
 const pin = {
@@ -28,6 +30,13 @@ const password = {
   failed: false,
   onSubmit: onPasswordSubmit,
 };
+const email = {
+  open: false,
+  onOpenChange: onEmailOpenChange,
+  pending: false,
+  problem: null,
+  onSubmit: onEmailSubmit,
+};
 const unlink = {
   open: false,
   onOpenChange: onUnlinkOpenChange,
@@ -41,10 +50,12 @@ const member: SecurityPanelProps = {
   pin,
   unlink,
   password: null,
+  email: null,
   notice: null,
   passwordChanged: false,
+  emailChangedTo: null,
 };
-const local: SecurityPanelProps = { ...member, password };
+const local: SecurityPanelProps = { ...member, password, email };
 
 const meta: Meta<typeof SecurityPanel> = {
   title: 'Wallet/Profile/SecurityPanel',
@@ -62,6 +73,7 @@ const meta: Meta<typeof SecurityPanel> = {
   beforeEach: async () => {
     onPinOpenChange.mockClear();
     onPasswordOpenChange.mockClear();
+    onEmailOpenChange.mockClear();
     onUnlinkOpenChange.mockClear();
     await i18n.changeLanguage('en');
   },
@@ -87,7 +99,7 @@ export const MemberActions: Story = {
 };
 
 export const LocalActions: Story = {
-  name: 'Local account: PIN, password and card actions',
+  name: 'Local account: PIN, password, email and card actions',
   args: local,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -95,9 +107,14 @@ export const LocalActions: Story = {
     await expect(canvas.getByRole('button', { name: 'Change password' })).toHaveAccessibleDescription(
       'For signing in with your email',
     );
+    await expect(canvas.getByRole('button', { name: 'Change email' })).toHaveAccessibleDescription(
+      'For signing in, receipts and reminders',
+    );
     await expect(canvas.getByRole('button', { name: 'Unlink card' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Change password' }));
     await expect(onPasswordOpenChange).toHaveBeenCalledWith(true);
+    await userEvent.click(canvas.getByRole('button', { name: 'Change email' }));
+    await expect(onEmailOpenChange).toHaveBeenCalledWith(true);
   },
 };
 
@@ -154,6 +171,16 @@ export const PasswordChanged: Story = {
   },
 };
 
+export const EmailChanged: Story = {
+  name: 'Notice: email changed',
+  args: { ...local, emailChangedTo: 'new@sudosos.test' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Your email has changed. Sign in with new@sudosos.test from now on.',
+    );
+  },
+};
+
 export const Dutch: Story = {
   name: 'Local account in Dutch',
   args: local,
@@ -163,6 +190,7 @@ export const Dutch: Story = {
       const canvas = within(canvasElement);
       await expect(await canvas.findByRole('button', { name: 'Pincode wijzigen' })).toBeVisible();
       await expect(canvas.getByRole('button', { name: 'Wachtwoord wijzigen' })).toBeVisible();
+      await expect(canvas.getByRole('button', { name: 'E-mailadres wijzigen' })).toBeVisible();
       await expect(canvas.getByRole('button', { name: 'Pas ontkoppelen' })).toBeVisible();
     } finally {
       await i18n.changeLanguage('en');
