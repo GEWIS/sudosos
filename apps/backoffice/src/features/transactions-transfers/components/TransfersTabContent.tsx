@@ -413,7 +413,15 @@ export function TransfersTabContent({
       </Card>
 
       <TableCard
-        columnClassNames={{ amount: 'text-right' }}
+        columnClassNames={{
+          date: 'px-2',
+          number: 'px-2',
+          category: 'px-2',
+          from: 'px-2',
+          to: 'px-2',
+          description: 'px-2',
+          amount: 'px-2 text-right',
+        }}
         columns={columns}
         data-testid="transfers-table-card"
         empty={{

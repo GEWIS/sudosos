@@ -53,7 +53,7 @@ const COLUMN_CLASS_NAMES = {
   owner: WIDE_ONLY,
   visibility: WIDE_ONLY,
   updated: `${WIDE_ONLY} text-right`,
-  actions: 'w-px pl-0',
+  actions: 'w-px pl-0 max-sm:py-1',
 };
 
 export function ContainersTabContent({
@@ -181,7 +181,7 @@ export function ContainersTabContent({
               aria-label={t('catalog.containers.productsCard.addTitle', {
                 name: row.original.name,
               })}
-              className="size-8 shrink-0 px-0"
+              className="size-11 shrink-0 px-0 sm:size-8"
               onClick={() => onAddProducts(row.original)}
               size="sm"
               title={t('catalog.containers.productsCard.addLabel')}

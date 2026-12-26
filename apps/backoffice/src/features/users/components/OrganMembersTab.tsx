@@ -73,7 +73,10 @@ export function OrganMembersTab({
         id: 'email',
         header: t('users.table.email'),
         cell: ({ row }) => (
-          <span className="block max-w-56 truncate text-muted-foreground">
+          <span
+            className="block max-w-56 truncate text-muted-foreground"
+            title={row.original.email || undefined}
+          >
             {row.original.email ?? ''}
           </span>
         ),
