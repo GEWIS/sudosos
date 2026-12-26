@@ -13,6 +13,14 @@ In practice, this means:
 - the seller of a sub-transaction is a `User` (often an organ)
 - invoice recipients are `User`s as well (including dedicated invoice users)
 
+Local accounts (`LOCAL_USER` and `LOCAL_ADMIN`) sign in with their email address, and a `LOCAL_USER` can also request a password reset through it. These rules therefore apply to that address, but not to the address of a member:
+
+- no other local account can use it (`409 EMAIL_ALREADY_IN_USE`)
+- users who change their own address send their current password along, if they have one (`403 CURRENT_PASSWORD_REQUIRED` or `INVALID_CURRENT_PASSWORD`)
+- a change cancels open password reset links and is reported to the old address
+
+Capitals do not count: changing only those is not a change of address.
+
 ## Money representation (Dinero)
 
 Amounts are handled as integers via Dinero (no floating-point money). When you see fields like `amountInclVat` or `priceInclVat`, they are integer amounts including VAT.

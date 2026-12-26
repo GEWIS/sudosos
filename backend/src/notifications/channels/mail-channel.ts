@@ -26,6 +26,7 @@ import MailMessage, { Language } from '../../mailer/mail-message';
 import UserSettingsStore from '../../user-settings/user-settings-store';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 import {
+  ChangedEmailTemplate,
   ChangedPinTemplate,
   HelloWorldTemplate,
   InactiveAdministrativeCostNotificationTemplate,
@@ -58,6 +59,7 @@ export class EmailChannel extends NotificationChannel<
   MailMessage<EmailTemplate<any>>
 > {
   readonly templates = {
+    ChangedEmail: ChangedEmailTemplate,
     ChangedPin: ChangedPinTemplate,
     HelloWorld: HelloWorldTemplate,
     InactiveAdministrativeCostNotification: InactiveAdministrativeCostNotificationTemplate,

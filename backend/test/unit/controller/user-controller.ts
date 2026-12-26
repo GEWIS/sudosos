@@ -108,7 +108,11 @@ import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
 import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
+import ResetToken from '../../../src/entity/authenticator/reset-token';
 import AuthenticationService from '../../../src/service/authentication-service';
+import Task from '../../../src/entity/task';
+import TaskRunner from '../../../src/workers/task-runner';
+import { sendMail } from '../../root-hooks';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Permission from '../../../src/entity/rbac/permission';
 import Wrapped from '../../../src/entity/wrapped';
@@ -1230,6 +1234,137 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ email: first.email.toUpperCase() });
       expect(unchanged.status).to.equal(200);
+    });
+    describe('changing the email of a local account', () => {
+      const currentPassword = 'Curr3ntPassword!@';
+
+      async function withLocalUser(
+        fields: Partial<User>, fn: (user: User, token: string) => Promise<void>, password: string | undefined = currentPassword,
+      ) {
+        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+          Object.assign(user, { type: UserType.LOCAL_USER, ...fields });
+          await user.save();
+          if (password) {
+            await new AuthenticationService().setUserAuthenticationHash(user, password, LocalAuthenticator, ctx.users[0]);
+          }
+          await Task.clear();
+          await fn(user, await signTokenFor(user, ctx.tokenHandler));
+        });
+      }
+
+      const patch = (user: User, token: string, body: object) => request(ctx.app)
+        .patch(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+
+      const storedEmail = async (user: User) => (await User.findOneByOrFail({ id: user.id })).email;
+
+      it('should change the email with the current password and mail only the old address', async () => {
+        await withLocalUser({ email: 'old-address@example.test' }, async (user, token) => {
+          const res = await patch(user, token, { email: 'new-address@example.test', currentPassword });
+          expect(res.status).to.equal(200);
+          expect(res.body.email).to.equal('new-address@example.test');
+          expect(res.body).to.not.have.property('currentPassword');
+          expect(await storedEmail(user)).to.equal('new-address@example.test');
+
+          expect(await Task.count()).to.equal(1);
+          await new TaskRunner().runOne();
+          expect(sendMail).to.have.been.calledOnce;
+          const [mail] = sendMail.firstCall.args;
+          expect(mail.to).to.equal('old-address@example.test');
+          expect(mail.subject).to.equal('Your email address has changed');
+          expect(`${mail.text}${mail.html}`).to.not.include('new-address@example.test');
+          expect(await NotificationLog.countBy({ user: { id: user.id }, type: NotificationTypes.ChangedEmail })).to.equal(1);
+
+          const entry = await AuditLogEntry.findOneOrFail({
+            where: { action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: String(user.id) },
+            order: { id: 'DESC' },
+          });
+          expect(entry.changes).to.deep.equal({ email: { changed: true } });
+        });
+      });
+
+      it('should give HTTP 403 and change nothing without the correct current password', async () => {
+        await withLocalUser({ email: 'guarded@example.test' }, async (user, token) => {
+          for (const [body, code] of [
+            [{}, 'CURRENT_PASSWORD_REQUIRED'],
+            [{ currentPassword: '' }, 'CURRENT_PASSWORD_REQUIRED'],
+            [{ currentPassword: 'Wr0ngPassword!@' }, 'INVALID_CURRENT_PASSWORD'],
+          ] as const) {
+            const res = await patch(user, token, { email: 'attacker@example.test', ...body });
+            expect(res.status).to.equal(403);
+            expect(res.body.code).to.equal(code);
+            expect(ctx.specification.validateModel('UpdateLocalErrorResponse', res.body, false, true).valid).to.be.true;
+          }
+          expect(await storedEmail(user)).to.equal('guarded@example.test');
+          expect(await Task.count()).to.equal(0);
+        });
+      });
+
+      it('should not let the current password unlock fields the user may not change', async () => {
+        await withLocalUser({}, async (user, token) => {
+          expect((await patch(user, token, { firstName: 'Mallory', currentPassword })).status).to.equal(403);
+        });
+      });
+
+      it('should ask a local admin for their own password, but not for that of another user', async () => {
+        await withLocalUser({ type: UserType.LOCAL_ADMIN, email: 'own-admin@example.test' }, async (admin) => {
+          const role = await Role.findOneByOrFail({ name: 'Super admin' });
+          await AssignedRole.save({ userId: admin.id, roleId: role.id } as AssignedRole);
+          const token = await signTokenFor(admin, ctx.tokenHandler);
+          const res = await patch(admin, token, { email: 'own-admin-new@example.test' });
+          expect(res.status).to.equal(403);
+          expect(res.body.code).to.equal('CURRENT_PASSWORD_REQUIRED');
+        });
+        await withLocalUser({ email: 'by-admin@example.test' }, async (user) => {
+          expect((await patch(user, ctx.adminToken, { email: 'by-admin-new@example.test' })).status).to.equal(200);
+          await new TaskRunner().runOne();
+          expect(sendMail.firstCall.args[0].to).to.equal('by-admin@example.test');
+        });
+      });
+
+      it('should not ask for a password that is not set, or when the email stays the same', async () => {
+        await withLocalUser({ email: 'no-password@example.test' }, async (user, token) => {
+          expect((await patch(user, token, { email: 'no-password-new@example.test' })).status).to.equal(200);
+        }, '');
+        await withLocalUser({ email: 'same@example.test' }, async (user, token) => {
+          expect((await patch(user, token, { email: 'same@example.test' })).status).to.equal(200);
+          expect(await Task.count()).to.equal(0);
+        });
+      });
+
+      it('should cancel the password reset links of the old address', async () => {
+        await withLocalUser({ email: 'reset-old@example.test' }, async (user, token) => {
+          const service = new AuthenticationService();
+          const { password: resetSecret } = await service.createResetToken(user);
+          const isValid = async (accountMail: string) => await service.isResetTokenRequestValid({
+            accountMail, token: resetSecret, password: 'N3wPassword!@',
+          }) !== undefined;
+          expect(await isValid('reset-old@example.test')).to.be.true;
+
+          expect((await patch(user, token, { email: 'reset-new@example.test', currentPassword })).status).to.equal(200);
+          expect(await isValid('reset-new@example.test')).to.be.false;
+          expect(await ResetToken.countBy({ userId: user.id })).to.equal(0);
+        });
+      });
+
+      it('should treat a change of capitals as the same address', async () => {
+        await withLocalUser({ email: 'Capitals@example.test' }, async (user, token) => {
+          await new AuthenticationService().createResetToken(user);
+          const res = await patch(user, token, { email: 'capitals@example.test' });
+          expect(res.status).to.equal(200);
+          expect(await storedEmail(user)).to.equal('capitals@example.test');
+          expect(await Task.count()).to.equal(0);
+          expect(await ResetToken.countBy({ userId: user.id })).to.equal(1);
+        });
+      });
+
+      it('should not mail a member whose email changes', async () => {
+        await withLocalUser({ type: UserType.MEMBER, email: 'member@example.test' }, async (user) => {
+          expect((await patch(user, ctx.adminToken, { email: 'member-new@example.test' })).status).to.equal(200);
+          expect(await Task.count()).to.equal(0);
+        }, '');
+      });
     });
     it('should return 403 when user tries to update own firstName (only admins can)', async () => {
       const res = await request(ctx.app)

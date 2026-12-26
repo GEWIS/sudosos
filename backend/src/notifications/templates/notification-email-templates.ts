@@ -18,6 +18,7 @@
  *  @license
  */
 import {
+  ChangedEmailOptions,
   ChangedPinOptions,
   HelloWorldOptions,
   InactiveAdministrativeCostNotificationOptions,
@@ -40,6 +41,7 @@ import {
 } from '../notification-options';
 import UserWillGetFined from '../../mailer/messages/user-will-get-fined';
 import { EmailTemplate } from '../notification-types';
+import ChangedEmail from '../../mailer/messages/changed-email';
 import ChangedPin from '../../mailer/messages/changed-pin';
 import HelloWorld from '../../mailer/messages/hello-world';
 import MembershipExpiryNotification from '../../mailer/messages/membership-expiry-notification';
@@ -58,6 +60,10 @@ import UserAccountExpired from '../../mailer/messages/user-account-expired';
 import PaymentRequestCreated from '../../mailer/messages/payment-request-created';
 import PayoutRequestApproved from '../../mailer/messages/payout-request-approved';
 import PayoutRequestDenied from '../../mailer/messages/payout-request-denied';
+
+export const ChangedEmailTemplate = new EmailTemplate(
+  (params: ChangedEmailOptions) => new ChangedEmail(params),
+);
 
 export const ChangedPinTemplate = new EmailTemplate(
   (params: ChangedPinOptions) => new ChangedPin(params),
