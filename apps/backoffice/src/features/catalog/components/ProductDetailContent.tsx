@@ -19,7 +19,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  EmptyState,
   FormField,
   Input,
   Label,
@@ -32,8 +31,8 @@ import {
   formatMoney,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { CheckCircle2 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { CheckCircle2, Trash2 } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
@@ -41,6 +40,14 @@ import {
   useBackofficeBreadcrumbTrail,
 } from '../../../layouts/BackofficeBreadcrumb';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
+import {
+  DetailColumns,
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import {
   breadcrumbLinkState,
   crumbKey,
@@ -119,20 +126,48 @@ function ProductCheckboxRow({
   );
 }
 
-export function ProductDetailSkeleton() {
+export function ProductDetailSkeleton({ breadcrumb }: { breadcrumb: ReactNode }) {
   const { t } = useTranslation();
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="product-detail-skeleton">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-        <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-          <span className="sr-only">{t('catalog.products.form.cardTitle')}</span>
-          <Skeleton className="block h-[1lh] w-52" />
-        </h1>
-        <Skeleton className="h-4 w-8 rounded" />
-      </header>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+    <DetailPage
+      badge={<Skeleton className="h-4 w-8 rounded" />}
+      breadcrumb={breadcrumb}
+      busy
+      data-testid="catalog-product-detail"
+      title={<DetailTitleSkeleton label={t('catalog.products.form.cardTitle')} />}
+    >
+      <DetailColumns
+        railLabel={t('catalog.products.image.cardTitle')}
+        rail={
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3.5 pb-5">
+              <Skeleton className="mx-auto aspect-square w-full max-w-[13.5rem] rounded-xl" />
+              <div className="space-y-2">
+                <Skeleton className="h-22 w-full rounded-lg" />
+                <Skeleton className="h-10 w-full rounded" />
+              </div>
+              <div className="space-y-1.5 border-t border-border/70 pt-3.5">
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-16 rounded" />
+                  <Skeleton className="h-3.5 w-8 rounded" />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-14 rounded" />
+                  <Skeleton className="h-3.5 w-28 rounded" />
+                </div>
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-16 rounded" />
+                  <Skeleton className="h-3.5 w-28 rounded" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        }
+      >
         <Card>
           <CardHeader className="pb-3">
             <CardTitle>{t('catalog.products.form.cardTitle')}</CardTitle>
@@ -199,37 +234,8 @@ export function ProductDetailSkeleton() {
             </div>
           </CardContent>
         </Card>
-
-        <aside className="lg:sticky lg:top-20">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle>{t('catalog.products.image.cardTitle')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3.5 pb-5">
-              <Skeleton className="mx-auto aspect-square w-full max-w-[13.5rem] rounded-xl" />
-              <div className="space-y-2">
-                <Skeleton className="h-22 w-full rounded-lg" />
-                <Skeleton className="h-10 w-full rounded" />
-              </div>
-              <div className="space-y-1.5 border-t border-border/70 pt-3.5">
-                <div className="flex items-center justify-between">
-                  <Skeleton className="h-3.5 w-16 rounded" />
-                  <Skeleton className="h-3.5 w-8 rounded" />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Skeleton className="h-3.5 w-14 rounded" />
-                  <Skeleton className="h-3.5 w-28 rounded" />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Skeleton className="h-3.5 w-16 rounded" />
-                  <Skeleton className="h-3.5 w-28 rounded" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </aside>
-      </div>
-    </div>
+      </DetailColumns>
+    </DetailPage>
   );
 }
 
@@ -691,165 +697,169 @@ export function ProductDetailContent({
       })
     : trail;
 
-  return (
-    <div className="flex flex-col gap-3" data-testid="catalog-product-detail">
-      <BackofficeBreadcrumb
-        current={product?.name}
-        currentKey={currentCrumbKey}
-        fallback={fallbackCrumb}
-        isLoading={state === 'loading'}
+  const breadcrumb = (
+    <BackofficeBreadcrumb
+      current={product?.name}
+      currentKey={currentCrumbKey}
+      fallback={fallbackCrumb}
+      isLoading={state === 'loading'}
+    />
+  );
+
+  if (state === 'loading') return <ProductDetailSkeleton breadcrumb={breadcrumb} />;
+
+  if (state === 'error') {
+    return (
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        data-testid="catalog-product-detail"
+        message={t('catalog.products.detail.errorDescription')}
+        onRetry={onRetry}
+        title={t('catalog.products.detail.errorTitle')}
       />
+    );
+  }
 
-      {state === 'loading' ? (
-        <ProductDetailSkeleton />
-      ) : state === 'error' ? (
-        <Alert title={t('catalog.products.detail.errorTitle')} variant="destructive">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>{t('catalog.products.detail.errorDescription')}</span>
-            <Button onClick={onRetry} size="sm" type="button" variant="outline">
-              {t('catalog.actions.retry')}
-            </Button>
-          </div>
+  if (state === 'not-found' || !product) {
+    return (
+      <DetailPageUnavailable
+        back={
+          <Button asChild size="sm" variant="outline">
+            <Link search={{ tab: 'products' }} to="/catalog">
+              {t('catalog.breadcrumb')}
+            </Link>
+          </Button>
+        }
+        breadcrumb={breadcrumb}
+        data-testid="catalog-product-detail"
+        description={t('catalog.products.detail.notFoundDescription')}
+        title={t('catalog.products.detail.notFoundTitle')}
+      />
+    );
+  }
+
+  const actions: DetailAction[] = canDelete
+    ? [
+        {
+          id: 'delete',
+          label: t('catalog.products.delete.button'),
+          icon: Trash2,
+          tone: 'destructive',
+          disabled: isDeleting,
+          onSelect: () => setDeleteDialogOpen(true),
+        },
+      ]
+    : [];
+
+  return (
+    <DetailPage
+      actions={actions}
+      badge={
+        product.alcoholPercentage > 0 ? (
+          <Badge className="tracking-[0.01em]" variant="warning">
+            {t('catalog.products.badges.alcohol')}
+          </Badge>
+        ) : undefined
+      }
+      breadcrumb={breadcrumb}
+      data-testid="catalog-product-detail"
+      title={product.name}
+    >
+      {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
+
+      {lockedOrganName && !canEdit ? (
+        <Alert className="px-3.5 py-2.5 text-xs" variant="info">
+          {t('catalog.selfService.lockedItemNotice', { organ: lockedOrganName })}
         </Alert>
-      ) : state === 'not-found' || !product ? (
-        <EmptyState
-          action={
-            <Button asChild size="sm" variant="outline">
-              <Link search={{ tab: 'products' }} to="/catalog">
-                {t('catalog.breadcrumb')}
-              </Link>
-            </Button>
-          }
-          description={t('catalog.products.detail.notFoundDescription')}
-          title={t('catalog.products.detail.notFoundTitle')}
+      ) : null}
+
+      <DetailColumns
+        railLabel={t('catalog.products.image.cardTitle')}
+        rail={
+          <ProductImageCard
+            canManageImage={canEdit}
+            footer={
+              <dl className="space-y-1.5 border-t border-border/70 pt-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">
+                    {t('catalog.products.summary.created')}
+                  </dt>
+                  <dd className="tabular-nums text-muted-foreground">
+                    <time className="inline-block min-w-[9rem] text-right" dateTime={product.createdAt}>
+                      {formatCatalogDate(product.createdAt, i18n.language, true)}
+                    </time>
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">
+                    {t('catalog.products.summary.updated')}
+                  </dt>
+                  <dd className="tabular-nums text-muted-foreground">
+                    <time className="inline-block min-w-[9rem] text-right" dateTime={product.updatedAt}>
+                      {formatCatalogDate(product.updatedAt, i18n.language, true)}
+                    </time>
+                  </dd>
+                </div>
+              </dl>
+            }
+            imageFilename={product.image}
+            isRemoving={isRemovingImage}
+            isUploading={isUploadingImage}
+            onRemove={onRemoveImage}
+            onUpload={onUploadImage}
+            productName={product.name}
+          />
+        }
+      >
+        <ProductEditForm
+          canEdit={canEdit}
+          canListCategories={canListCategories}
+          canOpenUsers={canOpenUsers}
+          categories={categories}
+          isSaving={isSaving}
+          key={`${product.id}-${product.revision}`}
+          nextTrail={nextTrail}
+          onSave={handleSave}
+          product={product}
+          savedRevision={savedRevision}
+          suppressLeaveGuard={isDeleting || leavingAfterDelete}
+          vatGroups={vatGroups}
         />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-            <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-              {product.name}
-            </h1>
-            {product.alcoholPercentage > 0 ? (
-              <Badge className="tracking-[0.01em]" variant="warning">
-                {t('catalog.products.badges.alcohol')}
-              </Badge>
-            ) : null}
-          </header>
+      </DetailColumns>
 
-          {lockedOrganName && !canEdit ? (
-            <Alert className="px-3.5 py-2.5 text-xs" variant="info">
-              {t('catalog.selfService.lockedItemNotice', { organ: lockedOrganName })}
-            </Alert>
-          ) : null}
-
-          {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
-
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-            <ProductEditForm
-              canEdit={canEdit}
-              canListCategories={canListCategories}
-              canOpenUsers={canOpenUsers}
-              categories={categories}
-              isSaving={isSaving}
-              key={`${product.id}-${product.revision}`}
-              nextTrail={nextTrail}
-              onSave={handleSave}
-              product={product}
-              savedRevision={savedRevision}
-              suppressLeaveGuard={isDeleting || leavingAfterDelete}
-              vatGroups={vatGroups}
-            />
-
-            <aside className="lg:sticky lg:top-20">
-              <ProductImageCard
-                canManageImage={canEdit}
-                footer={
-                  <>
-                    <dl className="space-y-1.5 border-t border-border/70 pt-3.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">
-                          {t('catalog.products.summary.created')}
-                        </dt>
-                        <dd className="tabular-nums text-muted-foreground">
-                          <time className="inline-block min-w-[9rem] text-right" dateTime={product.createdAt}>
-                            {formatCatalogDate(product.createdAt, i18n.language, true)}
-                          </time>
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">
-                          {t('catalog.products.summary.updated')}
-                        </dt>
-                        <dd className="tabular-nums text-muted-foreground">
-                          <time className="inline-block min-w-[9rem] text-right" dateTime={product.updatedAt}>
-                            {formatCatalogDate(product.updatedAt, i18n.language, true)}
-                          </time>
-                        </dd>
-                      </div>
-                    </dl>
-
-                    {canDelete ? (
-                      <div className="space-y-2.5 border-t border-border/70 pt-3.5">
-                        <p className="text-xs leading-relaxed text-muted-foreground">
-                          {t('catalog.products.delete.description')}
-                        </p>
-                        <div className="flex justify-end">
-                          <Button
-                            disabled={isDeleting}
-                            onClick={() => setDeleteDialogOpen(true)}
-                            size="sm"
-                            type="button"
-                            variant="destructive"
-                          >
-                            {t('catalog.products.delete.button')}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null}
-                  </>
-                }
-                imageFilename={product.image}
-                isRemoving={isRemovingImage}
-                isUploading={isUploadingImage}
-                onRemove={onRemoveImage}
-                onUpload={onUploadImage}
-                productName={product.name}
-              />
-            </aside>
+      <Dialog
+        onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))}
+        open={deleteDialogOpen}
+      >
+        <DialogContent closeLabel={t('catalog.actions.close')}>
+          <DialogHeader>
+            <DialogTitle>
+              {t('catalog.products.delete.confirmTitle', { name: product.name })}
+            </DialogTitle>
+            <DialogDescription>{t('catalog.products.delete.confirmBody')}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
+            <Button
+              disabled={isDeleting}
+              onClick={() => setDeleteDialogOpen(false)}
+              type="button"
+              variant="outline"
+            >
+              {t('catalog.actions.cancel')}
+            </Button>
+            <Button
+              disabled={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+              type="button"
+              variant="destructive"
+            >
+              {isDeleting
+                ? t('catalog.actions.deleting')
+                : t('catalog.products.delete.confirmAction')}
+            </Button>
           </div>
-
-          <Dialog onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))} open={deleteDialogOpen}>
-            <DialogContent closeLabel={t('catalog.actions.close')}>
-              <DialogHeader>
-                <DialogTitle>
-                  {t('catalog.products.delete.confirmTitle', { name: product.name })}
-                </DialogTitle>
-                <DialogDescription>{t('catalog.products.delete.confirmBody')}</DialogDescription>
-              </DialogHeader>
-              <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
-                <Button
-                  disabled={isDeleting}
-                  onClick={() => setDeleteDialogOpen(false)}
-                  type="button"
-                  variant="outline"
-                >
-                  {t('catalog.actions.cancel')}
-                </Button>
-                <Button
-                  disabled={isDeleting}
-                  onClick={() => void handleConfirmDelete()}
-                  type="button"
-                  variant="destructive"
-                >
-                  {isDeleting
-                    ? t('catalog.actions.deleting')
-                    : t('catalog.products.delete.confirmAction')}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-      )}
-    </div>
+        </DialogContent>
+      </Dialog>
+    </DetailPage>
   );
 }

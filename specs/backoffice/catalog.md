@@ -109,7 +109,7 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
   - On success: invalidates product lists and navigates to `/backoffice/catalog/products/$newProductId` so the user can immediately upload an image if desired.
 - **Product Detail (`/backoffice/catalog/products/$productId`):**
   - Breadcrumb: `"Catalog"` -> `/backoffice/catalog?tab=products`.
-  - Heading: `PageHeader` with `product.name` (no subtext).
+  - Heading: `PageHeader` with `product.name` (no subtext) and the `18+` badge when alcoholic; `"Delete product"` destructive header action (shown when `can('delete', relation, 'Product', '*')`, respecting live `productSelfService` for `organ`) opening a confirmation dialog warning that deleting soft-removes the product and automatically removes it from all active containers and points of sale, while historical transactions remain intact. On success: invalidates product and container lists and redirects to `/backoffice/catalog?tab=products`.
   - **Two-column desktop layout (`lg:grid-cols-[minmax(0,1fr)_22rem]`):**
     - **Left column (Product details form, `PATCH /v1/products/:id`):**
       - Editable when `canEditProduct` (`can('update', relation, 'Product', '*')` where `relation` respects live `owner.productSelfService` for `organ`); otherwise read-only fields.
@@ -118,7 +118,6 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
     - **Right sticky rail:**
       - **Product Image card:** square preview of `/static/products/<product.image>` (or empty placeholder). When `canEditProduct` (`can('update', relation, 'Product', '*')`, respecting live `productSelfService` for `organ`, per PR #416 `N3`): one dashed box under the preview with an icon and `"Upload image"` / `"Replace image"` (`FileDropzone`, shared with the banner image field): click it or drop a file on it, accepting `image/png,image/jpeg,image/webp,image/gif`, showing requirements (`"Square image (1:1 +/- 20%), at least 64x64 px, up to 10 MB, PNG, JPEG, WebP, or GIF"`), validating file size, dimensions, and aspect ratio client-side before `POST /v1/products/:id/image`, and surfacing server `400 INVALID_UPLOAD` errors cleanly. When `product.image` is set, also shows `"Remove image"` (`DELETE /v1/products/:id/image`, with confirmation) to clear the image cleanly.
       - **Summary & Revision card:** current revision (`v<revision>`), Excl. VAT and Incl. VAT `Money` figures, VAT group name and percentage, created/updated timestamps.
-      - **Delete card** (shown when `can('delete', relation, 'Product', '*')`, respecting live `productSelfService` for `organ`): `"Delete product"` button opening a confirmation dialog warning that deleting soft-removes the product and automatically removes it from all active containers and points of sale, while historical transactions remain intact. On success: invalidates product and container lists and redirects to `/backoffice/catalog?tab=products`.
 
 ### 4c. Containers Tab & Container Detail (`/backoffice/catalog?tab=containers`, `/backoffice/catalog/containers/$containerId`)
 
@@ -132,7 +131,7 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
   - On success: invalidates container lists and navigates to `/backoffice/catalog/containers/$newContainerId`.
 - **Container Detail (`/backoffice/catalog/containers/$containerId`):**
   - Breadcrumb: `"Catalog"` -> `/backoffice/catalog?tab=containers`.
-  - Heading: `PageHeader` with `container.name` (no subtext).
+  - Heading: `PageHeader` with `container.name` (no subtext) and a `"Public"` badge when public; `"Delete container"` destructive header action (shown when `can('delete', relation, 'Container', '*')`, respecting live `productSelfService` for `organ`) opening a confirmation dialog warning that deleting removes the container from all active points of sale while preserving historical transactions. On success: invalidates container lists and redirects to `/backoffice/catalog?tab=containers`.
   - **Two-column desktop layout (`lg:grid-cols-[minmax(0,1fr)_22rem]`):**
     - **Left column (Settings & Products form, `PUT /v1/containers/:id`):**
       - Editable when `canEditContainer` (`can('update', relation, 'Container', '*')`, respecting live `owner.productSelfService` for `organ`); otherwise read-only.
@@ -144,7 +143,6 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
       - The Save button covers only the name and the public flag and stays disabled until one of them changed. A product change keeps an unsaved name.
     - **Right sticky rail:**
       - **Seller & Revenue card:** Owner (read-only, linked to `/backoffice/users/$ownerId` when `canOpenUsers(can)`), explicit callout: `"Revenue from every sale in this container is credited to <owner>, regardless of who owns the individual products."`, visibility status (`Public` / `Private`), product count, current revision (`v<revision>`).
-      - **Delete card** (shown when `can('delete', relation, 'Container', '*')`, respecting live `productSelfService` for `organ`): `"Delete container"` button opening a confirmation dialog warning that deleting removes the container from all active points of sale while preserving historical transactions. On success: invalidates container lists and redirects to `/backoffice/catalog?tab=containers`.
 
 ### 4d. Categories Tab (`/backoffice/catalog?tab=categories`)
 

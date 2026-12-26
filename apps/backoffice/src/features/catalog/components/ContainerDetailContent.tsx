@@ -18,7 +18,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  EmptyState,
   FormField,
   Input,
   Label,
@@ -26,8 +25,8 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { LayoutGrid, List, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { LayoutGrid, List, Trash2, X } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
@@ -35,6 +34,14 @@ import {
   useBackofficeBreadcrumbTrail,
 } from '../../../layouts/BackofficeBreadcrumb';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
+import {
+  DetailColumns,
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import {
   breadcrumbLinkState,
   crumbKey,
@@ -70,50 +77,20 @@ export interface ContainerDetailContentProps {
   onRetry: () => void;
 }
 
-export function ContainerDetailSkeleton() {
+export function ContainerDetailSkeleton({ breadcrumb }: { breadcrumb: ReactNode }) {
   const { t } = useTranslation();
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="container-detail-skeleton">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-        <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-          <span className="sr-only">{t('catalog.tabs.containers')}</span>
-          <Skeleton className="block h-[1lh] w-56" />
-        </h1>
-        <Skeleton className="h-4 w-8" />
-      </header>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <Card>
-          <CardHeader className="flex min-h-14 flex-row items-center justify-between gap-3 pb-3">
-            <CardTitle>{t('catalog.containers.productsCard.cardTitle')}</CardTitle>
-            <Skeleton className="h-8 w-24 rounded-lg" />
-          </CardHeader>
-          <CardContent className="pb-5">
-            <div className="-mt-2 mb-2 flex min-h-11 items-center sm:min-h-8">
-              <Skeleton className="h-4 w-52" />
-            </div>
-            <div className="divide-y divide-border/60">
-              {[0, 1, 2].map((row) => (
-                <div
-                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                  key={row}
-                >
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="size-8 rounded-md" />
-                    <div className="space-y-1.5">
-                      <Skeleton className="h-4 w-36" />
-                      <Skeleton className="h-3 w-20" />
-                    </div>
-                  </div>
-                  <Skeleton className="h-4 w-14" />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <aside className="lg:sticky lg:top-20">
+    <DetailPage
+      badge={<Skeleton className="h-4 w-8" />}
+      breadcrumb={breadcrumb}
+      busy
+      data-testid="catalog-container-detail"
+      title={<DetailTitleSkeleton label={t('catalog.tabs.containers')} />}
+    >
+      <DetailColumns
+        railLabel={t('catalog.containers.form.cardTitle')}
+        rail={
           <Card>
             <CardHeader className="pb-3">
               <CardTitle>{t('catalog.containers.form.cardTitle')}</CardTitle>
@@ -147,9 +124,38 @@ export function ContainerDetailSkeleton() {
               </div>
             </CardContent>
           </Card>
-        </aside>
-      </div>
-    </div>
+        }
+      >
+        <Card>
+          <CardHeader className="flex min-h-14 flex-row items-center justify-between gap-3 pb-3">
+            <CardTitle>{t('catalog.containers.productsCard.cardTitle')}</CardTitle>
+            <Skeleton className="h-8 w-24 rounded-lg" />
+          </CardHeader>
+          <CardContent className="pb-5">
+            <div className="-mt-2 mb-2 flex min-h-11 items-center sm:min-h-8">
+              <Skeleton className="h-4 w-52" />
+            </div>
+            <div className="divide-y divide-border/60">
+              {[0, 1, 2].map((row) => (
+                <div
+                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  key={row}
+                >
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="size-8 rounded-md" />
+                    <div className="space-y-1.5">
+                      <Skeleton className="h-4 w-36" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-4 w-14" />
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </DetailColumns>
+    </DetailPage>
   );
 }
 
@@ -192,17 +198,13 @@ interface ContainerEditWorkspaceProps {
   container: ContainerWithProductsResponse;
   productsEditor: ContainerProductsEditor;
   canEdit: boolean;
-  canDelete: boolean;
   canListProducts: boolean;
   canOpenUsers: boolean;
   isSaving: boolean;
-  isDeleting: boolean;
   suppressLeaveGuard: boolean;
   savedRevision: number | null;
-  deleteError: string | null;
   onClearSaved: () => void;
   onSave: (change: ContainerChange) => Promise<ContainerWithProductsResponse>;
-  onRequestDelete: () => void;
   nextTrail: readonly BreadcrumbCrumb[];
 }
 
@@ -210,17 +212,13 @@ function ContainerEditWorkspace({
   container,
   productsEditor,
   canEdit,
-  canDelete,
   canListProducts,
   canOpenUsers,
   isSaving,
-  isDeleting,
   suppressLeaveGuard,
   savedRevision,
-  deleteError,
   onClearSaved,
   onSave,
-  onRequestDelete,
   nextTrail,
 }: ContainerEditWorkspaceProps) {
   const { t, i18n } = useTranslation();
@@ -267,85 +265,162 @@ function ContainerEditWorkspace({
     }
   }
 
+  const railCard = (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle>{t('catalog.containers.form.cardTitle')}</CardTitle>
+      </CardHeader>
+
+      <CardContent className="space-y-4 pb-5">
+        <FormField
+          className="gap-1"
+          error={translateError(form.formState.errors.name?.message)}
+          id={`${id}-name`}
+          label={t('catalog.containers.form.name')}
+        >
+          <Input
+            className="h-9"
+            disabled={!canEdit || isSaving}
+            maxLength={64}
+            {...nameRegistration}
+            onChange={(event) => {
+              onClearSaved();
+              void nameRegistration.onChange(event);
+            }}
+          />
+        </FormField>
+
+        <Controller
+          control={form.control}
+          name="isPublic"
+          render={({ field }) => (
+            <div className="flex items-start justify-between gap-4 border-t border-border/70 pt-3">
+              <div className="space-y-0.5">
+                <Label
+                  className={!canEdit || isSaving ? 'cursor-not-allowed' : 'cursor-pointer'}
+                  htmlFor={`${id}-public`}
+                >
+                  {t('catalog.containers.form.publicLabel')}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t('catalog.containers.form.publicHint')}
+                </p>
+              </div>
+              <Checkbox
+                checked={field.value}
+                disabled={!canEdit || isSaving}
+                id={`${id}-public`}
+                onCheckedChange={(checked) => {
+                  onClearSaved();
+                  field.onChange(checked === true);
+                }}
+              />
+            </div>
+          )}
+        />
+
+        <div className="space-y-2 border-t border-border/70 pt-3">
+          <dl className="space-y-1.5 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted-foreground">
+                {t('catalog.containers.sellerCard.owner')}
+              </dt>
+              <dd className="min-w-0 truncate font-medium text-foreground">
+                {canOpenUsers ? (
+                  <Link
+                    className="underline-offset-4 hover:text-accent-text hover:underline"
+                    params={{ userId: String(container.owner.id) }}
+                    state={breadcrumbLinkState(nextTrail)}
+                    to="/users/$userId"
+                  >
+                    {ownerName}
+                  </Link>
+                ) : (
+                  ownerName
+                )}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {t('catalog.containers.sellerCard.revenueNotice', { owner: ownerName })}
+          </p>
+        </div>
+
+        {canEdit ? (
+          <div className="space-y-2.5 border-t border-border/70 pt-3">
+            {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
+            {savedRevision !== null ? (
+              <p className="text-xs font-medium text-success" role="status">
+                {t('catalog.containers.form.saved')}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {t('catalog.containers.form.revisionNotice')}
+              </p>
+            )}
+            <div className="flex justify-end">
+              <Button className="h-9" disabled={!isDirty || isSaving} type="submit">
+                {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <>
       <UnsavedChangesGuard dirty={canEdit && isDirty && !suppressLeaveGuard} />
-      <form
-        className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start"
-        noValidate
-        onSubmit={(event) => void form.handleSubmit(handleSubmit)(event)}
-      >
-        <Card className="min-w-0">
-          <CardHeader className="flex min-h-14 flex-row flex-wrap items-center justify-between gap-3 pb-3">
-            <CardTitle>
-              {t('catalog.containers.productsCard.cardTitle')}
-              <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted-foreground">
-                {assignedProducts.length}
-              </span>
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              {assignedProducts.length > 0 ? (
-                <div
-                  aria-label={t('catalog.containers.productsCard.viewModeLabel')}
-                  className="inline-flex items-center rounded-lg border border-border/70 bg-muted/30 p-0.5"
-                  role="group"
-                >
-                  <button
-                    aria-label={t('catalog.containers.productsCard.gridView')}
-                    aria-pressed={productView === 'grid'}
-                    className={
-                      productView === 'grid'
-                        ? 'inline-flex size-7 items-center justify-center rounded-md bg-background text-foreground shadow-xs'
-                        : 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground'
-                    }
-                    onClick={() => setProductView('grid')}
-                    type="button"
+      <form noValidate onSubmit={(event) => void form.handleSubmit(handleSubmit)(event)}>
+        <DetailColumns
+          railLabel={t('catalog.containers.form.cardTitle')}
+          rail={railCard}
+        >
+          <Card className="min-w-0">
+            <CardHeader className="flex min-h-14 flex-row flex-wrap items-center justify-between gap-3 pb-3">
+              <CardTitle>
+                {t('catalog.containers.productsCard.cardTitle')}
+                <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted-foreground">
+                  {assignedProducts.length}
+                </span>
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                {assignedProducts.length > 0 ? (
+                  <div
+                    aria-label={t('catalog.containers.productsCard.viewModeLabel')}
+                    className="inline-flex items-center rounded-lg border border-border/70 bg-muted/30 p-0.5"
+                    role="group"
                   >
-                    <LayoutGrid aria-hidden="true" className="size-3.5" />
-                  </button>
-                  <button
-                    aria-label={t('catalog.containers.productsCard.listView')}
-                    aria-pressed={productView === 'list'}
-                    className={
-                      productView === 'list'
-                        ? 'inline-flex size-7 items-center justify-center rounded-md bg-background text-foreground shadow-xs'
-                        : 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground'
-                    }
-                    onClick={() => setProductView('list')}
-                    type="button"
-                  >
-                    <List aria-hidden="true" className="size-3.5" />
-                  </button>
-                </div>
-              ) : null}
-              {canEdit && canListProducts && assignedProducts.length > 0 ? (
-                <Button
-                  className="h-11 sm:h-8"
-                  onClick={openAddDialog}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t('catalog.containers.productsCard.addLabel')}
-                </Button>
-              ) : null}
-            </div>
-          </CardHeader>
-
-          <CardContent className="pb-5">
-            {canEdit ? (
-              <ContainerProductStatus
-                className="-mt-2 mb-2"
-                editor={productsEditor}
-                idleText={t('catalog.containers.productsCard.liveHint')}
-              />
-            ) : null}
-            {assignedProducts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  {t('catalog.containers.productsCard.empty')}
-                </p>
-                {canEdit && canListProducts ? (
+                    <button
+                      aria-label={t('catalog.containers.productsCard.gridView')}
+                      aria-pressed={productView === 'grid'}
+                      className={
+                        productView === 'grid'
+                          ? 'inline-flex size-7 items-center justify-center rounded-md bg-background text-foreground shadow-xs'
+                          : 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground'
+                      }
+                      onClick={() => setProductView('grid')}
+                      type="button"
+                    >
+                      <LayoutGrid aria-hidden="true" className="size-3.5" />
+                    </button>
+                    <button
+                      aria-label={t('catalog.containers.productsCard.listView')}
+                      aria-pressed={productView === 'list'}
+                      className={
+                        productView === 'list'
+                          ? 'inline-flex size-7 items-center justify-center rounded-md bg-background text-foreground shadow-xs'
+                          : 'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground'
+                      }
+                      onClick={() => setProductView('list')}
+                      type="button"
+                    >
+                      <List aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </div>
+                ) : null}
+                {canEdit && canListProducts && assignedProducts.length > 0 ? (
                   <Button
                     className="h-11 sm:h-8"
                     onClick={openAddDialog}
@@ -357,256 +432,160 @@ function ContainerEditWorkspace({
                   </Button>
                 ) : null}
               </div>
-            ) : productView === 'grid' ? (
-              <ul
-                className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5"
-                data-testid="container-products-grid"
-              >
-                {assignedProducts.map((product) => (
-                  <li
-                    className="group relative flex flex-col rounded-md border border-border/60 bg-muted/15 p-1.5 transition-colors hover:border-border"
-                    key={product.id}
-                  >
-                    {canEdit ? (
-                      <Button
-                        aria-label={`${t('catalog.actions.remove')} ${product.name}`}
-                        disabled={productsEditor.pendingProductIds.includes(product.id)}
-                        className="absolute top-2.5 right-2.5 z-10 size-9 sm:size-6 rounded-sm bg-background/85 px-0 text-muted-foreground opacity-80 backdrop-blur-xs transition-opacity hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
-                        onClick={() => handleRemoveProduct(product)}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        <X aria-hidden="true" className="size-3" />
-                      </Button>
-                    ) : null}
-                    {canListProducts ? (
-                      <Link
-                        aria-label={product.name}
-                        className="flex min-w-0 flex-col gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        params={{ productId: String(product.id) }}
-                        state={breadcrumbLinkState(nextTrail)}
-                        title={product.name}
-                        to="/catalog/products/$productId"
-                      >
-                        <ContainerProductTileMedia alt="" product={product} />
-                        <span className="block truncate px-0.5 text-xs font-medium text-foreground underline-offset-4 group-hover:text-accent-text group-hover:underline">
-                          {product.name}
-                        </span>
-                      </Link>
-                    ) : (
-                      <div className="flex min-w-0 flex-col gap-1.5">
-                        <ContainerProductTileMedia
-                          alt={t('catalog.products.image.alt', { name: product.name })}
-                          product={product}
-                        />
-                        <span
-                          className="block truncate px-0.5 text-xs font-medium text-foreground"
-                          title={product.name}
-                        >
-                          {product.name}
-                        </span>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="divide-y divide-border/60" data-testid="container-products-list">
-                {assignedProducts.map((product) => (
-                  <li
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                    key={product.id}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <ProductThumbnail
-                        alt={t('catalog.products.image.alt', { name: product.name })}
-                        image={product.image}
-                        name={product.name}
-                      />
-                      <div className="min-w-0">
-                        {canListProducts ? (
-                          <Link
-                            className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:text-accent-text hover:underline"
-                            params={{ productId: String(product.id) }}
-                            state={breadcrumbLinkState(nextTrail)}
-                            to="/catalog/products/$productId"
-                          >
-                            {product.name}
-                          </Link>
-                        ) : (
-                          <span className="block truncate text-sm font-medium text-foreground">
-                            {product.name}
-                          </span>
-                        )}
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {organDisplayName(product.owner)}
-                        </span>
-                      </div>
-                    </div>
+            </CardHeader>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Money
-                        cents={product.priceInclVat.amount}
-                        className="text-sm"
-                        locale={i18n.language}
-                      />
+            <CardContent className="pb-5">
+              {canEdit ? (
+                <ContainerProductStatus
+                  className="-mt-2 mb-2"
+                  editor={productsEditor}
+                  idleText={t('catalog.containers.productsCard.liveHint')}
+                />
+              ) : null}
+              {assignedProducts.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {t('catalog.containers.productsCard.empty')}
+                  </p>
+                  {canEdit && canListProducts ? (
+                    <Button
+                      className="h-11 sm:h-8"
+                      onClick={openAddDialog}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {t('catalog.containers.productsCard.addLabel')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : productView === 'grid' ? (
+                <ul
+                  className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5"
+                  data-testid="container-products-grid"
+                >
+                  {assignedProducts.map((product) => (
+                    <li
+                      className="group relative flex flex-col rounded-md border border-border/60 bg-muted/15 p-1.5 transition-colors hover:border-border"
+                      key={product.id}
+                    >
                       {canEdit ? (
                         <Button
                           aria-label={`${t('catalog.actions.remove')} ${product.name}`}
-                          className="size-11 px-0 text-muted-foreground hover:text-foreground sm:size-8"
                           disabled={productsEditor.pendingProductIds.includes(product.id)}
+                          className="absolute top-2.5 right-2.5 z-10 size-9 sm:size-6 rounded-sm bg-background/85 px-0 text-muted-foreground opacity-80 backdrop-blur-xs transition-opacity hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
                           onClick={() => handleRemoveProduct(product)}
                           size="sm"
                           type="button"
                           variant="ghost"
                         >
-                          <X aria-hidden="true" className="size-4" />
+                          <X aria-hidden="true" className="size-3" />
                         </Button>
                       ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {canEdit && !canListProducts ? (
-              <p
-                className={
-                  assignedProducts.length > 0
-                    ? 'mt-3 border-t border-border/60 pt-3 text-xs text-muted-foreground'
-                    : 'text-center text-xs text-muted-foreground'
-                }
-              >
-                {t('catalog.containers.productsCard.noReadPermission')}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <aside className="lg:sticky lg:top-20">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle>{t('catalog.containers.form.cardTitle')}</CardTitle>
-            </CardHeader>
-
-            <CardContent className="space-y-4 pb-5">
-              <FormField
-                className="gap-1"
-                error={translateError(form.formState.errors.name?.message)}
-                id={`${id}-name`}
-                label={t('catalog.containers.form.name')}
-              >
-                <Input
-                  className="h-9"
-                  disabled={!canEdit || isSaving}
-                  maxLength={64}
-                  {...nameRegistration}
-                  onChange={(event) => {
-                    onClearSaved();
-                    void nameRegistration.onChange(event);
-                  }}
-                />
-              </FormField>
-
-              <Controller
-                control={form.control}
-                name="isPublic"
-                render={({ field }) => (
-                  <div className="flex items-start justify-between gap-4 border-t border-border/70 pt-3">
-                    <div className="space-y-0.5">
-                      <Label
-                        className={!canEdit || isSaving ? 'cursor-not-allowed' : 'cursor-pointer'}
-                        htmlFor={`${id}-public`}
-                      >
-                        {t('catalog.containers.form.publicLabel')}
-                      </Label>
-                      <p className="text-xs text-muted-foreground">
-                        {t('catalog.containers.form.publicHint')}
-                      </p>
-                    </div>
-                    <Checkbox
-                      checked={field.value}
-                      disabled={!canEdit || isSaving}
-                      id={`${id}-public`}
-                      onCheckedChange={(checked) => {
-                        onClearSaved();
-                        field.onChange(checked === true);
-                      }}
-                    />
-                  </div>
-                )}
-              />
-
-              <div className="space-y-2 border-t border-border/70 pt-3">
-                <dl className="space-y-1.5 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground">
-                      {t('catalog.containers.sellerCard.owner')}
-                    </dt>
-                    <dd className="min-w-0 truncate font-medium text-foreground">
-                      {canOpenUsers ? (
+                      {canListProducts ? (
                         <Link
-                          className="underline-offset-4 hover:text-accent-text hover:underline"
-                          params={{ userId: String(container.owner.id) }}
+                          aria-label={product.name}
+                          className="flex min-w-0 flex-col gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          params={{ productId: String(product.id) }}
                           state={breadcrumbLinkState(nextTrail)}
-                          to="/users/$userId"
+                          title={product.name}
+                          to="/catalog/products/$productId"
                         >
-                          {ownerName}
+                          <ContainerProductTileMedia alt="" product={product} />
+                          <span className="block truncate px-0.5 text-xs font-medium text-foreground underline-offset-4 group-hover:text-accent-text group-hover:underline">
+                            {product.name}
+                          </span>
                         </Link>
                       ) : (
-                        ownerName
+                        <div className="flex min-w-0 flex-col gap-1.5">
+                          <ContainerProductTileMedia
+                            alt={t('catalog.products.image.alt', { name: product.name })}
+                            product={product}
+                          />
+                          <span
+                            className="block truncate px-0.5 text-xs font-medium text-foreground"
+                            title={product.name}
+                          >
+                            {product.name}
+                          </span>
+                        </div>
                       )}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t('catalog.containers.sellerCard.revenueNotice', { owner: ownerName })}
-                </p>
-              </div>
-
-              {canEdit ? (
-                <div className="space-y-2.5 border-t border-border/70 pt-3">
-                  {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
-                  {savedRevision !== null ? (
-                    <p className="text-xs font-medium text-success" role="status">
-                      {t('catalog.containers.form.saved')}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {t('catalog.containers.form.revisionNotice')}
-                    </p>
-                  )}
-                  <div className="flex justify-end">
-                    <Button className="h-9" disabled={!isDirty || isSaving} type="submit">
-                      {isSaving ? t('catalog.actions.saving') : t('catalog.actions.save')}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              {canDelete ? (
-                <div className="space-y-2.5 border-t border-border/70 pt-3">
-                  {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
-                  <p className="text-xs text-muted-foreground">
-                    {t('catalog.containers.delete.description')}
-                  </p>
-                  <div className="flex justify-end">
-                    <Button
-                      disabled={isDeleting}
-                      onClick={onRequestDelete}
-                      size="sm"
-                      type="button"
-                      variant="destructive"
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="divide-y divide-border/60" data-testid="container-products-list">
+                  {assignedProducts.map((product) => (
+                    <li
+                      className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                      key={product.id}
                     >
-                      {t('catalog.containers.delete.button')}
-                    </Button>
-                  </div>
-                </div>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ProductThumbnail
+                          alt={t('catalog.products.image.alt', { name: product.name })}
+                          image={product.image}
+                          name={product.name}
+                        />
+                        <div className="min-w-0">
+                          {canListProducts ? (
+                            <Link
+                              className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:text-accent-text hover:underline"
+                              params={{ productId: String(product.id) }}
+                              state={breadcrumbLinkState(nextTrail)}
+                              to="/catalog/products/$productId"
+                            >
+                              {product.name}
+                            </Link>
+                          ) : (
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {product.name}
+                            </span>
+                          )}
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {organDisplayName(product.owner)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Money
+                          cents={product.priceInclVat.amount}
+                          className="text-sm"
+                          locale={i18n.language}
+                        />
+                        {canEdit ? (
+                          <Button
+                            aria-label={`${t('catalog.actions.remove')} ${product.name}`}
+                            className="size-11 px-0 text-muted-foreground hover:text-foreground sm:size-8"
+                            disabled={productsEditor.pendingProductIds.includes(product.id)}
+                            onClick={() => handleRemoveProduct(product)}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <X aria-hidden="true" className="size-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {canEdit && !canListProducts ? (
+                <p
+                  className={
+                    assignedProducts.length > 0
+                      ? 'mt-3 border-t border-border/60 pt-3 text-xs text-muted-foreground'
+                      : 'text-center text-xs text-muted-foreground'
+                  }
+                >
+                  {t('catalog.containers.productsCard.noReadPermission')}
+                </p>
               ) : null}
             </CardContent>
           </Card>
-        </aside>
+        </DetailColumns>
       </form>
 
       {canEdit && canListProducts ? (
@@ -683,108 +662,130 @@ export function ContainerDetailContent({
       })
     : trail;
 
+  const breadcrumb = (
+    <BackofficeBreadcrumb
+      current={container?.name}
+      currentKey={currentCrumbKey}
+      fallback={fallbackCrumb}
+      isLoading={state === 'loading'}
+    />
+  );
+
+  if (state === 'loading') return <ContainerDetailSkeleton breadcrumb={breadcrumb} />;
+
+  if (state === 'error') {
+    return (
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        data-testid="catalog-container-detail"
+        message={t('catalog.containers.detail.errorDescription')}
+        onRetry={onRetry}
+        title={t('catalog.containers.detail.errorTitle')}
+      />
+    );
+  }
+
+  if (state === 'not-found' || !container) {
+    return (
+      <DetailPageUnavailable
+        back={
+          <Button asChild size="sm" variant="outline">
+            <Link search={{ tab: 'containers' }} to="/catalog">
+              {t('catalog.breadcrumb')}
+            </Link>
+          </Button>
+        }
+        breadcrumb={breadcrumb}
+        data-testid="catalog-container-detail"
+        description={t('catalog.containers.detail.notFoundDescription')}
+        title={t('catalog.containers.detail.notFoundTitle')}
+      />
+    );
+  }
+
+  const actions: DetailAction[] = canDelete
+    ? [
+        {
+          id: 'delete',
+          label: t('catalog.containers.delete.button'),
+          icon: Trash2,
+          tone: 'destructive',
+          disabled: isDeleting,
+          onSelect: () => setDeleteDialogOpen(true),
+        },
+      ]
+    : [];
+
   return (
-    <div className="flex flex-col gap-3" data-testid="catalog-container-detail">
-      <BackofficeBreadcrumb
-        current={container?.name}
-        currentKey={currentCrumbKey}
-        fallback={fallbackCrumb}
-        isLoading={state === 'loading'}
+    <DetailPage
+      actions={actions}
+      badge={
+        container.public ? (
+          <Badge className="tracking-[0.01em]" variant="neutral">
+            {t('catalog.containers.badges.public')}
+          </Badge>
+        ) : undefined
+      }
+      breadcrumb={breadcrumb}
+      data-testid="catalog-container-detail"
+      title={container.name}
+    >
+      {deleteError ? <Alert variant="destructive">{deleteError}</Alert> : null}
+
+      {lockedOrganName && !canEdit ? (
+        <Alert className="px-3 py-2 text-xs" variant="info">
+          {t('catalog.selfService.lockedItemNotice', { organ: lockedOrganName })}
+        </Alert>
+      ) : null}
+
+      <ContainerEditWorkspace
+        canEdit={canEdit}
+        canListProducts={canListProducts}
+        canOpenUsers={canOpenUsers}
+        container={container}
+        isSaving={isSaving}
+        key={container.id}
+        nextTrail={nextTrail}
+        onClearSaved={() => setSavedRevision(null)}
+        onSave={handleSave}
+        productsEditor={productsEditor}
+        savedRevision={savedRevision}
+        suppressLeaveGuard={isDeleting || leavingAfterDelete}
       />
 
-      {state === 'loading' ? (
-        <ContainerDetailSkeleton />
-      ) : state === 'error' ? (
-        <Alert title={t('catalog.containers.detail.errorTitle')} variant="destructive">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>{t('catalog.containers.detail.errorDescription')}</span>
-            <Button onClick={onRetry} size="sm" type="button" variant="outline">
-              {t('catalog.actions.retry')}
+      <Dialog
+        onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))}
+        open={deleteDialogOpen}
+      >
+        <DialogContent closeLabel={t('catalog.actions.close')}>
+          <DialogHeader>
+            <DialogTitle>
+              {t('catalog.containers.delete.confirmTitle', { name: container.name })}
+            </DialogTitle>
+            <DialogDescription>{t('catalog.containers.delete.confirmBody')}</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+            <Button
+              disabled={isDeleting}
+              onClick={() => setDeleteDialogOpen(false)}
+              type="button"
+              variant="outline"
+            >
+              {t('catalog.actions.cancel')}
+            </Button>
+            <Button
+              disabled={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+              type="button"
+              variant="destructive"
+            >
+              {isDeleting
+                ? t('catalog.actions.deleting')
+                : t('catalog.containers.delete.confirmAction')}
             </Button>
           </div>
-        </Alert>
-      ) : state === 'not-found' || !container ? (
-        <EmptyState
-          action={
-            <Button asChild size="sm" variant="outline">
-              <Link search={{ tab: 'containers' }} to="/catalog">
-                {t('catalog.breadcrumb')}
-              </Link>
-            </Button>
-          }
-          description={t('catalog.containers.detail.notFoundDescription')}
-          title={t('catalog.containers.detail.notFoundTitle')}
-        />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
-            <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-              {container.name}
-            </h1>
-            {container.public ? (
-              <Badge className="tracking-[0.01em]" variant="neutral">
-                {t('catalog.containers.badges.public')}
-              </Badge>
-            ) : null}
-          </header>
-
-          {lockedOrganName && !canEdit ? (
-            <Alert className="px-3 py-2 text-xs" variant="info">
-              {t('catalog.selfService.lockedItemNotice', { organ: lockedOrganName })}
-            </Alert>
-          ) : null}
-
-          <ContainerEditWorkspace
-            canDelete={canDelete}
-            canEdit={canEdit}
-            canListProducts={canListProducts}
-            canOpenUsers={canOpenUsers}
-            container={container}
-            deleteError={deleteError}
-            isDeleting={isDeleting}
-            isSaving={isSaving}
-            key={container.id}
-            nextTrail={nextTrail}
-            onClearSaved={() => setSavedRevision(null)}
-            onRequestDelete={() => setDeleteDialogOpen(true)}
-            onSave={handleSave}
-            productsEditor={productsEditor}
-            savedRevision={savedRevision}
-            suppressLeaveGuard={isDeleting || leavingAfterDelete}
-          />
-
-          <Dialog onOpenChange={(next) => (isDeleting ? undefined : setDeleteDialogOpen(next))} open={deleteDialogOpen}>
-            <DialogContent closeLabel={t('catalog.actions.close')}>
-              <DialogHeader>
-                <DialogTitle>
-                  {t('catalog.containers.delete.confirmTitle', { name: container.name })}
-                </DialogTitle>
-                <DialogDescription>{t('catalog.containers.delete.confirmBody')}</DialogDescription>
-              </DialogHeader>
-              <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-                <Button
-                  disabled={isDeleting}
-                  onClick={() => setDeleteDialogOpen(false)}
-                  type="button"
-                  variant="outline"
-                >
-                  {t('catalog.actions.cancel')}
-                </Button>
-                <Button
-                  disabled={isDeleting}
-                  onClick={() => void handleConfirmDelete()}
-                  type="button"
-                  variant="destructive"
-                >
-                  {isDeleting
-                    ? t('catalog.actions.deleting')
-                    : t('catalog.containers.delete.confirmAction')}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-      )}
-    </div>
+        </DialogContent>
+      </Dialog>
+    </DetailPage>
   );
 }
