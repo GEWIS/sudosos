@@ -35,13 +35,11 @@ import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { calculateBalance, calculateFine } from '../../helpers/balance';
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import sinon, { SinonSandbox, SinonSpy } from 'sinon';
-import Mailer from '../../../src/mailer';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import dinero from 'dinero.js';
 import TransferService from '../../../src/service/transfer-service';
 import { FineSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
-import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
@@ -126,11 +124,6 @@ describe('DebtorService', (): void => {
   });
 
   beforeEach(() => {
-    rootStubs?.mail.restore();
-
-    // Reset the mailer, because it was created with an old, expired stub
-    Mailer.reset();
-
     sandbox = sinon.createSandbox();
     sendNotifyFake = sandbox.spy();
     sandbox.stub(Notifier, 'getInstance').returns({

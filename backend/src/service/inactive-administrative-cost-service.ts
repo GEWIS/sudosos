@@ -473,30 +473,23 @@ export default class InactiveAdministrativeCostService extends WithManager {
    */
   public async sendInactiveNotification(users: HandoutInactiveAdministrativeCostsRequest)
   : Promise<void> {
-    // One user at a time, so a failure halfway does not leave users marked as warned that got no email.
     for (const userId of new Set(users.userIds)) {
-      const eligible = await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
-        const [found] = await new InactiveAdministrativeCostService(manager).getEligibleUsers(true, [userId]);
-        if (found) await manager.update(User, userId, { inactiveNotificationSentAt: new Date() });
-        return found;
-      });
-      if (!eligible) continue;
-
-      let sent = false;
       try {
-        sent = await Notifier.getInstance().notify({
-          type: NotificationTypes.InactiveAdministrativeCostNotification,
-          userId,
-          params: new InactiveAdministrativeCostNotificationOptions(
-            dinero({ amount: eligible.deduction }), eligible.balance, eligible.user.active,
-          ),
+        await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+          const [eligible] = await new InactiveAdministrativeCostService(manager).getEligibleUsers(true, [userId]);
+          if (!eligible) return;
+          // The task reserves the warning until SMTP accepts it. Only delivery starts the waiting period.
+          await Notifier.getInstance().notify({
+            type: NotificationTypes.InactiveAdministrativeCostNotification,
+            userId,
+            params: new InactiveAdministrativeCostNotificationOptions(
+              dinero({ amount: eligible.deduction }), eligible.balance, eligible.user.active,
+            ),
+          }, manager);
         });
       } catch (error) {
-        getConfiguredLogger('InactiveAdministrativeCostService')
-          .error('inactive_administrative_cost.notify.failed', { userId }, error);
+        if (!(error instanceof ConflictError)) throw error;
       }
-      // Without the email the user was not warned, so they must not be charged in a year.
-      if (!sent) await this.manager.update(User, userId, { inactiveNotificationSentAt: null });
     }
   }
 

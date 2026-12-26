@@ -125,6 +125,8 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
   { entity: 'SimpleFile', action: 'delete', relations: ['all'], attributes: [] },
   { entity: 'SimpleFile', action: 'get', relations: ['all'], attributes: [] },
   { entity: 'StripeDeposit', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'Task', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'Task', action: 'retry', relations: ['all'], attributes: [] },
   { entity: 'TerminalPayment', action: 'cancel', relations: ['own', 'all'], attributes: [] },
   { entity: 'TerminalPayment', action: 'create', relations: ['own', 'all'], attributes: [] },
   { entity: 'TerminalPayment', action: 'get', relations: ['own', 'all'], attributes: [] },

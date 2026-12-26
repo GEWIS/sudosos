@@ -34,6 +34,7 @@ import User from '../user/user';
  * user or organ they belong to. A server setting is identified by its key.
  */
 export enum AuditEntityType {
+  TASK = 'Task',
   INVOICE = 'Invoice',
   INVOICE_USER = 'InvoiceUser',
   SELLER_PAYOUT = 'SellerPayout',
@@ -67,6 +68,13 @@ export enum AuditEntityType {
  * found by the same string.
  */
 export enum AuditAction {
+  TASK_EXPIRE = 'task.expire',
+  TASK_ENQUEUE = 'task.enqueue',
+  TASK_CLAIM = 'task.claim',
+  TASK_RENEW = 'task.renew',
+  TASK_COMPLETE = 'task.complete',
+  TASK_FAIL = 'task.fail',
+  TASK_RETRY = 'task.retry',
   INVOICE_CREATE = 'invoice.create',
   INVOICE_UPDATE = 'invoice.update',
   INVOICE_DELETE = 'invoice.delete',
@@ -161,6 +169,7 @@ export enum AuditAction {
  * The parts of the system that change something without a signed-in user.
  */
 export enum SystemActor {
+  TASK_QUEUE = 'TASK_QUEUE',
   LDAP_SYNC = 'LDAP_SYNC',
   GEWISDB_SYNC = 'GEWISDB_SYNC',
   /** The cron job that warns about and deactivates expired accounts. */
