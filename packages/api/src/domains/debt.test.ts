@@ -514,7 +514,24 @@ describe('debt mutations', () => {
     expect(staleIds(client)).toEqual([]);
   });
 
+  it('waits for the queued emails before it reports who was missed', async () => {
+    vi.useFakeTimers();
+    let lists = 0;
+    stubFetch(({ url }) => {
+      if (url.pathname.endsWith('/notify')) return new Response(null, { status: 204 });
+      lists += 1;
+      const waiting = lists < 3 ? [{ id: 1, firstName: 'Still', lastName: 'Queued' }] : [];
+      return Response.json({ ...page(url, waiting), administrativeCostValue: euros(1000) });
+    });
+    const client = createSudososQueryClient();
+    const result = mutate(client, notifyInactiveUsersOptions(client), { userIds: [1] });
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toEqual({ notNotifiedIds: [] });
+    expect(lists).toBe(3);
+  });
+
   it('reports who is still on the notification list afterwards', async () => {
+    vi.useFakeTimers();
     stubFetch(({ url }) =>
       url.pathname.endsWith('/notify')
         ? new Response(null, { status: 204 })
@@ -527,9 +544,9 @@ describe('debt mutations', () => {
           }),
     );
     const client = createSudososQueryClient();
-    await expect(
-      mutate(client, notifyInactiveUsersOptions(client), { userIds: [1, 2] }),
-    ).resolves.toEqual({ notNotifiedIds: [2] });
+    const result = mutate(client, notifyInactiveUsersOptions(client), { userIds: [1, 2] });
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toEqual({ notNotifiedIds: [2] });
   });
 
   it('does not call sent notifications failed when only the check afterwards fails', async () => {
