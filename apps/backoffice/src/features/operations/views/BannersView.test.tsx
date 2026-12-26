@@ -184,7 +184,7 @@ async function flushMicrotasks() {
   });
 }
 
-function loadedQuery(records: BannerResponse[] = BANNERS, pagination = { take: 25, skip: 0, count: BANNERS.length }) {
+function loadedQuery(records: BannerResponse[] = BANNERS, pagination = { count: BANNERS.length }) {
   return {
     isPending: false,
     isError: false,
@@ -241,7 +241,7 @@ describe('BannersView', () => {
       refetch: mocks.refetch,
     });
     render(<BannersView />);
-    expect(host.querySelector('table[aria-busy="true"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="banners-table-card-loading"]')).not.toBeNull();
     expect(host.querySelector('tbody')?.querySelectorAll('tr')).toHaveLength(3);
 
     mocks.bannersQuery.mockReturnValue({
@@ -253,14 +253,14 @@ describe('BannersView', () => {
       refetch: mocks.refetch,
     });
     render(<BannersView />);
-    expect(host.querySelector('[data-testid="banners-error-state"]')?.textContent).toContain(
+    expect(host.querySelector('[data-testid="banners-table-card-error"]')?.textContent).toContain(
       'Could not load banners.',
     );
-    expect(host.querySelector('[data-testid="banners-error-state"]')?.textContent).toContain(
+    expect(host.querySelector('[data-testid="banners-table-card-error"]')?.textContent).toContain(
       'Request failed with status 503',
     );
 
-    const retry = buttonByText('Retry', host);
+    const retry = buttonByText('Try again', host);
     act(() => retry?.click());
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
   });
@@ -270,16 +270,14 @@ describe('BannersView', () => {
       active: 'true',
       expired: 'false',
       order: 'DESC',
-      skip: '10',
-      take: '10',
+      page: '2',
+      pageSize: '10',
     };
     const renderWithSearch = (patch: Record<string, unknown> = {}) => {
       mocks.search = { ...baseSearch, ...patch };
       render(<BannersView />);
     };
-    mocks.bannersQuery.mockReturnValue(
-      loadedQuery(BANNERS, { take: 10, skip: 10, count: 30 }),
-    );
+    mocks.bannersQuery.mockReturnValue(loadedQuery(BANNERS, { count: 30 }));
     renderWithSearch();
 
     expect(mocks.bannersQuery).toHaveBeenCalledWith({
@@ -296,7 +294,7 @@ describe('BannersView', () => {
     selectOptionByLabel('Active', 'No');
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
-      search: expect.objectContaining({ active: 'false', skip: undefined }),
+      search: expect.objectContaining({ active: 'false', page: undefined }),
       resetScroll: false,
     });
     renderWithSearch({ active: 'false' });
@@ -355,13 +353,14 @@ describe('BannersView', () => {
     act(() => buttonByText('Previous', host)?.click());
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
-      search: expect.objectContaining({ skip: undefined }),
+      search: expect.objectContaining({ page: undefined }),
       resetScroll: false,
     });
+    renderWithSearch({ page: undefined });
     act(() => buttonByText('Next', host)?.click());
     expect(mocks.navigate).toHaveBeenLastCalledWith({
       to: '/operations/banners',
-      search: expect.objectContaining({ skip: '20' }),
+      search: expect.objectContaining({ page: '2' }),
       resetScroll: false,
     });
 
@@ -650,19 +649,19 @@ describe('operations routes', () => {
     const validate = route.options.validateSearch as (
       raw: Record<string, unknown>,
     ) => Record<string, string | undefined>;
-    expect(validate({ active: 'true', order: 'ASC', skip: '25' })).toEqual({
+    expect(validate({ active: 'true', order: 'ASC', page: '2', pageSize: '50' })).toEqual({
       active: 'true',
       expired: undefined,
       order: 'ASC',
-      take: undefined,
-      skip: '25',
+      page: '2',
+      pageSize: '50',
     });
     expect(validate({})).toEqual({
       active: undefined,
       expired: undefined,
       order: undefined,
-      take: undefined,
-      skip: undefined,
+      page: undefined,
+      pageSize: undefined,
     });
   });
 });

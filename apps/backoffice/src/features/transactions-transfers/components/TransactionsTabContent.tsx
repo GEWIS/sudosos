@@ -1,12 +1,8 @@
 import type { BaseTransactionResponse } from '@sudosos/api';
 import {
-  Alert,
   Badge,
-  Button,
   Card,
   CardContent,
-  DataTable,
-  EmptyState,
   Input,
   Label,
   Money,
@@ -15,7 +11,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -23,15 +18,16 @@ import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { AccountPicker } from '../../../lib/AccountPicker';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
 import { formatDateTime, searchRecord, userFullName } from '../../../lib/format.pure';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import {
   hasActiveTransactionFilters,
   toTransactionsTransfersSearchParams,
   type TransactionsTransfersSearch,
 } from '../hooks/searchParams.pure';
-import { AccountPicker } from '../../../lib/AccountPicker';
 import { BUYER_ACCOUNT_TYPES, TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 
 export type TransactionsListState = 'loading' | 'error' | 'loaded';
@@ -66,8 +62,6 @@ export interface TransactionsTabContentProps {
 }
 
 const ALL_VALUE = '__all__';
-const PAGE_SIZE = 25;
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 function SelectAll({
   label,
@@ -109,45 +103,6 @@ function SelectAll({
   );
 }
 
-function TransactionsTableSkeleton({ shareMode }: { shareMode: boolean }) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
-  const headers = [
-    t('transactions.columns.date'),
-    t('transactions.columns.number'),
-    t('transactions.columns.buyer'),
-    t('transactions.columns.cashier'),
-    t('transactions.columns.pointOfSale'),
-    shareMode ? t('transactions.columns.share') : t('transactions.columns.amount'),
-  ];
-  return (
-    <div aria-busy="true" className="w-full overflow-x-auto" data-testid="transactions-loading-table">
-      <table className="w-full caption-bottom text-sm">
-        <thead className="border-b border-border bg-muted/50">
-          <tr>
-            {headers.map((header) => (
-              <th className="h-9 px-4 text-left align-middle text-xs font-medium" key={header}>
-                <span className="sr-only">{header}</span>
-                <Skeleton aria-hidden="true" className="h-3 w-20" />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border bg-card">
-          {SKELETON_ROWS.map((row) => (
-            <tr key={row}>
-              {[0, 1, 2, 3, 4, 5].map((column) => (
-                <td className="px-4 py-2.5" key={column}>
-                  <Skeleton className="h-5 w-full max-w-28" />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export function TransactionsTabContent({
   search,
   state,
@@ -169,7 +124,7 @@ export function TransactionsTabContent({
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
   const id = useId();
   const shareMode = organMode || search.seller !== undefined || search.product !== undefined;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const filtersActive = hasActiveTransactionFilters(search);
   const rowLinkState = breadcrumbLinkState([
     {
       label: t('title'),
@@ -193,7 +148,7 @@ export function TransactionsTabContent({
       header: t('transactions.columns.number'),
       cell: ({ row }) => (
         <Link
-          className="font-medium text-accent-text underline-offset-4 hover:underline"
+          className={ROW_LINK_CLASS}
           params={{ transactionId: String(row.original.id) }}
           state={rowLinkState}
           to="/transactions-transfers/transactions/$transactionId"
@@ -232,15 +187,13 @@ export function TransactionsTabContent({
     },
     {
       id: 'amount',
-      header: () => (
-        <span className="block text-right">
-          {shareMode ? t('transactions.columns.share') : t('transactions.columns.amount')}
-        </span>
-      ),
+      header: shareMode ? t('transactions.columns.share') : t('transactions.columns.amount'),
       cell: ({ row }) => (
-        <div className="flex justify-end">
-          <Money cents={row.original.value.amount} className="whitespace-nowrap font-medium" locale={i18n.language} />
-        </div>
+        <Money
+          cents={row.original.value.amount}
+          className="whitespace-nowrap font-medium"
+          locale={i18n.language}
+        />
       ),
     },
   ];
@@ -248,7 +201,7 @@ export function TransactionsTabContent({
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <Card className="shrink-0" data-testid="transactions-filters-card">
-        <CardContent className="p-3">
+        <CardContent className="p-4">
           <div
             className="grid grid-cols-2 items-end gap-x-2 gap-y-3 lg:grid-cols-3 xl:grid-cols-5"
             data-testid="transactions-filters-row"
@@ -371,7 +324,7 @@ export function TransactionsTabContent({
             </div>
             <ClearFiltersButton
               className="col-start-2 justify-self-end lg:col-start-3 xl:col-start-5"
-              disabled={!hasActiveTransactionFilters(search)}
+              disabled={!filtersActive}
               onClick={onClearFilters}
             >
               {t('actions.clearFilters')}
@@ -386,75 +339,41 @@ export function TransactionsTabContent({
         </p>
       ) : null}
 
-      <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1" data-testid="transactions-table-card">
-        <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
-          <div className="min-h-0 overflow-auto lg:flex-1" data-testid="transactions-table-body">
-            {state === 'loading' ? (
-              <TransactionsTableSkeleton shareMode={shareMode} />
-            ) : state === 'error' ? (
-              <div className="p-6">
-                <Alert variant="destructive">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span>{t('transactions.loadError')}</span>
-                    <Button onClick={onRetry} size="sm" variant="outline">
-                      {t('actions.retry')}
-                    </Button>
-                  </div>
-                </Alert>
-              </div>
-            ) : transactions.length === 0 ? (
-              <div className="flex h-full min-h-56 items-center justify-center p-6">
-                <EmptyState description={t('transactions.emptyDescription')} title={t('transactions.emptyTitle')} />
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={[...transactions]}
-                dense
-                isRowClickable={() => Boolean(onSelectTransaction)}
-                onRowClick={(row) => onSelectTransaction?.(row.id)}
-                stickyHeader
-              />
-            )}
-          </div>
-          {state === 'loaded' && transactions.length > 0 ? (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3">
-              <p className="text-sm tabular-nums text-muted-foreground">
-                {t('pagination.summary', {
-                  from: (search.page - 1) * PAGE_SIZE + 1,
-                  to: Math.min(totalCount, search.page * PAGE_SIZE),
-                  total: totalCount,
-                })}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  disabled={search.page <= 1}
-                  onClick={() => onSearchChange({ page: search.page - 1 })}
-                  size="sm"
-                  variant="outline"
-                >
-                  {t('actions.previous')}
-                </Button>
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {t('pagination.pageOf', {
-                    page: search.page,
-                    pages: totalPages,
-                  })}
-                </span>
-                <Button
-                  disabled={search.page >= totalPages}
-                  onClick={() => onSearchChange({ page: search.page + 1 })}
-                  size="sm"
-                  variant="outline"
-                >
-                  {t('actions.next')}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+      <TableCard
+        columnClassNames={{ amount: 'text-right' }}
+        columns={columns}
+        data-testid="transactions-table-card"
+        empty={{
+          title: t(filtersActive ? 'transactions.noMatchesTitle' : 'transactions.emptyTitle'),
+          description: t(
+            filtersActive ? 'transactions.noMatchesDescription' : 'transactions.emptyDescription',
+          ),
+          action: filtersActive ? (
+            <ClearFiltersButton onClick={onClearFilters}>{t('actions.clearFilters')}</ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={t('transactions.loadError')}
+        isRowClickable={() => Boolean(onSelectTransaction)}
+        onRetry={onRetry}
+        onRowClick={(row) => onSelectTransaction?.(row.id)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        rows={transactions}
+        skeletonClassNames={{
+          date: 'w-24',
+          number: 'w-12',
+          buyer: 'w-32',
+          cashier: 'w-28',
+          pointOfSale: 'w-28',
+          amount: 'w-16',
+        }}
+        state={state}
+      />
     </div>
   );
 }

@@ -3,19 +3,16 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   CardHeader,
   CardTitle,
-  DataTable,
-  EmptyState,
   Label,
-  Skeleton,
   Switch,
   type ColumnDef,
 } from '@sudosos/ui';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TableCard } from '../../../lib/TableCard';
 import { formatRate, visibleVatGroups, type VatGroupErrorKey } from '../hooks/vat-groups.pure';
 
 export interface VatGroupsTabContentProps {
@@ -34,10 +31,6 @@ export interface VatGroupsTabContentProps {
   onRetry: () => void;
 }
 
-const SKELETON_GROUPS = [1, 2, 3].map(
-  (id): VatGroupResponse => ({ id: -id, name: '', percentage: 0, hidden: false, deleted: false }),
-);
-
 export function VatGroupsTabContent({
   state,
   groups,
@@ -55,30 +48,24 @@ export function VatGroupsTabContent({
 }: VatGroupsTabContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'financial-reporting' });
   const id = useId();
-  const loading = state === 'loading';
-  const rows = loading ? SKELETON_GROUPS : visibleVatGroups(groups, showDeleted);
+  const rows = visibleVatGroups(groups, showDeleted);
 
   const columns: ColumnDef<VatGroupResponse>[] = [
     {
       id: 'name',
       header: t('vat.columns.name'),
-      cell: ({ row }) =>
-        loading ? (
-          <Skeleton className="h-5 w-40" />
-        ) : (
-          <span className="font-medium break-words">{row.original.name}</span>
-        ),
+      cell: ({ row }) => (
+        <span className="block max-w-64 truncate font-medium" title={row.original.name}>
+          {row.original.name}
+        </span>
+      ),
     },
     {
       id: 'rate',
-      header: () => <span className="block text-right">{t('vat.columns.rate')}</span>,
+      header: t('vat.columns.rate'),
       cell: ({ row }) => (
-        <span className="flex justify-end tabular-nums">
-          {loading ? (
-            <Skeleton className="h-5 w-10" />
-          ) : (
-            t('vat.rate', { rate: formatRate(row.original.percentage, i18n.language) })
-          )}
+        <span className="tabular-nums">
+          {t('vat.rate', { rate: formatRate(row.original.percentage, i18n.language) })}
         </span>
       ),
     },
@@ -86,10 +73,11 @@ export function VatGroupsTabContent({
       id: 'status',
       header: t('vat.columns.status'),
       cell: ({ row: { original: group } }) => {
-        if (loading) return <Skeleton className="h-6 w-28" />;
         const status = group.deleted ? 'deleted' : group.hidden ? 'hidden' : 'active';
         return (
-          <Badge variant={status === 'deleted' ? 'outline' : status === 'hidden' ? 'neutral' : 'success'}>
+          <Badge
+            variant={status === 'deleted' ? 'outline' : status === 'hidden' ? 'neutral' : 'success'}
+          >
             {t(`vat.status.${status}`)}
           </Badge>
         );
@@ -101,13 +89,14 @@ export function VatGroupsTabContent({
             id: 'actions',
             header: () => <span className="sr-only">{t('vat.columns.actions')}</span>,
             cell: ({ row: { original: group } }) => (
-              <div className="flex min-h-9 items-center justify-end gap-1">
-                {loading ? null : group.deleted ? (
+              <div className="flex items-center justify-end gap-1">
+                {group.deleted ? (
                   <Button
                     aria-label={t('vat.restoreGroup', { name: group.name })}
                     disabled={restoringId !== undefined}
                     onClick={() => onRestore(group)}
                     size="sm"
+                    type="button"
                     variant="outline"
                   >
                     {t('vat.restore')}
@@ -118,17 +107,19 @@ export function VatGroupsTabContent({
                       aria-label={t('vat.editGroup', { name: group.name })}
                       onClick={() => onEdit(group)}
                       size="sm"
+                      type="button"
                       variant="outline"
                     >
                       {t('vat.edit')}
                     </Button>
                     <Button
                       aria-label={t('vat.deleteGroup', { name: group.name })}
-                      className="text-destructive hover:text-destructive"
                       onClick={() => onDelete(group)}
                       size="sm"
-                      variant="ghost"
+                      type="button"
+                      variant="outline"
                     >
+                      <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
                       {t('vat.delete')}
                     </Button>
                   </>
@@ -141,53 +132,57 @@ export function VatGroupsTabContent({
   ];
 
   return (
-    <Card className="overflow-hidden" data-testid="vat-groups-card">
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <CardTitle>{t('vat.title')}</CardTitle>
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="flex items-center gap-2">
-            <Switch checked={showDeleted} id={`${id}-deleted`} onCheckedChange={onShowDeletedChange} />
-            <Label className="font-normal" htmlFor={`${id}-deleted`}>
-              {t('vat.showDeleted')}
-            </Label>
-          </span>
-          {canCreate ? (
-            <Button onClick={onCreate}>
-              <Plus aria-hidden="true" className="size-4" />
-              {t('vat.new')}
-            </Button>
-          ) : null}
-        </div>
-      </CardHeader>
-      {restoreError ? (
-        <div className="px-4 pb-4 sm:px-6">
-          <Alert variant="destructive">{t(`vat.errors.${restoreError}`)}</Alert>
-        </div>
-      ) : null}
-      {state === 'error' ? (
-        <div className="px-4 pb-6 sm:px-6">
-          <Alert variant="destructive">
-            <div className="flex flex-wrap items-center gap-3">
-              <span>{t('vat.loadError')}</span>
-              <Button onClick={onRetry} size="sm" variant="outline">
-                {t('actions.retry')}
-              </Button>
+    <TableCard
+      columnClassNames={{
+        rate: 'w-24 whitespace-nowrap text-right',
+        status: 'w-px whitespace-nowrap',
+        actions: 'w-px whitespace-nowrap',
+      }}
+      columns={columns}
+      data-testid="vat-groups-card"
+      empty={{ title: t('vat.emptyTitle'), description: t('vat.emptyDescription') }}
+      errorMessage={t('vat.loadError')}
+      header={
+        <>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <CardTitle>{t('vat.title')}</CardTitle>
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="flex items-center gap-2">
+                <Switch
+                  checked={showDeleted}
+                  id={`${id}-deleted`}
+                  onCheckedChange={onShowDeletedChange}
+                />
+                <Label className="font-normal" htmlFor={`${id}-deleted`}>
+                  {t('vat.showDeleted')}
+                </Label>
+              </span>
+              {canCreate ? (
+                <Button onClick={onCreate} type="button">
+                  <Plus aria-hidden="true" className="size-4" />
+                  {t('vat.new')}
+                </Button>
+              ) : null}
             </div>
-          </Alert>
-        </div>
-      ) : rows.length === 0 ? (
-        <EmptyState description={t('vat.emptyDescription')} title={t('vat.emptyTitle')} />
-      ) : (
-        <div aria-busy={loading || undefined}>
-          <DataTable
-            className="rounded-none border-x-0 border-b-0"
-            columnClassNames={{ name: 'sm:pl-6', rate: 'w-24', status: 'w-px whitespace-nowrap', actions: 'w-px whitespace-nowrap sm:pr-6' }}
-            columns={columns}
-            data={rows}
-            dense
-          />
-        </div>
-      )}
-    </Card>
+          </CardHeader>
+          {restoreError ? (
+            <div className="px-4 pb-4 sm:px-6">
+              <Alert variant="destructive">{t(`vat.errors.${restoreError}`)}</Alert>
+            </div>
+          ) : null}
+        </>
+      }
+      onRetry={onRetry}
+      rows={rows}
+      skeletonClassNames={{
+        name: 'h-5 w-40',
+        rate: 'h-5 w-10',
+        status: 'h-6 w-28',
+        actions: 'h-8 w-28',
+      }}
+      skeletonRows={3}
+      state={state}
+      tallRows
+    />
   );
 }

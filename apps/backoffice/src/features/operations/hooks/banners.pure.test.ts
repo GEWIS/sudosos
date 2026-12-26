@@ -123,46 +123,55 @@ describe('banner form validation', () => {
 
 describe('banner list search params', () => {
   it('parses strict values and defaults', () => {
-    expect(parseBannerListSearch({})).toEqual({ order: 'DESC', take: 25, skip: 0 });
+    expect(parseBannerListSearch({})).toEqual({ order: 'DESC', page: 1, pageSize: 20 });
     expect(
       parseBannerListSearch({
         active: 'false',
         expired: true,
         order: 'ASC',
-        take: '10',
-        skip: '20',
+        page: '3',
+        pageSize: '50',
       }),
-    ).toEqual({ active: false, expired: true, order: 'ASC', take: 10, skip: 20 });
-    expect(parseBannerListSearch({ active: 'garbage', take: '-1', skip: '1.5', order: 'NOPE' })).toEqual({
+    ).toEqual({ active: false, expired: true, order: 'ASC', page: 3, pageSize: 50 });
+    expect(
+      parseBannerListSearch({
+        active: 'garbage',
+        page: '-1',
+        pageSize: '7',
+        order: 'NOPE',
+      }),
+    ).toEqual({
       order: 'DESC',
-      take: 25,
-      skip: 0,
+      page: 1,
+      pageSize: 20,
     });
   });
 
   it('passes strict filters to the API params', () => {
-    expect(toBannerSearchParams({ order: 'DESC', take: 25, skip: 0 })).toEqual({
+    expect(toBannerSearchParams({ order: 'DESC', page: 1, pageSize: 20 })).toEqual({
       active: undefined,
       expired: undefined,
       order: undefined,
-      take: undefined,
-      skip: undefined,
+      page: undefined,
+      pageSize: undefined,
     });
     expect(
-      toBannerSearchParams({ active: false, expired: true, order: 'ASC', take: 25, skip: 50 }),
+      toBannerSearchParams({ active: false, expired: true, order: 'ASC', page: 3, pageSize: 50 }),
     ).toEqual({
       active: 'false',
       expired: 'true',
       order: 'ASC',
-      take: undefined,
-      skip: '50',
+      page: '3',
+      pageSize: '50',
     });
-    expect(toBannerListParams({ active: true, expired: false, order: 'ASC', take: 10, skip: 30 })).toEqual({
+    expect(
+      toBannerListParams({ active: true, expired: false, order: 'ASC', page: 3, pageSize: 50 }),
+    ).toEqual({
       active: true,
       expired: false,
       order: 'ASC',
-      take: 10,
-      skip: 30,
+      take: 50,
+      skip: 100,
     });
   });
 });

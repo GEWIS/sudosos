@@ -17,6 +17,7 @@ describe('transactions-transfers search params', () => {
       parseTransactionsTransfersSearch({
         tab: 'transfers',
         page: '3',
+        pageSize: '50',
         since: '2026-12-22',
         until: '2026-12-23',
         buyer: '4',
@@ -33,6 +34,7 @@ describe('transactions-transfers search params', () => {
     ).toEqual({
       tab: 'transfers',
       page: 3,
+      pageSize: 50,
       since: '2026-12-22',
       until: '2026-12-23',
       buyer: 4,
@@ -57,6 +59,7 @@ describe('transactions-transfers search params', () => {
     ).toEqual({
       tab: undefined,
       page: 1,
+      pageSize: 20,
       since: undefined,
       until: undefined,
       buyer: undefined,
@@ -77,6 +80,7 @@ describe('transactions-transfers search params', () => {
       toTransactionsTransfersSearchParams({
         tab: 'transactions',
         page: 1,
+        pageSize: 20,
         since: undefined,
         until: undefined,
         buyer: undefined,
@@ -93,6 +97,7 @@ describe('transactions-transfers search params', () => {
     ).toEqual({
       tab: 'transactions',
       page: undefined,
+      pageSize: undefined,
       since: undefined,
       until: undefined,
       buyer: undefined,
@@ -110,10 +115,11 @@ describe('transactions-transfers search params', () => {
       toTransactionsTransfersSearchParams({
         tab: 'transfers',
         page: 2,
+        pageSize: 50,
         category: 'fine',
         from: 3,
       }),
-    ).toMatchObject({ tab: 'transfers', page: '2', category: 'fine', from: '3' });
+    ).toMatchObject({ tab: 'transfers', page: '2', pageSize: '50', category: 'fine', from: '3' });
   });
 
   it('maps URL filters to API queries and keeps organ mode on toId', () => {
@@ -130,9 +136,11 @@ describe('transactions-transfers search params', () => {
       from: 7,
       to: 8,
       page: 2,
+      pageSize: '50',
     });
     expect(toTransactionsListQuery(search)).toEqual({
       page: 2,
+      pageSize: 50,
       fromId: 1,
       toId: 2,
       createdById: 3,
@@ -145,6 +153,7 @@ describe('transactions-transfers search params', () => {
     expect(toTransactionsListQuery(search, { organId: 10 }).toId).toBe(10);
     expect(toTransfersListQuery(search)).toEqual({
       page: 2,
+      pageSize: 50,
       category: 'deposit',
       fromId: 7,
       toId: 8,
@@ -283,6 +292,7 @@ describe('transactions-transfers search params', () => {
     });
     expect(toTransfersListQuery(empty)).toMatchObject({
       page: 1,
+      pageSize: 20,
       fromDate: undefined,
       tillDate: undefined,
     });

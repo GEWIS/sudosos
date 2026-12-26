@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import type { BannerListParams, BannerOrder, BannerRequest } from '@sudosos/api';
-
-export const DEFAULT_BANNER_TAKE = 25;
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export type BannerDateStatus = 'scheduled' | 'current' | 'expired' | 'unknown';
 export type BannerField = 'name' | 'duration' | 'active' | 'startDate' | 'endDate';
@@ -29,8 +32,8 @@ export interface BannerListSearch {
   active?: boolean;
   expired?: boolean;
   order: BannerOrder;
-  take: number;
-  skip: number;
+  page: number;
+  pageSize: TablePageSize;
 }
 
 export type BannerImageValidationResult =
@@ -236,22 +239,22 @@ export function parseBannerListSearch(raw: Record<string, unknown>): BannerListS
     if (value === false || value === 'false') return false;
     return undefined;
   };
-  const parsePositiveInteger = (value: unknown, fallback: number, allowZero: boolean): number => {
+  const parsePositiveInteger = (value: unknown, fallback: number): number => {
     const candidate = typeof value === 'number' ? value : Number(value);
-    if (!Number.isInteger(candidate) || candidate < (allowZero ? 0 : 1)) return fallback;
+    if (!Number.isInteger(candidate) || candidate < 1) return fallback;
     return candidate;
   };
   const active = parseBoolean(raw.active);
   const expired = parseBoolean(raw.expired);
   const order = raw.order === 'ASC' || raw.order === 'DESC' ? raw.order : 'DESC';
-  const take = parsePositiveInteger(raw.take, DEFAULT_BANNER_TAKE, false);
-  const skip = parsePositiveInteger(raw.skip, 0, true);
+  const page = parsePositiveInteger(raw.page, 1);
+  const pageSize = parseTablePageSize(raw.pageSize);
   return {
     ...(active !== undefined ? { active } : {}),
     ...(expired !== undefined ? { expired } : {}),
     order,
-    take,
-    skip,
+    page,
+    pageSize,
   };
 }
 
@@ -262,15 +265,15 @@ export function toBannerSearchParams(
     active: search.active === undefined ? undefined : String(search.active),
     expired: search.expired === undefined ? undefined : String(search.expired),
     order: search.order === 'DESC' ? undefined : search.order,
-    take: search.take === DEFAULT_BANNER_TAKE ? undefined : String(search.take),
-    skip: search.skip === 0 ? undefined : String(search.skip),
+    page: search.page === 1 ? undefined : String(search.page),
+    pageSize: search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize),
   };
 }
 
 export function toBannerListParams(search: BannerListSearch): BannerListParams {
   return {
-    take: search.take,
-    skip: search.skip,
+    take: search.pageSize,
+    skip: (search.page - 1) * search.pageSize,
     order: search.order,
     ...(search.active !== undefined ? { active: search.active } : {}),
     ...(search.expired !== undefined ? { expired: search.expired } : {}),

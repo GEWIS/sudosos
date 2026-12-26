@@ -102,7 +102,7 @@ test.describe('backoffice/operations banners', () => {
         await route.continue();
       });
       await page.reload();
-      await expect(page.locator('table[aria-busy="true"]')).toBeVisible();
+      await expect(page.locator('[data-testid="banners-table-card-loading"]')).toBeVisible();
       expect(await page.locator('tbody tr').count()).toBe(3);
       await expect(driver.row(`${prefix}current`)).toBeVisible();
       await page.unroute('**/api/v1/banners?**');
@@ -126,15 +126,15 @@ test.describe('backoffice/operations banners', () => {
       expect(requests.some((search) => search.includes('orderDirection=ASC'))).toBe(true);
 
       await page.getByRole('button', { name: 'Next' }).click();
-      await expect.poll(() => driver.searchParam('skip')).toBe('25');
+      await expect.poll(() => driver.searchParam('page')).toBe('2');
       await expect(driver.row(`${prefix}extra 01`)).toBeVisible();
       await page.reload();
       await expect(page.getByRole('heading', { name: 'Banners', exact: true })).toBeVisible();
-      expect(driver.searchParam('skip')).toBe('25');
+      expect(driver.searchParam('page')).toBe('2');
       expect(driver.searchParam('order')).toBe('ASC');
       await expect(driver.row(`${prefix}extra 01`)).toBeVisible();
       await page.goBack();
-      await expect.poll(() => driver.searchParam('skip')).toBeNull();
+      await expect.poll(() => driver.searchParam('page')).toBeNull();
       expect(driver.searchParam('order')).toBe('ASC');
       await expect(driver.row(`${prefix}extra 30`)).toBeVisible();
     } finally {

@@ -258,7 +258,7 @@ describe('transactions-transfers views', () => {
     expect(container.textContent).toContain('Transactions');
     expect(container.textContent).not.toContain('Transfers');
     expect(container.textContent).toContain('Transaction number');
-    expect(container.querySelectorAll('[role="combobox"]')).toHaveLength(0);
+    expect(container.querySelectorAll('[role="combobox"]:not([aria-labelledby$="page-size-label"])')).toHaveLength(0);
     expect(mocks.useTransactions).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }), true);
     expect(mocks.usePointOfSaleLookup).toHaveBeenCalledWith(false);
     expect(mocks.useProductLookup).toHaveBeenCalledWith('', false);

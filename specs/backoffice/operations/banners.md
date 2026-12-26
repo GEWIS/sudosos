@@ -51,7 +51,7 @@
 - **In scope (this iteration — banners):**
   - Route `/operations/banners` registered under the authenticated backoffice tree with a `Banner` permission-gated navigation entry under domain `Operations`.
   - Banner form help text states the legacy POS visibility rule: active, within the start/end window, and with an uploaded image.
-  - Banner table: image thumbnail or empty placeholder, name, duration in seconds, stored active badge, start/end dates in local display, derived date status (`Scheduled`, `Current`, `Expired`) as a separate badge, created/updated metadata if useful. Filters `active`, `expired`, sort order `ASC`/`DESC` (default `DESC`), pagination (`take`/`skip`) stored in typed URL search params so reload/back navigation restores them.
+  - Banner table: shared card with tall rows, 36px-high image thumbnail or empty placeholder, name, duration in seconds, stored active badge, start/end dates in local display, derived date status (`Scheduled`, `Current`, `Expired`) as a separate badge; the actions header is visually hidden and Delete is an outline button with a red icon. Filters `active`, `expired` with a Clear filters button, sort order `ASC`/`DESC` (default `DESC`), pagination stored in typed URL search params as `page`/`pageSize` (default 20, converted to API `take`/`skip`) so reload/back navigation restores them.
   - Create banner flow (name, duration, active, start date/time, end date/time local inputs converted to ISO strings), then optional image upload on the created banner.
   - Edit banner flow (full body included because `PATCH /banners/:id` validates like POST), replace image, delete with confirmation.
   - Image upload with client-side pre-check (PNG/JPEG/WebP/GIF, >= 512×64, 8:1 ±20%) and server error surfacing. The picker is one dashed box with an icon and `Upload image` (`Replace image` once there is an image): click it or drop a file on it. The preview above it shows the whole banner at 8:1. Preview selected file locally; persisted image URL is the same-origin `/static/banners/<image>` contract (Section 5 N4).
@@ -71,8 +71,8 @@
 - **Actor:** `LOCAL_ADMIN` (Super admin).
 - **Precondition (Scenario CLI):** new `backend/cli/scenario/backoffice-operations.ts` arranges banners through `BannerService`/entities: an active current banner, an inactive future banner, and an expired banner with `active: true`; attach images where the fixture supports it.
 - **Action:** Opens `/backoffice/operations/banners`, toggles the active filter and the expired filter, changes order to ascending, goes to a second page, then reloads and uses browser Back.
-- **Visible outcome:** Table shows name, image/placeholder, duration, active badge and separate date-state badge (`Scheduled`, `Current`, `Expired`) and dates; filters/order/page are in URL search params and survive reload and Back; loading skeleton has the same row geometry as loaded rows; an empty filter result shows the same table area with empty message.
-- **Backend side effect:** Requests go to `GET /banners` with `active`, `expired`, `order`, `take`, `skip`; no `/open/banners` request from the backoffice.
+- **Visible outcome:** Table shows name, image/placeholder, duration, active badge and separate date-state badge (`Scheduled`, `Current`, `Expired`) and dates; filters/order/page are in URL search params (`page`/`pageSize`) and survive reload and Back; loading skeleton has the same row geometry as loaded rows; an empty filter result shows the same table area with empty message and a Clear filters action.
+- **Backend side effect:** Requests go to `GET /banners` with `active`, `expired`, `order`, `take`, `skip` derived from `page`/`pageSize`; no `/open/banners` request from the backoffice.
 
 ### S2: An administrator creates a banner and sees it in place
 - **Actor:** `LOCAL_ADMIN`.
@@ -150,8 +150,8 @@
   - `active`: boolean.
   - Dates use the shared `DatePicker` with a 24-hour time (`dd/mm/yyyy hh:mm`). Convert its local values to ISO strings via `new Date(value).toISOString()`; display responses in local time.
   - Image pre-check constants mirror `IMAGE_REQUIREMENTS.banner`: formats `png`,`jpeg`,`webp`,`gif`; min 512×64; aspect 8:1 tolerance ±20%, measured from decoded image dimensions (respect EXIF/auto-orient where browser preview provides it; server remains authority).
-- **Client state:** TanStack Router typed search params (`active`, `expired`, `order`, `take`, `skip`), dialog/form local state; no store libraries, no raw `useEffect`.
-- **New `@sudosos/ui` primitives needed:** likely an image upload/preview field or confirm-dialog pattern if not composed from existing `Dialog`/`Button`/`Input`; any shared primitive lands in a prep PR with Storybook + a11y. Existing `DataTable` lacks pagination/sorting controls; backoffice can compose controls above the table and pass sorted/paginated data or extend `DataTable` with Storybook coverage.
+- **Client state:** TanStack Router typed search params (`active`, `expired`, `order`, `page`, `pageSize`), dialog/form local state; no store libraries, no raw `useEffect`.
+- **Table:** shared `TableCard` with tall rows and its pager; filters, empty/error states and the actions column follow the shared backoffice table contract.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 

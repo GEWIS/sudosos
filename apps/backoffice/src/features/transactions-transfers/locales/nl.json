@@ -25,13 +25,7 @@
     "downloadPdf": "Pdf downloaden",
     "downloading": "Downloaden...",
     "backToList": "Terug naar transacties & overboekingen",
-    "remove": "Verwijderen",
-    "previous": "Vorige",
-    "next": "Volgende"
-  },
-  "pagination": {
-    "summary": "{{from}}-{{to}} van {{total}} getoond",
-    "pageOf": "Pagina {{page}} van {{pages}}"
+    "remove": "Verwijderen"
   },
   "pickers": {
     "placeholder": "Zoek accounts...",
@@ -82,7 +76,9 @@
     "shareNote": "Bedragen tonen alleen het deel van de gefilterde verkoper of het product van elke aankoop.",
     "loadError": "Transacties konden niet worden geladen.",
     "emptyTitle": "Geen transacties gevonden",
-    "emptyDescription": "Er zijn geen aankopen die overeenkomen met de huidige filters.",
+    "emptyDescription": "Aankopen verschijnen hier zodra ze zijn gemaakt.",
+    "noMatchesTitle": "Geen transacties die overeenkomen met deze filters",
+    "noMatchesDescription": "Er zijn geen aankopen die overeenkomen met de huidige filters.",
     "columns": {
       "date": "Datum",
       "number": "Nummer",
@@ -98,7 +94,9 @@
     "loadError": "Overboekingen konden niet worden geladen.",
     "summaryError": "Het overzicht van overboekingen kon niet worden geladen.",
     "emptyTitle": "Geen overboekingen gevonden",
-    "emptyDescription": "Er zijn geen overboekingen die overeenkomen met de huidige filters.",
+    "emptyDescription": "Overboekingen verschijnen hier zodra ze zijn gemaakt.",
+    "noMatchesTitle": "Geen overboekingen die overeenkomen met deze filters",
+    "noMatchesDescription": "Er zijn geen overboekingen die overeenkomen met de huidige filters.",
     "totalVolume": "Totaal volume",
     "exactPeriod": "Precies {{since}} – {{until}}",
     "selectedVolume": "Geselecteerd volume",

@@ -85,7 +85,7 @@ function BannersAdmin() {
     const next = parseBannerListSearch({
       ...search,
       ...patch,
-      skip: patch.skip !== undefined ? patch.skip : 0,
+      page: patch.page !== undefined ? patch.page : 1,
     });
     void navigate({ to: '/operations/banners', search: toBannerSearchParams(next), resetScroll: false });
   };
@@ -118,7 +118,6 @@ function BannersAdmin() {
         error={
           bannersQuery.isError ? parseBannerImageError(bannersQuery.error, fallbackError) : null
         }
-        fetching={bannersQuery.isFetching}
         onDelete={(banner) => {
           setDeleteError(null);
           setDeleting(banner);
@@ -126,7 +125,8 @@ function BannersAdmin() {
         onEdit={(banner) => setDialog({ banner })}
         onEnlarge={setEnlarged}
         onCreate={() => setDialog({})}
-        onPageChange={(skip) => updateSearch({ skip })}
+        onPageChange={(page) => updateSearch({ page })}
+        onPageSizeChange={(pageSize) => updateSearch({ pageSize, page: 1 })}
         onRetry={() => void bannersQuery.refetch()}
         onSearchChange={updateSearch}
         pagination={bannersQuery.data?._pagination}

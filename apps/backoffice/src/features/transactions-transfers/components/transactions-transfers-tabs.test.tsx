@@ -150,7 +150,7 @@ function transactionProps(overrides: Partial<Parameters<typeof TransactionsTabCo
       organs: [],
       posOptions: [{ id: 5, name: 'Bar' }],
       productOptions: [{ id: 50, name: 'Cola' }],
-      search: { page: 2 },
+      search: { page: 2, pageSize: 20 as const },
       selectedOrganId: undefined,
       state: 'loaded' as const,
       totalCount: 60,
@@ -163,10 +163,10 @@ function transactionProps(overrides: Partial<Parameters<typeof TransactionsTabCo
 describe('TransactionsTabContent', () => {
   it('renders filters, pagination, rows, and all filter callbacks', async () => {
     const { props, onSearchChange } = transactionProps({
-      search: { page: 2, buyer: 1, id: 4, since: '2026-12-21', until: '2026-12-22' },
+      search: { page: 2, pageSize: 20 as const, buyer: 1, id: 4, since: '2026-12-21', until: '2026-12-22' },
     });
     await render(<TransactionsTabContent {...props} />);
-    expect(document.body.textContent).toContain('Showing 26-50 of 60');
+    expect(document.body.textContent).toContain('Page 2 of 3 (60 total)');
     expect(buttonByText('Previous').disabled).toBe(false);
     expect(buttonByText('Next').disabled).toBe(false);
     await act(async () => buttonByText('Previous').click());
@@ -221,7 +221,7 @@ describe('TransactionsTabContent', () => {
         { id: 11, name: 'Cie' },
       ],
       selectedOrganId: 10,
-      search: { page: 1 },
+      search: { page: 1, pageSize: 20 as const },
       totalCount: 10,
       onSelectTransaction: undefined,
     });
@@ -234,7 +234,7 @@ describe('TransactionsTabContent', () => {
     expect(buttonByText('Next').disabled).toBe(true);
 
     await render(<TransactionsTabContent {...props} state="loading" />);
-    expect(document.querySelector('[data-testid="transactions-loading-table"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="transactions-table-card-loading"]')).not.toBeNull();
     await render(<TransactionsTabContent {...props} state="error" />);
     await act(async () => buttonByText('Try again').click());
     expect(props.onRetry).toHaveBeenCalledTimes(1);
@@ -254,7 +254,7 @@ function transferProps(overrides: Partial<Parameters<typeof TransfersTabContent>
       onRetrySummary: vi.fn(),
       onSearchChange,
       onSelectTransfer: vi.fn(),
-      search: { page: 2 },
+      search: { page: 2, pageSize: 20 as const },
       state: 'loaded' as const,
       summary: SAMPLE_SUMMARY,
       summaryState: 'loaded' as const,
@@ -270,6 +270,7 @@ describe('TransfersTabContent', () => {
     const { props, onSearchChange } = transferProps({
       search: {
         page: 2,
+        pageSize: 20 as const,
         category: 'deposit',
         from: 1,
         to: 2,
@@ -347,7 +348,7 @@ describe('TransfersTabContent', () => {
       />,
     );
     expect(document.querySelector('[data-testid="transfers-summary-loading"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="transfers-loading-table"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="transfers-table-card-loading"]')).not.toBeNull();
     await render(
       <TransfersTabContent {...props} canListUsers={false} summary={undefined} summaryState="error" state="error" />,
     );
@@ -362,7 +363,7 @@ describe('TransfersTabContent', () => {
       <TransfersTabContent
         {...props}
         onSelectTransfer={undefined}
-        search={{ page: 1 }}
+        search={{ page: 1, pageSize: 20 as const }}
         state="loaded"
         summary={EMPTY_SUMMARY}
         summaryState="loaded"
@@ -378,7 +379,7 @@ describe('TransfersTabContent', () => {
         summary={undefined}
         summaryState="loaded"
         onSelectTransfer={undefined}
-        search={{ page: 1 }}
+        search={{ page: 1, pageSize: 20 as const }}
         state="loaded"
         transfers={SAMPLE_TRANSFERS}
       />,

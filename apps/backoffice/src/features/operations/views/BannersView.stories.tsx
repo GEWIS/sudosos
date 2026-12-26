@@ -140,6 +140,7 @@ const banners: BannersContentProps['banners'] = [
 
 const onSearchChange = fn();
 const onPageChange = fn();
+const onPageSizeChange = fn();
 const onRetry = fn();
 const onCreate = fn();
 const onEdit = fn();
@@ -162,7 +163,7 @@ function StabilitySwapHarness(props: BannersContentProps) {
       <BannersContent
         {...props}
         banners={loaded ? banners : []}
-        pagination={loaded ? { take: 25, skip: 0, count: banners.length } : undefined}
+        pagination={loaded ? { count: banners.length } : undefined}
         state={loaded ? 'loaded' : 'loading'}
       />
     </div>
@@ -172,12 +173,12 @@ function StabilitySwapHarness(props: BannersContentProps) {
 const defaultArgs: BannersContentProps = {
   state: 'loaded',
   banners,
-  pagination: { take: 25, skip: 0, count: banners.length },
-  fetching: false,
+  pagination: { count: banners.length },
   error: null,
   search: parseBannerListSearch({}),
   onSearchChange,
   onPageChange,
+  onPageSizeChange,
   onRetry,
   onCreate,
   onEdit,
@@ -211,6 +212,7 @@ const meta: Meta<typeof BannersContent> = {
   beforeEach: async () => {
     onSearchChange.mockClear();
     onPageChange.mockClear();
+    onPageSizeChange.mockClear();
     onRetry.mockClear();
     onCreate.mockClear();
     onEdit.mockClear();
@@ -224,21 +226,23 @@ export default meta;
 type Story = StoryObj<typeof BannersContent>;
 
 export const Loading: Story = {
-  args: { state: 'loading', banners: [], pagination: undefined, fetching: true },
+  args: { state: 'loading', banners: [], pagination: undefined },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Banners', level: 1 })).toBeInTheDocument();
-    await expect(canvasElement.querySelector('table[aria-busy="true"]')).not.toBeNull();
+    await expect(
+      canvasElement.querySelector('[data-testid="banners-table-card-loading"]'),
+    ).not.toBeNull();
     await expect(canvas.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'New banner' })).toBeInTheDocument();
   },
 };
 
 export const Empty: Story = {
-  args: { banners: [], pagination: { take: 25, skip: 0, count: 0 } },
+  args: { banners: [], pagination: { count: 0 } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('No banners match these filters.')).toBeInTheDocument();
+    await expect(canvas.getByText('No banners yet.')).toBeInTheDocument();
   },
 };
 
@@ -247,7 +251,7 @@ export const Failed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('alert')).toHaveTextContent('Could not load banners.');
-    await userEvent.click(canvas.getByRole('button', { name: 'Retry' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
     await expect(onRetry).toHaveBeenCalledTimes(1);
   },
 };
@@ -257,7 +261,7 @@ export const FailedWithoutDetail: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('alert')).toHaveTextContent('Could not load banners.');
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   },
 };
 
@@ -273,15 +277,6 @@ export const Loaded: Story = {
     await expect(onEdit).toHaveBeenCalledTimes(1);
     await userEvent.click(canvas.getByRole('button', { name: 'Enlarge Lunch deal' }));
     await expect(onEnlarge).toHaveBeenCalledTimes(1);
-  },
-};
-
-export const Stale: Story = {
-  args: { fetching: true },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('Refreshing banners...')).toBeInTheDocument();
-    await expect(canvas.getByText('Lunch deal')).toBeInTheDocument();
   },
 };
 
@@ -329,7 +324,7 @@ export const InvalidDatesAndMissingImage: Story = {
         updatedAt: '2026-01-01T10:00:00.000Z',
       },
     ],
-    pagination: { take: 25, skip: 0, count: banners.length + 1 },
+    pagination: { count: banners.length + 1 },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -342,7 +337,9 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilitySwapHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvasElement.querySelector('table[aria-busy="true"]')).not.toBeNull();
+    await expect(
+      canvasElement.querySelector('[data-testid="banners-table-card-loading"]'),
+    ).not.toBeNull();
 
     const headingBefore = canvas.getByRole('heading', { name: 'Banners', level: 1 }).getBoundingClientRect();
     const filtersBefore = canvas.getByTestId('banners-filters-card').getBoundingClientRect();
@@ -369,7 +366,7 @@ export const LoadingToLoadedStability: Story = {
   },
 };
 
-const MANY_BANNERS: BannersContentProps['banners'] = Array.from({ length: 25 }, (_, index) => ({
+const MANY_BANNERS: BannersContentProps['banners'] = Array.from({ length: 20 }, (_, index) => ({
   ...banners[index % banners.length]!,
   id: index + 1,
   name: `Banner Campaign ${index + 1}`,
@@ -381,7 +378,7 @@ export const FullHdShellFit: Story = {
   parameters: { shellFrame: true },
   args: {
     banners: MANY_BANNERS,
-    pagination: { take: 25, skip: 0, count: MANY_BANNERS.length },
+    pagination: { count: MANY_BANNERS.length },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -400,7 +397,7 @@ export const DesktopShellFitWithMaintenanceBanner: Story = {
   parameters: { shellFrame: true, maintenanceActive: true },
   args: {
     banners: MANY_BANNERS,
-    pagination: { take: 25, skip: 0, count: MANY_BANNERS.length },
+    pagination: { count: MANY_BANNERS.length },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
