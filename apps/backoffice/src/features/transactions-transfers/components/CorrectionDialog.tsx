@@ -389,7 +389,7 @@ export function CorrectionDialog({
           </Alert>
         ) : null}
 
-        <DialogFooter>
+        <DialogFooter sticky>
           <Button disabled={saving} onClick={onClose} variant="outline">
             {t('actions.cancel')}
           </Button>
