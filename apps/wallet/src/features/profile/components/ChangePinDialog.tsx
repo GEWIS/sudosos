@@ -10,21 +10,19 @@ import {
   Input,
 } from '@sudosos/ui';
 import { LoaderCircle } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type ReactElement } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { pinFormSchema, type PinFormInput } from '../hooks/pin-form.pure';
 import type { PinControl } from '../hooks/useTillActions';
 
-export type ChangePinDialogProps = PinControl;
+export type ChangePinDialogProps = PinControl & { trigger: ReactElement };
 
-export function ChangePinDialog({ open, onOpenChange, pending, failed, onSubmit }: ChangePinDialogProps) {
+export function ChangePinDialog({ open, onOpenChange, pending, failed, onSubmit, trigger }: ChangePinDialogProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   return (
     <Dialog busy={pending} open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button className="h-11">{t('till.changePin')}</Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent layout="sheet" aria-describedby={undefined} closeLabel={t('close')}>
         <DialogTitle className="pr-10">{t('till.changePin')}</DialogTitle>
         <PinForm pending={pending} failed={failed} onSubmit={onSubmit} />

@@ -21,7 +21,6 @@ import {
   type ProfileSections,
 } from '../hooks/profile-sections.pure';
 import { receiptsSetting } from '../hooks/receipts.pure';
-import type { TillNotice } from '../hooks/useTillActions';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { ProfilePage, type ProfilePageProps } from './ProfileView';
@@ -86,7 +85,8 @@ const ownReceipts = receiptsSetting([
 ]);
 
 function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): SettingsCardProps {
-  const control = { open: false, onOpenChange: fn(), pending: false, failed: false };
+  const control = () => ({ open: false, onOpenChange: fn(), pending: false, failed: false });
+  const hasSecurity = sections.showTill || sections.showUnlink || sections.showPassword;
   return {
     receipts: sections.showReceipts
       ? state === 'ready'
@@ -108,7 +108,16 @@ function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): Set
       terms: sections.showTosRow ? (state === 'ready' ? { state, acceptance } : { state }) : null,
       onRetryTerms: fn(),
     },
-    password: sections.showPassword ? { state, changed: false, password: { ...control, onSubmit: fn() } } : null,
+    security: hasSecurity
+      ? {
+          loading: state === 'loading',
+          pin: sections.showTill ? { ...control(), onSubmit: fn() } : null,
+          unlink: sections.showUnlink ? { ...control(), onConfirm: fn() } : null,
+          password: sections.showPassword ? { ...control(), onSubmit: fn() } : null,
+          notice: null,
+          passwordChanged: false,
+        }
+      : null,
     theme:
       state === 'ready'
         ? {
@@ -128,16 +137,16 @@ function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): Set
   };
 }
 
-function tillFor(sections: ProfileSections, state: 'loading' | 'ready', notice: TillNotice | null = null) {
-  const control = { open: false, onOpenChange: fn(), pending: false, failed: false };
+function tillFor(sections: ProfileSections, state: 'loading' | 'ready') {
+  const control = () => ({ open: false, onOpenChange: fn(), pending: false, failed: false });
   return sections.showTill ? (
     <TillCard
       state={state}
       number={sections.number}
       isMember={sections.isMember}
-      pin={{ ...control, onSubmit: fn() }}
-      unlink={sections.showUnlink ? { ...control, onConfirm: fn() } : null}
-      notice={notice}
+      pin={{ ...control(), onSubmit: fn() }}
+      unlink={sections.showUnlink ? { ...control(), onConfirm: fn() } : null}
+      notice={null}
     />
   ) : null;
 }
@@ -210,7 +219,7 @@ const card = (canvasElement: HTMLElement, title: string) =>
 async function expectBeforeAnyClick(canvasElement: HTMLElement, name: string, email: string) {
   const details = within(card(canvasElement, 'Your details'));
   await expect(details.getByText(name)).toBeVisible();
-  await expect(details.getByText(email)).toBeVisible();
+  await expect(details.queryByText(email)).toBeNull();
   await expect(details.getByRole('button', { name: 'View account details' })).toHaveAttribute('aria-expanded', 'false');
   await expect(details.queryByText('Balance below €0.00')).toBeNull();
 }
@@ -226,19 +235,21 @@ export const LoadedMember: Story = {
     await expect(canvas.getAllByText('7001')).toHaveLength(1);
     await expect(till.getByRole('term')).toHaveTextContent('Member number');
     await expect(till.getByRole('definition')).toHaveTextContent('7001');
-    await expect(till.getByText('Type this number and your PIN.')).toBeVisible();
     await expect(till.getByRole('button', { name: 'Change PIN' })).toBeVisible();
     await expect(till.getByRole('button', { name: 'Unlink card' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Email receipts/ })).toHaveAccessibleName(
       'Email receipts Only for my own purchases',
     );
+    await expect(canvas.getByRole('button', { name: /^Security/ })).toHaveAccessibleName('Security PIN and NFC card');
     await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
     await expect(canvasElement.innerHTML).not.toContain(String(MEMBER_ID));
     const detailsBox = card(canvasElement, 'Your details').getBoundingClientRect();
     const tillBox = card(canvasElement, 'Paying at the till').getBoundingClientRect();
-    await expect(tillBox.top).toBe(detailsBox.top);
-    await expect(tillBox.height).toBe(detailsBox.height);
-    await expect(tillBox.left).toBeGreaterThan(detailsBox.right);
+    const settingsBox = card(canvasElement, 'My settings').getBoundingClientRect();
+    await expect(detailsBox.top).toBeGreaterThan(tillBox.bottom);
+    await expect(detailsBox.left).toBe(tillBox.left);
+    await expect(settingsBox.top).toBe(tillBox.top);
+    await expect(settingsBox.left).toBeGreaterThan(tillBox.right);
   },
 };
 
@@ -249,10 +260,8 @@ export const LoadedMemberOnPhone: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('7001')).toBeVisible();
     const titles = canvas.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    await expect(titles).toEqual(['Your details', 'Paying at the till', 'My settings']);
-    const number = canvas.getByText('7001').getBoundingClientRect();
-    const instruction = canvas.getByText('Type this number and your PIN.').getBoundingClientRect();
-    await expect(instruction.top).toBeGreaterThanOrEqual(number.bottom);
+    await expect(titles).toEqual(['Paying at the till', 'Your details', 'My settings']);
+    await expect(canvas.queryByText('anna.jansen@example.test')).toBeNull();
   },
 };
 
@@ -264,11 +273,39 @@ export const DetailsExpanded: Story = {
     const more = details.getByRole('button', { name: 'View account details' });
     await userEvent.click(more);
     await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await waitFor(() => expect(details.getByText('Annie')).toBeVisible());
+    await waitFor(() => expect(details.getByText('anna.jansen@example.test')).toBeVisible());
+    await expect(details.getByText('Annie')).toBeVisible();
     await expect(details.getByText('Allowed')).toBeVisible();
     await expect(details.getByText('18 or older')).toBeVisible();
-    await expect(details.getByText('This comes from the GEWIS member administration.')).toBeVisible();
-    await expect(details.getByRole('link', { name: 'secretary@gewis.nl' })).toBeVisible();
+    await expect(details.getByRole('link', { name: 'Wrong name, email or age?' })).toHaveAttribute(
+      'href',
+      'mailto:secretary@gewis.nl',
+    );
+  },
+};
+
+export const DetailsSheetOnPhone: Story = {
+  name: 'Loaded: member opens View account details as a sheet (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  args: loaded({ ...member, nickname: 'Annie' }),
+  play: async ({ canvasElement }) => {
+    const details = within(card(canvasElement, 'Your details'));
+    const more = details.getByRole('button', { name: 'View account details' });
+    await expect(more).toHaveAttribute('aria-haspopup', 'dialog');
+    await userEvent.click(more);
+    const sheet = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Account details' });
+    const view = canvasElement.ownerDocument.defaultView!;
+    await waitFor(() => expect(sheet.getBoundingClientRect().bottom).toBeCloseTo(view.innerHeight, 0));
+    await expect(within(sheet).getByText('anna.jansen@example.test')).toBeVisible();
+    await expect(within(sheet).getByText('Annie')).toBeVisible();
+    await expect(within(sheet).getByText('Allowed')).toBeVisible();
+    await expect(within(sheet).getByText('18 or older')).toBeVisible();
+    await expect(within(sheet).getByRole('link', { name: 'Wrong name, email or age?' })).toHaveAttribute(
+      'href',
+      'mailto:secretary@gewis.nl',
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(more).toHaveFocus());
   },
 };
 
@@ -282,11 +319,20 @@ export const LoadedLocal: Story = {
     const till = within(card(canvasElement, 'Paying at the till'));
     await expect(till.getByRole('term')).toHaveTextContent('Number');
     await expect(till.getByRole('definition')).toHaveTextContent('E42');
-    await expect(till.getByText(/Press E first/)).toHaveTextContent('Press E first, then type 42 and your PIN.');
-    await expect(canvas.getByRole('button', { name: /^Password/ })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: /^Security/ })).toHaveAccessibleName(
+      'Security PIN, password and NFC card',
+    );
+    const settings = within(card(canvasElement, 'My settings'));
+    await userEvent.click(settings.getByRole('button', { name: /^Security/ }));
+    await waitFor(() => expect(settings.getByRole('button', { name: 'Change PIN' })).toBeVisible());
+    await expect(settings.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(settings.getByRole('button', { name: 'Unlink card' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'View account details' }));
     await waitFor(() => expect(canvas.getByText('Not allowed')).toBeVisible());
-    await expect(canvas.getByText(/To extend your account, email/)).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Wrong details, or extend your account?' })).toHaveAttribute(
+      'href',
+      'mailto:bacpm@gewis.nl',
+    );
   },
 };
 
@@ -309,6 +355,7 @@ export const LoadedInvoice: Story = {
       'Privacy Request your data or close your account',
     );
     await expect(canvas.queryByRole('button', { name: /^Data use/ })).toBeNull();
+    await expect(canvas.getByRole('button', { name: /^Security/ })).toHaveAccessibleName('Security PIN and NFC card');
     await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
   },
 };
@@ -317,7 +364,10 @@ export const NoEmail: Story = {
   name: 'Loaded: no email address',
   args: loaded({ ...member, email: '' }),
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(/No email address on file/)).toBeVisible();
+    const details = within(card(canvasElement, 'Your details'));
+    await expect(details.queryByText(/No email address on file/)).toBeNull();
+    await userEvent.click(details.getByRole('button', { name: 'View account details' }));
+    await waitFor(() => expect(details.getByText(/No email address on file/)).toBeVisible());
   },
 };
 
@@ -344,9 +394,9 @@ export const Loading: Story = {
     await expect(await canvas.findByRole('heading', { name: 'Your details' })).toBeVisible();
     await expect(canvas.getAllByRole('status')).toHaveLength(1);
     await expect(canvas.getByRole('status')).toHaveTextContent('Loading profile');
-    await expect(canvas.getByText('Type this number and your PIN.')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'View account details' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: /^Email receipts/ })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Security/ })).toHaveAccessibleName('Security PIN and NFC card');
     await expect(canvas.queryByText('7001')).toBeNull();
   },
 };
@@ -356,16 +406,28 @@ export const LoadingLocal: Story = {
   args: loading(local),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(/Press E first/)).toBeVisible();
+    await expect(await canvas.findByRole('heading', { name: 'Paying at the till' })).toBeVisible();
+    await expect(canvas.getByRole('term')).toHaveTextContent('Number');
     await expect(canvas.queryByText('E42')).toBeNull();
   },
 };
 
 export const PinChanged: Story = {
   name: 'Loaded, right after the PIN changed',
-  args: { ...loaded(member), till: tillFor(profileSections(member, permissionsFor('MEMBER')), 'ready', 'pinChanged') },
+  args: (() => {
+    const base = loaded(member);
+    return {
+      ...base,
+      settings: {
+        ...base.settings,
+        security: { ...base.settings.security!, notice: 'pinChanged' as const },
+      },
+    };
+  })(),
   play: async ({ canvasElement }) => {
-    await expect(await within(card(canvasElement, 'Paying at the till')).findByRole('status')).toHaveTextContent(
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: /^Security/ }));
+    await expect(await within(card(canvasElement, 'My settings')).findByRole('status')).toHaveTextContent(
       'Your PIN has changed. Use it at the till from now on.',
     );
   },
@@ -379,7 +441,7 @@ export const Failed: Story = {
     settings: {
       receipts: null,
       dataUse: { consent: null, dataExport: null, payouts: true, terms: null, onRetryTerms: fn() },
-      password: null,
+      security: null,
       theme: {
         state: 'ready',
         theme: 'gepwnage-yellow',
@@ -419,7 +481,6 @@ export const LongDutchName: Story = {
       await i18n.changeLanguage('nl');
       const canvas = within(canvasElement);
       await expect(await canvas.findByRole('heading', { name: 'Je gegevens' })).toBeVisible();
-      await expect(canvas.getByText('Typ dit nummer en je pincode.')).toBeVisible();
       await expect(canvas.getByRole('term')).toHaveTextContent('Lidnummer');
       await expect(canvas.getByRole('button', { name: 'Accountgegevens bekijken' })).toBeVisible();
       await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(390);
@@ -463,7 +524,7 @@ async function expectNoShift(canvasElement: HTMLElement) {
   for (const [index, item] of loadingCards.entries()) {
     await expect(offset(loadingFrame, item)).toEqual(offset(loadedFrame, loadedCards[index]!));
   }
-  const rows = (frame: HTMLElement) => within(frame).getAllByRole('button', { name: /^(Email receipts|Data use|Privacy|Password|Colour theme)/ });
+  const rows = (frame: HTMLElement) => within(frame).getAllByRole('button', { name: /^(Email receipts|Data use|Privacy|Security|Colour theme)/ });
   const loadingRows = rows(loadingFrame);
   const loadedRows = rows(loadedFrame);
   await expect(loadingRows).toHaveLength(loadedRows.length);
@@ -473,7 +534,7 @@ async function expectNoShift(canvasElement: HTMLElement) {
 }
 
 const PHONE_COLUMN = 342;
-const LAPTOP_COLUMN = 896;
+const LAPTOP_COLUMN = 1072;
 
 export const SameSizeAtPhoneWidth: Story = {
   name: 'Loading and loaded member pages are the same size (390 px phone)',

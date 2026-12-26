@@ -39,6 +39,33 @@ function Profile({ id }: { id: number }) {
   const tos = useTosStatus(id);
   const till = useTillActions(id);
   const passwordChange = usePasswordChange(id);
+  const pinFor = (source: 'till' | 'security') => {
+    const control = till.pinFor(source);
+    return {
+      ...control,
+      onOpenChange: (open: boolean) => {
+        if (open) passwordChange.clearChanged();
+        control.onOpenChange(open);
+      },
+    };
+  };
+  const unlinkFor = (source: 'till' | 'security') => {
+    const control = till.unlinkFor(source);
+    return {
+      ...control,
+      onOpenChange: (open: boolean) => {
+        if (open) passwordChange.clearChanged();
+        control.onOpenChange(open);
+      },
+    };
+  };
+  const password = {
+    ...passwordChange.password,
+    onOpenChange: (open: boolean) => {
+      if (open) till.clearNotice();
+      passwordChange.password.onOpenChange(open);
+    },
+  };
   const theme = useThemeSetting(id);
   const dataExport = useDataExport(id);
   const user = profile.data;
@@ -50,6 +77,7 @@ function Profile({ id }: { id: number }) {
   const emails = useEmailSwitches(id, sections.showReceipts);
   const acceptance = acceptedTerms(tos.data);
   const known = state !== 'failed';
+  const showSecurity = known && (sections.showTill || sections.showUnlink || sections.showPassword);
   const terms: TermsState | null =
     !known || !sections.showTosRow
       ? null
@@ -77,8 +105,8 @@ function Profile({ id }: { id: number }) {
             state={user ? 'ready' : 'loading'}
             number={sections.number}
             isMember={sections.isMember}
-            pin={till.pin}
-            unlink={sections.showUnlink ? till.unlink : null}
+            pin={pinFor('till')}
+            unlink={sections.showUnlink ? unlinkFor('till') : null}
             notice={till.notice}
           />
         ) : null
@@ -103,7 +131,16 @@ function Profile({ id }: { id: number }) {
           payouts: canOpenPayouts(session),
           onRetryTerms: () => void tos.refetch(),
         },
-        password: known && sections.showPassword ? { state: user ? 'ready' : 'loading', ...passwordChange } : null,
+        security: showSecurity
+          ? {
+              loading: state === 'loading',
+              pin: sections.showTill ? pinFor('security') : null,
+              unlink: sections.showUnlink ? unlinkFor('security') : null,
+              password: sections.showPassword ? password : null,
+              notice: till.notice,
+              passwordChanged: passwordChange.changed,
+            }
+          : null,
         theme,
         version: betaVersion(id),
       }}
@@ -124,19 +161,21 @@ export interface ProfilePageProps {
 export function ProfilePage({ state, user, sections, notice, onRetry, till, settings }: ProfilePageProps) {
   const tillCard = state === 'failed' ? null : till;
   return (
-    <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-4 sm:gap-6">
-      <ProfileHeading state={state} user={user} notice={notice} />
-      <div className="grid min-w-0 gap-4 sm:gap-6 md:grid-cols-2">
-        <DetailsCard
-          className={tillCard ? undefined : 'md:col-span-2'}
-          onRetry={onRetry}
-          sections={sections}
-          state={state}
-          user={user}
-        />
-        {tillCard}
+    <div
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:p-6 md:[scrollbar-gutter:stable_both-edges]"
+      data-testid="profile-page"
+      data-viewport-fit="page"
+    >
+      <div className="mx-auto grid w-full max-w-5xl min-w-0 gap-4 sm:gap-6">
+        <ProfileHeading state={state} user={user} notice={notice} />
+        <div className="grid min-w-0 gap-4 sm:gap-6 md:grid-cols-[20rem_minmax(0,1fr)] md:items-start lg:grid-cols-[24rem_minmax(0,1fr)]">
+          <div className="grid min-w-0 gap-4 sm:gap-6">
+            {tillCard}
+            <DetailsCard onRetry={onRetry} sections={sections} state={state} user={user} />
+          </div>
+          <SettingsCard {...settings} />
+        </div>
       </div>
-      <SettingsCard {...settings} />
     </div>
   );
 }

@@ -3,21 +3,18 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BetaPreferenceButton } from '../../../components/BetaPreferenceButton';
 import type { ReceiptsAnswer, ReceiptsSetting } from '../hooks/receipts.pure';
-import type { PasswordChange } from '../hooks/usePasswordChange';
 import { useWideLayout } from '../hooks/useWideLayout';
-import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { DataUsePanel, type DataUsePanelProps } from './DataUsePanel';
 import { InlineSkeleton } from './InlineSkeleton';
 import { profileCardClass } from './profile-styles';
 import { ReceiptsPanel } from './ReceiptsPanel';
-import { SettingsRow, SettingsRowButton, SettingsRowWithAction } from './SettingsRow';
+import { SecurityPanel, type SecurityPanelProps } from './SecurityPanel';
+import { SettingsRow, SettingsRowWithAction } from './SettingsRow';
 
 export type ReceiptsRow =
   | { state: 'loading' }
   | { state: 'failed'; onRetry: () => void }
   | { state: 'ready'; setting: ReceiptsSetting; editable: boolean; onChoose: (answer: ReceiptsAnswer) => void };
-
-export type PasswordRow = { state: 'loading' | 'ready' } & PasswordChange;
 
 export type ThemeRow =
   | { state: 'loading' }
@@ -38,18 +35,18 @@ export type ThemeRow =
 export interface SettingsCardProps {
   receipts: ReceiptsRow | null;
   dataUse: DataUsePanelProps;
-  password: PasswordRow | null;
+  security: SecurityPanelProps | null;
   theme: ThemeRow | null;
   version: { userId: number; betaEnabled: boolean } | null;
 }
 
-type SettingKey = 'receipts' | 'dataUse' | 'theme' | 'version';
+type SettingKey = 'receipts' | 'dataUse' | 'security' | 'theme' | 'version';
 
 function ValuePlaceholder() {
   return <InlineSkeleton className="h-4 w-40 max-w-full align-middle" />;
 }
 
-export function SettingsCard({ receipts, dataUse, password, theme, version }: SettingsCardProps) {
+export function SettingsCard({ receipts, dataUse, security, theme, version }: SettingsCardProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'profile' });
   const wide = useWideLayout();
   const [openRow, setOpenRow] = useState<SettingKey | null>(null);
@@ -77,6 +74,17 @@ export function SettingsCard({ receipts, dataUse, password, theme, version }: Se
   ) : (
     t(consent.checked ? 'dataUse.on' : 'dataUse.off')
   );
+  const securityParts = security
+    ? [
+        security.pin ? t('security.parts.pin') : null,
+        security.password ? t('security.parts.password') : null,
+        security.unlink ? t('security.parts.card') : null,
+      ].filter((part): part is string => part !== null)
+    : [];
+  const securityList = securityParts.length > 1
+    ? `${securityParts.slice(0, -1).join(', ')} ${t('security.and')} ${securityParts[securityParts.length - 1]}`
+    : securityParts[0] ?? '';
+  const securityValue = securityList ? securityList.charAt(0).toUpperCase() + securityList.slice(1) : '';
 
   return (
     <Card className={profileCardClass}>
@@ -120,21 +128,11 @@ export function SettingsCard({ receipts, dataUse, password, theme, version }: Se
             <DataUsePanel {...dataUse} />
           </SettingsRow>
         </div>
-        {password ? (
+        {security ? (
           <div>
-            <ChangePasswordDialog
-              {...password.password}
-              trigger={<SettingsRowButton chevron="right" name={t('password.name')} value={t('password.value')} />}
-            />
-            {password.state === 'loading' ? null : (
-              <div role="status">
-                {password.changed ? (
-                  <Alert className="mb-4" role="none" variant="success">
-                    {t('password.passwordChanged')}
-                  </Alert>
-                ) : null}
-              </div>
-            )}
+            <SettingsRow {...row('security')} name={t('security.name')} value={securityValue}>
+              <SecurityPanel {...security} />
+            </SettingsRow>
           </div>
         ) : null}
         {theme ? (

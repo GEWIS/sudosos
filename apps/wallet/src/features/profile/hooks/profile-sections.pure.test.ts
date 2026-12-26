@@ -84,8 +84,9 @@ describe('profileSections', () => {
     expect(sections).toMatchObject({ accountKind: 'invoice', showPassword: false, showTosRow: false, showTill: true });
   });
 
-  it('gives an organ no till card, even when its permissions would allow a PIN', () => {
+  it('gives an organ no till card or card unlink, even when its permissions would allow them', () => {
     expect(profileSections({ id: 42, type: 'ORGAN' }, superAdmin).showTill).toBe(false);
+    expect(profileSections({ id: 42, type: 'ORGAN' }, superAdmin).showUnlink).toBe(false);
   });
 
   it('shows the till card only when the PIN may be changed', () => {

@@ -15,6 +15,8 @@
     "validUntil": "Geldig tot {{date}}",
     "noEmail": "Er is geen e-mailadres bekend. Je krijgt geen bonnen of herinneringen tot er een is toegevoegd.",
     "more": "Accountgegevens bekijken",
+    "sheetTitle": "Accountgegevens",
+    "email": "E-mailadres",
     "nickname": "Bijnaam",
     "debt": "Saldo onder €0,00",
     "debtAllowed": "Toegestaan",
@@ -22,18 +24,14 @@
     "age": "Leeftijdscontrole",
     "ofAge": "18 jaar of ouder",
     "notOfAge": "Niet bevestigd",
-    "ageFromGewis": "Dit komt uit de ledenadministratie van GEWIS.",
-    "adminOnly": "Alleen de beheerders kunnen dit wijzigen.",
-    "extend": "Mail naar <mail>{{email}}</mail> om je account te verlengen.",
-    "sourceMember": "Je naam, e-mailadres en leeftijdscontrole komen uit de ledenadministratie van GEWIS. Wil je ze wijzigen? Neem contact op met de secretaris van GEWIS via <mail>{{email}}</mail>. Wijzigingen zie je hier na je volgende GEWIS-login, of binnen een dag.",
-    "sourceOther": "Alleen de beheerders van SudoSOS kunnen deze gegevens wijzigen. Mail naar <mail>{{email}}</mail>."
+    "contactMember": "Klopt je naam, e-mail of leeftijd niet?",
+    "contactLocal": "Klopt er iets niet, of je account verlengen?",
+    "contactOther": "Klopt er iets niet?"
   },
   "till": {
     "title": "Betalen aan de kassa",
     "memberNumber": "Lidnummer",
     "number": "Nummer",
-    "instructionMember": "Typ dit nummer en je pincode.",
-    "instructionOther": "Druk eerst op E, typ dan <id>{{id}}</id> en je pincode.",
     "changePin": "Pincode wijzigen",
     "newPin": "Nieuwe pincode",
     "repeatPin": "Herhaal nieuwe pincode",
@@ -66,6 +64,17 @@
     "on": "Wrapped en statistieken aan",
     "off": "Wrapped en statistieken uit"
   },
+  "security": {
+    "name": "Beveiliging",
+    "and": "en",
+    "parts": {
+      "pin": "pincode",
+      "password": "wachtwoord",
+      "card": "NFC-pas"
+    },
+    "pinDescription": "De 4 cijfers die je aan de kassa typt.",
+    "cardDescription": "Je kunt aan de kassa weer een pas koppelen."
+  },
   "privacy": {
     "name": "Privacy",
     "value": "Gegevens opvragen of account sluiten",
@@ -75,11 +84,11 @@
     "stopDescription": "Je SudoSOS Wrapped wordt verwijderd. Je kunt dit later weer aanzetten.",
     "stop": "Stoppen",
     "keep": "Aanlaten",
-    "terms": "Algemene voorwaarden: versie {{version}}, geaccepteerd op {{date}}.",
+    "terms": "Algemene voorwaarden {{version}}, geaccepteerd op {{date}}",
     "readTerms": "Voorwaarden lezen",
     "termsFailed": "De voorwaarden konden niet worden geladen.",
     "data": "Wil je een kopie van je gegevens, of je account opheffen? Mail naar <mail>{{email}}</mail>. Een account kan alleen worden opgeheven als het saldo €0,00 is.",
-    "exportDescription": "Download een kopie van de persoonsgegevens die SudoSOS over je bewaart als JSON-bestand.",
+    "exportDescription": "Een kopie van je gegevens als JSON.",
     "downloadData": "Mijn gegevens downloaden",
     "exportDownloaded": "Je gegevens zijn gedownload.",
     "exportFailed": "Je gegevens konden niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
@@ -89,7 +98,6 @@
     "statement": "Privacyverklaring"
   },
   "password": {
-    "name": "Wachtwoord",
     "value": "Voor inloggen met je e-mailadres",
     "changePassword": "Wachtwoord wijzigen",
     "currentPassword": "Huidig wachtwoord",

@@ -20,7 +20,14 @@ const meta: Meta<typeof UnlinkCardButton> = {
       </I18nextProvider>
     ),
   ],
-  args: { open: true, onOpenChange, pending: false, failed: false, onConfirm },
+  args: {
+    open: true,
+    onOpenChange,
+    pending: false,
+    failed: false,
+    onConfirm,
+    trigger: <button className="h-11" type="button">Unlink card</button>,
+  },
   beforeEach: async () => {
     onConfirm.mockClear();
     onOpenChange.mockClear();

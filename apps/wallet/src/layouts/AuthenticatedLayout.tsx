@@ -35,7 +35,7 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
         <MaintenanceNotice className="sticky top-14 z-30" layout="banner" />
       ) : null}
       <main
-        className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 has-[[data-viewport-fit]]:min-h-0 sm:px-6 sm:py-12"
+        className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 has-[[data-viewport-fit]]:min-h-0 has-[[data-viewport-fit=page]]:max-w-none has-[[data-viewport-fit=page]]:p-0 sm:px-6 sm:py-12"
         data-sudosos-page-main=""
       >
         {maintenance.blocksSession ? <MaintenanceNotice /> : (children ?? <Outlet />)}

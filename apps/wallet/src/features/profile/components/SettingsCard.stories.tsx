@@ -15,6 +15,7 @@ import { receiptsSetting, type ReceiptsAnswer } from '../hooks/receipts.pure';
 import type { EmailSwitch } from '../hooks/email-switches.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
+import { SecurityPanel, type SecurityPanelProps } from './SecurityPanel';
 import { SettingsCard, type SettingsCardProps } from './SettingsCard';
 
 const i18n = createSudososI18n({ en: { profile: en }, nl: { profile: nl } });
@@ -63,6 +64,20 @@ const exportReady = {
   onDownload: onDownloadData,
 };
 
+const control = () => ({ open: false, onOpenChange: fn(), pending: false, failed: false });
+const memberSecurity: SecurityPanelProps = {
+  loading: false,
+  pin: { ...control(), onSubmit: fn() },
+  unlink: { ...control(), onConfirm: fn() },
+  password: null,
+  notice: null,
+  passwordChanged: false,
+};
+const localSecurity: SecurityPanelProps = {
+  ...memberSecurity,
+  password: { ...control(), onSubmit: fn() },
+};
+
 const memberSettings: SettingsCardProps = {
   receipts: { state: 'ready', setting: receiptsSetting(switches(true, false)), editable: true, onChoose },
   dataUse: {
@@ -72,18 +87,14 @@ const memberSettings: SettingsCardProps = {
     terms: { state: 'ready', acceptance: { versionNumber: '1.0', acceptedAt: '2026-09-02T10:00:00Z' } },
     onRetryTerms,
   },
-  password: null,
+  security: memberSecurity,
   theme: unlockedTheme,
   version: null,
 };
 
 const localSettings: SettingsCardProps = {
   ...memberSettings,
-  password: {
-    state: 'ready',
-    changed: false,
-    password: { open: false, onOpenChange: fn(), pending: false, failed: false, onSubmit: fn() },
-  },
+  security: localSecurity,
   version: { userId: 42, betaEnabled: true },
 };
 
@@ -140,6 +151,7 @@ export const Collapsed: Story = {
     const canvas = within(canvasElement);
     await expect(row(canvasElement, 'Email receipts')).toHaveAccessibleName('Email receipts Only for my own purchases');
     await expect(row(canvasElement, 'Data use')).toHaveAccessibleName('Data use Wrapped and statistics on');
+    await expect(row(canvasElement, 'Security')).toHaveAccessibleName('Security PIN and NFC card');
     await expect(row(canvasElement, 'Colour theme')).toHaveAccessibleName('Colour theme GEPWNAGE yellow');
     for (const button of canvas.getAllByRole('button')) await expect(button).toHaveAttribute('aria-expanded', 'false');
     await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
@@ -151,13 +163,54 @@ export const Collapsed: Story = {
 };
 
 export const LocalCollapsed: Story = {
-  name: 'Local account in the trial build: Password and App version rows (laptop)',
+  name: 'Local account in the trial build: Security and App version rows (laptop)',
   globals: { viewport: { value: 'desktop' } },
   args: localSettings,
   play: async ({ canvasElement }) => {
-    await expect(row(canvasElement, 'Password')).toHaveAccessibleName('Password For signing in with your email');
-    await expect(row(canvasElement, 'Password')).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(row(canvasElement, 'Security')).toHaveAccessibleName('Security PIN, password and NFC card');
+    await expect(row(canvasElement, 'Security')).toHaveAttribute('aria-expanded', 'false');
     await expect(row(canvasElement, 'App version')).toHaveAccessibleName('App version Beta enabled');
+  },
+};
+
+export const SecurityExpanded: Story = {
+  name: 'Security expanded with the local account actions (laptop)',
+  globals: { viewport: { value: 'desktop' } },
+  args: localSettings,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const security = row(canvasElement, 'Security');
+    await userEvent.click(security);
+    await expect(security).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Change PIN' })).toBeVisible());
+    await expect(canvas.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Unlink card' })).toBeVisible();
+  },
+};
+
+export const SecuritySheetOnPhone: Story = {
+  name: 'Security opens as a sheet (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  args: localSettings,
+  play: async ({ canvasElement }) => {
+    const security = row(canvasElement, 'Security');
+    await expect(security).toHaveAttribute('aria-haspopup', 'dialog');
+    await userEvent.click(security);
+    const sheet = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Security' });
+    await expect(within(sheet).getByRole('button', { name: 'Change PIN' })).toBeVisible();
+    await expect(within(sheet).getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(within(sheet).getByRole('button', { name: 'Unlink card' })).toBeVisible();
+  },
+};
+
+export const SecurityPanelActions: Story = {
+  name: 'Security panel without the row wrapper',
+  render: () => <SecurityPanel {...localSecurity} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Change PIN' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Unlink card' })).toBeVisible();
   },
 };
 
@@ -178,7 +231,7 @@ export const ReceiptsExpanded: Story = {
     await waitFor(() => expect(canvas.queryByRole('radiogroup')).toBeNull());
     await expect(canvas.getByRole('switch', { name: /purchase history/ })).toBeChecked();
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Download my data' })).toBeVisible());
-    await waitFor(() => expect(canvas.getByRole('link', { name: 'Read the terms' })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole('link', { name: 'Terms of Service 1.0, accepted on September 2, 2026' })).toBeVisible());
     await expect(canvas.getByRole('link', { name: 'Request a payout' })).toHaveAttribute('href', '/payouts');
   },
 };
@@ -433,10 +486,13 @@ export const ThemeFailed: Story = {
 };
 
 export const PasswordChanged: Story = {
-  name: 'Right after the password changed',
-  args: { ...localSettings, password: { ...localSettings.password!, changed: true } },
+  name: 'Security open right after the password changed',
+  args: { ...localSettings, security: { ...localSecurity, passwordChanged: true } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Your password has changed.');
+    await userEvent.click(row(canvasElement, 'Security'));
+    await waitFor(() =>
+      expect(within(canvasElement).getByRole('status')).toHaveTextContent('Your password has changed.'),
+    );
   },
 };
 
@@ -452,7 +508,9 @@ export const DutchOnPhone: Story = {
         'Bonnen per e-mail Alleen voor mijn eigen aankopen',
       );
       await expect(row(canvasElement, 'Gegevensgebruik')).toHaveAccessibleName('Gegevensgebruik Wrapped en statistieken aan');
-      await expect(row(canvasElement, 'Wachtwoord')).toHaveAccessibleName('Wachtwoord Voor inloggen met je e-mailadres');
+      await expect(row(canvasElement, 'Beveiliging')).toHaveAccessibleName(
+        'Beveiliging Pincode, wachtwoord en NFC-pas',
+      );
       await expect(row(canvasElement, 'Kleurthema')).toBeVisible();
       await expect(row(canvasElement, 'App-versie')).toHaveAccessibleName('App-versie Bèta ingeschakeld');
     } finally {
