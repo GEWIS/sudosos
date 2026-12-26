@@ -14,6 +14,7 @@ import { BalanceCard } from '../components/BalanceCard';
 import { Activity } from '../components/Activity';
 import { Checkout, type TopupVerification } from '../components/Checkout';
 import { Processing, Receipt } from '../components/Payments';
+import { ServiceMessage } from '../components/ServiceMessage';
 import { supported } from '../hooks/wallet.pure';
 
 export function BalanceAndTopupView() {
@@ -78,6 +79,7 @@ function Wallet({ id }: { id: number }) {
         className="min-w-0 lg:col-span-2 [&>div]:min-w-0 [&_h1]:font-medium [&_h1]:[overflow-wrap:anywhere]"
         title={name ? t('welcome', { name }) : t('welcomeFallback')}
       />
+      <ServiceMessage className="min-w-0 lg:col-span-2" />
       <WrappedAnnouncement className="min-w-0 lg:col-span-2" userId={id} />
       {depositId && online ? (
         <Receipt
