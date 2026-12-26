@@ -66,6 +66,7 @@ import VatGroup from '../entity/vat-group';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
 import ResetToken from '../entity/authenticator/reset-token';
 import { DataSourceOptions } from 'typeorm/data-source/DataSourceOptions';
+import { beginSqliteTransactionsImmediately } from '../helpers/database';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import Fine from '../entity/fine/fine';
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
@@ -235,6 +236,7 @@ function getDataSourceOptions(): DataSourceOptions {
         ca: fs.readFileSync(config.database.sslCaCertsPath),
       },
     } : {}),
+    ...(config.database.isSqlite ? { prepareDatabase: beginSqliteTransactionsImmediately } : {}),
     synchronize: config.database.synchronize,
     logging: config.database.logging,
     // TypeORM 1.0 changed the default of `invalidWhereValuesBehavior` from

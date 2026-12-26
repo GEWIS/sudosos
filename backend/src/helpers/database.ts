@@ -59,6 +59,23 @@ export async function withSqliteTransactionLock<T>(work: () => Promise<T>): Prom
 }
 
 /**
+ * Make every transaction on a SQLite connection take the write lock when it starts.
+ *
+ * TypeORM starts transactions with a plain `BEGIN`, which takes the write lock only at the first
+ * write. If another process wrote after the transaction's first read, SQLite then fails with
+ * "database is locked" right away and ignores the busy timeout. With `BEGIN IMMEDIATE` the
+ * transaction waits for its turn instead.
+ *
+ * Pass this as `prepareDatabase` to the `better-sqlite3` data source.
+ */
+export function beginSqliteTransactionsImmediately(
+  connection: { prepare: (query: string) => unknown },
+): void {
+  const prepare = connection.prepare.bind(connection);
+  connection.prepare = (query) => prepare(query === 'BEGIN TRANSACTION' ? 'BEGIN IMMEDIATE TRANSACTION' : query);
+}
+
+/**
  * Whether a write failed because it would duplicate a unique index, on MariaDB or SQLite.
  */
 export function isUniqueViolation(error: unknown): boolean {
