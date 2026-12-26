@@ -181,6 +181,9 @@ export interface StoreDebtReportVariables extends DebtReportRange {
 const FRESH = { staleTime: 0, refetchOnWindowFocus: true, retry: false } as const;
 const WRITE = { retry: false, networkMode: 'always' } as const;
 
+const NOTIFICATION_CHECK_INTERVAL_MS = 500;
+const NOTIFICATION_CHECKS = 20;
+
 const FINE_CANDIDATES_ID = 'calculateFines';
 const FEE_CANDIDATES_ID = 'getInactiveAdministrativeCostsEligibleUsers';
 
@@ -642,17 +645,20 @@ async function notifyInactiveUsers(
   client: QueryClient,
   userIds: readonly number[],
 ): Promise<NotifyInactiveUsersResult> {
-  const ids = unique(userIds);
-  await notifyInactiveAdministrativeCostsUsers({ body: { userIds: ids }, throwOnError: true });
-  const remaining = await client
-    .fetchQuery(administrativeCostCandidatesOptions('notification'))
-    .catch(() => null);
-  const requested = new Set(ids);
-  return {
-    notNotifiedIds: remaining
-      ? remaining.users.map(({ id }) => id).filter((id) => requested.has(id))
-      : null,
-  };
+  const requested = new Set(userIds);
+  await notifyInactiveAdministrativeCostsUsers({
+    body: { userIds: [...requested] },
+    throwOnError: true,
+  });
+  for (let check = 1; ; check += 1) {
+    const list = await client
+      .fetchQuery(administrativeCostCandidatesOptions('notification'))
+      .catch(() => null);
+    if (!list) return { notNotifiedIds: null };
+    const notNotifiedIds = list.users.map(({ id }) => id).filter((id) => requested.has(id));
+    if (notNotifiedIds.length === 0 || check === NOTIFICATION_CHECKS) return { notNotifiedIds };
+    await new Promise((resolve) => setTimeout(resolve, NOTIFICATION_CHECK_INTERVAL_MS));
+  }
 }
 
 export const notifyInactiveUsersOptions = (client: QueryClient) => ({

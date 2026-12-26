@@ -260,6 +260,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => {
     activeRoot?.unmount();
   });
@@ -317,6 +318,7 @@ describe('AdministrativeCostsWizardView', () => {
       handout: [],
       onNotify: (userIds) => {
         notified.push(userIds);
+        server.notification = [OLAF];
         return new Response(null, { status: 204 });
       },
     });
@@ -389,7 +391,9 @@ describe('AdministrativeCostsWizardView', () => {
     expect(card('done').textContent).toContain('Costs handed out to 1 person, €4,00 in total.');
 
     fails = false;
+    vi.useFakeTimers();
     await click(card('done'), 'Send notifications again');
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
     await waitForAct(() =>
       expect(card('done').textContent).toContain(
         '1 person could not be emailed and is listed again next time.',
