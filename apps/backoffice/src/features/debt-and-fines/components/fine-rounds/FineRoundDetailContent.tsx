@@ -256,7 +256,7 @@ function RoundPage(
                     {t('common.reported.reason')}
                   </span>
                   <Link
-                    className="font-medium text-accent-text underline-offset-4 hover:underline"
+                    className="text-sm font-medium text-accent-text underline-offset-4 hover:underline"
                     search={{ tab: 'reports' } as never}
                     to="/debt-and-fines"
                   >

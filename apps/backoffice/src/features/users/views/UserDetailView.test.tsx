@@ -1004,6 +1004,17 @@ describe('UserDetailView account actions', () => {
     });
     render(<UserDetailView />);
     expect(findButton('Delete account', harness.host ?? document.body).disabled).toBe(true);
+    expect(harness.host?.textContent).not.toContain('Check that balance is EUR 0.00');
+
+    mocks.useUserBalance.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: new Error('offline'),
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+    expect(findButton('Delete account', harness.host ?? document.body).disabled).toBe(true);
     expect(harness.host?.textContent).toContain(
       'Check that balance is EUR 0.00 before deleting.',
     );

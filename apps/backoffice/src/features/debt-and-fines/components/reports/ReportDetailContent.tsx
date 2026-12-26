@@ -154,7 +154,7 @@ function ReportPage({
       breadcrumb={<BackofficeBreadcrumb current={number} fallback={crumb} proofMask />}
       busy={report === undefined}
       data-testid={report ? 'report-detail' : 'report-detail-loading'}
-      status={pdf.pending ? t('common.downloading') : undefined}
+      status={pdf.pending ? t('common.downloading') : ''}
       title={<span data-proof-mask="fixed">{number}</span>}
     >
       {error && dialog === null ? (
