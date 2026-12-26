@@ -77,7 +77,8 @@ export function SettingsDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-h-[90dvh] max-w-2xl gap-6 overflow-y-auto rounded-xl p-8 outline-none"
+        bodyClassName="gap-6 p-8"
+        className="max-w-2xl rounded-xl outline-none"
         closeLabel={t('operator-unlock.settings.close')}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -248,7 +249,8 @@ export function SettingsSignInDialog({ open, onOpenChange, unlock }: SettingsSig
       <Dialog onOpenChange={onOpenChange} open={open}>
         <DialogContent
           aria-describedby={undefined}
-          className="w-[420px] max-w-[calc(100vw-2rem)] gap-5 rounded-[20px] p-6 shadow-2xl outline-none"
+          bodyClassName="gap-5"
+          className="w-[420px] max-w-[calc(100vw-2rem)] rounded-[20px] shadow-2xl outline-none"
           closeLabel={t('operator-unlock.settings.close')}
           onOpenAutoFocus={(event) => {
             event.preventDefault();

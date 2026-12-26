@@ -42,7 +42,7 @@ export function DeleteVatGroupDialog({ group, canReadProducts, onClose }: Delete
     <Dialog onOpenChange={(open) => (open || remove.isPending ? undefined : onClose())} open>
       <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
-          <DialogTitle className="pr-6 leading-tight break-words">
+          <DialogTitle className="break-words">
             {t('vat.deleteDialog.title', { name: group.name })}
           </DialogTitle>
           <DialogDescription>

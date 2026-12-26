@@ -28,10 +28,11 @@ export function LinkCardDialog({ open, onOpenChange, status }: LinkCardDialogPro
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        className="max-w-lg gap-6 rounded-xl p-8 text-center"
+        bodyClassName="gap-6 p-8 text-center"
+        className="rounded-xl"
         closeLabel={t('operator-unlock.linkCard.close')}
       >
-        <DialogHeader className="items-center gap-3 text-center">
+        <DialogHeader className="items-center gap-3 px-8 text-center">
           {status === 'linked' ? (
             <CircleCheck aria-hidden="true" className="size-14 text-success" />
           ) : status === 'linking' ? (

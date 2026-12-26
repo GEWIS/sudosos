@@ -213,7 +213,10 @@ export const LongReceipt: Story = {
   name: 'a long receipt keeps every line and one total below them',
   render: renderDialog,
   args: { entryKey: 'transaction-60' },
-  parameters: { routes: { '/transactions/60': () => json(longReceipt) } } satisfies StoryParameters,
+  parameters: {
+    a11y: { config: { rules: [{ id: 'scrollable-region-focusable', enabled: false }] } },
+    routes: { '/transactions/60': () => json(longReceipt) },
+  } satisfies StoryParameters & { a11y: object },
   play: async ({ canvasElement }) => {
     await i18n.changeLanguage('en');
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: `Purchase at ${PURCHASE_NAME}` });

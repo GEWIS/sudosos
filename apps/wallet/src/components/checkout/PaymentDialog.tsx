@@ -60,13 +60,13 @@ export function PaymentDialog({ payment, onClose, focus, onConfirm, onInterrupte
     >
       <DialogContent
         closeLabel={t('close')}
-        className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl"
+        className="w-[calc(100%-2rem)] max-w-sm rounded-2xl"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           focus();
         }}
       >
-        <DialogTitle>{t('title')}</DialogTitle>
+        <DialogTitle className="pr-8">{t('title')}</DialogTitle>
         <DialogDescription>
           <Money cents={payment.amount} locale={i18n.language} />
         </DialogDescription>

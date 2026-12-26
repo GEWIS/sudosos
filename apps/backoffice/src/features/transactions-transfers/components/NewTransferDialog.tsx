@@ -102,7 +102,7 @@ export function NewTransferDialog({ canListUsers, onClose, onCreate }: NewTransf
       }}
       open
     >
-      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto" closeLabel={t('actions.close')}>
+      <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('newTransfer.title')}</DialogTitle>
           <DialogDescription>{t('newTransfer.description')}</DialogDescription>

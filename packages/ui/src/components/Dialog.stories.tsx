@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { useState } from 'react';
 import { Button } from './Button';
+import { Combobox } from './Combobox';
 import {
   Dialog,
   DialogClose,
@@ -114,6 +116,81 @@ async function expectLongContentScrollsUnderAPinnedClose(canvasElement: HTMLElem
   expect(close.getBoundingClientRect().top).toBe(before);
   expect(within(dialog).getByRole('button', { name: 'Done' })).toBeVisible();
 }
+
+function CenteredExample({ lines }: { lines: number }) {
+  const [person, setPerson] = useState('');
+  return (
+    <Dialog defaultOpen>
+      <DialogContent aria-describedby={undefined} className="animate-none!" closeLabel="Close">
+        <DialogHeader>
+          <DialogTitle>Purchase at BAC Borrel</DialogTitle>
+        </DialogHeader>
+        <Combobox
+          emptyText="No people found"
+          errorText="People could not be loaded"
+          inputValue={person}
+          label="Person"
+          loadingText="Searching"
+          onInputChange={setPerson}
+          onRetry={fn()}
+          onValueChange={fn()}
+          options={receiptLines.slice(0, 8).map((line) => ({ value: line, label: line }))}
+          retryLabel="Try again"
+          status="ready"
+          value={null}
+        />
+        <ul className="grid gap-2">
+          {receiptLines.slice(0, lines).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <DialogClose asChild>
+          <Button variant="outline">Done</Button>
+        </DialogClose>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export const CenteredLongContent: Story = {
+  name: 'centred dialog keeps long content inside the window and scrolls it',
+  globals: { viewport: { value: 'desktop' } },
+  render: () => <CenteredExample lines={30} />,
+  play: async ({ canvasElement }) => {
+    const view = canvasElement.ownerDocument.defaultView!;
+    const { dialog, close, scroller } = sheetParts(canvasElement);
+    const box = dialog.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(16);
+    expect(box.bottom).toBeLessThanOrEqual(view.innerHeight - 16);
+    expect(close.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(close.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    const before = close.getBoundingClientRect().top;
+    scroller.scrollTop = scroller.scrollHeight;
+    await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+    expect(close.getBoundingClientRect().top).toBe(before);
+  },
+};
+
+export const CenteredCombobox: Story = {
+  name: 'centred dialog lets a combobox list extend past its edge',
+  globals: { viewport: { value: 'desktop' } },
+  render: () => <CenteredExample lines={1} />,
+  play: async ({ canvasElement }) => {
+    const { dialog } = sheetParts(canvasElement);
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Person' }));
+    const list = await within(dialog).findByRole('listbox');
+    await waitFor(() =>
+      expect(list.getBoundingClientRect().bottom).toBeGreaterThan(
+        dialog.getBoundingClientRect().bottom + 40,
+      ),
+    );
+    const { left, bottom } = list.getBoundingClientRect();
+    expect(list.contains(canvasElement.ownerDocument.elementFromPoint(left + 20, bottom - 20))).toBe(
+      true,
+    );
+  },
+};
 
 export const SheetOnPhone: Story = {
   name: 'sheet rests on the bottom edge of a phone and scrolls inside',
