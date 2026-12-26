@@ -126,8 +126,8 @@ function SetPinDialog({
 
   return (
     <Dialog
+      busy={mutation.isPending}
       onOpenChange={(next) => {
-        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
@@ -224,8 +224,8 @@ function LinkNfcDialog({
 
   return (
     <Dialog
+      busy={mutation.isPending}
       onOpenChange={(next) => {
-        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
@@ -311,8 +311,8 @@ function SetLocalPasswordDialog({
 
   return (
     <Dialog
+      busy={mutation.isPending}
       onOpenChange={(next) => {
-        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
@@ -416,8 +416,8 @@ function GenerateApiKeyDialog({
 
   return (
     <Dialog
+      busy={mutation.isPending}
       onOpenChange={(next) => {
-        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}
@@ -507,8 +507,8 @@ function RevokeApiKeyDialog({
 
   return (
     <Dialog
+      busy={mutation.isPending}
       onOpenChange={(next) => {
-        if (mutation.isPending) return;
         if (!next) close();
         else onOpenChange(true);
       }}

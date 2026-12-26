@@ -73,6 +73,7 @@ export {
   DialogTitle,
   DialogTrigger,
   type DialogContentProps,
+  type DialogProps,
   type DialogLayout,
 } from './components/Dialog';
 export {

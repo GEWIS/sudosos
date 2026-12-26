@@ -52,9 +52,10 @@ export function PaymentDialog({ payment, onClose, focus, onConfirm, onInterrupte
   const isUncertain = failure?.kind === 'closed' || failure?.kind === 'unknown';
   return (
     <Dialog
+      busy={busy}
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) onClose();
       }}
     >
       <DialogContent

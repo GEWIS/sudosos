@@ -78,7 +78,7 @@ export function VatGroupDialog({ group, onClose }: VatGroupDialogProps) {
   }
 
   return (
-    <Dialog onOpenChange={(open) => (open || isPending ? undefined : onClose())} open>
+    <Dialog busy={isPending} onOpenChange={(open) => (open ? undefined : onClose())} open>
       <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>{t(group ? 'vat.form.editTitle' : 'vat.form.createTitle')}</DialogTitle>

@@ -79,7 +79,6 @@ export function CreateAccountDialog({
   const submitting = createUser.isPending || updateUser.isPending;
 
   function handleOpenChange(nextOpen: boolean) {
-    if (submitting) return;
     if (!nextOpen) {
       reset(defaultCreateValues(canActivate));
       setSubmitErrorKey(null);
@@ -131,7 +130,7 @@ export function CreateAccountDialog({
   }
 
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog busy={submitting} onOpenChange={handleOpenChange} open={open}>
       <DialogContent closeLabel={t('users.actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('users.create.title')}</DialogTitle>

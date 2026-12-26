@@ -3,7 +3,13 @@ import { X } from 'lucide-react';
 import type { ComponentPropsWithoutRef } from 'react';
 import { cn } from '../lib/cn';
 
-export const Dialog = RadixDialog.Root;
+export type DialogProps = ComponentPropsWithoutRef<typeof RadixDialog.Root> &
+  ({ busy?: undefined } | { busy: boolean; open: boolean });
+
+export function Dialog({ busy, onOpenChange, ...props }: DialogProps) {
+  return <RadixDialog.Root {...props} onOpenChange={busy ? undefined : onOpenChange} />;
+}
+
 export const DialogTrigger = RadixDialog.Trigger;
 export const DialogClose = RadixDialog.Close;
 

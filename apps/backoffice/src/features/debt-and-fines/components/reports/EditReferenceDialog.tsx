@@ -69,9 +69,8 @@ export function EditReferenceDialog({ open, ...props }: EditReferenceDialogProps
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
   return (
     <Dialog
-      onOpenChange={(next) => {
-        if (!props.busy) props.onOpenChange(next);
-      }}
+      busy={props.busy}
+      onOpenChange={props.onOpenChange}
       open={open}
     >
       <DialogContent closeLabel={t('common.close')}>

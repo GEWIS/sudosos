@@ -244,7 +244,7 @@ export function CreatePointOfSaleDialog({
   const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
+    <Dialog busy={busy} onOpenChange={onOpenChange} open={open}>
       <DialogContent
         bodyClassName="pb-0 sm:pb-0"
         className="sm:max-w-xl"

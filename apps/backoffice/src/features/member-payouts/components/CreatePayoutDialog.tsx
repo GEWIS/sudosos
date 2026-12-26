@@ -98,7 +98,6 @@ export function CreatePayoutDialog({
   }
 
   function handleOpenChange(nextOpen: boolean) {
-    if (createMutation.isPending) return;
     if (!nextOpen) resetAll();
     onOpenChange(nextOpen);
   }
@@ -122,7 +121,7 @@ export function CreatePayoutDialog({
   }
 
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog busy={createMutation.isPending} onOpenChange={handleOpenChange} open={open}>
       <DialogContent closeLabel={t('actions.close')}>
         <DialogHeader>
           <DialogTitle>{t('create.title')}</DialogTitle>

@@ -38,7 +38,6 @@ export function usePasswordChange(id: number): PasswordChange {
       failed: changePassword.isError,
       wrongCurrentPassword: isWrongCurrentPassword(changePassword.error),
       onOpenChange: (next) => {
-        if (changePassword.isPending) return;
         if (next) {
           changePassword.reset();
           setChanged(false);

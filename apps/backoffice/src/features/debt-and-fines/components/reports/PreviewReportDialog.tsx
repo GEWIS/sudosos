@@ -113,12 +113,7 @@ export function PreviewReportDialog({
   const store = useStoreDebtReport(kind);
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!store.isPending) onOpenChange(next);
-      }}
-      open={open}
-    >
+    <Dialog busy={store.isPending} onOpenChange={onOpenChange} open={open}>
       <DialogContent closeLabel={t('common.close')} layout="sheet">
         <div className="grid gap-4">
           <DialogHeader>

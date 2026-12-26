@@ -259,7 +259,7 @@ export function CategoryDialog({
   const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
+    <Dialog busy={busy} onOpenChange={onOpenChange} open={open}>
       <DialogContent closeLabel={t('catalog.actions.close')}>
         <DialogHeader>
           <DialogTitle>

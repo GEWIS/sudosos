@@ -438,7 +438,7 @@ export function CreateProductDialog({
   const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} open={open}>
+    <Dialog busy={busy} onOpenChange={onOpenChange} open={open}>
       <DialogContent
         bodyClassName="flex flex-col gap-4 sm:p-6"
         closeLabel={t('catalog.actions.close')}
