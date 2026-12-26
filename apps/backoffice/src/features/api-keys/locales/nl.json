@@ -1,0 +1,135 @@
+{
+  "nav": "API-sleutels",
+  "title": "API-sleutels",
+  "loadError": "De API-sleutels konden niet worden geladen.",
+  "close": "Sluiten",
+  "actions": {
+    "new": "Nieuwe API-sleutel",
+    "edit": "Bewerken",
+    "view": "Bekijken",
+    "roll": "Vernieuwen",
+    "revoke": "Intrekken",
+    "cancel": "Annuleren",
+    "more": "Acties voor {{name}}",
+    "retry": "Opnieuw proberen"
+  },
+  "list": {
+    "empty": "Er zijn nog geen API-sleutels.",
+    "never": "Nooit",
+    "neverUsed": "Nooit gebruikt",
+    "moreScopes": "+{{count}}",
+    "expiredOn": "Verlopen op {{date}}",
+    "expired_one": "1 sleutel is verlopen. Systemen die hem gebruiken hebben geen toegang.",
+    "expired_other": "{{count}} sleutels zijn verlopen. Systemen die ze gebruiken hebben geen toegang.",
+    "columns": {
+      "name": "Naam",
+      "prefix": "Sleutel",
+      "scopes": "Rechten",
+      "created": "Aangemaakt",
+      "lastUsed": "Laatst gebruikt",
+      "expires": "Verloopt",
+      "status": "Status",
+      "actions": "Acties"
+    }
+  },
+  "status": {
+    "active": "Actief",
+    "expiring": "Verloopt binnenkort",
+    "expired": "Verlopen",
+    "inactive": "Account inactief"
+  },
+  "changes": {
+    "saved": "Opgeslagen. Dit geldt meteen.",
+    "revoked": "{{name}} is ingetrokken."
+  },
+  "create": {
+    "title": "Nieuwe API-sleutel",
+    "submit": "Sleutel aanmaken"
+  },
+  "edit": {
+    "title": "{{name}} bewerken",
+    "submit": "Wijzigingen opslaan",
+    "expiredNotice": "Deze sleutel is verlopen. Vernieuw hem om hem weer te gebruiken."
+  },
+  "roll": {
+    "title": "{{name}} vernieuwen?",
+    "body": "De huidige sleutel werkt meteen niet meer. Systemen die hem gebruiken hebben geen toegang tot ze de nieuwe sleutel krijgen.",
+    "lastUsed": "Hij is voor het laatst gebruikt op {{date}}.",
+    "submit": "Sleutel vernieuwen",
+    "needsScopes": "Je kunt een sleutel alleen vernieuwen als je al zijn rechten zelf hebt.",
+    "changed": "Deze sleutel is intussen gewijzigd. Controleer hem en vernieuw hem opnieuw.",
+    "unconfirmed": "We konden de nieuwe sleutel niet bevestigen. Vernieuw hem opnieuw om een werkende te krijgen."
+  },
+  "revoke": {
+    "title": "{{name}} intrekken?",
+    "body": "Systemen die deze sleutel gebruiken verliezen meteen hun toegang. Dit kun je niet ongedaan maken.",
+    "lastUsed": "Hij is voor het laatst gebruikt op {{date}}.",
+    "submit": "Sleutel intrekken"
+  },
+  "secret": {
+    "title": "Je nieuwe API-sleutel",
+    "label": "API-sleutel",
+    "body": "Kopieer de sleutel nu. Je kunt hem niet nog een keer bekijken.",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "copyFailed": "Kopiëren is mislukt. De sleutel is geselecteerd, zodat je hem zelf kunt kopiëren.",
+    "done": "Klaar"
+  },
+  "form": {
+    "name": "Naam",
+    "nameHelp": "Noem het systeem dat deze sleutel gebruikt, bijvoorbeeld Narrowcasting."
+  },
+  "expiry": {
+    "label": "Verloopt",
+    "date": "Laatste dag",
+    "until": "Werkt tot en met {{date}}.",
+    "forever": "Werkt tot iemand hem intrekt.",
+    "pickDay": "Kies de laatste dag waarop de sleutel werkt.",
+    "choices": {
+      "months3": "3 maanden",
+      "months6": "6 maanden",
+      "year": "1 jaar",
+      "date": "Andere datum",
+      "never": "Nooit"
+    }
+  },
+  "scopes": {
+    "label": "Rechten",
+    "name": "{{action}} · {{entity}}",
+    "everyone": "Een sleutel werkt altijd op de gegevens van iedereen.",
+    "filter": "Rechten filteren",
+    "chosen_one": "{{count}} recht gekozen",
+    "chosen_other": "{{count}} rechten gekozen",
+    "noMatch": "Geen rechten gevonden met dit filter.",
+    "none": "Er zijn geen rechten die je aan een sleutel kunt geven.",
+    "loading": "Rechten laden",
+    "loadError": "De rechten konden niet worden geladen.",
+    "notHeld": "Je hebt dit recht zelf niet.",
+    "attributes": {
+      "email": "Inclusief e-mailadressen"
+    },
+    "help": {
+      "personalData": "Alle persoonsgegevens van iemand, ook het e-mailadres.",
+      "accountDetails": "Namen, lidnummers en andere accountgegevens zitten er altijd bij.",
+      "closesAccounts": "Kan accounts sluiten.",
+      "deactivatesAccount": "Maakt het account inactief tot er over het verzoek is besloten.",
+      "needsCashierRole": "Werkt alleen bij bemande kassa's waar het account van de sleutel een kassarol heeft."
+    }
+  },
+  "validation": {
+    "nameRequired": "Vul een naam in.",
+    "nameTooLong": "Gebruik maximaal 64 tekens.",
+    "nameTaken": "Een andere sleutel heeft deze naam al.",
+    "dateRequired": "Kies een datum.",
+    "datePast": "Kies vandaag of een latere datum.",
+    "scopesRequired": "Kies minstens één recht."
+  },
+  "errors": {
+    "escalation": "Je kunt een sleutel alleen rechten geven die je zelf hebt.",
+    "changed": "Iemand anders heeft deze sleutel gewijzigd. Controleer de huidige waarden en sla opnieuw op.",
+    "expired": "Deze sleutel is verlopen. Vernieuw hem om hem weer te gebruiken.",
+    "notFound": "Deze sleutel was al ingetrokken.",
+    "failed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+    "notReloaded": "De sleutel kon niet opnieuw worden geladen."
+  }
+}
