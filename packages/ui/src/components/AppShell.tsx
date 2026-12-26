@@ -1,8 +1,23 @@
 import { Slot } from 'radix-ui';
-import type { ComponentProps, ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type UIEvent,
+} from 'react';
 import { cn } from '../lib/cn';
+import { useMediaQuery } from '../lib/use-media-query';
 import { GewisCrest } from './BrandMarks';
+import { collapseEase } from './Collapse';
 import { CopyrightNotice } from './CopyrightNotice';
+import {
+  INITIAL_PAGE_SHELL_SCROLL_STATE,
+  nextPageShellScrollState,
+  type PageShellChrome,
+  type PageShellScrollState,
+} from './page-shell-scroll.pure';
 
 export interface BrandLockupProps extends ComponentProps<'div'> {
   label?: string;
@@ -149,6 +164,17 @@ export interface PageShellProps extends ComponentProps<'div'> {
   pageMain?: boolean;
 }
 
+const PHONE_MEDIA_QUERY = '(max-width: 47.99rem)';
+
+function isPhoneViewport(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia(PHONE_MEDIA_QUERY).matches;
+}
+
+function isPageScroller(target: HTMLElement, mainEl: HTMLElement | null): boolean {
+  return target === mainEl || target.getAttribute('data-viewport-fit') === 'page';
+}
+
 export function PageShell({
   header,
   banner,
@@ -161,6 +187,84 @@ export function PageShell({
   children,
   ...props
 }: PageShellProps) {
+  const isPhone = useMediaQuery(PHONE_MEDIA_QUERY);
+  const mainRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const scrollStatesRef = useRef(new WeakMap<HTMLElement, PageShellScrollState>());
+  const activeScrollerRef = useRef<HTMLElement | null>(null);
+  const chromeRef = useRef<PageShellChrome>('both');
+  const [chrome, setChrome] = useState<PageShellChrome>('both');
+
+  useEffect(() => {
+    const mainEl = mainRef.current;
+    const contentEl = contentRef.current;
+    if (!mainEl || typeof ResizeObserver === 'undefined') return;
+
+    const resetIfNotScrollable = () => {
+      if (!isPhone) {
+        activeScrollerRef.current = null;
+        scrollStatesRef.current = new WeakMap();
+        chromeRef.current = 'both';
+        setChrome((current) => (current === 'both' ? current : 'both'));
+        return;
+      }
+      const active = activeScrollerRef.current;
+      if (!active) return;
+      if (!active.isConnected || active.scrollHeight - active.clientHeight <= 1) {
+        activeScrollerRef.current = null;
+        chromeRef.current = 'both';
+        setChrome((current) => (current === 'both' ? current : 'both'));
+      }
+    };
+
+    const observer = new ResizeObserver(resetIfNotScrollable);
+    observer.observe(mainEl);
+    if (contentEl) observer.observe(contentEl);
+    const active = activeScrollerRef.current;
+    if (isPhone && active && active !== mainEl && active !== contentEl && active.isConnected) {
+      observer.observe(active);
+    }
+    return () => observer.disconnect();
+  }, [chrome, isPhone]);
+
+  const handleScrollCapture = (event: UIEvent<HTMLElement>) => {
+    if (!isPhoneViewport()) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !isPageScroller(target, mainRef.current)) return;
+
+    const maxScroll = target.scrollHeight - target.clientHeight;
+    if (maxScroll <= 1 && target !== activeScrollerRef.current) return;
+
+    const previous = scrollStatesRef.current.get(target) ?? {
+      ...INITIAL_PAGE_SHELL_SCROLL_STATE,
+      chrome: chromeRef.current,
+    };
+    const syncedPrevious: PageShellScrollState = {
+      ...previous,
+      chrome: chromeRef.current,
+    };
+    const extraChromeHeight = Math.max(
+      headerRef.current?.scrollHeight ?? 0,
+      footerRef.current?.scrollHeight ?? 0,
+    );
+    const next = nextPageShellScrollState(syncedPrevious, {
+      scrollTop: target.scrollTop,
+      scrollHeight: target.scrollHeight,
+      clientHeight: target.clientHeight,
+      extraChromeHeight,
+    });
+    scrollStatesRef.current.set(target, next);
+    activeScrollerRef.current = maxScroll <= 1 ? null : target;
+    chromeRef.current = next.chrome;
+    setChrome((current) => (current === next.chrome ? current : next.chrome));
+  };
+
+  const effectiveChrome = isPhone ? chrome : 'both';
+  const showHeader = effectiveChrome !== 'bottom';
+  const showFooter = effectiveChrome !== 'top';
+
   const main = (
     <main
       className={cn(
@@ -169,16 +273,48 @@ export function PageShell({
       )}
       data-scroll-restoration-id={PAGE_MAIN_SCROLL_ID}
       data-sudosos-page-main={pageMain ? '' : undefined}
+      onScrollCapture={handleScrollCapture}
+      ref={mainRef}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- main scrolls, so the keyboard must be able to reach it
       tabIndex={0}
     >
-      <div className={cn('mx-auto flex w-full flex-1 flex-col', contentClassName)}>{children}</div>
+      <div className={cn('mx-auto flex w-full flex-1 flex-col', contentClassName)} ref={contentRef}>
+        {children}
+      </div>
     </main>
   );
 
   return (
     <div className={cn('flex h-dvh flex-col', className)} {...props}>
-      {header}
+      {header ? (
+        <div
+          aria-hidden={!showHeader || undefined}
+          className={cn(
+            'relative z-40 grid shrink-0 transition-[grid-template-rows] motion-reduce:duration-[1ms]',
+            collapseEase,
+            showHeader
+              ? 'grid-rows-[1fr] duration-[360ms]'
+              : 'pointer-events-none grid-rows-[0fr] duration-[280ms]',
+          )}
+          data-page-shell-header=""
+          data-state={showHeader ? 'visible' : 'hidden'}
+          inert={!showHeader}
+        >
+          <div className="min-h-0 overflow-hidden" ref={headerRef}>
+            <div
+              className={cn(
+                'transition-[opacity,translate] motion-reduce:duration-[1ms]',
+                collapseEase,
+                showHeader
+                  ? 'translate-y-0 opacity-100 duration-[360ms]'
+                  : '-translate-y-full opacity-0 duration-[240ms]',
+              )}
+            >
+              {header}
+            </div>
+          </div>
+        </div>
+      ) : null}
       {banner}
       {sidebar ? (
         <div className="flex min-h-0 flex-1">
@@ -188,7 +324,35 @@ export function PageShell({
       ) : (
         main
       )}
-      {footer}
+      {footer ? (
+        <div
+          aria-hidden={!showFooter || undefined}
+          className={cn(
+            'relative z-20 grid shrink-0 transition-[grid-template-rows] motion-reduce:duration-[1ms]',
+            collapseEase,
+            showFooter
+              ? 'grid-rows-[1fr] duration-[360ms]'
+              : 'pointer-events-none grid-rows-[0fr] duration-[280ms]',
+          )}
+          data-page-shell-footer=""
+          data-state={showFooter ? 'visible' : 'hidden'}
+          inert={!showFooter}
+        >
+          <div className="min-h-0 overflow-hidden" ref={footerRef}>
+            <div
+              className={cn(
+                'transition-[opacity,translate] motion-reduce:duration-[1ms]',
+                collapseEase,
+                showFooter
+                  ? 'translate-y-0 opacity-100 duration-[360ms]'
+                  : 'translate-y-full opacity-0 duration-[240ms]',
+              )}
+            >
+              {footer}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

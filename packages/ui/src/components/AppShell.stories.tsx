@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Home, ReceiptText, Wallet } from 'lucide-react';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { GEWIS_THEMES } from '../themes/theme';
 import {
   AppFooter,
@@ -108,6 +108,7 @@ export const WalletShell: Story = {
 };
 
 export const PageShellScrollsMainOnly: Story = {
+  globals: { viewport: { value: 'desktop' } },
   parameters: { layout: 'fullscreen' },
   render: () => (
     <PageShell
@@ -143,19 +144,102 @@ export const PageShellScrollsMainOnly: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const header = canvas.getByRole('banner');
+    const headerSlot = canvasElement.querySelector<HTMLElement>('[data-page-shell-header]')!;
+    const footerSlot = canvasElement.querySelector<HTMLElement>('[data-page-shell-footer]')!;
     const main = canvas.getByRole('main');
-    const footer = canvas.getByRole('contentinfo');
-    const headerBefore = header.getBoundingClientRect().top;
-    const footerBefore = footer.getBoundingClientRect().top;
 
     await expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight);
     await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+
     main.scrollTop = 240;
-    await expect(main.scrollTop).toBeGreaterThan(0);
+    main.dispatchEvent(new Event('scroll'));
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
     await expect(window.scrollY).toBe(0);
-    await expect(header.getBoundingClientRect().top).toBe(headerBefore);
-    await expect(footer.getBoundingClientRect().top).toBe(footerBefore);
+
+    main.scrollTop = 120;
+    main.dispatchEvent(new Event('scroll'));
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+  },
+};
+
+export const PageShellPhoneScrollsChrome: Story = {
+  globals: { viewport: { value: 'phone' } },
+  parameters: { layout: 'fullscreen' },
+  render: PageShellScrollsMainOnly.render,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headerSlot = canvasElement.querySelector<HTMLElement>('[data-page-shell-header]')!;
+    const footerSlot = canvasElement.querySelector<HTMLElement>('[data-page-shell-footer]')!;
+    const main = canvas.getByRole('main');
+
+    await expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight);
+    await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+
+    main.scrollTop = 240;
+    main.dispatchEvent(new Event('scroll'));
+    await waitFor(() => expect(headerSlot).toHaveAttribute('data-state', 'hidden'));
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(window.scrollY).toBe(0);
+
+    main.scrollTop = 120;
+    main.dispatchEvent(new Event('scroll'));
+    await waitFor(() => expect(footerSlot).toHaveAttribute('data-state', 'hidden'));
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+  },
+};
+
+export const PageShellInnerScroller: Story = {
+  globals: { viewport: { value: 'phone' } },
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <PageShell
+      contentClassName="min-h-0 max-w-2xl p-0"
+      footer={<AppFooter />}
+      header={<Topbar brand={<BrandLockup />} />}
+      mainClassName="overflow-visible"
+      pageMain
+    >
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-6"
+        data-testid="inner-scroller"
+        data-viewport-fit="page"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- inner scroll container requires keyboard access
+        tabIndex={0}
+      >
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Inner scroller</h1>
+        {Array.from({ length: 30 }, (_, index) => (
+          <p key={index} className="mt-4 text-sm text-muted-foreground">
+            Inner row {index + 1} inside a viewport-fit page.
+          </p>
+        ))}
+      </div>
+    </PageShell>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headerSlot = canvasElement.querySelector<HTMLElement>('[data-page-shell-header]')!;
+    const footerSlot = canvasElement.querySelector<HTMLElement>('[data-page-shell-footer]')!;
+    const scroller = canvas.getByTestId('inner-scroller');
+
+    await expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+
+    scroller.scrollTop = 240;
+    scroller.dispatchEvent(new Event('scroll'));
+    await waitFor(() => expect(headerSlot).toHaveAttribute('data-state', 'hidden'));
+    await expect(footerSlot).toHaveAttribute('data-state', 'visible');
+
+    scroller.scrollTop = 120;
+    scroller.dispatchEvent(new Event('scroll'));
+    await waitFor(() => expect(footerSlot).toHaveAttribute('data-state', 'hidden'));
+    await expect(headerSlot).toHaveAttribute('data-state', 'visible');
   },
 };
 
