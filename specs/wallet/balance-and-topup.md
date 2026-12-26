@@ -54,7 +54,7 @@ One Playwright test per ID in `e2e/specs/wallet/balance-and-topup.spec.ts`, name
 
 **Real backend, synthetic providers.** Double outbound Stripe SDK calls deterministically in the backend process and Stripe.js confirmation/return in the browser. Send signed synthetic events for the resulting intent through the real `/v1/stripe/webhook` controller with matching service metadata. Keep signature verification, auth, RBAC, wallet HTTP, services and DB real. No live calls. Wait for committed state, not a 204.
 
-**Every case:** Compare the live balance (`inspect-user --id`, deleted-inclusive inspection for S9) with independent sales + incoming transfers - purchases - outgoing transfers before rebuilding the cache. Then run `BalanceService.updateBalances` and `verify-balances --user-id` to check persisted balances (`inspect-user` in `backend/cli/scenario/users.ts`, `verify-balances` in `backend/cli/scenario/harness.ts`). Assert visible updates without forced reloads. The backend-proof columns give amounts in cents, as the database stores them.
+**Every case:** Compare the live balance (`inspect-user --id`, deleted-inclusive inspection for S9) with independent sales + incoming transfers - purchases - outgoing transfers before refreshing the balance periods. Then run `verify-balances --user-id --wallet`, which refreshes them with `BalanceService.updateBalances` and checks the balance again (`inspect-user` in `backend/cli/scenario/users.ts`, `verify-balances` in `backend/cli/scenario/harness.ts`). Assert visible updates without forced reloads. The backend-proof columns give amounts in cents, as the database stores them.
 
 ### S1: A returning member tops up €20 on a phone without consenting again
 

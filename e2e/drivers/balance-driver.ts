@@ -10,7 +10,6 @@ export interface Attempt {
 interface Ledger {
   ok: boolean;
   balance: number;
-  cached?: number;
   intents: number;
   credits: number;
   deposits: (Attempt & {
@@ -36,7 +35,6 @@ export async function ledger(id: number, balance: number, attempts = 0, intents 
     '--wallet',
   ]);
   expect(result).toMatchObject({ ok: true, balance, intents });
-  if (balance || result.cached !== undefined) expect(result.cached).toBe(balance);
   expect(result.deposits).toHaveLength(attempts);
   for (const deposit of result.deposits) {
     if (deposit.states.includes(3)) {

@@ -29,7 +29,6 @@ import AuthenticationService from '../../src/service/authentication-service';
 import TransferService from '../../src/service/transfer-service';
 import BalanceService from '../../src/service/balance-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
-import Balance from '../../src/entity/transactions/balance';
 import Permission from '../../src/entity/rbac/permission';
 import Role from '../../src/entity/rbac/role';
 import DebtorService from '../../src/service/debtor-service';
@@ -215,7 +214,6 @@ export function register(program: Command): void {
         }
 
         const balanceCents = await getUserBalanceCents(manager, user.id);
-        const cachedRow = await manager.findOne(Balance, { where: { userId: user.id } });
         return {
           ok: true,
           user: {
@@ -231,7 +229,6 @@ export function register(program: Command): void {
             tosStatus: await new TermsOfServiceService().getUserTosStatus(user),
           },
           balanceCents,
-          cachedBalanceCents: cachedRow ? cachedRow.amount.getAmount() : null,
         };
       });
       emitJson(result);
