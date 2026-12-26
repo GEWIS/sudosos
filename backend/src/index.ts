@@ -98,6 +98,8 @@ import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 import TerminalPaymentController from './controller/terminal-payment-controller';
 import TaskController from './controller/task-controller';
 import AuditController from './controller/audit-controller';
+import ApiKeyController from './controller/api-key-controller';
+import RefuseApiKeyMiddleware from './middleware/refuse-api-key-middleware';
 
 export class Application {
   app: express.Express;
@@ -244,6 +246,9 @@ function setupAuthentication(application: Application, options: BaseControllerOp
 function registerRoutes(app: express.Express, options: BaseControllerOptions, tokenHandler: TokenHandler): void {
   const config = Config.get();
 
+  // Mounted by path, because Express ignores capitals there and a comparison of the path would not.
+  app.use(['/v1/authentication', '/v1/api-keys'], new RefuseApiKeyMiddleware().getMiddleware());
+  app.use('/v1/api-keys', new ApiKeyController(options).getRouter());
   app.use('/v1/rbac', new RbacController(options).getRouter());
   app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
   app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());

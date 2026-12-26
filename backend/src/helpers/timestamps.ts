@@ -75,6 +75,17 @@ export function formatDutchDate(date: Date): string {
   return date.toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' });
 }
 
+const DUTCH_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/**
+ * Returns the day of the date in Dutch time (`YYYY-MM-DD`), whatever timezone the server runs in.
+ */
+export function toDutchDay(date: Date): string {
+  return DUTCH_DAY.format(date);
+}
+
 /**
  * Formats the last day that falls in a period with the given exclusive end, like
  * `formatDutchDate`. A period that ends at midnight does not include the day that starts then.

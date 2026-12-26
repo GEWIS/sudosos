@@ -94,6 +94,13 @@ export default class Role extends BaseEntity {
   public systemDefault: boolean;
 
   /**
+   * Whether this is the private role that holds the scopes of an API key. Such a role is only
+   * changed through its key: it is not listed, edited or assigned like other roles.
+   */
+  @Column({ default: false })
+  public apiKey: boolean;
+
+  /**
    * The `cn` of the AD group whose membership the LDAP sync applies to this role.
    * Set and cleared by each successful LDAP role sync; null for roles the sync does not manage.
    */

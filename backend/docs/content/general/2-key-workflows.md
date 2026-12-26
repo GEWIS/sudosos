@@ -360,9 +360,10 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 - Current balance, purchases, transfers, online deposits (also ones that never completed), payout requests, payment requests for and by the user, Wrapped, and the log of notifications sent.
 - Transactions the user rang up for someone else, and sales credited to the user as container owner. These only hold id, date, point of sale and total, without buyer or products.
 - Audit log entries the user performed, without `changes`.
+- The API keys the user created that are not revoked: id, name and creation date.
 
 **Redaction** (`redactOtherUsers` in `user-data-export-service.ts`)
-- Every user reference that is not the subject or an `ORGAN`, `POINT_OF_SALE` or `INTEGRATION` account becomes `Redacted` with id 0. Unknown ids and user types are redacted too.
+- Every user reference that is not the subject or an `ORGAN`, `POINT_OF_SALE`, `INTEGRATION` or `API_KEY` account becomes `Redacted` with id 0. Unknown ids and user types are redacted too.
 - Free text typed by someone else is replaced with `Redacted`: the description of a manual transfer (one not linked to any record), the description of a payment request the subject did not create, the reason of an external payment request fulfilment the subject did not do, invoice `attention` and `description`, seller payout `reference`, and the reference suffix (or full non-standard description) of a seller payout transfer.
 
 **Not included**

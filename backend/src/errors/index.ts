@@ -23,6 +23,8 @@
  */
 
 export { CloseAccountNotAllowedError } from './close-account-not-allowed-error';
+export { ApiKeyError } from './api-key-error';
+export type { ApiKeyErrorCode } from './api-key-error';
 export { ConfigurationError } from './configuration-error';
 export { ConflictError } from './conflict-error';
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';

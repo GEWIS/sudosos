@@ -201,6 +201,8 @@ failed insert answers 500 and leaves nothing changed. That covers:
   (`AuthenticationService`)
 - organ members (`AuthenticationService`)
 - a user computing their Wrapped (`WrappedService`)
+- API keys: create, update, roll, revoke (`ApiKeyService`). A change made with a key names the key as
+  the actor
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
@@ -252,6 +254,19 @@ The important part for contributors: **relation is computed per request** (often
 A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role ids and names, organs, `acceptedToS`, `overrideMaintenance`, `posId` and, for a `POINT_OF_SALE` user or a lesser `posId` token, `posTokenVersion` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) runs when at most half of `jwtExpiryDefault` is left before the token expires. This also holds for the longer-lived tokens of `POINT_OF_SALE` users. It reads the user, roles, organs, `acceptedToS` and `overrideMaintenance` from the database again (`resolveRefreshPayload` in `src/index.ts`) and keeps `posId` and `posTokenVersion` from the presented token, so a refresh that races an unpair cannot sign the new version and survive it. A login and `GET /authentication/refresh-token` read the user data again too. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`, which the sliding refresh does not send.
 
 `TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. `POST /points-of-sale/:id/unpair` keeps the point of sale and its revisions, but increments its `tokenVersion`, removes the API key of its `POINT_OF_SALE` user, cancels its QR sessions that are pending or can still be claimed, and closes its approved till pairing sessions. Tokens of the till and lesser tokens scoped to it carry the version they were signed with, so they are refused with `401 INVALID_TOKEN`; tokens of other points of sale and ordinary user tokens are unaffected. Tokens signed before token versions were added lack the claim and count as version 0, so they keep working until the first unpair. WebSocket connections perform the same check, so a connected till stops receiving room events and QR confirmations. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
+
+**API keys.** Another system can call the API with an API key instead of a JWT. An administrator makes one with `POST /api-keys` and gives the secret, which starts with `sudosos_`, to that system. It is sent as is on every request:
+
+```bash
+curl -H 'Authorization: Bearer sudosos_...' https://sudosos.gewis.nl/api/v1/invoices
+```
+
+- A key can do what its scopes say, whatever its creator may do. A scope is a permission with relation `all`, stored on a private role, so the controller policies check a key like any other caller.
+- `src/rbac/api-key-scopes.ts` lists the scopes a key may have. That is every permission except those that give someone access (changing accounts, authenticators, roles or points of sale, and everything on API keys), those that belong to whoever is signed in (sales, top-ups, accepting the terms), and `SimpleFile`. A new permission stays out until it is added there, and a test asks for that decision.
+- Nobody can give a key a scope they do not have. Rolling a key shows a new secret, so it needs every scope of the key.
+- `TokenMiddleware` looks the key up on every request. Revoking, rolling, changed scopes and `override:all:Maintenance` therefore apply to the next request. There is no `Set-Authorization` header. An unknown, revoked or replaced secret gets `401 INVALID_TOKEN`, an expired key `401 API_KEY_EXPIRED`.
+- `RefuseApiKeyMiddleware` answers `403 API_KEY_FORBIDDEN` on `/api-keys` and on every `/authentication` route that needs a token, because those hand out keys and tokens. WebSocket rooms only accept a JWT.
+- Each key acts as a hidden account of type `API_KEY` with the same id. `UserService.getOptions` leaves these accounts out unless `allowApiKey` is set. Responses that name such an account hold `apiKey` with the id and name of the key.
 
 **Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403 TOS_NOT_ACCEPTED` on every route with a login, except `POST /users/accept-tos`, `GET /users/:id/tos`, `GET /balances`, `GET /authentication/refresh-token`, `PUT /server-settings/maintenance-mode` and the routes that let them ask for their money back: `POST /payout-requests`, `GET /payout-requests/:id`, `POST /payout-requests/:id/cancel` and `GET /users/:id/payout-requests`. Those last four set `restrictions.ownBeforeTOS`, so they only open for the user's own records, also when a role grants `all`; a record that does not exist gets the same answer as someone else's. `restrictions.acceptedTOS: false` skips the check for everyone. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
 
