@@ -20,58 +20,27 @@
 
 import sinon from 'sinon';
 import nodemailer, { Transporter } from 'nodemailer';
-import { Queue, Worker } from 'bullmq';
+import Mailer from '../src/mailer/mailer';
+import { drainBackgroundTasks } from '../src/helpers/background-tasks';
 
-/**
- * Object containing all global stubs that are set before each test case.
- * Note that these stubs are reinitialized before each test case.
- * Therefore, if you wish to restore these stubs to create your own,
- * ensure that you restore them before each test case.
- */
-export let rootStubs: {
-  /**
-   * Mail stub, which mocks a new SMTP connection.
-   */
-  mail: sinon.SinonStub;
-  queueAdd: sinon.SinonStub;
-} | undefined;
-
-beforeAll(() => {
-  sinon.stub(Queue.prototype, 'on').returns({} as any);
-  sinon.stub(Worker.prototype, 'on').returns({} as any);
-
-  Object.defineProperty(Queue.prototype, 'client', {
-    get: () => Promise.resolve({}),
-    configurable: true,
-  });
-});
+export let sendMail: sinon.SinonStub;
+let transport: sinon.SinonStub;
 
 beforeEach(() => {
-  const sendMailSpy = sinon.spy();
-  const mailStub = sinon.stub(nodemailer, 'createTransport').returns({
-    sendMail: sendMailSpy,
-  } as any as Transporter);
-
-  let queueAddStub: sinon.SinonStub;
-  if ((Queue.prototype.add as any).restore) {
-    queueAddStub = Queue.prototype.add as sinon.SinonStub;
-  } else {
-    queueAddStub = sinon.stub(Queue.prototype, 'add').resolves({ id: 'mock-id' } as any);
-  }
-
-  queueAddStub.resetHistory();
-
-  rootStubs = {
-    mail: mailStub,
-    queueAdd: queueAddStub,
-  };
+  sendMail = sinon.stub().resolves();
+  transport = sinon.stub(nodemailer, 'createTransport').returns({
+    sendMail, close: sinon.stub(),
+  } as unknown as Transporter);
 });
 
-afterEach(() => {
-  rootStubs?.mail.restore();
-  rootStubs = undefined;
+afterEach(async () => {
+  await drainBackgroundTasks();
+  Mailer.close();
+  transport.restore();
 });
 
+// Test files share one process (`isolate: false`), so undo global state a file may have left behind.
 afterAll(() => {
   sinon.restore();
+  vi.unstubAllEnvs();
 });

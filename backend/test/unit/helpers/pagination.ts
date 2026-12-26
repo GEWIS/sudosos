@@ -23,6 +23,7 @@ import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import {
   defaultPagination, maxPagination,
   parseRequestPagination,
+  toCursorResponse,
   validateRequestPagination,
 } from '../../../src/helpers/pagination';
 
@@ -98,11 +99,17 @@ describe('Pagination', (): void => {
     it('should return false when take is a float', async () => {
       const req = { ...ctx.req } as any as RequestWithToken;
       req.query.take = '12.345';
+
+      const response = validateRequestPagination(req);
+      expect(response).to.be.false;
     });
 
     it('should return false when skip is a float', async () => {
       const req = { ...ctx.req } as any as RequestWithToken;
       req.query.skip = '12.345';
+
+      const response = validateRequestPagination(req);
+      expect(response).to.be.false;
     });
 
     it('should return false when both take and skip are strings', async () => {
@@ -172,6 +179,20 @@ describe('Pagination', (): void => {
 
       const func = () => parseRequestPagination(req);
       expect(func).to.throw('Invalid pagination parameters');
+    });
+  });
+
+  describe('toCursorResponse', () => {
+    it('should add the next cursor to the pagination metadata', () => {
+      const res = toCursorResponse(['a', 'b'], 5, { take: 2, skip: 1 }, 'cursor');
+      expect(res).to.deep.equal({
+        _pagination: { take: 2, skip: 1, count: 5, nextCursor: 'cursor' },
+        records: ['a', 'b'],
+      });
+    });
+
+    it('should keep a null cursor on the last page', () => {
+      expect(toCursorResponse([], 0, { take: 2, skip: 0 }, null)._pagination.nextCursor).to.be.null;
     });
   });
 });

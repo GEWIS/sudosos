@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the authentication-qr-response.
- *
  * @module authentication
  */
 
@@ -35,6 +33,17 @@ import { QRAuthenticatorStatus } from '../../entity/authenticator/qr-authenticat
 export interface QRCodeResponse {
   sessionId: string;
   qrCodeUrl: string;
+  expiresAt: string;
+}
+
+/**
+ * The response while the point of sale waits for the confirmation.
+ * @typedef {object} QRPendingResponse
+ * @property {string} status.required - enum:PENDING - The session is still waiting for confirmation
+ * @property {string} expiresAt.required - When the session expires
+ */
+export interface QRPendingResponse {
+  status: QRAuthenticatorStatus.PENDING;
   expiresAt: string;
 }
 

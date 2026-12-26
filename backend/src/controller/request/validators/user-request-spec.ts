@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-request-spec.
- *
  * @module internal/spec/user-request-spec
  */
 
@@ -34,7 +32,7 @@ import validator from 'validator';
 import BaseUserRequest, { CreateUserRequest } from '../user-request';
 
 /**
- * Most names cannot be '' or longer than 64.
+ * First names must not be empty or longer than 64 characters.
  */
 const nameSpec: () => Specification<string, ValidationError> = () => [
   nonZeroString,
@@ -47,9 +45,6 @@ function validEmail(mail: string) {
   else return toFail(new ValidationError('invalid e-mail'));
 }
 
-/**
- * Checks if provided type is valid
- */
 function validUserType(u: CreateUserRequest) {
   if (!Object.values(UserType).includes(u.type)) {
     return toFail(INVALID_USER_TYPE());
@@ -58,16 +53,17 @@ function validUserType(u: CreateUserRequest) {
 }
 
 /**
- * When updating we check firstName and lastName.
+ * Validation rules for the fields shared by user creation and updates.
  */
 const updateUserSpec: <T extends BaseUserRequest>() => Specification<T, ValidationError> = () => [
   [nameSpec(), 'firstName', new ValidationError('Firstname: ')],
-  [[validEmail], 'email', new ValidationError('E-mail: ')],
+  [[validEmail, maxLength(64)], 'email', new ValidationError('E-mail: ')],
   [[maxLength(64)], 'lastName', new ValidationError('Lastname: ')],
+  [[maxLength(64)], 'nickname', new ValidationError('Nickname: ')],
 ];
 
 /**
- * When creating a user we also check the userType
+ * User creation rules: the update rules plus a valid user type.
  */
 const createUserSpec: () => Specification<CreateUserRequest, ValidationError> = () => [
   ...updateUserSpec<CreateUserRequest>(),

@@ -17,17 +17,20 @@
  *
  *  @license
  */
+
+/**
+ * @module stripe/payment-request
+ */
+
 import { Entity, JoinColumn, ManyToOne, OneToOne, PrimaryColumn } from 'typeorm';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import PaymentRequest from './payment-request';
 import StripePaymentIntent from '../stripe/stripe-payment-intent';
 
 /**
- * The data-model contract is: a single PaymentRequest may have many
- * StripePaymentIntents (retries), but only one of them ever reaches
- * `SUCCEEDED`. The webhook ingestion path in the service layer reads
- * this back-reference to mark the linked request as paid; the wiring
- * itself lives outside this entity (see the service-layer changes).
+ * Links a {@link PaymentRequest} to one Stripe payment intent started for it.
+ * A request can have several attempts; the Stripe webhook reads this link to
+ * settle the request as paid.
  */
 @Entity()
 export default class PaymentRequestAttempt extends BaseEntityWithoutId {

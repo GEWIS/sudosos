@@ -375,6 +375,27 @@ const fetchData = async () => {
           },
         ],
       });
+      categoryRows.push({
+        transferType: tt('reversals'),
+        credit: amt(s.reversalCreations),
+        debit: amt(s.reversalDeletions),
+        children: [
+          {
+            name: tt('reversalCreations'),
+            credit: amt(s.reversalCreations),
+            debit: 0,
+            id: 'reversalCreations',
+            transferCategory: 'reversalCreation',
+          },
+          {
+            name: tt('reversalDeletions'),
+            credit: 0,
+            debit: amt(s.reversalDeletions),
+            id: 'reversalDeletions',
+            transferCategory: 'reversalDeletion',
+          },
+        ],
+      });
 
       financialMutations.value = categoryRows;
     })
@@ -388,11 +409,11 @@ const fetchData = async () => {
   const balanceFetch = Promise.all([
     ApiService.balance.calculateTotalBalances({
       date: new Date(new Date(start.value).getTime() - 1).toISOString(),
-      allowDeleted: true,
+      includeDeleted: true,
     }),
     ApiService.balance.calculateTotalBalances({
       date: new Date(new Date(end.value).getTime() - 1).toISOString(),
-      allowDeleted: true,
+      includeDeleted: true,
     }),
   ])
     .then(([startBalRes, endBalRes]) => {

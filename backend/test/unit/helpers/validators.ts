@@ -18,12 +18,39 @@
  *  @license
  */
 
-import { asArrayOfUserTypes, asReturnFileType, asUserType } from '../../../src/helpers/validators';
+import { asArrayOfInvoiceStates, asArrayOfUserTypes, asFromAndTillDate, asInvoiceState, asNumber, asReturnFileType, asString, asUserType, isNumber } from '../../../src/helpers/validators';
 import { ReturnFileType } from '../../../src/helpers/pdf';
 import { expect } from 'chai';
 import { UserType } from '../../../src/entity/user/user';
+import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
+import { InvalidInputError } from '../../../src/errors';
 
 describe('Validators', (): void => {
+  describe('isNumber / asNumber', (): void => {
+    it('should reject non-finite numbers such as Infinity and NaN', () => {
+      expect(isNumber('Infinity')).to.be.false;
+      expect(isNumber('-Infinity')).to.be.false;
+      expect(isNumber(Infinity)).to.be.false;
+      expect(isNumber(-Infinity)).to.be.false;
+      expect(isNumber(NaN)).to.be.false;
+      expect(() => asNumber('Infinity')).to.throw(InvalidInputError);
+      expect(() => asNumber('-Infinity')).to.throw(InvalidInputError);
+    });
+  });
+  describe('asString', (): void => {
+    it('should return undefined when omitted or empty', () => {
+      expect(asString(undefined)).to.be.undefined;
+      expect(asString('')).to.be.undefined;
+    });
+    it('should return string inputs as-is', () => {
+      expect(asString('Beer')).to.equal('Beer');
+    });
+    it('should throw InvalidInputError for non-string inputs', () => {
+      expect(() => asString(['a', 'b'])).to.throw(InvalidInputError);
+      expect(() => asString(123)).to.throw(InvalidInputError);
+      expect(() => asString({ a: '1' })).to.throw(InvalidInputError);
+    });
+  });
   describe('asUserType', (): void => {
     it('should accept string inputs', async () => {
       const valid = asUserType('MEMBER');
@@ -65,6 +92,30 @@ describe('Validators', (): void => {
       expect(() => asArrayOfUserTypes([UserType.MEMBER, 'TEST'])).to.throw();
     });
   });
+  describe('asInvoiceState', (): void => {
+    it('should accept names and numbers', () => {
+      expect(asInvoiceState('PAID')).to.equal(InvoiceState.PAID);
+      expect(asInvoiceState('3')).to.equal(InvoiceState.PAID);
+      expect(asInvoiceState(InvoiceState.PAID)).to.equal(InvoiceState.PAID);
+      expect(asInvoiceState(undefined)).to.be.undefined;
+    });
+    it('should throw InvalidInputError for anything else', () => {
+      ['paid', '0', 0, false, '5', 5, 'toString', ['1'], {}].forEach((input) => {
+        expect(() => asInvoiceState(input), `${String(input)}`).to.throw(InvalidInputError);
+      });
+    });
+  });
+  describe('asArrayOfInvoiceStates', (): void => {
+    it('should accept a single state and a list of states', () => {
+      expect(asArrayOfInvoiceStates('SENT')).to.deep.equal([InvoiceState.SENT]);
+      expect(asArrayOfInvoiceStates(['CREATED', '2'])).to.deep.equal([InvoiceState.CREATED, InvoiceState.SENT]);
+      expect(asArrayOfInvoiceStates(undefined)).to.be.undefined;
+    });
+    it('should throw InvalidInputError when any state is invalid or empty', () => {
+      expect(() => asArrayOfInvoiceStates(['SENT', 'UNKNOWN'])).to.throw(InvalidInputError);
+      expect(() => asArrayOfInvoiceStates(['SENT', ''])).to.throw(InvalidInputError);
+    });
+  });
   describe('asReturnFileType', (): void => {
     it('should default to PDF when no input is given', () => {
       expect(asReturnFileType(undefined)).to.equal(ReturnFileType.PDF);
@@ -75,10 +126,30 @@ describe('Validators', (): void => {
       expect(asReturnFileType('HTML')).to.equal(ReturnFileType.HTML);
     });
     it('should throw for invalid input', () => {
-      expect(() => asReturnFileType('DOCX')).to.throw(TypeError);
-      expect(() => asReturnFileType('TEX')).to.throw(TypeError);
-      expect(() => asReturnFileType(1)).to.throw(TypeError);
-      expect(() => asReturnFileType(['PDF'])).to.throw(TypeError);
+      expect(() => asReturnFileType('DOCX')).to.throw(InvalidInputError);
+      expect(() => asReturnFileType('TEX')).to.throw(InvalidInputError);
+      expect(() => asReturnFileType(1)).to.throw(InvalidInputError);
+      expect(() => asReturnFileType(['PDF'])).to.throw(InvalidInputError);
+    });
+  });
+  describe('asFromAndTillDate', (): void => {
+    it('should parse a valid date range', () => {
+      const from = '2026-01-01T00:00:00.000Z';
+      const till = '2026-02-01T00:00:00.000Z';
+      const result = asFromAndTillDate(from, till);
+      expect(result.fromDate).to.deep.equal(new Date(from));
+      expect(result.tillDate).to.deep.equal(new Date(till));
+    });
+    it('should throw InvalidInputError when either date is missing', () => {
+      const date = '2026-01-01T00:00:00.000Z';
+      expect(() => asFromAndTillDate(undefined, undefined)).to.throw(InvalidInputError, 'fromDate and tillDate are required.');
+      expect(() => asFromAndTillDate(date, undefined)).to.throw(InvalidInputError, 'fromDate and tillDate are required.');
+      expect(() => asFromAndTillDate(undefined, date)).to.throw(InvalidInputError, 'fromDate and tillDate are required.');
+    });
+    it('should throw InvalidInputError when tillDate is not after fromDate', () => {
+      const date = '2026-01-01T00:00:00.000Z';
+      expect(() => asFromAndTillDate(date, date)).to.throw(InvalidInputError);
+      expect(() => asFromAndTillDate('2026-02-01T00:00:00.000Z', date)).to.throw(InvalidInputError);
     });
   });
 });

@@ -19,26 +19,42 @@
  */
 
 /**
- * This is the module page of the audit-service.
- *
  * @module audit-logs
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
-import { FindManyOptions, FindOptionsWhereProperty } from 'typeorm';
+import {
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhereProperty, In, IsNull, Not,
+} from 'typeorm';
 import WithManager from '../database/with-manager';
-import AuditLogEntry, { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import User from '../entity/user/user';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
+import User, { UserType } from '../entity/user/user';
+import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import PointOfSaleService from './point-of-sale-service';
+import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
 
 /**
- * A financial mutation to record.
+ * Who performed a mutation: a user, or the part of the system that did it on its own.
+ */
+export type AuditActor = User | SystemActor;
+
+const SYSTEM_ACTOR_NAMES: Record<SystemActor, string> = {
+  [SystemActor.TASK_QUEUE]: 'Background tasks',
+  [SystemActor.LDAP_SYNC]: 'LDAP sync',
+  [SystemActor.GEWISDB_SYNC]: 'GEWISDB sync',
+  [SystemActor.USER_EXPIRY]: 'Account expiry',
+  [SystemActor.STRIPE]: 'Stripe',
+  [SystemActor.PAYMENT_LINK]: 'Public payment link',
+  [SystemActor.PASSWORD_RESET_REQUEST]: 'Password reset request',
+};
+
+/**
+ * The mutation passed to {@link AuditService.log}.
  */
 export interface AuditEvent {
   action: AuditAction;
@@ -68,36 +84,20 @@ export interface AuditFieldChange {
 
 export interface AuditLogFilterParameters {
   actorId?: number;
-  action?: AuditAction;
-  entityType?: AuditEntityType;
+  systemActor?: SystemActor;
+  /** Only mutations by the system (true), or only the others (false), which include those of removed users. */
+  automated?: boolean;
+  /** Only mutations with one of these actions. */
+  actions?: AuditAction[];
+  /** Only mutations of one of these kinds of object. */
+  entityTypes?: AuditEntityType[];
   entityId?: string;
   fromDate?: Date;
   tillDate?: Date;
 }
 
-export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFilterParameters {
-  const { action, entityType, entityId } = req.query;
-  if (action !== undefined && !Object.values(AuditAction).includes(action as AuditAction)) {
-    throw new Error(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
-  }
-  if (entityType !== undefined && !Object.values(AuditEntityType).includes(entityType as AuditEntityType)) {
-    throw new Error(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
-  }
-  if (entityId !== undefined && (typeof entityId !== 'string' || entityId.length === 0 || entityId.length > 64)) {
-    throw new Error('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
-  }
-  return {
-    actorId: asNumber(req.query.actorId),
-    action: action as AuditAction,
-    entityType: entityType as AuditEntityType,
-    entityId: entityId as string | undefined,
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
-}
-
 /**
- * Records and reads the audit log of financial mutations.
+ * Records and reads the audit log.
  *
  * Entries are append-only. There is deliberately no way to update or delete one,
  * and no retention job that expires them: bookkeeping needs the trail to stay
@@ -111,14 +111,24 @@ export default class AuditService extends WithManager {
     applyConfiguredLogLevel(this.logger);
   }
 
-  public static asAuditLogEntryResponse(entry: AuditLogEntry): AuditLogEntryResponse {
+  /**
+   * Transforms an audit log entry into a response.
+   * @param entry - The entry to convert, with its actor loaded.
+   * @param pointOfSale - The current revision of the point of sale whose account is the actor. See
+   * {@link getActorPointsOfSale} to load them for a list of entries.
+   */
+  public static asAuditLogEntryResponse(
+    entry: AuditLogEntry, pointOfSale?: PointOfSaleRevision,
+  ): AuditLogEntryResponse {
     return {
       id: entry.id,
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
       version: entry.version,
-      actor: entry.actor ? parseUserToBaseResponse(entry.actor, false) : undefined,
+      actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
       actorName: entry.actorName,
+      pointOfSale: pointOfSale ? PointOfSaleService.asBasePointOfSaleResponse(pointOfSale) : undefined,
+      systemActor: entry.systemActor ?? undefined,
       action: entry.action,
       entityType: entry.entityType,
       entityId: entry.entityId ?? undefined,
@@ -127,20 +137,25 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * The fields whose value differs between two snapshots of the same object, each
-   * with its value before and after. Values are compared as JSON, so an equal
-   * amount or date in a new object counts as unchanged.
-   * @param before - the object before the mutation.
-   * @param after - the object after the mutation.
-   * @returns the changed fields, or undefined when nothing changed.
+   * Returns the fields whose value differs between two snapshots of the same object,
+   * each with its value before and after. Values are compared by their JSON form,
+   * regardless of key order, so an equal amount or date in a new object counts as
+   * unchanged. A field missing from one snapshot counts as null there, and so does
+   * an undefined value.
+   * @param before - The object before the mutation.
+   * @param after - The object after the mutation.
+   * @returns The changed fields, or undefined when nothing changed.
    */
   public static diff(
     before: Record<string, unknown>, after: Record<string, unknown>,
   ): Record<string, AuditFieldChange> | undefined {
+    const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
     const changes: Record<string, AuditFieldChange> = {};
-    Object.keys(after).forEach((field) => {
-      if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) {
-        changes[field] = { before: before[field] ?? null, after: after[field] ?? null };
+    new Set([...Object.keys(before), ...Object.keys(after)]).forEach((field) => {
+      const previous = asJson(before[field]);
+      const current = asJson(after[field]);
+      if (!isDeepStrictEqual(previous, current)) {
+        changes[field] = { before: previous, after: current };
       }
     });
     return Object.keys(changes).length > 0 ? changes : undefined;
@@ -151,28 +166,23 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * Record a financial mutation.
+   * Records a mutation.
    *
    * When the caller already runs the mutation in a transaction, construct this
    * service with that transaction's manager: the entry then commits with the
    * mutation, and a rolled back mutation leaves no entry claiming it happened.
-   * Callers that have no transaction to join use {@link logCommitted} instead.
    *
    * The `AUDIT` log line is emitted once the entry is written, which inside a
    * transaction is before it commits. The table is the record; the log line is a
    * pointer to it.
-   * @param actor - the user that performed the mutation.
-   * @param event - the mutation to record.
+   * @param actor - The user that performed the mutation, or the part of the system
+   * that performed it when no user was involved.
+   * @param event - The mutation to record.
    */
-  public async log(actor: User, event: AuditEvent): Promise<AuditLogEntry> {
-    // The actor usually comes from a token, which carries the name as it was at login.
-    // Read the current one, so the entry holds the name the actor had at the time.
-    const current = await this.manager.findOne(User, { where: { id: actor.id } });
-
+  public async log(actor: AuditActor, event: AuditEvent): Promise<AuditLogEntry> {
     // Append-only table: insert (not save/upsert) so an id can never update an existing row.
     const { identifiers } = await this.manager.insert(AuditLogEntry, {
-      actor: { id: actor.id },
-      actorName: AuditService.nameOf(current ?? actor),
+      ...await this.describeActor(actor),
       action: event.action,
       entityType: event.entityType,
       entityId: event.entityId !== undefined ? String(event.entityId) : null,
@@ -185,45 +195,37 @@ export default class AuditService extends WithManager {
     this.logger.audit(event.action, {
       entityType: event.entityType,
       entityId: event.entityId,
-      actorName: entry.actorName,
+      actorId: entry.actor?.id,
+      systemActor: entry.systemActor ?? undefined,
       auditLogEntryId: entry.id,
     });
 
     return entry;
   }
 
-  /**
-   * Record a financial mutation that has already committed, without letting a
-   * failed insert reach the caller.
-   *
-   * Meant for mutations that cannot share a transaction with their entry: the
-   * static Active-Record services (PayoutRequestService, ProductService,
-   * VoucherGroupService), and handing out fines, which commits and emails the
-   * fined users on its own. Turning a failed insert into an error there would
-   * answer 500 for a change that did happen and invite a retry that repeats it,
-   * so the failure is logged at error level and the caller carries on.
-   * @param actor - the user that performed the mutation.
-   * @param event - the mutation to record.
-   * @returns the entry, or undefined when it could not be recorded.
-   */
-  public async logCommitted(actor: User, event: AuditEvent): Promise<AuditLogEntry | undefined> {
-    try {
-      return await this.log(actor, event);
-    } catch (error) {
-      this.logger.error(
-        `${event.action} on ${event.entityType} ${event.entityId ?? '(no id)'} committed, but its audit entry failed to record:`,
-        error,
-      );
-      return undefined;
+  private async describeActor(
+    actor: AuditActor,
+  ): Promise<{ actor: { id: number } | null, actorName: string, systemActor: SystemActor | null }> {
+    if (typeof actor === 'string') {
+      return { actor: null, actorName: SYSTEM_ACTOR_NAMES[actor], systemActor: actor };
     }
+    // The actor usually comes from a token, which carries the name as it was at login.
+    // Read the current one, so the entry holds the name the actor had at the time.
+    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
+    return { actor: { id: actor.id }, actorName: AuditService.nameOf(current ?? actor), systemActor: null };
   }
 
-  private static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
+  public static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
+    const systemActor: FindOperator<SystemActor>[] = [];
+    if (filters.systemActor !== undefined) systemActor.push(Equal(filters.systemActor));
+    if (filters.automated !== undefined) systemActor.push(filters.automated ? Not(IsNull()) : IsNull());
+
     return {
       where: {
         actor: { id: filters.actorId },
-        action: filters.action,
-        entityType: filters.entityType,
+        systemActor: systemActor.length > 0 ? And(...systemActor) : undefined,
+        action: filters.actions && In(filters.actions),
+        entityType: filters.entityTypes && In(filters.entityTypes),
         entityId: filters.entityId,
         createdAt: QueryFilter.createFilterWhereDate(filters.fromDate, filters.tillDate) as FindOptionsWhereProperty<Date>,
       },
@@ -232,9 +234,9 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * Get the recorded mutations, newest first.
-   * @param filters - the filters to apply.
-   * @param pagination - the pagination to apply.
+   * Gets the recorded mutations, newest first.
+   * @param filters - The filters to apply.
+   * @param pagination - The pagination to apply.
    */
   public async getAuditLogEntries(
     filters: AuditLogFilterParameters = {},
@@ -246,5 +248,18 @@ export default class AuditService extends WithManager {
       take,
       skip,
     });
+  }
+
+  /**
+   * Loads the points of sale whose accounts performed the given mutations, with one query for all
+   * entries. Includes soft-deleted points of sale.
+   * @param entries - The entries to look up, with their actors loaded.
+   * @returns The current revisions by the id of the actor. Other actors are left out.
+   */
+  public async getActorPointsOfSale(entries: AuditLogEntry[]): Promise<Map<number, PointOfSaleRevision>> {
+    const actorIds = new Set(entries
+      .filter((e) => e.actor?.type === UserType.POINT_OF_SALE)
+      .map((e) => e.actor.id));
+    return new PointOfSaleService(this.manager).getCurrentRevisionsByUserIds([...actorIds]);
   }
 }

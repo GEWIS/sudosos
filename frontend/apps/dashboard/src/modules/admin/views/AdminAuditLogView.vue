@@ -23,7 +23,11 @@
           />
           <IconField class="w-full md:w-[10rem]" icon-position="left">
             <InputIcon class="pi pi-hashtag" />
-            <InputText v-model="entityId" :placeholder="t('modules.admin.audit.filters.objectId')" />
+            <InputText
+              v-model="entityId"
+              :disabled="!entityType"
+              :placeholder="t('modules.admin.audit.filters.objectId')"
+            />
           </IconField>
         </div>
 
@@ -55,9 +59,10 @@ const entityType = ref<AuditEntityType | undefined>(undefined);
 const entityId = ref<string>('');
 
 const filters = computed<AuditLogFilters>(() => ({
-  action: action.value ?? undefined,
-  entityType: entityType.value ?? undefined,
-  entityId: entityId.value.trim() || undefined,
+  action: action.value ? [action.value] : undefined,
+  entityType: entityType.value ? [entityType.value] : undefined,
+  // The API only accepts an id together with a type.
+  entityId: entityType.value ? entityId.value.trim() || undefined : undefined,
 }));
 
 function label(prefix: string, value: string): string {

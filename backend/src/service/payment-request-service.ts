@@ -19,33 +19,51 @@
  */
 
 /**
- * This is the module page of the payment-request-service.
- *
  * Service layer for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
- * Owns creation, lookup, cancellation, payment session bootstrap, and the
+ * Owns creation, lookup, cancellation, external fulfilment, and the
  * settlement-time hook invoked from the Stripe webhook flow in
- * {@link stripe!StripeService | StripeService}.
+ * {@link stripe!StripeWebhookService | StripeWebhookService}.
  *
  * @module stripe/payment-request-service
  */
 
-import { Dinero } from 'dinero.js';
+import Config from '../config';
+import dinero, { Dinero, DineroObject } from 'dinero.js';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
 import User, { UserType } from '../entity/user/user';
-import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
+import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
+import StripePaymentIntent, { STRIPE_MIN_AMOUNT } from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
 import WithManager from '../database/with-manager';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import AuditService from './audit-service';
+import PaymentStartService from './payment-start-service';
+import UserService from './user-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
+import { isPaymentIntentPayable } from '../helpers/payment-intent-state';
 import { toMySQLString } from '../helpers/timestamps';
-import { RequestWithToken } from '../middleware/token-middleware';
+import { getConfiguredLogger } from '../helpers/logging';
+import Notifier from '../notifications';
+import { NotificationTypes } from '../notifications/notification-types';
+import { PaymentRequestCreatedOptions } from '../notifications/notification-options';
+import paymentRequestLink from '../mailer/payment-request-link';
 import {
   BasePaymentRequestResponse,
   PublicPaymentRequestResponse,
 } from '../controller/response/payment-request-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import { asNumber } from '../helpers/validators';
+import {
+  ConflictError,
+  IllegalPaymentRequestTransitionError,
+  InvalidInputError,
+  InvalidPaymentRequestBeneficiaryError,
+  InvalidPaymentRequestError,
+  InvariantViolationError,
+  NotFoundError,
+  PaymentInProgressError,
+} from '../errors';
 
 /**
  * User types allowed to be the beneficiary of a PaymentRequest. Anything not
@@ -54,14 +72,11 @@ import { asNumber } from '../helpers/validators';
  *
  * Excluded types and why:
  * - `ORGAN` -- committee account, no human counterpart for share-link UX.
- * - `VOUCHER` -- promotional credit, not a payer.
  * - `POINT_OF_SALE` -- synthetic POS account, no human.
  * - `INTEGRATION` -- bot/service account, no human.
  *
- * Returned via a function (not a top-level const) to sidestep the residual
- * circular import chain `user.ts -> ... -> stripe-service.ts ->
- * payment-request-service.ts -> user.ts` that leaves `UserType` temporarily
- * undefined at module-evaluation time.
+ * Returned via a function rather than a top-level const because a circular import
+ * leaves `UserType` undefined at module-evaluation time.
  */
 export const validPaymentRequestBeneficiaryTypes = (): UserType[] => [
   UserType.MEMBER,
@@ -108,81 +123,14 @@ export interface PaymentRequestFilterParameters {
 }
 
 /**
- * Thrown when a PaymentRequest cannot be created or paid because the
- * beneficiary user is ineligible (soft-deleted, point-of-sale, etc.).
- */
-export class InvalidPaymentRequestBeneficiaryError extends Error {
-  public constructor(reason: string) {
-    super(`Invalid PaymentRequest beneficiary: ${reason}`);
-    this.name = 'InvalidPaymentRequestBeneficiaryError';
-  }
-}
-
-/**
- * Thrown when a state transition on a PaymentRequest is illegal — e.g.
- * cancelling an already-paid request, or starting payment on a cancelled
- * or expired one.
- */
-export class IllegalPaymentRequestTransitionError extends Error {
-  public constructor(reason: string) {
-    super(`Illegal PaymentRequest transition: ${reason}`);
-    this.name = 'IllegalPaymentRequestTransitionError';
-  }
-}
-
-/**
- * Parse a list-PaymentRequests query into {@link PaymentRequestFilterParameters}.
- * Throws on any malformed value so the controller can return 400 — same
- * strictness as the inline parser this replaced.
- */
-export function parseGetPaymentRequestsFilters(
-  req: RequestWithToken,
-  options: { ignoreForId?: boolean } = {},
-): PaymentRequestFilterParameters {
-  const q = req.query || {};
-  const filters: PaymentRequestFilterParameters = {};
-  if (!options.ignoreForId && typeof q.forId === 'string') {
-    try {
-      filters.forId = asNumber(q.forId);
-    } catch {
-      throw new Error('Invalid forId');
-    }
-  }
-  if (typeof q.createdById === 'string') {
-    try {
-      filters.createdById = asNumber(q.createdById);
-    } catch {
-      throw new Error('Invalid createdById');
-    }
-  }
-  if (typeof q.status === 'string' && q.status.length > 0) {
-    const allowed = Object.values(PaymentRequestStatus) as string[];
-    const tokens = q.status.split(',').map((s) => s.trim().toUpperCase());
-    for (const t of tokens) {
-      if (!allowed.includes(t)) throw new Error(`Invalid status: ${t}`);
-    }
-    filters.status = tokens as PaymentRequestStatus[];
-  }
-  if (typeof q.fromDate === 'string') {
-    const d = new Date(q.fromDate);
-    if (Number.isNaN(d.getTime())) throw new Error('Invalid fromDate');
-    filters.fromDate = d;
-  }
-  if (typeof q.tillDate === 'string') {
-    const d = new Date(q.tillDate);
-    if (Number.isNaN(d.getTime())) throw new Error('Invalid tillDate');
-    filters.tillDate = d;
-  }
-  return filters;
-}
-
-/**
  * Service layer for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
  *
  * ## Creation & validation
  *
  * - `createPaymentRequest` validates the beneficiary user and persists a
- *   fresh PENDING request with a fixed amount and expiry.
+ *   fresh PENDING request with a fixed amount and expiry. For an inactive
+ *   user the amount must be their exact debt.
+ * - `sendPaymentLink` emails the share link to the beneficiary.
  *
  * ## Lookup
  *
@@ -194,18 +142,21 @@ export function parseGetPaymentRequestsFilters(
  * Lives in
  * {@link stripe/payment-request-checkout-service!PaymentRequestCheckoutService | PaymentRequestCheckoutService}
  * to keep this service free of any direct dependency on
- * {@link stripe!StripeService | StripeService}. That separation is what lets
- * `StripeService` import `PaymentRequestService` (for the webhook settlement
- * hook) without forming a cycle.
+ * {@link stripe!StripeService | StripeService}.
  *
  * ## State transitions
  *
+ * Cancelling and marking fulfilled refuse a request with an open payment intent.
+ * Go through `PaymentRequestCheckoutService`, which cancels those at Stripe first.
+ *
  * - `cancelPaymentRequest` moves PENDING → CANCELLED (rejects all other source states).
+ * - `cancelRequestsOfClosedUser` does that for every request of an account that is reopened.
  * - `markFulfilledExternally` is the admin escape hatch when a user paid
  *   out-of-band (e.g. bank transfer). Creates the void→user credit Transfer
  *   manually and marks the request PAID.
- * - `markPaid` is called from the Stripe webhook when a linked payment intent
- *   reaches SUCCEEDED. Idempotent — already-PAID requests are left alone.
+ * - `settlePaidStripeIntent` is called from the Stripe webhook when a linked
+ *   payment intent reaches SUCCEEDED. It creates the credit Transfer for an
+ *   open request and calls `markPaid`, which leaves already-PAID requests alone.
  */
 export default class PaymentRequestService extends WithManager {
   public constructor(manager?: EntityManager) {
@@ -220,10 +171,11 @@ export default class PaymentRequestService extends WithManager {
    * - User type must be on {@link validPaymentRequestBeneficiaryTypes}.
    *   INVOICE is intentionally on the allow list so alumni with an invoice
    *   account can pay off their balance via a shareable link.
-   * - Inactive users are allowed (the whole point is that they can still
-   *   settle outstanding balances).
+   * - Inactive users are allowed, because they can still pay off their debt.
+   *   {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}
+   *   checks that the amount is that debt, with the user locked.
    *
-   * @throws {InvalidPaymentRequestBeneficiaryError} when the user is ineligible.
+   * @throws InvalidPaymentRequestBeneficiaryError when the user is ineligible.
    */
   public static validatePayable(user: User): void {
     if (!user) {
@@ -240,6 +192,17 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
+   * Whether an amount can be requested: an integer of at least
+   * {@link STRIPE_MIN_AMOUNT} in the system currency and precision.
+   * Any other precision would be stored as a different amount.
+   */
+  public static isPayableAmount(amount: DineroObject): boolean {
+    return Number.isInteger(amount.amount) && amount.amount >= STRIPE_MIN_AMOUNT
+      && amount.precision === dinero.defaultPrecision
+      && amount.currency === dinero.defaultCurrency;
+  }
+
+  /**
    * Convert a PaymentRequest entity into the standard authenticated response.
    */
   public static asBasePaymentRequestResponse(request: PaymentRequest): BasePaymentRequestResponse {
@@ -248,14 +211,18 @@ export default class PaymentRequestService extends WithManager {
       createdAt: request.createdAt.toISOString(),
       updatedAt: request.updatedAt.toISOString(),
       version: request.version,
-      for: parseUserToBaseResponse(request.for, false),
-      createdBy: parseUserToBaseResponse(request.createdBy, false),
+      for: {
+        ...UserService.asBaseUserResponse(request.for, false),
+        active: request.for.active,
+        deleted: request.for.deleted,
+      },
+      createdBy: UserService.asBaseUserResponse(request.createdBy, false),
       amount: request.amount.toObject(),
       expiresAt: request.expiresAt.toISOString(),
       paidAt: request.paidAt ? request.paidAt.toISOString() : null,
       cancelledAt: request.cancelledAt ? request.cancelledAt.toISOString() : null,
-      cancelledBy: request.cancelledBy ? parseUserToBaseResponse(request.cancelledBy, false) : null,
-      fulfilledBy: request.fulfilledBy ? parseUserToBaseResponse(request.fulfilledBy, false) : null,
+      cancelledBy: request.cancelledBy ? UserService.asBaseUserResponse(request.cancelledBy, false) : null,
+      fulfilledBy: request.fulfilledBy ? UserService.asBaseUserResponse(request.fulfilledBy, false) : null,
       description: request.description,
       status: request.status,
     };
@@ -270,7 +237,7 @@ export default class PaymentRequestService extends WithManager {
   ): PublicPaymentRequestResponse {
     return {
       uuid: request.id,
-      forDisplayName: User.fullName(request.for),
+      forDisplayName: User.publicName(request.for),
       amount: request.amount.toObject(),
       expiresAt: request.expiresAt.toISOString(),
       description: request.description,
@@ -279,26 +246,37 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Create and persist a new PaymentRequest. Amount is immutable after this.
-   * @throws {InvalidPaymentRequestBeneficiaryError} if `params.for` is ineligible.
-   * @throws {Error} if `params.expiresAt` is not strictly in the future, if
-   *   `params.amount` is not strictly positive, or if `params.description`
-   *   exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
+   * Create and persist a new PaymentRequest, together with the audit entry for it,
+   * which records `params.createdBy` as the actor. Amount is immutable after this.
+   * @throws InvalidPaymentRequestBeneficiaryError if `params.for` is ineligible.
+   * @throws InvalidPaymentRequestError if `params.expiresAt` is not strictly in the future,
+   *   `params.amount` is not an integer of at least {@link STRIPE_MIN_AMOUNT} in the
+   *   default currency and precision, or
+   *   `params.description` exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
+   * @throws UserInactiveError if a payment of the amount may not start now, see
+   *   {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}.
    */
   public async createPaymentRequest(params: CreatePaymentRequestParams): Promise<PaymentRequest> {
     PaymentRequestService.validatePayable(params.for);
 
     if (!params.expiresAt || params.expiresAt.getTime() <= Date.now()) {
-      throw new Error('PaymentRequest expiresAt must be strictly in the future.');
+      throw new InvalidPaymentRequestError(
+        'INVALID_EXPIRES_AT',
+        'PaymentRequest expiresAt must be strictly in the future.',
+      );
     }
-    if (!params.amount || params.amount.getAmount() <= 0) {
-      throw new Error('PaymentRequest amount must be strictly positive.');
+    if (!params.amount || !PaymentRequestService.isPayableAmount(params.amount.toObject())) {
+      throw new InvalidPaymentRequestError(
+        'INVALID_AMOUNT',
+        `PaymentRequest amount must be an integer of at least ${STRIPE_MIN_AMOUNT} in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`,
+      );
     }
     if (
       params.description != null
       && params.description.length > PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH
     ) {
-      throw new Error(
+      throw new InvalidPaymentRequestError(
+        'DESCRIPTION_TOO_LONG',
         `PaymentRequest description must be at most ${PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH} characters.`,
       );
     }
@@ -310,15 +288,57 @@ export default class PaymentRequestService extends WithManager {
     request.expiresAt = params.expiresAt;
     request.description = params.description ?? null;
 
-    return this.manager.getRepository(PaymentRequest).save(request);
+    return runInTransactionWithLockedUsers(this.manager, [params.for.id], async (manager) => {
+      const beneficiary = await manager.findOne(User, UserService.getOptions({
+        id: params.for.id, allowDeleted: true, allowPos: true,
+      }));
+      PaymentRequestService.validatePayable(beneficiary);
+      request.for = beneficiary;
+      await new PaymentStartService(manager).assertMayStart(beneficiary.id, params.amount);
+      const created = await manager.save(PaymentRequest, request);
+      await new AuditService(manager).log(params.createdBy, {
+        action: AuditAction.PAYMENT_REQUEST_CREATE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: created.id,
+        changes: { forId: params.for.id, amount: params.amount.toObject() },
+      });
+      return created;
+    });
+  }
+
+  /**
+   * Email the beneficiary the link to pay the request. Call this after the request is
+   * committed. Never throws: the request exists whether or not the email goes out, so a
+   * failure is logged and returned.
+   * @returns Whether the email was accepted for sending. False when the beneficiary has no
+   *   email address.
+   */
+  public static async sendPaymentLink(request: PaymentRequest): Promise<boolean> {
+    if (!request.for.email?.trim()) return false;
+    try {
+      return await Notifier.getInstance().notify({
+        type: NotificationTypes.PaymentRequestCreated,
+        userId: request.for.id,
+        params: new PaymentRequestCreatedOptions(
+          paymentRequestLink(Config.get().app.frontendUrl, request.id),
+          request.amount,
+          request.expiresAt,
+          request.description,
+        ),
+      });
+    } catch (error) {
+      getConfiguredLogger('PaymentRequestService')
+        .error('payment_request.send_link.failed', { paymentRequestId: request.id }, error);
+      return false;
+    }
   }
 
   /**
    * Fetch a single PaymentRequest by id, including its relations. Returns
-   * `null` when no request with that id exists.
+   * `undefined` when no request with that id exists.
    */
-  public async getPaymentRequest(id: string): Promise<PaymentRequest | null> {
-    return this.manager.getRepository(PaymentRequest).findOne({
+  public async getPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const request = await this.manager.getRepository(PaymentRequest).findOne({
       where: { id },
       relations: {
         for: true,
@@ -327,6 +347,7 @@ export default class PaymentRequestService extends WithManager {
         fulfilledBy: true,
       },
     });
+    return request ?? undefined;
   }
 
   /**
@@ -335,11 +356,12 @@ export default class PaymentRequestService extends WithManager {
    * that the public response intentionally omits. Keeps the unauthenticated
    * route lean since anyone holding a link can hit it.
    */
-  public async getPublicPaymentRequest(id: string): Promise<PaymentRequest | null> {
-    return this.manager.getRepository(PaymentRequest).findOne({
+  public async getPublicPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const request = await this.manager.getRepository(PaymentRequest).findOne({
       where: { id },
       relations: { for: true },
     });
+    return request ?? undefined;
   }
 
   /**
@@ -386,7 +408,7 @@ export default class PaymentRequestService extends WithManager {
       PaymentRequestService.applyStatusFilter(qb, filters.status);
     }
 
-    qb.orderBy('pr.createdAt', 'DESC');
+    qb.orderBy('pr.createdAt', 'DESC').addOrderBy('pr.id', 'DESC');
     if (take !== undefined) qb.take(take);
     if (skip !== undefined) qb.skip(skip);
 
@@ -396,8 +418,8 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Applies the OR-combined derived-status predicate group to `qb` in a
    * single bracketed clause so it composes correctly with the outer AND
-   * filters. Each status is re-parameterised (`now_<i>`) because TypeORM
-   * requires unique parameter names within a single query.
+   * filters. Each expiry comparison gets its own parameter (`now_<i>`) because
+   * TypeORM requires unique parameter names within a single query.
    */
   private static applyStatusFilter(
     qb: SelectQueryBuilder<PaymentRequest>,
@@ -428,28 +450,135 @@ export default class PaymentRequestService extends WithManager {
             break;
           default:
             // Exhaustive: a new PaymentRequestStatus value must be added above.
-            throw new Error(`Unknown PaymentRequestStatus: ${status as string}`);
+            throw new InvariantViolationError(`Unknown PaymentRequestStatus: ${status as string}`);
         }
       });
     }));
   }
 
   /**
+   * Payment intents of the request that the payer may still complete.
+   */
+  public async getOpenPaymentIntents(requestId: string): Promise<StripePaymentIntent[]> {
+    const attempts = await this.manager.find(PaymentRequestAttempt, {
+      where: { paymentRequestUuid: requestId },
+      relations: { paymentIntent: { paymentIntentStatuses: true } },
+    });
+    return attempts.map((attempt) => attempt.paymentIntent).filter(isPaymentIntentPayable);
+  }
+
+  /**
+   * Payment intents of every payment request for the user that the payer may still
+   * complete, whatever the request status: a late payment on an expired request settles.
+   *
+   * Unlike {@link stripe!StripeService.getOpenStripeDeposits | StripeService.getOpenStripeDeposits},
+   * this leaves out every succeeded intent. A payment link settles in the same transaction as that
+   * status, so one without a transfer was refused, for example because the account was deleted, and
+   * is refunded by hand. Counting it as open would block the account for good after reopening.
+   * @param userId - The user that is the beneficiary of the requests.
+   */
+  public async getOpenPaymentIntentsOfUser(userId: number): Promise<StripePaymentIntent[]> {
+    const attempts = await this.manager.find(PaymentRequestAttempt, {
+      where: { paymentRequest: { for: { id: userId } } },
+      relations: { paymentIntent: { paymentIntentStatuses: true } },
+    });
+    return attempts.map((attempt) => attempt.paymentIntent).filter(isPaymentIntentPayable);
+  }
+
+  /**
+   * @param request - The request to check.
+   * @param action - What the caller wants to do, for the error message.
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
+   */
+  public static assertPending(request: PaymentRequest, action: string): void {
+    if (request.status !== PaymentRequestStatus.PENDING) {
+      throw new IllegalPaymentRequestTransitionError(`cannot ${action} request in state ${request.status}`);
+    }
+  }
+
+  /**
+   * Lock a request for the rest of the open transaction and check that it is still PENDING.
+   * @param id - UUID of the request, as used in the payment link.
+   * @param action - What the caller wants to do, for the error message.
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
+   */
+  public async lockPendingRequest(id: string, action: string): Promise<PaymentRequest> {
+    const request = await this.findForUpdate(id);
+    if (!request) throw new NotFoundError(`PaymentRequest ${id} not found.`);
+    PaymentRequestService.assertPending(request, action);
+    return request;
+  }
+
+  /**
+   * Refuse to start or close a request that can still be paid. Call it while holding the
+   * lock of {@link lockPendingRequest}.
+   * @param requestId - The id of the locked request.
+   * @param resolvedIntentIds - Intents already known to be cancelled at Stripe.
+   * @throws PaymentInProgressError if any other intent is open.
+   */
+  public async assertNoOpenIntents(requestId: string, resolvedIntentIds: number[]): Promise<void> {
+    const open = await this.getOpenPaymentIntents(requestId);
+    if (open.some((intent) => !resolvedIntentIds.includes(intent.id))) {
+      throw new PaymentInProgressError(requestId);
+    }
+  }
+
+  /**
    * Cancel a PENDING request. Rejects any other source state (PAID, already
    * CANCELLED, EXPIRED). Records `cancelledAt` and `cancelledBy` for audit.
+   *
+   * @param request - The request to cancel. Its state is read again under a lock.
+   * @param cancelledBy - The user that cancels the request.
+   * @param resolvedIntentIds - Open intents that were already cancelled at Stripe.
+   * @throws PaymentInProgressError if any other intent of the request is open.
    */
   public async cancelPaymentRequest(
     request: PaymentRequest,
     cancelledBy: User,
+    resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
-    if (request.status !== PaymentRequestStatus.PENDING) {
-      throw new IllegalPaymentRequestTransitionError(
-        `cannot cancel request in state ${request.status}`,
-      );
+    const beneficiaryId = request.for?.id
+      ?? (await this.manager.findOne(PaymentRequest, { where: { id: request.id } }))?.for.id;
+    return runInTransactionWithLockedUsers(this.manager, [beneficiaryId], async (manager) => {
+      const service = new PaymentRequestService(manager);
+      const current = await service.lockPendingRequest(request.id, 'cancel');
+      await service.assertNoOpenIntents(current.id, resolvedIntentIds);
+      current.cancelledAt = new Date();
+      current.cancelledBy = cancelledBy;
+      await manager.save(PaymentRequest, current);
+      await new AuditService(manager).log(cancelledBy, {
+        action: AuditAction.PAYMENT_REQUEST_CANCEL,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: current.id,
+      });
+      // The locking read skips the user relations that the response needs.
+      return (await service.getPaymentRequest(current.id))!;
+    });
+  }
+
+  /**
+   * Cancel every PENDING request of a closed user, each with its own audit entry. An account only
+   * closes at a zero balance, so its old payment links ask for money that it no longer owes. Call
+   * it in the transaction that reopens the user, with the user locked, so no payment can start.
+   *
+   * Closing the account already cancelled the open intents at Stripe. One that still looks open
+   * waits for its webhook, so it does not block the cancellation.
+   * @param userId - The closed user that is the beneficiary of the requests.
+   * @param cancelledBy - The user that reopens the account.
+   */
+  public async cancelRequestsOfClosedUser(userId: number, cancelledBy: User): Promise<void> {
+    const [pending] = await this.getPaymentRequests({ forId: userId, status: [PaymentRequestStatus.PENDING] });
+    if (pending.length === 0) return;
+    const intentIds = (await this.getOpenPaymentIntentsOfUser(userId)).map((intent) => intent.id);
+    for (const request of pending) {
+      try {
+        await this.cancelPaymentRequest(request, cancelledBy, intentIds);
+      } catch (error) {
+        // A link can expire between the listing query and the locking read.
+        if (error instanceof IllegalPaymentRequestTransitionError) continue;
+        throw error;
+      }
     }
-    request.cancelledAt = new Date();
-    request.cancelledBy = cancelledBy;
-    return this.manager.getRepository(PaymentRequest).save(request);
   }
 
   /**
@@ -458,29 +587,82 @@ export default class PaymentRequestService extends WithManager {
    * to PAID. A `reason` is required for the audit description; the acting
    * admin is persisted on the request as `fulfilledBy` for audit.
    *
-   * Rejects any non-PENDING source state.
+   * Rejects any non-PENDING source state and a soft-deleted beneficiary, after
+   * locking the beneficiary row so a concurrent deletion cannot slip in.
    *
    * @param request - The PENDING PaymentRequest to fulfill.
    * @param reason - Non-empty audit reason (included in the Transfer description).
    * @param actor - The admin performing the escape hatch. Persisted as
    *   `fulfilledBy` so the audit trail shows who flipped the request.
+   * @param resolvedIntentIds - Open intents that were already cancelled at Stripe.
+   * @throws PaymentInProgressError if any other intent of the request is open.
    */
   public async markFulfilledExternally(
     request: PaymentRequest,
     reason: string,
     actor: User,
+    resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
-    if (request.status !== PaymentRequestStatus.PENDING) {
-      throw new IllegalPaymentRequestTransitionError(
-        `cannot mark-fulfilled request in state ${request.status}`,
-      );
-    }
+    const beneficiaryId = request.for?.id
+      ?? (await this.manager.findOne(PaymentRequest, { where: { id: request.id } }))?.for.id;
+    return runInTransactionWithLockedUsers(this.manager, [beneficiaryId], async (manager) => {
+      const service = new PaymentRequestService(manager);
+      const current = await service.lockPendingRequest(request.id, 'mark-fulfilled');
+      const beneficiary = await manager.findOne(User, UserService.getOptions({
+        id: current.for.id,
+        allowDeleted: true,
+        allowPos: true,
+      }));
+      if (beneficiary?.deleted) {
+        throw new ConflictError(`Beneficiary user ${current.for.id} is deleted.`);
+      }
+      await service.assertNoOpenIntents(current.id, resolvedIntentIds);
+      const fulfilled = await service.fulfillExternally(current, reason, actor);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: fulfilled.id,
+        changes: { reason },
+      });
+      // The locking read skips the user relations that the response needs.
+      return (await service.getPaymentRequest(fulfilled.id))!;
+    });
+  }
+
+  /**
+   * Read a payment request with a write lock for the rest of the open transaction.
+   * Takes no lock on SQLite, which has no row locks. A locking read sees settlements
+   * committed by concurrent requests or Stripe webhooks, and holds them off until
+   * this transaction ends.
+   *
+   * Because {@link PaymentRequest.for} is eagerly joined, MariaDB locks both the
+   * `PaymentRequest` row and its beneficiary `User` row. Callers must follow the
+   * canonical lock order `User -> PaymentRequest -> StripePaymentIntent`: lock the
+   * beneficiary user before calling this method, and take any `StripePaymentIntent`
+   * lock afterwards.
+   */
+  public async findForUpdate(id: string): Promise<PaymentRequest | null> {
+    return this.manager.findOne(PaymentRequest, {
+      where: { id },
+      ...(Config.get().database.isSqlite ? {} : { lock: { mode: 'pessimistic_write' as const } }),
+    });
+  }
+
+  /**
+   * Description of the credit transfer for an external fulfilment.
+   * @throws InvalidPaymentRequestError if the reason is empty or does not fit.
+   * @throws InvalidInputError if there is no actor.
+   */
+  public static describeExternalFulfilment(request: PaymentRequest, reason: string, actor: User): string {
     const trimmedReason = reason?.trim();
     if (!trimmedReason) {
-      throw new Error('markFulfilledExternally requires a non-empty reason for audit.');
+      throw new InvalidPaymentRequestError(
+        'REASON_REQUIRED',
+        'markFulfilledExternally requires a non-empty reason for audit.',
+      );
     }
     if (!actor) {
-      throw new Error('markFulfilledExternally requires an actor (the admin performing the action).');
+      throw new InvalidInputError('markFulfilledExternally requires an actor (the admin performing the action).');
     }
 
     // Transfer.description is varchar(255). Validate up-front so the caller
@@ -490,22 +672,30 @@ export default class PaymentRequestService extends WithManager {
     const maxReasonLength = TRANSFER_DESCRIPTION_MAX_LENGTH - descriptionPrefix.length;
     if (maxReasonLength <= 0) {
       // Defensive: would only trigger if id widths grow beyond expectation.
-      throw new Error(
+      throw new InvariantViolationError(
         'markFulfilledExternally audit prefix exceeds the transfer description limit.',
       );
     }
     if (trimmedReason.length > maxReasonLength) {
-      throw new Error(
+      throw new InvalidPaymentRequestError(
+        'REASON_TOO_LONG',
         `markFulfilledExternally reason must be at most ${maxReasonLength} characters to fit within the transfer description limit.`,
       );
     }
+    return `${descriptionPrefix}${trimmedReason}`;
+  }
 
+  private async fulfillExternally(
+    request: PaymentRequest,
+    reason: string,
+    actor: User,
+  ): Promise<PaymentRequest> {
     await new TransferService(this.manager).createTransfer({
       amount: request.amount.toObject(),
       toId: request.for.id,
-      description: `${descriptionPrefix}${trimmedReason}`,
+      description: PaymentRequestService.describeExternalFulfilment(request, reason, actor),
       fromId: undefined,
-    });
+    }, request);
 
     request.paidAt = new Date();
     request.fulfilledBy = actor;
@@ -515,12 +705,13 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Idempotent: already-PAID requests are left unchanged.
    *
-   * Does **not** create a credit Transfer itself — callers own that. For a
+   * Does **not** create a credit Transfer itself; callers own that. For a
    * StripeDeposit-backed intent, {@link stripe!StripeService.handleStripeDepositPaid
    * | StripeService.handleStripeDepositPaid} creates it; for a PaymentRequest-
    * originated intent (which never gets a StripeDeposit row), {@link
    * settlePaidStripeIntent} creates it before calling this. This method only
    * records the `paidAt` timestamp.
+   * @throws IllegalPaymentRequestTransitionError if the request is CANCELLED.
    */
   public async markPaid(request: PaymentRequest): Promise<PaymentRequest> {
     if (request.status === PaymentRequestStatus.PAID) {
@@ -540,7 +731,7 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Called by the Stripe webhook ingestion path
    * ({@link stripe!StripeWebhookService.createNewPaymentIntentStatus}) when a
-   * linked payment intent reaches SUCCEEDED. Returns `null` when no request
+   * linked payment intent reaches SUCCEEDED. Returns `undefined` when no request
    * is linked.
    *
    * A PaymentRequest-originated payment intent never gets a StripeDeposit
@@ -549,23 +740,76 @@ export default class PaymentRequestService extends WithManager {
    * has no other settlement path creating its credit Transfer. This method
    * is that path: it creates the Transfer and then marks the request PAID.
    *
+   * A request that is already PAID or CANCELLED is never credited (again), nor is
+   * a request whose beneficiary was deleted. Stripe did receive the money, so the
+   * payment is logged as an error
+   * (`payment_request.settle.already_closed` or `payment_request.settle.deleted_beneficiary`)
+   * and recorded in the audit log for a manual refund, and the request stays as it is.
+   *
    * The caller is expected to have loaded the `paymentRequestAttempt`
-   * relation (nested down to the `PaymentRequest` itself, for its eager
-   * `for`) on `paymentIntent` already.
+   * relation (nested down to the `PaymentRequest` itself) on `paymentIntent`
+   * already.
    */
   public async settlePaidStripeIntent(
     paymentIntent: StripePaymentIntent,
-  ): Promise<PaymentRequest | null> {
-    if (!paymentIntent.paymentRequestAttempt) return null;
-    const request = paymentIntent.paymentRequestAttempt.paymentRequest;
+  ): Promise<PaymentRequest | undefined> {
+    if (!paymentIntent.paymentRequestAttempt) return undefined;
+    const { id, for: beneficiary } = paymentIntent.paymentRequestAttempt.paymentRequest;
+    const beneficiaryId = beneficiary?.id
+      ?? (await this.manager.findOne(PaymentRequest, { where: { id } }))?.for.id;
 
-    await new TransferService(this.manager).createTransfer({
-      amount: paymentIntent.amount.toObject(),
-      toId: request.for.id,
-      description: paymentIntent.stripeId,
-      fromId: undefined,
+    return runInTransactionWithLockedUsers(this.manager, [beneficiaryId], async (manager) => {
+      const service = new PaymentRequestService(manager);
+      // Lock before looking at the state: the request may be closed at the same moment.
+      const request = (await service.findForUpdate(id))!;
+
+      const isClosed = request.status === PaymentRequestStatus.PAID
+        || request.status === PaymentRequestStatus.CANCELLED;
+      if (isClosed || request.for.deleted) {
+        const reason = isClosed ? 'already_closed' : 'deleted_beneficiary';
+        getConfiguredLogger('PaymentRequestService').error(
+          isClosed ? 'payment_request.settle.already_closed' : 'payment_request.settle.deleted_beneficiary',
+          {
+            paymentRequestId: request.id,
+            status: request.status,
+            paymentIntentId: paymentIntent.id,
+            stripeId: paymentIntent.stripeId,
+          },
+        );
+        await new AuditService(manager).log(SystemActor.STRIPE, {
+          action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED,
+          entityType: AuditEntityType.PAYMENT_REQUEST,
+          entityId: request.id,
+          changes: {
+            forId: request.for.id,
+            amount: paymentIntent.amount.toObject(),
+            status: request.status,
+            stripeId: paymentIntent.stripeId,
+            reason,
+          },
+        });
+        return request;
+      }
+
+      const transfer = await new TransferService(manager).createTransfer({
+        amount: paymentIntent.amount.toObject(),
+        toId: request.for.id,
+        description: paymentIntent.stripeId,
+        fromId: undefined,
+      }, request);
+
+      const settled = await service.markPaid(request);
+      await new AuditService(manager).log(SystemActor.STRIPE, {
+        action: AuditAction.PAYMENT_REQUEST_SETTLE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: request.id,
+        changes: {
+          forId: request.for.id,
+          amount: paymentIntent.amount.toObject(),
+          transferId: transfer.id,
+        },
+      });
+      return settled;
     });
-
-    return this.markPaid(request);
   }
 }

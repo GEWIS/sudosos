@@ -23,7 +23,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { InvoiceStatusResponseStateEnum } from '@gewis/sudosos-client';
+import { InvoiceStatusResponseStateEnum, UpdateInvoiceRequestStateEnum } from '@gewis/sudosos-client';
 import CardComponent from '@/components/CardComponent.vue';
 import { useInvoiceCard } from '@/composables/invoiceCard';
 import { useInvoiceStore } from '@/stores/invoice.store';
@@ -41,12 +41,18 @@ const steps = [
   InvoiceStatusResponseStateEnum.Deleted,
 ];
 
+const updateSteps: UpdateInvoiceRequestStateEnum[] = [
+  UpdateInvoiceRequestStateEnum.Created,
+  UpdateInvoiceRequestStateEnum.Sent,
+  UpdateInvoiceRequestStateEnum.Paid,
+];
+
 const activeStep = computed(() => (invoice.value ? steps.indexOf(invoice.value.currentState.state) : 0));
 
 const loading = ref(false);
 
 const stepItems = computed(() =>
-  steps.slice(0, 3).map((value, index) => ({
+  updateSteps.map((value, index) => ({
     index,
     label: value,
     disabled: () => activeStep.value >= index || loading.value,
@@ -56,7 +62,7 @@ const stepItems = computed(() =>
   })),
 );
 
-async function updateStep(value: InvoiceStatusResponseStateEnum) {
+async function updateStep(value: UpdateInvoiceRequestStateEnum) {
   loading.value = true;
   await invoiceStore.updateInvoice(invoice.value.id, { state: value });
   loading.value = false;

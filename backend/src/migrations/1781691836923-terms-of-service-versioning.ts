@@ -100,7 +100,6 @@ export class TermsOfServiceVersioning1781691836923 implements MigrationInterface
       default: true,
     }));
 
-    // Backfill
     await queryRunner.query(`
       UPDATE \`user\`
       SET \`tosRequired\` = CASE WHEN \`acceptedToS\` = 'NOT_REQUIRED' THEN 0 ELSE 1 END

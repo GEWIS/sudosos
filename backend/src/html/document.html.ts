@@ -22,8 +22,8 @@
  * Shared HTML skeleton for the BAC "F6c" two-section financial document: an
  * AH-style cover page (band header, recipient block, meta-list, total
  * headline + note, VAT specification, footer) followed by one or more
- * line-items pages. The Invoice and the Seller Payout PDFs are both this
- * document with a different band label, meta rows and note text.
+ * line-items pages. The Invoice, Seller Payout and User Report PDFs are all
+ * this document with a different band label, meta rows and note text.
  *
  * Compiled to a PDF by `pdf-compiler` via `PdfService`.
  */
@@ -32,6 +32,7 @@ import fs from 'fs';
 import path from 'path';
 import { escapeHtml } from './escape';
 import { BAC_FOOTER_CSS, bacFooterHtml } from './bac-footer.html';
+import { WATERMARK_CSS, watermarkHtml } from './watermark.html';
 
 export { escapeHtml };
 
@@ -85,6 +86,8 @@ export interface IDocumentMetaRow {
 export interface IDocumentPdf {
   /** Small uppercase lockup label in the header band (e.g. "Invoice"). */
   bandLabel: string;
+  /** Large diagonal stamp repeated on every page (e.g. "CANCELLED"). */
+  watermark?: string;
   /** Large reference shown under the band label and on the line-items page. */
   reference: string;
   /** Pre-rendered recipient/account block (already escaped). */
@@ -242,7 +245,10 @@ export function createDocumentPdf(options: IDocumentPdf): string {
   .items td.num { width:80px; text-align:right; padding-right:0; font-variant-numeric:tabular-nums }
   .items tr.total td { padding-top:12px; padding-bottom:6px; border-top:1px solid #333; font-weight:700 }
   .items tr.total { break-before:avoid; page-break-before:avoid }
+
+  ${WATERMARK_CSS}
 </style></head><body>
+  ${watermarkHtml(options.watermark)}
   <section class="page">
     <div class="band">
       <div class="logo">${BAC_LOGO}</div>

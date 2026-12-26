@@ -19,16 +19,18 @@
  */
 
 /**
- * This is the module page of payout-request-pdf.
- *
  * @module payout-requests
  */
 
-import { Entity } from 'typeorm';
+import { Entity, ManyToOne } from 'typeorm';
 import Pdf from './pdf-file';
+import PayoutRequest from '../transactions/payout/payout-request';
 
 /**
  * @typedef {Pdf} PayoutRequestPdf
  */
 @Entity()
-export default class PayoutRequestPdf extends Pdf {}
+export default class PayoutRequestPdf extends Pdf {
+  @ManyToOne(() => PayoutRequest, (payoutRequest) => payoutRequest.pdfs, { nullable: true, onDelete: 'RESTRICT' })
+  public payoutRequest?: PayoutRequest;
+}

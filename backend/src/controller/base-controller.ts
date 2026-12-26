@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of base-controller.
- *
  * @module internal/controllers
  */
 
@@ -34,7 +32,37 @@ import AsyncValidatorMiddleware from '../middleware/async-validator-middleware';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import RoleManager from '../rbac/role-manager';
 import RestrictionMiddleware from '../middleware/restriction-middleware';
+import { MethodNotAllowedErrorResponse, sendError } from './response/error-response';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+
+/**
+ * Compiles a policy route into a route Express 5 accepts.
+ *
+ * Policy routes may constrain a parameter to digits with the `:name(\d+)`
+ * notation, e.g. `'/:id(\d+)'`. Express 5's path-to-regexp does not accept
+ * inline regular expressions, so a route containing such a constraint is
+ * turned into an anchored, case-insensitive RegExp with named groups. Plain
+ * parameters match a single path segment like `[^/]+`. Routes without a
+ * constraint are returned unchanged and parsed by Express itself.
+ * @param route - The policy route.
+ * @param prefix - Whether the route is used as a `router.use` prefix, which
+ * may end at a segment boundary instead of at the end of the path.
+ */
+function compileRoute(route: string, prefix: boolean): string | RegExp {
+  if (!route.includes('(\\d+)')) return route;
+
+  const pattern = route.split('/').map((segment, index) => {
+    if (index === 0) return segment;
+    const constrained = /^:(\w+)\(\\d\+\)$/.exec(segment);
+    if (constrained) return `(?<${constrained[1]}>\\d+)`;
+    const parameter = /^:(\w+)$/.exec(segment);
+    if (parameter) return `(?<${parameter[1]}>[^/]+)`;
+    return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('/');
+
+  const suffix = prefix ? '(?=/|$)' : '$';
+  return new RegExp(`^${pattern}${suffix}`, 'i');
+}
 
 /**
  * This interface is a wrapper around all the parameters of the BaseController,
@@ -51,41 +79,37 @@ export interface BaseControllerOptions {
  * - Generating router objects based on the policy.
  */
 export default abstract class BaseController {
-  /**
-   * The express router used by this controller.
-   */
   private router: Router;
 
-  /**
-   * A reference to the swagger specification passed in the base controller options.
-   */
   public specification: SwaggerSpecification;
 
-  /**
-   * A reference to the role manager passed in the base controller options.
-   */
   protected roleManager: RoleManager;
 
   /**
-   * Defines a new route on the router. Private helper function to reduce code duplication.
-   * @param spec
-   * @param route The route string.
-   * @param methodPolicy The policy which should be added to the router.
-   * @param callback The addition function of the appropiate method of the router.
+   * Adds the restriction, body validation, policy and async validation handlers
+   * to a route on the router, in that order, followed by the route handler.
+   * @param spec - The API specification that request bodies are validated against.
+   * @param route - The route string, or its compiled RegExp.
+   * @param methodPolicy - The policy which should be added to the router.
+   * @param callback - The router method that adds the route.
    */
   private static defineRoute(
     spec: SwaggerSpecification,
-    route: string,
+    route: string | RegExp,
     methodPolicy: MethodPolicy,
-    callback: (route: string, ...handler: RequestHandler[]) => void,
+    callback: (route: string | RegExp, ...handler: RequestHandler[]) => void,
   ) {
     const handlers: RequestHandler[] = [];
+    // Restrictions run before the body validation, so callers that are restricted (or hit
+    // maintenance mode) get a 403/503 instead of a validation error. An `ownBeforeTOS` relation
+    // may read the body, but cannot assume that it is valid.
+    handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
+    // Policies may read the body, so they run after the structural body validation.
     if (methodPolicy.body) {
       const validator = new RequestValidatorMiddleware(spec, methodPolicy.body);
       handlers.push(validator.getMiddleware());
     }
     handlers.push(new PolicyMiddleware(methodPolicy.policy).getMiddleware());
-    handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
     if (methodPolicy.body) {
       handlers.push(new AsyncValidatorMiddleware(globalAsyncValidatorRegistry, methodPolicy.body).getMiddleware());
     }
@@ -97,8 +121,7 @@ export default abstract class BaseController {
   }
 
   /**
-   * Creates a new controller instance, and generates the router based on its defined policy.
-   * @options - The options from which to extract parameters.
+   * Generates the router's route handlers from {@link getPolicy}.
    */
   public constructor(options: BaseControllerOptions) {
     this.router = express.Router({ strict: true });
@@ -107,44 +130,39 @@ export default abstract class BaseController {
 
     const spec = options.specification;
 
-    // Generate routes based on the policy
     const policy = this.getPolicy();
     Object.keys(policy).forEach((route: string) => {
       const routePolicy = policy[route];
+      const compiled = compileRoute(route, false);
       const bind = (f: Function) => f.bind(this.router);
       if (routePolicy.GET) {
-        BaseController.defineRoute(spec, route, routePolicy.GET, bind(this.router.get));
+        BaseController.defineRoute(spec, compiled, routePolicy.GET, bind(this.router.get));
       }
       if (routePolicy.POST) {
-        BaseController.defineRoute(spec, route, routePolicy.POST, bind(this.router.post));
+        BaseController.defineRoute(spec, compiled, routePolicy.POST, bind(this.router.post));
       }
       if (routePolicy.PATCH) {
-        BaseController.defineRoute(spec, route, routePolicy.PATCH, bind(this.router.patch));
+        BaseController.defineRoute(spec, compiled, routePolicy.PATCH, bind(this.router.patch));
       }
       if (routePolicy.DELETE) {
-        BaseController.defineRoute(spec, route, routePolicy.DELETE, bind(this.router.delete));
+        BaseController.defineRoute(spec, compiled, routePolicy.DELETE, bind(this.router.delete));
       }
       if (routePolicy.PUT) {
-        BaseController.defineRoute(spec, route, routePolicy.PUT, bind(this.router.put));
+        BaseController.defineRoute(spec, compiled, routePolicy.PUT, bind(this.router.put));
       }
     });
 
-    // If the request is not handled by the above handlers, the method is not supported.
     Object.keys(policy).forEach((route: string) => {
-      this.router.use(route, (_req, res) => res.status(405).end('Method not allowed.'));
+      this.router.use(compileRoute(route, true), (_req, res) => sendError<MethodNotAllowedErrorResponse>(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     });
   }
 
   /**
-   * Gets the policy defined by child classes. This policy includes all routes that the controller
-   * accepts, the authorization middleware, and the final handler function for every route.
-   * @return The policy of this controller.
+   * Returns the routes that the controller accepts, each with its authorization
+   * check, optional body validation, and final handler.
    */
   public abstract getPolicy(): Policy;
 
-  /**
-   * @return the router used by this controller.
-   */
   public getRouter(): Router {
     return this.router;
   }

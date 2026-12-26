@@ -22,19 +22,18 @@ import { TransactionResponse } from '../../controller/response/transaction-respo
 import Dinero from 'dinero.js';
 import MailContentBuilder from './mail-content-builder';
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
-import { DineroObjectResponse } from '../../controller/response/dinero-response';
+import { DineroObject } from '../../controller/response/dinero-object';
 import { TransactionNotificationOptions } from '../../notifications/notification-options';
+import { escapeHtml } from '../../html/escape';
 
 /**
- * This is the module page of the transaction notification.
- *
  * @module internal/mailer
  */
 
 // We make it a type to use Dinero itself for declarations
-type DineroObject = Dinero.Dinero;
+type DineroInstance = Dinero.Dinero;
 
-const formatAmount = (dineroResponse: DineroObjectResponse): string => {
+const formatAmount = (dineroResponse: DineroObject): string => {
   const dineroObject = Dinero({
     amount: dineroResponse.amount,
     currency: dineroResponse.currency,
@@ -43,29 +42,40 @@ const formatAmount = (dineroResponse: DineroObjectResponse): string => {
   return dineroObject.toFormat();
 };
 
+interface ReceiptLine {
+  quantity: number;
+  name: string;
+  unitPrice: string;
+  totalPrice: string;
+}
+
+const receiptLines = (transaction: TransactionResponse): ReceiptLine[] => transaction.subTransactions
+  .flatMap(s => s.subTransactionRows)
+  .map((subRow) => ({
+    quantity: subRow.amount,
+    name: subRow.product.name,
+    unitPrice: formatAmount(subRow.product.priceInclVat),
+    totalPrice: formatAmount(subRow.totalPriceInclVat),
+  }));
+
 const tableBuilder = (transaction: TransactionResponse): string => {
   let htmlString = "<table style='width:100%;'> " +
         "<tr><th style='width:20%;'>Quantity</th><th style='width:60%;'>Product</th><th style='width:20%;'>Total Price</th></tr>";
 
-  const subTransactionRows = transaction.subTransactions.flatMap(s => s.subTransactionRows);
-
-  for (const subRow of subTransactionRows) {
-    const name = subRow.product.name;
-
-    const formattedProductPrice = formatAmount(subRow.product.priceInclVat);
-    const formattedTotalPrice = formatAmount(subRow.totalPriceInclVat);
-
-    const quantity = subRow.amount;
-
+  for (const line of receiptLines(transaction)) {
     htmlString += `
-        <tr><td>${quantity}</td>
-        <td>${name} for ${formattedProductPrice} each</td>
-        <td>${formattedTotalPrice}</td></tr>`;
+        <tr><td>${line.quantity}</td>
+        <td>${escapeHtml(line.name)} for ${line.unitPrice} each</td>
+        <td>${line.totalPrice}</td></tr>`;
   }
 
   htmlString += '</table>';
   return htmlString;
 };
+
+const textListBuilder = (transaction: TransactionResponse): string => receiptLines(transaction)
+  .map((line) => `${line.quantity} x ${line.name} (${line.unitPrice} each): ${line.totalPrice}`)
+  .join('\n');
 
 export const purchaseType = (
   t: TransactionResponse,
@@ -84,18 +94,18 @@ export const purchaseType = (
     : 'someone else made this purchase on your behalf.';
 };
 
-const balanceOrDebtDutch = (balance: DineroObject) =>
+const balanceOrDebtDutch = (balance: DineroInstance) =>
   balance.getAmount() < 0 ? 'schuld' : 'saldo';
-const balanceOrDebtEnglish = (balance: DineroObject) =>
+const balanceOrDebtEnglish = (balance: DineroInstance) =>
   balance.getAmount() < 0 ? 'debt' : 'balance';
 
-const debtTextDutch = (balance: DineroObject) => {
+const debtTextDutch = (balance: DineroInstance) => {
   return balance.getAmount() < 0
     ? 'Let op: bij een negatief saldo worden er elke donderdag na de borrel extra kosten in rekening gebracht.'
     : '';
 };
 
-const debtTextEnglish = (balance: DineroObject) => {
+const debtTextEnglish = (balance: DineroInstance) => {
   return balance.getAmount() < 0 ?
     'Please note that late fees are charged each Thursday after the social drink.' 
     : '';
@@ -116,7 +126,7 @@ const transactionNotificationDutch = new MailContentBuilder<TransactionNotificat
   getText: (context) =>
     `
       Hierbij informeren we je dat ${purchaseType(context.transaction, 'nl')} Hieronder vind je de details: 
-       ${tableBuilder(context.transaction)} 
+       ${textListBuilder(context.transaction)} 
       Het totaal bedraagt ${formatAmount(context.transaction.totalPriceInclVat)}, 
       wat je met een totaal ${balanceOrDebtDutch(context.balance)} van ${context.balance.toFormat()} achterlaat.
       ${debtTextDutch(context.balance)}
@@ -140,7 +150,7 @@ const transactionNotificationEnglish = new MailContentBuilder<TransactionNotific
   getText: (context) =>
     `
     We love to inform you that ${purchaseType(context.transaction, 'en')} Below are the details:
-    ${tableBuilder(context.transaction)}
+    ${textListBuilder(context.transaction)}
     We have debited your account for the total amount ${formatAmount(context.transaction.totalPriceInclVat)}
     which leaves you with a total ${balanceOrDebtEnglish(context.balance)} of ${context.balance.toFormat()}.
     ${debtTextEnglish(context.balance)}

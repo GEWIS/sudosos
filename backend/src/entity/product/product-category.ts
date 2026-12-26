@@ -19,25 +19,33 @@
  */
 
 /**
- * `Product categories` classify products taxonomically — e.g. "Beer", "Soda", "Snacks".
+ * `Product categories` classify products taxonomically, e.g. "Beer", "Soda", "Snacks".
  * Every {@link catalogue/products!ProductRevision | ProductRevision} belongs to exactly one
  * category, so a product's category is part of its revision history and can change when the
  * product is edited.
  *
  * ### Hierarchy
- * Categories form a tree: each category may have a `parent`, and root categories have
- * `parent: null`. This lets a broad category like "Drinks" contain narrower children like
- * "Beer" and "Non-Alcoholic". The tree is stored as a TypeORM `closure-table` so descendants
- * at any depth stay queryable.
+ * Categories form a parent-pointer tree: each category may reference a `parent` via `parentId`,
+ * and root categories have `parent: null`. This lets a broad category like "Drinks" contain
+ * narrower children like "Beer" and "Non-Alcoholic".
  *
  * ### Usage
  * - Reports group revenue and purchases by category, so categorisation drives financial
  *   breakdowns (see {@link internal/reports!ReportService | ReportService}).
- * - Category `name` is unique and capped at 64 characters.
+ * - Category `name` is capped at 64 characters and unique among categories that are not
+ *   deleted. {@link catalogue/product-categories!ProductCategoryService | ProductCategoryService}
+ *   enforces this, not the database, so a deleted category's name can be used again.
  *
- * Unlike containers and points of sale, `ProductCategory` is **not revisioned** — the category
+ * Unlike containers and points of sale, `ProductCategory` is **not revisioned**; the category
  * table itself is mutable. Historical transactions reference the category indirectly, via the
  * {@link catalogue/products!ProductRevision | ProductRevision} that was in effect at the time.
+ *
+ * ### Deletion
+ * Categories are soft-deleted through `deletedAt`, so old product revisions, reports and
+ * wrapped statistics keep their category. A category can only be deleted when no category
+ * that is not deleted has it as parent, and no product that is not deleted uses it in its
+ * current revision. Queries that read history must use `withDeleted`, or rows in deleted
+ * categories drop out.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/productCategories).
  *
@@ -46,30 +54,32 @@
  */
 
 import {
-  Entity, Column, Tree, TreeChildren, TreeParent,
+  Entity, Column, DeleteDateColumn, ManyToOne, OneToMany, JoinColumn,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
 
 /**
- * TypeORM entity for the `product_categories` table.
- * Stored as a closure-table tree via TypeORM's `@Tree`, so each row may have a parent and
- * descendants at any depth remain queryable.
+ * TypeORM entity for the `product_category` table.
+ * Categories form a parent-pointer tree via `parentId`, so each row may reference a parent
+ * category and root categories have `parent: null`.
  * @typedef {BaseEntity} ProductCategory
- * @property {string} name.required - The unique name of the productCategory.
+ * @property {string} name.required - The name of the productCategory, unique among categories that are not deleted.
  */
 @Entity()
-@Tree('closure-table')
 export default class ProductCategory extends BaseEntity {
   @Column({
-    unique: true,
     length: 64,
     nullable: false,
   })
   public name: string;
 
-  @TreeChildren()
+  @DeleteDateColumn()
+  public readonly deletedAt: Date | null;
+
+  @OneToMany(() => ProductCategory, (category) => category.parent)
   public children: ProductCategory[];
 
-  @TreeParent()
-  public parent: ProductCategory;
+  @ManyToOne(() => ProductCategory, (category) => category.children, { nullable: true })
+  @JoinColumn({ name: 'parentId' })
+  public parent: ProductCategory | null;
 }

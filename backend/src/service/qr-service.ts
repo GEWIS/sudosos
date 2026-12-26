@@ -28,48 +28,68 @@ import QRAuthenticator, { QRAuthenticatorStatus } from '../entity/authenticator/
 import User from '../entity/user/user';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
-import log4js from 'log4js';
+import { QRCodeResponse, QRPendingResponse } from '../controller/response/authentication-qr-response';
+import Config from '../config';
+
+/**
+ * How long after the confirmation a point of sale may claim the sign-in. It can repeat the
+ * claim in this time, so a lost response does not lose the sign-in.
+ */
+const CLAIM_WINDOW_MS = 60 * 1000;
+
+export type QRClaimResult =
+  | { status: 'PENDING' | 'CONFIRMED', qr: QRAuthenticator }
+  | { status: 'SESSION_NOT_FOUND' | 'SESSION_OWNER_MISMATCH' | 'SESSION_NOT_PENDING' | 'SESSION_EXPIRED' };
 
 export default class QRService extends WithManager {
+  public static asQRCodeResponse(qr: QRAuthenticator): QRCodeResponse {
+    const config = Config.get();
+    return {
+      sessionId: qr.sessionId,
+      qrCodeUrl: `${config.app.frontendUrl}/auth/qr/confirm?sessionId=${qr.sessionId}`,
+      expiresAt: qr.expiresAt.toISOString(),
+    };
+  }
+
+  public static asQRPendingResponse(qr: QRAuthenticator): QRPendingResponse {
+    return {
+      status: QRAuthenticatorStatus.PENDING,
+      expiresAt: qr.expiresAt.toISOString(),
+    };
+  }
+
   /**
    * Fetches a QR authenticator by session ID, with the point of sale that requested it
    * and that point of sale's user.
-   * @param {string} sessionId - The session identifier.
-   * @returns {Promise<QRAuthenticator|null>} The found QR authenticator, or null if it does not
+   * @returns The found QR authenticator, or undefined if it does not
    * exist or its point of sale has been deleted.
    */
-  async get(sessionId: string): Promise<QRAuthenticator | null> {
-    try {
-      const qr = await this.manager.findOne<QRAuthenticator>(QRAuthenticator, {
-        where: { sessionId },
-        relations: { pointOfSale: { user: true } },
-      });
-      // Soft-deleted points of sale are not joined.
-      return qr?.pointOfSale ? qr : null;
-    } catch (error) {
-      const logger = log4js.getLogger('QRService');
-      logger.error('qr_authenticator.get.failed', error);
-      return null;
-    }
+  async get(sessionId: string): Promise<QRAuthenticator | undefined> {
+    const qr = await this.manager.findOne<QRAuthenticator>(QRAuthenticator, {
+      where: { sessionId },
+      relations: { pointOfSale: { user: true } },
+    });
+    // Soft-deleted points of sale are not joined.
+    return qr?.pointOfSale ? qr : undefined;
   }
 
   /**
    * Returns the point of sale that the given user is the point-of-sale user of.
-   * @param {number} userId - ID of the (point-of-sale) user.
-   * @returns {Promise<PointOfSale|null>} The point of sale, or null if the user is not a
+   * @returns The point of sale, or undefined if the user is not a
    * point-of-sale user or the point of sale is deleted.
    */
-  async getPointOfSaleOfUser(userId: number): Promise<PointOfSale | null> {
-    return this.manager.findOne(PointOfSale, {
+  async getPointOfSaleOfUser(userId: number): Promise<PointOfSale | undefined> {
+    const pointOfSale = await this.manager.findOne(PointOfSale, {
       where: { user: { id: userId } },
       relations: { user: true },
     });
+    return pointOfSale ?? undefined;
   }
 
   /**
    * Returns the current name of the point of sale that requested the session.
-   * @param {QRAuthenticator} qr - The QR authenticator, with its point of sale loaded.
-   * @returns {Promise<string>} The name of the current revision of the point of sale.
+   * @param qr - The QR authenticator, with its point of sale loaded.
+   * @returns The name of the current revision of the point of sale.
    */
   async getPointOfSaleName(qr: QRAuthenticator): Promise<string> {
     const revision = await this.manager.findOne(PointOfSaleRevision, {
@@ -80,8 +100,8 @@ export default class QRService extends WithManager {
 
   /**
    * Creates and saves a new QR authenticator for the given point of sale.
-   * @param {PointOfSale} pointOfSale - The point of sale that requests the session.
-   * @returns {Promise<QRAuthenticator>} The created QR authenticator.
+   * @param pointOfSale - The point of sale that requests the session.
+   * @returns The created QR authenticator.
    */
   async create(pointOfSale: PointOfSale): Promise<QRAuthenticator> {
     const qr = this.manager.create(QRAuthenticator);
@@ -93,9 +113,9 @@ export default class QRService extends WithManager {
   /**
    * Confirms a QR authenticator for a given user. The session is claimed with a single
    * conditional update, so concurrent confirmations cannot both succeed.
-   * @param {QRAuthenticator} qr - The QR authenticator to confirm.
-   * @param {User} user - The user to associate with the authenticator.
-   * @returns {Promise<boolean>} Whether this call confirmed the session. False if the session
+   * @param qr - The QR authenticator to confirm.
+   * @param user - The user to associate with the authenticator.
+   * @returns Whether this call confirmed the session. False if the session
    * was already confirmed, cancelled, or expired.
    */
   async confirm(qr: QRAuthenticator, user: User): Promise<boolean> {
@@ -118,12 +138,48 @@ export default class QRService extends WithManager {
   }
 
   /**
-   * Cancels a QR authenticator.
-   * @param {QRAuthenticator} qr - The QR authenticator to cancel.
-   * @returns {Promise<void>}
+   * Decides whether a point of sale may collect the sign-in of a session.
+   * @param sessionId - The session to claim.
+   * @param pointOfSale - The point of sale that claims it.
+   * @returns The session while it is pending or can be claimed, or the reason it cannot be.
    */
+  async claim(sessionId: string, pointOfSale: PointOfSale): Promise<QRClaimResult> {
+    const qr = await this.get(sessionId);
+    if (!qr) return { status: 'SESSION_NOT_FOUND' };
+    if (qr.pointOfSale.id !== pointOfSale.id) return { status: 'SESSION_OWNER_MISMATCH' };
+    // Checked before `status`, which stays CONFIRMED when the session is cancelled afterwards.
+    if (qr.cancelled) return { status: 'SESSION_NOT_PENDING' };
+    if (qr.confirmedAt !== null) {
+      return Date.now() - qr.confirmedAt.getTime() > CLAIM_WINDOW_MS
+        ? { status: 'SESSION_EXPIRED' }
+        : { status: 'CONFIRMED', qr };
+    }
+    return qr.status === QRAuthenticatorStatus.EXPIRED
+      ? { status: 'SESSION_EXPIRED' }
+      : { status: 'PENDING', qr };
+  }
+
   async cancel(qr: QRAuthenticator): Promise<void> {
     qr.cancelled = true;
     await this.manager.save(QRAuthenticator, qr);
+  }
+
+  /**
+   * Cancels all sessions of a point of sale that can still give it a token: pending ones, and
+   * confirmed ones that can still be claimed. `confirm` only updates a session that is not
+   * `cancelled`, so a confirmation that already loaded its session can no longer succeed.
+   * @param pointOfSaleId - The point of sale whose sessions are cancelled.
+   */
+  async cancelOpenSessions(pointOfSaleId: number): Promise<void> {
+    const now = new Date();
+    await this.manager.createQueryBuilder()
+      .update(QRAuthenticator)
+      .set({ cancelled: true })
+      .where('pointOfSaleId = :pointOfSaleId', { pointOfSaleId })
+      .andWhere('cancelled = :cancelled', { cancelled: false })
+      .andWhere('((confirmedAt IS NULL AND expiresAt > :now) OR confirmedAt >= :claimableSince)', {
+        now, claimableSince: new Date(now.getTime() - CLAIM_WINDOW_MS),
+      })
+      .execute();
   }
 }

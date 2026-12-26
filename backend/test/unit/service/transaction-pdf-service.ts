@@ -29,7 +29,7 @@ import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, TransactionSeeder, UserSeeder } from '../../seed';
-import { PdfError } from '../../../src/errors';
+import { InvariantViolationError, NotFoundError } from '../../../src/errors';
 
 describe('TransactionPdfService', () => {
   let connection: DataSource;
@@ -82,23 +82,22 @@ describe('TransactionPdfService', () => {
       const nonExistentTransaction = Object.assign(new Transaction(), { id: 99999 });
 
       await expect(service.getParameters(nonExistentTransaction)).to.be.rejectedWith(
-        PdfError,
+        NotFoundError,
         'Transaction not found',
       );
     });
 
     it('should throw error if transaction missing from relation', async () => {
-      // Create a transaction entity without from relation loaded
       const transactionWithoutFrom = Object.assign(new Transaction(), { id: transaction.id });
       
-      // The service will fetch the transaction, but we can test by stubbing findOne on EntityManager
+      // The service refetches by id, so the missing relation comes from the stubbed findOne.
       const findOneStub = sinon.stub(connection.manager, 'findOne').resolves({
         ...transaction,
         from: null,
       } as Transaction);
 
       await expect(service.getParameters(transactionWithoutFrom)).to.be.rejectedWith(
-        PdfError,
+        InvariantViolationError,
         'Transaction missing required relations',
       );
 
@@ -106,17 +105,16 @@ describe('TransactionPdfService', () => {
     });
 
     it('should throw error if transaction missing createdBy relation', async () => {
-      // Create a transaction entity without createdBy relation loaded
       const transactionWithoutCreatedBy = Object.assign(new Transaction(), { id: transaction.id });
       
-      // The service will fetch the transaction, but we can test by stubbing findOne on EntityManager
+      // The service refetches by id, so the missing relation comes from the stubbed findOne.
       const findOneStub = sinon.stub(connection.manager, 'findOne').resolves({
         ...transaction,
         createdBy: null,
       } as Transaction);
 
       await expect(service.getParameters(transactionWithoutCreatedBy)).to.be.rejectedWith(
-        PdfError,
+        InvariantViolationError,
         'Transaction missing required relations',
       );
 

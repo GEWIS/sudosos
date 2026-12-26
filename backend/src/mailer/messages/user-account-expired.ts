@@ -19,24 +19,20 @@
  */
 
 /**
- * This is the module page of the user-account-expired.
- *
  * @module internal/mailer
  */
 
 import { UserAccountExpiredOptions } from '../../notifications/notification-options';
 import MailContentBuilder from './mail-content-builder';
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
-import Config from '../../config';
-
-function getFinancialResponsible(): string | undefined {
-  return Config.get().mail.financialResponsible?.trim() || undefined;
-}
+import { escapeHtml } from '../../html/escape';
+import getFinancialResponsible from '../financial-contact';
 
 function getDutchContactHTML(): string {
   const fr = getFinancialResponsible();
   if (fr) {
-    return `Als u uw toegang wilt herstellen, kunt u contact opnemen met de penningmeester van de BAr Commissie via <a href="mailto:${fr}">${fr}</a>.`;
+    const escaped = escapeHtml(fr);
+    return `Als u uw toegang wilt herstellen, kunt u contact opnemen met de penningmeester van de BAr Commissie via <a href="mailto:${escaped}">${escaped}</a>.`;
   }
   return 'Als u uw toegang wilt herstellen, kunt u contact opnemen met de penningmeester van de BAr Commissie.';
 }
@@ -52,7 +48,8 @@ function getDutchContactText(): string {
 function getEnglishContactHTML(): string {
   const fr = getFinancialResponsible();
   if (fr) {
-    return `If you would like to restore your access, please contact the Treasurer of the BAr Committee via <a href="mailto:${fr}">${fr}</a>.`;
+    const escaped = escapeHtml(fr);
+    return `If you would like to restore your access, please contact the Treasurer of the BAr Committee via <a href="mailto:${escaped}">${escaped}</a>.`;
   }
   return 'If you would like to restore your access, please contact the Treasurer of the BAr Committee.';
 }

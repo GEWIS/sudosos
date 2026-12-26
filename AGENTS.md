@@ -1,6 +1,6 @@
 # SudoSOS — Claude Code Guidelines
 
-**Last updated:** 2026-10-02
+**Last updated:** 2026-12-24
 
 **Monorepo layout:**
 - `backend/` — Express API, TypeORM, RBAC, TypeScript.
@@ -8,6 +8,14 @@
 - `frontend/apps/point-of-sale/` — POS kiosk app.
 - `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries.
 - `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`), published to npm.
+
+---
+
+## Before you edit
+
+- **Backend:** read [backend/AGENTS.md](./backend/AGENTS.md) first. Its rules are mandatory.
+- **Frontend:** read [frontend/CLAUDE.md](./frontend/CLAUDE.md) first.
+- **Backend comments** follow [comment-writing.md](./backend/docs/content/comment-writing.md): explain why, never restate the name or narrate the next line, and describe the code as it is now. Lint does not catch all of this.
 
 ---
 
@@ -31,9 +39,9 @@ SudoSOS is GEWIS' point-of-sale and internal financial system. It records purcha
 
 ## AI Contribution Policy
 
-SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code and explore ideas, but comments, issues, and PR descriptions must be in the contributor's own voice, and every contribution must be understood by the contributor. For agents this means:
+SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code and explore ideas, but GitHub comments, issues, and PR descriptions must be in the contributor's own voice, and every contribution must be understood by the contributor. For agents this means:
 
-- **Never post prose under the user's name.** Do not write or post PR descriptions, issue bodies, review replies, or other GitHub comments on the user's behalf. When opening a PR, fill in the title and checklist structure only and leave the description for the user. If the user asks for help, give notes in chat that they rewrite themselves.
+- **Never post prose under the user's name.** Do not write or post PR descriptions (`# Description`), issue bodies, review replies, or other GitHub comments on the user's behalf. When opening a PR, fill in the title, checklist structure, and optionally the collapsed `<details><summary>AI summary (optional)</summary>` block in `.github/PULL_REQUEST_TEMPLATE.md` with concise factual notes (what changed, key files, verification run). Always leave `# Description` for the user to write in their own voice. If the user asks for help, give notes in chat that they rewrite themselves.
 - **Never tick the AI Contribution Policy checkbox** in the PR template or issue forms. Only the contributor can confirm they followed the policy.
 - **Keep the contributor able to explain the change.** After making changes, say what changed and why, and call out non-obvious decisions, so the contributor can review and own them.
 
@@ -46,6 +54,16 @@ SudoSOS follows the [AI Contribution Policy](./AI_POLICY.md): AI may write code 
 - "Handle" means read, query, paste, summarize, log, or pass to any tool or MCP server.
 - This covers production database dumps and backups, production API responses and logs, member/user/balance/transaction exports, and load-test or benchmark results that came from production data.
 - If you are not certain, stop and tell the user. Use seeded dev data (`pnpm bootstrap`) or synthetic data instead, and ask the user to anonymize anything else first.
+
+---
+
+## Backend changes: next first
+
+The backend is built for the `next` frontend first. When a backend change and the legacy `frontend/` disagree, the backend wins.
+
+- **Design for `next`.** Pick the API, error codes and behavior that suit `apps/` and `packages/`. Do not bend them to keep the legacy `frontend/` working.
+- **No backwards compatibility.** No shims, dual paths, deprecated aliases or "legacy" fallbacks in the backend or the API spec, unless the user explicitly asks for one.
+- **The legacy frontend gets a fixup.** If a backend change breaks `frontend/`, fix the legacy frontend after the fact (a separate, minimal commit or PR, plus a client regen when the API changed). Do not hold the backend change back for it.
 
 ---
 
@@ -75,7 +93,7 @@ When asked to "go over PR feedback" or "handle PR comments":
    - **Nitpick but correct** → apply if trivial, skip if noisy.
    - **Out of scope** → skip (pre-existing patterns unrelated to this PR).
 4. **Apply fixes into the correct original commits** — do NOT create a new `fix: apply PR review feedback` commit. Instead, amend the commit where the issue was introduced. A PR should read as a clean story; review feedback is rewriting that story, not appending errata. See [Commit history philosophy](#commit-history-philosophy) below.
-5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
+5. **Verify**: `pnpm backend:lint && pnpm --filter sudosos-backend exec tsc --noEmit && pnpm --filter sudosos-backend ratchet` (backend) or `pnpm frontend:lint && pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend).
 6. **Force-push** with `--force-with-lease` to the remote branch.
 7. **Resolve every Copilot thread** via `gh api graphql` (`resolveReviewThread` mutation) — addressed, hallucinated, or skipped. Do **not** use `add_reply_to_pull_request_comment` for Copilot threads — resolve only, no reply. Do **not** reply to human reviewer comments either: list for the user which comments were addressed and how, so they can reply in their own words (see [AI Contribution Policy](#ai-contribution-policy)). The maintainer resolves their own threads.
 
@@ -149,6 +167,8 @@ pnpm install              # root only, once (or via pnpm bootstrap)
 pnpm backend:test          # backend full suite
 pnpm backend:lint          # backend eslint
 pnpm backend:build         # backend tsc
+pnpm --filter sudosos-backend ratchet          # compare tech-debt counts with backend/cli/metric-ratchet.json
+pnpm --filter sudosos-backend ratchet:update   # lower the baseline after removing debt
 pnpm frontend:lint         # all frontend workspaces
 pnpm frontend:build        # client + libs + apps, in topo order
 pnpm generate:client       # regenerate @gewis/sudosos-client from the current backend swagger
@@ -169,6 +189,7 @@ Before committing:
 - [ ] Check for cascading import cleanup when removing an export (e.g., removing `UserType` from a named import may leave `User` unused too).
 - [ ] Watch for duplicate import statements from the same module.
 - [ ] Type-check: `pnpm --filter sudosos-backend exec tsc --noEmit` (backend) or `pnpm --filter sudosos-dashboard exec vue-tsc --noEmit -p tsconfig.app.json` (frontend apps — swap the filter for `@sudosos/point-of-sale` as needed).
+- [ ] Backend: run `pnpm --filter sudosos-backend ratchet`. CI fails if a tech-debt count goes **up** and also if it goes **down** without a baseline update. If you removed debt (for example, moved a raw `User` lookup onto `UserService.getOptions()`), run `ratchet:update` and commit the new `metric-ratchet.json` in the same commit. If two open PRs both lower a count, the one that merges second has to rebase and run `ratchet:update` again.
 
 ---
 

@@ -19,16 +19,18 @@
  */
 
 /**
- * This is the module page of the seller-payout-pdf.
- *
  * @module internal/files/pdf
  */
 
-import { Entity } from 'typeorm';
+import { Entity, ManyToOne } from 'typeorm';
 import Pdf from './pdf-file';
+import SellerPayout from '../transactions/payout/seller-payout';
 
 /**
  * @typedef {Pdf} SellerPayoutPdf
  */
 @Entity()
-export default class SellerPayoutPdf extends Pdf {}
+export default class SellerPayoutPdf extends Pdf {
+  @ManyToOne(() => SellerPayout, (sellerPayout) => sellerPayout.pdfs, { nullable: true, onDelete: 'SET NULL' })
+  public sellerPayout?: SellerPayout;
+}

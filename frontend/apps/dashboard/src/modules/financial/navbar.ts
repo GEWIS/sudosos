@@ -4,6 +4,7 @@ import { isAllowed } from '@sudosos/sudosos-frontend-common';
 import { usePendingPayouts } from '@/composables/pendingPayouts';
 import { useOpenInvoiceAccounts } from '@/composables/openInvoiceAccounts';
 import { useInactiveDebtors } from '@/composables/inactiveDebtors';
+import { canViewFinancialOverview } from '@/modules/financial/routes';
 
 export function useFinancialNav() {
   const { t } = useI18n();
@@ -26,13 +27,13 @@ export function useFinancialNav() {
           isAllowed('get', ['all'], 'User', ['any']) ||
           isAllowed('get', ['all'], 'Invoice', ['any']) ||
           isAllowed('get', ['all'], 'Fine', ['any']) ||
-          isAllowed('get', ['all'], 'SellerPayout', ['any']) ||
-          isAllowed('get', ['all'], 'FinancialOverview', ['any']),
+          isAllowed('get', ['all'], 'PayoutRequest', ['any']) ||
+          canViewFinancialOverview(),
         items: [
           {
             label: t('common.navigation.financialOverview'),
             route: '/financial/overview',
-            visible: isAllowed('get', ['all'], 'FinancialOverview', ['any']),
+            visible: canViewFinancialOverview(),
           },
           {
             label: t('common.navigation.users'),
@@ -53,7 +54,7 @@ export function useFinancialNav() {
           {
             label: t('common.navigation.payouts'),
             route: '/financial/payout',
-            visible: isAllowed('get', ['all'], 'SellerPayout', ['any']),
+            visible: isAllowed('get', ['all'], 'PayoutRequest', ['any']),
             notifications: pendingPayouts.value,
           },
           {

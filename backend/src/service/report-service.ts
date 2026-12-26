@@ -19,17 +19,15 @@
  */
 
 /**
- * This is the module page of the report-service.
- *
  * @module internal/reports
  */
 
-import { SelectQueryBuilder } from 'typeorm';
+import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import ProductRevision from '../entity/product/product-revision';
 import Dinero from 'dinero.js';
 import VatGroup from '../entity/vat-group';
 import ProductCategory from '../entity/product/product-category';
-import { toMySQLString } from '../helpers/timestamps';
+import { toMySQLString, utcToDate } from '../helpers/timestamps';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import { asDinero, asNumber } from '../helpers/validators';
@@ -63,6 +61,7 @@ import {
   SalesReport,
 } from '../entity/report/report';
 import WithManager from '../database/with-manager';
+import { InvariantViolationError } from '../errors';
 
 export interface ReportParameters {
   fromDate: Date,
@@ -70,57 +69,82 @@ export interface ReportParameters {
   forId: number,
 }
 
+export interface ReportTotals {
+  totalExclVat: Dinero.Dinero,
+  totalInclVat: Dinero.Dinero,
+  transactionCount: number,
+}
+
+export interface SalesDayTotal {
+  transactionCount: number,
+  totalInclVat: Dinero.Dinero,
+}
+
+export interface SalesDay {
+  /** The day in Dutch time (`YYYY-MM-DD`). */
+  date: string,
+  /** Sales that a seller payout already paid out. */
+  paid: SalesDayTotal,
+  /** Sales that are not paid out yet. */
+  unpaid: SalesDayTotal,
+}
+
+/** Formats a date as its day in Dutch time (`YYYY-MM-DD`). */
+const DUTCH_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 export default abstract class ReportService extends WithManager {
-  private static reportEntryToResponse(entry: ReportEntry): ReportEntryResponse {
+  private static asReportEntryResponse(entry: ReportEntry): ReportEntryResponse {
     return {
       totalInclVat: entry.totalInclVat.toObject(),
       totalExclVat: entry.totalExclVat.toObject(),
     };
   }
 
-  private static productEntryToResponse(entry: ReportProductEntry): ReportProductEntryResponse {
+  private static asReportProductEntryResponse(entry: ReportProductEntry): ReportProductEntryResponse {
     return {
       ...entry,
-      ...ReportService.reportEntryToResponse(entry),
-      product: ProductService.revisionToBaseResponse(entry.product),
+      ...ReportService.asReportEntryResponse(entry),
+      product: ProductService.asBaseProductResponse(entry.product),
     };
   }
 
-  private static vatEntryToResponse(entry: ReportVatEntry): ReportVatEntryResponse {
+  private static asReportVatEntryResponse(entry: ReportVatEntry): ReportVatEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
-      vat: VatGroupService.toResponse(entry.vat),
+      ...ReportService.asReportEntryResponse(entry),
+      vat: VatGroupService.asVatGroupResponse(entry.vat),
     };
   }
 
-  private static categoryEntryToResponse(entry: ReportCategoryEntry): ReportCategoryEntryResponse {
+  private static asReportCategoryEntryResponse(entry: ReportCategoryEntry): ReportCategoryEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
+      ...ReportService.asReportEntryResponse(entry),
       category: ProductCategoryService.asProductCategoryResponse(entry.category),
     };
   }
 
-  private static posEntryToResponse(entry: ReportPosEntry): ReportPosEntryResponse {
+  private static asReportPosEntryResponse(entry: ReportPosEntry): ReportPosEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
-      pos: PointOfSaleService.revisionToBaseResponse(entry.pos),
+      ...ReportService.asReportEntryResponse(entry),
+      pos: PointOfSaleService.asBasePointOfSaleResponse(entry.pos),
     };
   }
 
-  private static containerEntryToResponse(entry: ReportContainerEntry): ReportContainerEntryResponse {
+  private static asReportContainerEntryResponse(entry: ReportContainerEntry): ReportContainerEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
-      container: ContainerService.revisionToBaseResponse(entry.container),
+      ...ReportService.asReportEntryResponse(entry),
+      container: ContainerService.asBaseContainerResponse(entry.container),
     };
   }
 
-  public static reportToResponse(report: Report): ReportResponse {
+  public static asReportResponse(report: Report): ReportResponse {
     const data: ReportDataResponse = {};
-    if (report.data.categories) data.categories = report.data.categories.map((c) => ReportService.categoryEntryToResponse(c));
-    if (report.data.pos) data.pos = report.data.pos.map((p) => ReportService.posEntryToResponse(p));
-    if (report.data.containers) data.containers = report.data.containers.map((c) => ReportService.containerEntryToResponse(c));
-    if (report.data.products) data.products = report.data.products.map((p) => ReportService.productEntryToResponse(p));
-    if (report.data.vat) data.vat = report.data.vat.map((v) => ReportService.vatEntryToResponse(v));
+    if (report.data.categories) data.categories = report.data.categories.map((c) => ReportService.asReportCategoryEntryResponse(c));
+    if (report.data.pos) data.pos = report.data.pos.map((p) => ReportService.asReportPosEntryResponse(p));
+    if (report.data.containers) data.containers = report.data.containers.map((c) => ReportService.asReportContainerEntryResponse(c));
+    if (report.data.products) data.products = report.data.products.map((p) => ReportService.asReportProductEntryResponse(p));
+    if (report.data.vat) data.vat = report.data.vat.map((v) => ReportService.asReportVatEntryResponse(v));
 
     return {
       forId: report.forId,
@@ -136,11 +160,12 @@ export default abstract class ReportService extends WithManager {
   protected abstract addSubTransactionRowFilter<T>(query: SelectQueryBuilder<T>, forId: number, fromDate: Date, tillDate: Date): SelectQueryBuilder<T>;
 
   /**
-     * Adds the totals to the given query
-     * Note that the VAT is rounded per product, not per transaction.
-     * @param query - The query to add the totals to
-     * @private
-     */
+   * Adds the totals to the given query
+   * Note that the VAT is rounded per product, not per transaction. The formula must give the
+   * same cents as `splitVat`, or invoices and seller payouts no longer agree.
+   * @param query - The query to add the totals to
+   * @private
+   */
   private addSelectTotals<T>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> {
     return query
       .addSelect('sum(subTransactionRow.amount * ROUND(productRevision.priceInclVat / (1 + (vatGroup.percentage / 100))))', 'total_excl_vat')
@@ -149,12 +174,11 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the product report for the given user
-     * @param forId - The user ID to get the entries for
-     * @param fromDate - The from date to get the entries for (inclusive)
-     * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportProductEntry[]>} - The product report
-     */
+   * Gets the product report for the given user
+   * @param forId - The user ID to get the entries for
+   * @param fromDate - The from date to get the entries for (inclusive)
+   * @param tillDate - The till date to get the entries for (exclusive)
+   */
   public async getProductEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportProductEntry[]> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
       .withDeleted()
@@ -188,12 +212,11 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the VAT report for the given user
-     * @param forId - The user ID to get the entries for
-     * @param fromDate - The from date to get the entries for (inclusive)
-     * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportVatEntry[]>} - The VAT report
-     */
+   * Gets the VAT report for the given user
+   * @param forId - The user ID to get the entries for
+   * @param fromDate - The from date to get the entries for (inclusive)
+   * @param tillDate - The till date to get the entries for (exclusive)
+   */
   public async getVatEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportVatEntry[]> {
     const query = this.manager.createQueryBuilder(VatGroup, 'vatGroup')
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.vat = vatGroup.id')
@@ -218,14 +241,15 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the category report for the given user
-     * @param forId - The user ID to get the entries for
-     * @param fromDate - The from date to get the entries for (inclusive)
-     * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportCategoryEntry[]>} - The category report
-     */
+   * Gets the category report for the given user
+   * @param forId - The user ID to get the entries for
+   * @param fromDate - The from date to get the entries for (inclusive)
+   * @param tillDate - The till date to get the entries for (exclusive)
+   */
   public async getCategoryEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportCategoryEntry[]> {
+    // Sales stay in the report after their category is deleted.
     const query = this.manager.createQueryBuilder(ProductCategory, 'productCategory')
+      .withDeleted()
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.category = productCategory.id')
       .innerJoin(VatGroup, 'vatGroup', 'vatGroup.id = productRevision.vat')
       .innerJoin(SubTransactionRow, 'subTransactionRow', 'subTransactionRow.productProductId = productRevision.productId AND subTransactionRow.productRevision = productRevision.revision')
@@ -253,7 +277,6 @@ export default abstract class ReportService extends WithManager {
    * @param forId - The user ID to get the entries for
    * @param fromDate - The from date to get the entries for (inclusive)
    * @param tillDate - The till date to get the entries for (exclusive)
-   * @returns {Promise<ReportPosEntry[]>} - The POS report
    */
   public async getPosEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportPosEntry[]> {
     const query = this.manager.createQueryBuilder(PointOfSaleRevision, 'pointOfSaleRevision')
@@ -284,7 +307,6 @@ export default abstract class ReportService extends WithManager {
    * @param forId - The user ID to get the entries for
    * @param fromDate - The from date to get the entries for (inclusive)
    * @param tillDate - The till date to get the entries for (exclusive)
-   * @returns {Promise<ReportContainerEntry[]>} - The container report
    */
   public async getContainerEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportContainerEntry[]> {
     const query = this.manager.createQueryBuilder(ContainerRevision, 'containerRevision')
@@ -299,11 +321,20 @@ export default abstract class ReportService extends WithManager {
       .groupBy('containerRevision.containerId')
       .getRawAndEntities();
 
+    // The grouped query cannot select the container itself; re-load the revisions with it
+    // so the response can include the container's `public` flag.
+    const revisions = data.entities.length === 0 ? [] : await this.manager.find(ContainerRevision, {
+      where: data.entities.map((c) => ({ containerId: c.containerId, revision: c.revision })),
+      relations: { container: true },
+      withDeleted: true,
+    });
+    const byContainerId = new Map(revisions.map((r) => [r.containerId, r]));
+
     return data.entities.map((container, index) => {
       const totalInclVat = asDinero(data.raw[index].total_incl_vat);
       const totalExclVat = asDinero(data.raw[index].total_excl_vat);
       return {
-        container,
+        container: byContainerId.get(container.containerId),
         totalExclVat,
         totalInclVat,
       };
@@ -311,13 +342,12 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the totals for the given user
-     * @param forId - The user ID to get the totals for
-     * @param fromDate - The from date to get the totals for (inclusive)
-     * @param tillDate - The till date to get the totals for (exclusive)
-     * @returns {Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }>} - The totals
-     */
-  public async getTotals(forId: number, fromDate: Date, tillDate: Date): Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }> {
+   * Gets the totals for the given user
+   * @param forId - The user ID to get the totals for
+   * @param fromDate - The from date to get the totals for (inclusive)
+   * @param tillDate - The till date to get the totals for (exclusive)
+   */
+  public async getTotals(forId: number, fromDate: Date, tillDate: Date): Promise<ReportTotals> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
       .innerJoin('productRevision.vat', 'vatGroup')
       .innerJoin(SubTransactionRow, 'subTransactionRow', 'subTransactionRow.productProductId = productRevision.productId AND subTransactionRow.productRevision = productRevision.revision')
@@ -328,7 +358,7 @@ export default abstract class ReportService extends WithManager {
     const data = await this.addSubTransactionRowFilter(query, forId, fromDate, tillDate)
       .getRawAndEntities();
 
-    if (data.raw.length > 1) throw new Error('Multiple results when getting totals');
+    if (data.raw.length > 1) throw new InvariantViolationError('Multiple results when getting totals');
 
     const totalExclVat = asDinero(data.raw[0].total_excl_vat || 0);
     const totalInclVat = asDinero(data.raw[0].total_incl_vat || 0);
@@ -366,11 +396,6 @@ export default abstract class ReportService extends WithManager {
     };
   }
 
-  /**
-   * Gets the report for the given user
-   * @param parameters - The parameters to get the report for
-   * @returns {Promise<Report>} - The report
-   */
   abstract getReport(parameters: ReportParameters): Promise<Report>;
 }
 
@@ -387,6 +412,55 @@ export class SalesReportService extends ReportService {
     const report = await super.fetchReportData(parameters);
     return new SalesReport(report);
   }
+
+  /**
+   * Gets the paid out and not paid out sales of a seller for each day with sales, oldest first.
+   * A transaction with both kinds of sales counts in both.
+   */
+  public async getSalesDays({ forId, fromDate, tillDate }: ReportParameters): Promise<SalesDay[]> {
+    const total = (condition: string) => `SUM(CASE WHEN ${condition} THEN subTransactionRow.amount * productRevision.priceInclVat ELSE 0 END)`;
+    const count = (condition: string) => `COUNT(DISTINCT CASE WHEN ${condition} THEN transaction.id END)`;
+    const paid = 'subTransaction.sellerPayoutId IS NOT NULL';
+    const unpaid = 'subTransaction.sellerPayoutId IS NULL';
+
+    const query = this.manager.createQueryBuilder(SubTransactionRow, 'subTransactionRow')
+      .innerJoin(SubTransaction, 'subTransaction', 'subTransaction.id = subTransactionRow.subTransactionId')
+      .innerJoin(Transaction, 'transaction', 'transaction.id = subTransaction.transactionId')
+      .innerJoin(ProductRevision, 'productRevision', 'productRevision.productId = subTransactionRow.productProductId AND productRevision.revision = subTransactionRow.productRevision')
+      .select('MIN(transaction.createdAt)', 'first_sale')
+      .addSelect(total(paid), 'paid_total')
+      .addSelect(count(paid), 'paid_count')
+      .addSelect(total(unpaid), 'unpaid_total')
+      .addSelect(count(unpaid), 'unpaid_count');
+
+    // The database does not know Dutch time, so it sums per hour. An hour never spans two Dutch days.
+    const hours = await this.addSubTransactionRowFilter(query, forId, fromDate, tillDate)
+      .groupBy('SUBSTR(transaction.createdAt, 1, 13)')
+      .orderBy('first_sale', 'ASC')
+      .getRawMany();
+
+    const days = new Map<string, SalesDay>();
+    for (const hour of hours) {
+      const date = DUTCH_DAY.format(utcToDate(hour.first_sale));
+      const day = days.get(date);
+      days.set(date, {
+        date,
+        paid: SalesReportService.addToTotal(day?.paid, hour.paid_count, hour.paid_total),
+        unpaid: SalesReportService.addToTotal(day?.unpaid, hour.unpaid_count, hour.unpaid_total),
+      });
+    }
+    return [...days.values()];
+  }
+
+  private static addToTotal(total: SalesDayTotal | undefined, count: unknown, amount: unknown): SalesDayTotal {
+    const transactionCount = asNumber(count);
+    const totalInclVat = asDinero(amount);
+    if (!total) return { transactionCount, totalInclVat };
+    return {
+      transactionCount: total.transactionCount + transactionCount,
+      totalInclVat: total.totalInclVat.add(totalInclVat),
+    };
+  }
 }
 
 export class BuyerReportService extends ReportService {
@@ -401,5 +475,21 @@ export class BuyerReportService extends ReportService {
   async getReport(parameters: ReportParameters): Promise<BuyerReport> {
     const report = await super.fetchReportData(parameters);
     return new BuyerReport(report);
+  }
+}
+
+/** The sales that a seller payout paid out, whatever its window shows today. */
+export class SellerPayoutReportService extends ReportService {
+  public constructor(private readonly sellerPayoutId: number, manager?: EntityManager) {
+    super(manager);
+  }
+
+  protected addSubTransactionRowFilter<T>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> {
+    return query.where('subTransaction.sellerPayoutId = :sellerPayoutId', { sellerPayoutId: this.sellerPayoutId });
+  }
+
+  async getReport(parameters: ReportParameters): Promise<SalesReport> {
+    const report = await super.fetchReportData(parameters);
+    return new SalesReport(report);
   }
 }

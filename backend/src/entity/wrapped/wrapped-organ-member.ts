@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the wrapped-organ-member entity.
- *
  * @module entity/wrapped
  */
 import {

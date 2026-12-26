@@ -30,29 +30,42 @@ export class AddYearToWrapped1794863168963 implements MigrationInterface {
 
   private yearColumn = new TableColumn({ name: 'year', type: 'int', isNullable: false });
 
+  private static isSqlite(queryRunner: QueryRunner): boolean {
+    return queryRunner.dataSource.options.type === 'better-sqlite3';
+  }
+
+  private static async setPrimaryKey(queryRunner: QueryRunner, table: string, columnNames: string[]): Promise<void> {
+    if (AddYearToWrapped1794863168963.isSqlite(queryRunner)) {
+      await queryRunner.dropPrimaryKey(table);
+      await queryRunner.createPrimaryKey(table, columnNames);
+      return;
+    }
+    // One statement, because a foreign key needs the index at all times.
+    await queryRunner.query(`ALTER TABLE ${table} DROP PRIMARY KEY, ADD PRIMARY KEY (${columnNames.join(', ')})`);
+  }
+
   public async up(queryRunner: QueryRunner): Promise<void> {
+    const isSqlite = AddYearToWrapped1794863168963.isSqlite(queryRunner);
+    const yearOf = (date: string) => (isSqlite ? `CAST(strftime('%Y', ${date}) AS INTEGER)` : `YEAR(${date})`);
+
     await queryRunner.dropForeignKey(this.WRAPPED_ORGAN_MEMBER_TABLE, this.USER_FOREIGN_KEY);
 
     await queryRunner.addColumn(this.WRAPPED_TABLE, this.yearColumn);
     await queryRunner.query(`
       UPDATE ${this.WRAPPED_TABLE}
-      SET year = COALESCE(YEAR(syncedFrom), YEAR(CURRENT_DATE))
+      SET year = COALESCE(${yearOf('syncedFrom')}, ${yearOf('CURRENT_DATE')})
     `);
-    await queryRunner.query(`
-      ALTER TABLE ${this.WRAPPED_TABLE}
-      DROP PRIMARY KEY, ADD PRIMARY KEY (userId, year)
-    `);
+    await AddYearToWrapped1794863168963.setPrimaryKey(queryRunner, this.WRAPPED_TABLE, ['userId', 'year']);
 
     await queryRunner.addColumn(this.WRAPPED_ORGAN_MEMBER_TABLE, this.yearColumn);
     await queryRunner.query(`
-      UPDATE ${this.WRAPPED_ORGAN_MEMBER_TABLE} member
-      INNER JOIN ${this.WRAPPED_TABLE} wrapped ON wrapped.userId = member.userId
-      SET member.year = wrapped.year
+      UPDATE ${this.WRAPPED_ORGAN_MEMBER_TABLE}
+      SET year = (
+        SELECT ${this.WRAPPED_TABLE}.year FROM ${this.WRAPPED_TABLE}
+        WHERE ${this.WRAPPED_TABLE}.userId = ${this.WRAPPED_ORGAN_MEMBER_TABLE}.userId
+      )
     `);
-    await queryRunner.query(`
-      ALTER TABLE ${this.WRAPPED_ORGAN_MEMBER_TABLE}
-      DROP PRIMARY KEY, ADD PRIMARY KEY (userId, organId, year)
-    `);
+    await AddYearToWrapped1794863168963.setPrimaryKey(queryRunner, this.WRAPPED_ORGAN_MEMBER_TABLE, ['userId', 'organId', 'year']);
 
     await queryRunner.createForeignKey(
       this.WRAPPED_ORGAN_MEMBER_TABLE,
@@ -72,20 +85,19 @@ export class AddYearToWrapped1794863168963 implements MigrationInterface {
 
     for (const table of [this.WRAPPED_ORGAN_MEMBER_TABLE, this.WRAPPED_TABLE]) {
       await queryRunner.query(`
-        DELETE older FROM ${table} older
-        INNER JOIN ${this.WRAPPED_TABLE} newer ON newer.userId = older.userId AND newer.year > older.year
+        DELETE FROM ${table}
+        WHERE EXISTS (
+          SELECT 1 FROM (
+            SELECT userId, MAX(year) AS year FROM ${this.WRAPPED_TABLE} GROUP BY userId
+          ) newest
+          WHERE newest.userId = ${table}.userId AND newest.year > ${table}.year
+        )
       `);
     }
 
-    await queryRunner.query(`
-      ALTER TABLE ${this.WRAPPED_ORGAN_MEMBER_TABLE}
-      DROP PRIMARY KEY, ADD PRIMARY KEY (userId, organId)
-    `);
+    await AddYearToWrapped1794863168963.setPrimaryKey(queryRunner, this.WRAPPED_ORGAN_MEMBER_TABLE, ['userId', 'organId']);
     await queryRunner.dropColumn(this.WRAPPED_ORGAN_MEMBER_TABLE, 'year');
-    await queryRunner.query(`
-      ALTER TABLE ${this.WRAPPED_TABLE}
-      DROP PRIMARY KEY, ADD PRIMARY KEY (userId)
-    `);
+    await AddYearToWrapped1794863168963.setPrimaryKey(queryRunner, this.WRAPPED_TABLE, ['userId']);
     await queryRunner.dropColumn(this.WRAPPED_TABLE, 'year');
 
     await queryRunner.createForeignKey(

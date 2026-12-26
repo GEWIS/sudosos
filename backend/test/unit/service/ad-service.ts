@@ -22,10 +22,10 @@ import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import sinon from 'sinon';
-import chai, { expect } from 'chai';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import { expect } from 'chai';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import ADService from '../../../src/service/ad-service';
 import LDAPAuthenticator from '../../../src/entity/authenticator/ldap-authenticator';
@@ -37,8 +37,7 @@ import { UserSeeder } from '../../seed';
 import { Client } from 'ldapts';
 import RoleManager from '../../../src/rbac/role-manager';
 import AuthenticationService from '../../../src/service/authentication-service';
-
-chai.use(deepEqualInAnyOrder);
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 describe('AD Service', (): void => {
   let ctx: {
@@ -128,7 +127,6 @@ describe('AD Service', (): void => {
   describe('createAccountIfNew function', () => {
     it('should create an account if GUID is unknown to DB', async () => {
       const adUser = { ...(validADUser((await User.count()) + 200)) };
-      // precondition.
       expect(await LDAPAuthenticator.findOne(
         { where: { UUID: adUser.objectGUID } },
       )).to.be.null;
@@ -148,7 +146,6 @@ describe('AD Service', (): void => {
     });
     it('should not create an account if GUID is known to DB', async () => {
       const adUser = { ...(validADUser((await User.count()) + 200)) };
-      // precondition.
       await new ADService().createAccountIfNew([adUser]);
 
       expect(await LDAPAuthenticator.findOne(
@@ -164,7 +161,6 @@ describe('AD Service', (): void => {
     it('should create an ORGAN user', async () => {
       const userCount = await User.count();
       const organUser = validLDAPGroup(userCount + 200);
-      // precondition.
       expect(await LDAPAuthenticator.findOne(
         { where: { UUID: organUser.objectGUID } },
       )).to.be.null;
@@ -178,13 +174,24 @@ describe('AD Service', (): void => {
       expect(auth).to.exist;
       organIsAsExpected(auth.user, organUser);
     });
+    it('should record a USER_CREATE audit entry for a shared account', async () => {
+      const organUser = validLDAPGroup((await User.count()) + 200);
+      const account = await new ADService().toSharedUser(organUser);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.USER_CREATE, entityType: AuditEntityType.USER, entityId: String(account.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+      expect(entry.actor).to.be.null;
+      expect(entry.changes).to.deep.equal({ type: 'ORGAN' });
+    });
   });
 
   describe('toServiceAccount function', () => {
     it('should create an INTEGRATION user', async () => {
       const userCount = await User.count();
       const adUser = validADUser((await User.count()) + 200);
-      // precondition.
       expect(await LDAPAuthenticator.findOne(
         { where: { UUID: adUser.objectGUID } },
       )).to.be.null;
@@ -197,6 +204,17 @@ describe('AD Service', (): void => {
       ));
       expect(auth).to.exist;
       serviceAccountIsAsExpected(auth.user, adUser);
+    });
+    it('should record a USER_CREATE audit entry for a service account', async () => {
+      const adUser = validADUser((await User.count()) + 200);
+      const account = await new ADService().toServiceAccount(adUser);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.USER_CREATE, entityType: AuditEntityType.USER, entityId: String(account.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+      expect(entry.changes).to.deep.equal({ type: 'INTEGRATION' });
     });
   });
 
@@ -371,6 +389,7 @@ describe('AD Service', (): void => {
       const roleGroupMock = {
         objectGUID: Buffer.from('123456', 'hex'),
         dn: 'CN=RoleGroup,OU=Groups,DC=example,DC=com',
+        cn: 'RoleGroup',
         displayName: 'RoleGroup',
       };
       const mockLDAPUser = {
@@ -390,12 +409,10 @@ describe('AD Service', (): void => {
           searchEntries: [mockLDAPUser],
           searchReferences: [],
         });
-        sinon.stub(LDAPAuthenticator, 'findOne')
-        // @ts-ignore
-          .withArgs({ where: { UUID: sharedAccountMock.objectGUID }, relations: { user: true } })
-        // @ts-ignore
+        sinon.stub(AppDataSource.manager, 'findOne')
+          .withArgs(LDAPAuthenticator, { where: { UUID: sharedAccountMock.objectGUID }, relations: { user: true } })
           .resolves({ user: { id: 1, displayName: sharedAccountMock.displayName } });
-        // @ts-ignore
+        // @ts-expect-error - The stubbed user only has the fields that this test needs
         sinon.stub(adService, 'getUsers').resolves([{ id: 1, email: 'test.user@example.com' }]);
         sinon.stub(roleManager, 'setRoleUsers').resolves();
         sinon.stub(AuthenticationService.prototype, 'setMemberAuthenticator').resolves();
@@ -410,22 +427,23 @@ describe('AD Service', (): void => {
           const ldapGroup = sharedAccountMock as LDAPGroup;
           await adService.updateSharedAccountMembership(ldapClient, ldapGroup);
 
-          // Assertions
           sinon.assert.calledOnceWithExactly(Client.prototype.search as sinon.SinonStub, process.env.LDAP_BASE, {
             filter: `(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=${ldapGroup.dn}))`,
             explicitBufferAttributes: ['objectGUID'],
           });
-          sinon.assert.calledOnceWithExactly(LDAPAuthenticator.findOne as sinon.SinonStub, {
+          sinon.assert.calledOnceWithExactly(AppDataSource.manager.findOne as sinon.SinonStub, LDAPAuthenticator, {
             where: { UUID: ldapGroup.objectGUID },
             relations: { user: true },
           });
           sinon.assert.calledOnce(adService.getUsers as sinon.SinonStub);
           sinon.assert.calledOnce(AuthenticationService.prototype.setMemberAuthenticator as sinon.SinonStub);
+          expect((AuthenticationService.prototype.setMemberAuthenticator as sinon.SinonStub)
+            .calledWith(sinon.match.array, sinon.match({ id: 1 }), SystemActor.LDAP_SYNC)).to.be.true;
         });
 
         it('should throw an error if no authenticator is found for the shared account', async () => {
           sinon.restore();
-          sinon.stub(LDAPAuthenticator, 'findOne').resolves(null);
+          sinon.stub(AppDataSource.manager, 'findOne').resolves(null);
 
           const ldapGroup = sharedAccountMock as LDAPGroup;
           await expect(adService.updateSharedAccountMembership(ldapClient, ldapGroup))
@@ -438,13 +456,14 @@ describe('AD Service', (): void => {
           const ldapGroup = roleGroupMock as LDAPGroup;
           await adService.updateRoleMembership(ldapClient, ldapGroup, roleManager);
 
-          // Assertions
           sinon.assert.calledOnceWithExactly(Client.prototype.search as sinon.SinonStub, process.env.LDAP_BASE, {
             filter: `(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=${ldapGroup.dn}))`,
             explicitBufferAttributes: ['objectGUID'],
           });
           sinon.assert.calledOnce(adService.getUsers as sinon.SinonStub);
           sinon.assert.calledOnce(roleManager.setRoleUsers as sinon.SinonStub);
+          expect((roleManager.setRoleUsers as sinon.SinonStub)
+            .calledWith(sinon.match.array, ldapGroup.cn, SystemActor.LDAP_SYNC)).to.be.true;
         });
 
         it('should not throw an error even if no users are found in the group', async () => {

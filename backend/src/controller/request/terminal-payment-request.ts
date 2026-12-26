@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the terminal payment request.
- *
  * @module stripe/terminal-payment
  */
 
@@ -36,10 +34,10 @@ export interface CreateTerminalPaymentRequest {
 }
 
 /**
- * @typedef {object} ProcessTerminalPaymentRequest
+ * @typedef {object} StartTerminalPaymentRequest
  * @property {string} stripeTerminalId.required - The ID of the Stripe
  * terminal to perform the payment with
  */
-export interface ProcessTerminalPaymentRequest {
+export interface StartTerminalPaymentRequest {
   stripeTerminalId: string;
 }

@@ -19,17 +19,15 @@
  */
 
 /**
- * This is the module page of the stripe-request.
- *
  * @module stripe
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} StripeRequest
- * @property {DineroObjectRequest} amount - Amount of money being deposited
+ * @property {DineroObject} amount.required - Safe integer minor units in the server currency and precision
  */
 export interface StripeRequest {
-  amount: DineroObjectRequest;
+  amount: DineroObject;
 }

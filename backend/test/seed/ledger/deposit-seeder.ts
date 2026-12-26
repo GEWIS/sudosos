@@ -66,9 +66,8 @@ export default class DepositSeeder extends WithManager {
   }
 
   /**
-   * Create mock stripe deposits objects. Note that the stripe IDs are fake, so you cannot use
-   * these entries to make actual API calls to Stripe.
-   * @param users
+   * Creates mock Stripe deposit objects. The Stripe IDs are fake, so these entries
+   * cannot be used to make actual API calls to Stripe.
    */
   public async seed(users: User[]): Promise<{
     stripeDeposits: StripeDeposit[],
@@ -82,13 +81,11 @@ export default class DepositSeeder extends WithManager {
     for (let i = 0; i < users.length * totalNrOfStatuses + 1; i += 1) {
       const to = users[Math.floor(i / 4)];
       const amount = DineroTransformer.Instance.from(3900);
-      // eslint-disable-next-line no-await-in-loop
       const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
         stripeId: `FakeStripeIDDoNotUsePleaseThankYou_${i + 1}`,
         amount,
         paymentIntentStatuses: [],
       });
-      // eslint-disable-next-line no-await-in-loop
       const newDeposit = await StripeDeposit.save({
         stripePaymentIntent,
         to,
@@ -128,7 +125,6 @@ export default class DepositSeeder extends WithManager {
         statePromises.push(promise);
       });
 
-      // eslint-disable-next-line no-await-in-loop
       await Promise.all(statePromises);
       stripeDeposits.push(newDeposit);
     }

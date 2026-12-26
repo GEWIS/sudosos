@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the test-controller.
- *
  * @module internal/controllers
  */
 
@@ -30,18 +28,12 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import Notifier, { HelloWorldOptions } from '../notifications';
+import { InternalServerErrorResponse, sendError } from './response/error-response';
 import { NotificationTypes } from '../notifications/notification-types';
 
 export default class TestController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('TestController');
 
-  /**
-   * Creates a new test controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -52,7 +44,7 @@ export default class TestController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
-      '/helloworld': {
+      '/hello-world': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.helloWorld.bind(this),
@@ -62,13 +54,13 @@ export default class TestController extends BaseController {
   }
 
   /**
-   * POST /test/helloworld
+   * POST /test/hello-world
    * @summary Get a beautiful Hello World email to your inbox
    * @operationId helloworld
-   * @tags test- Operations of the test controller
+   * @tags test - Operations of the test controller
    * @security JWT
    * @return 204 - Success
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async helloWorld(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('test.hello_world');
@@ -81,7 +73,7 @@ export default class TestController extends BaseController {
       });
       res.status(204).send();
     } catch (e) {
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

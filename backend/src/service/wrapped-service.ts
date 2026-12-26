@@ -17,9 +17,9 @@
  *
  *  @license
  */
-import { EntityManager, EntityTarget, In, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { And, EntityManager, EntityTarget, In, Not, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import WrappedResponse from '../controller/response/wrapped-response';
-import WithManager from '../database/with-manager';
+import WithManager, { runInSerialTransaction } from '../database/with-manager';
 import Wrapped, { WrappedProduct } from '../entity/wrapped';
 import User, { UserType } from '../entity/user/user';
 import Transaction from '../entity/transactions/transaction';
@@ -39,15 +39,16 @@ import UserFineGroup from '../entity/fine/userFineGroup';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Config from '../config';
 import { utcToDate } from '../helpers/timestamps';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
+import UserService from './user-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface UpdateWrappedParameters {
   ids?: number[],
   year?: number,
 }
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const INSERT_CHUNK_SIZE = 250;
 const TOP_PRODUCT_COUNT = 5;
 
@@ -66,6 +67,14 @@ interface Period {
   start: Date;
   end: Date;
   days: number;
+}
+
+interface Purchase {
+  userId: number;
+  createdAt: Date;
+  selfService: boolean;
+  items: number;
+  total: number;
 }
 
 interface ProductPurchase {
@@ -97,27 +106,25 @@ interface Statistics {
   categories: Map<number, number>;
 }
 
+interface ComputedWrapped {
+  rows: Wrapped[];
+  organMembers: WrappedOrganMember[];
+}
+
 interface CountAndTotal {
   count: number;
   total: number;
 }
 
-interface Seller {
-  sellerId: number;
-  transactionCount: number;
-  turnover: number;
-  customerCount: number;
-}
-
 /**
- * Raw sales of one seller at the points of sale of one organ.
+ * Sales of one seller at the points of sale of one organ.
  */
-interface SellerSales {
+interface Seller {
   organId: number;
   sellerId: number;
-  transactionCount: string;
-  customerCount: string;
-  turnover: string;
+  transactionCount: number;
+  customerCount: number;
+  turnover: number;
 }
 
 const isEligible = (alias: string) => `${alias}.deleted = 0 AND ${alias}.active = 1 AND ${alias}.extensiveDataProcessing = 1`;
@@ -138,25 +145,50 @@ export default class WrappedService extends WithManager {
   /**
    * Get the Wrapped of a user for the given year, or their most recent one.
    */
-  public async getWrappedForUser(userId: number, year?: number): Promise<Wrapped | null> {
-    return this.manager.findOne(Wrapped, {
+  public async getWrappedForUser(userId: number, year?: number): Promise<Wrapped | undefined> {
+    const wrapped = await this.manager.findOne(Wrapped, {
       where: { userId, year },
       order: { year: 'DESC' },
       relations: { organs: { organ: true } },
     });
+    return wrapped ?? undefined;
   }
 
   /**
    * Get the current Wrapped of a user, computing it when it does not exist yet.
-   * Returns null for users that cannot have a Wrapped.
+   * Returns undefined for users that cannot have a Wrapped.
+   * @param userId - The user whose Wrapped to get.
+   * @param actor - The user requesting the Wrapped, recorded in the audit log.
    */
-  public async ensureWrappedForUser(userId: number): Promise<Wrapped | null> {
+  public async ensureWrappedForUser(userId: number, actor: User): Promise<Wrapped | undefined> {
     const year = WrappedService.currentYear();
     const existing = await this.getWrappedForUser(userId, year);
     if (existing) return existing;
 
-    await this.updateWrapped({ ids: [userId], year });
-    return this.getWrappedForUser(userId, year);
+    // Computing reads everyone's purchases, so refuse first.
+    if ((await this.getEligibleUserIds([userId])).length === 0) return undefined;
+
+    const { rows, organMembers } = await this.compute(WrappedService.getPeriod(year), [userId]);
+    if (rows.length === 0) return undefined;
+
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new WrappedService(manager);
+      // An exclusive lock, so the second of two simultaneous requests finds the row of the first.
+      const eligibleIds = await service.getEligibleUserIds([userId], 'pessimistic_write');
+      if (eligibleIds.length === 0) return undefined;
+      const madeMeanwhile = await service.getWrappedForUser(userId, year);
+      if (madeMeanwhile) return madeMeanwhile;
+
+      await WrappedService.insertRows(manager, Wrapped, rows);
+      await WrappedService.insertRows(manager, WrappedOrganMember, organMembers);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_COMPUTE_WRAPPED,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: { year },
+      });
+      return service.getWrappedForUser(userId, year);
+    });
   }
 
   /**
@@ -207,7 +239,7 @@ export default class WrappedService extends WithManager {
       syncedTo: data.syncedTo.toISOString(),
       organs: (data.organs ?? []).map((member) => ({
         organId: member.organId,
-        organ: parseUserToBaseResponse(member.organ, false),
+        organ: UserService.asBaseUserResponse(member.organ, false),
         ordinalTransactionCreated: member.ordinalTransactionCreated,
         ordinalTurnoverCreated: member.ordinalTurnoverCreated,
         transactionsCreated: member.transactionsCreated,
@@ -221,27 +253,54 @@ export default class WrappedService extends WithManager {
   /**
    * Recompute the Wrapped of all eligible users, or only of the users in `params.ids`.
    * Percentiles and seller rankings are always relative to all eligible users.
+   *
+   * Users can withdraw their consent while this computes, so it checks again who is eligible when
+   * it saves. Call it outside a transaction: inside one, MariaDB may refuse that check because a
+   * user changed since the transaction's first read.
    */
   public async updateWrapped(params: UpdateWrappedParameters = {}): Promise<void> {
     const ids = params.ids?.length ? params.ids : undefined;
     const period = WrappedService.getPeriod(params.year ?? WrappedService.currentYear());
-    const scope = { year: period.year, ...(ids && { userId: In(ids) }) };
+    const { rows, organMembers } = await this.compute(period, ids);
 
-    await this.manager.transaction(async (manager) => {
-      const service = new WrappedService(manager);
-      const rows = await service.computeWrapped(period, ids);
-      const organMembers = await service.computeOrganMembers(period, ids);
+    await runInSerialTransaction(this.manager, async (manager) => {
+      // A shared lock blocks changes to the users, but not purchases that only refer to them.
+      const eligibleIds = new Set(await new WrappedService(manager).getEligibleUserIds(ids, 'pessimistic_read'));
+      const computedIds = new Set(rows.map((row) => row.userId));
+      // Users who became eligible after the computation may have requested their Wrapped already.
+      const newlyEligible = [...eligibleIds].filter((id) => !computedIds.has(id));
+      const scope = { year: period.year, userId: And(Not(In(newlyEligible)), ...(ids ? [In(ids)] : [])) };
 
       await manager.delete(WrappedOrganMember, scope);
       await manager.delete(Wrapped, scope);
-      await WrappedService.insertRows(manager, Wrapped, rows);
-      await WrappedService.insertRows(manager, WrappedOrganMember, organMembers);
+      await WrappedService.insertRows(manager, Wrapped, rows.filter((row) => eligibleIds.has(row.userId)));
+      await WrappedService.insertRows(
+        manager, WrappedOrganMember, organMembers.filter((member) => eligibleIds.has(member.userId)),
+      );
     });
   }
 
-  private async computeWrapped(period: Period, ids?: number[]): Promise<Wrapped[]> {
+  /**
+   * Compute without saving. The transaction makes all queries see the same data and locks no users.
+   */
+  private compute(period: Period, ids?: number[]): Promise<ComputedWrapped> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new WrappedService(manager);
+      return {
+        rows: await service.computeWrapped(period, ids),
+        organMembers: await service.computeOrganMembers(period, ids),
+      };
+    });
+  }
+
+  /**
+   * Add up the purchases of each of the given users.
+   */
+  private static collectStatistics(
+    period: Period, userIds: number[], purchases: Purchase[], productPurchases: ProductPurchase[],
+  ): Map<number, Statistics> {
     const statistics = new Map<number, Statistics>();
-    for (const userId of await this.getEligibleUserIds(ids)) {
+    for (const userId of userIds) {
       statistics.set(userId, {
         transactionCount: 0,
         totalSpent: 0,
@@ -257,7 +316,7 @@ export default class WrappedService extends WithManager {
       });
     }
 
-    for (const purchase of await this.getPurchases(period, ids)) {
+    for (const purchase of purchases) {
       const stats = statistics.get(purchase.userId);
       const { createdAt, items, total } = purchase;
       stats.transactionCount += 1;
@@ -273,7 +332,6 @@ export default class WrappedService extends WithManager {
       }
     }
 
-    const productPurchases = await this.getProductPurchases(period, ids);
     for (const purchase of productPurchases) {
       const stats = statistics.get(purchase.userId);
       const product = stats.products.get(purchase.productId) ?? { count: 0, total: 0 };
@@ -285,6 +343,15 @@ export default class WrappedService extends WithManager {
       stats.itemCount += purchase.count;
       stats.alcoholicItemCount += purchase.alcoholicCount;
     }
+
+    return statistics;
+  }
+
+  private async computeWrapped(period: Period, ids?: number[]): Promise<Wrapped[]> {
+    const userIds = await this.getEligibleUserIds(ids);
+    const purchases = await this.getPurchases(period, ids);
+    const productPurchases = await this.getProductPurchases(period, ids);
+    const statistics = WrappedService.collectStatistics(period, userIds, purchases, productPurchases);
 
     const totals = ids
       ? await this.getTotals(period)
@@ -305,8 +372,11 @@ export default class WrappedService extends WithManager {
     const fines = await this.getFines(period, ids);
 
     const syncedTo = new Date();
+    const none: CountAndTotal = { count: 0, total: 0 };
     return [...statistics].map(([userId, stats]) => {
       const transactionMaxAmount = Math.max(...stats.heatmap);
+      const topUp = topUps.get(userId) ?? none;
+      const fine = fines.get(userId) ?? none;
       return Object.assign(new Wrapped(), {
         userId,
         year: period.year,
@@ -334,10 +404,10 @@ export default class WrappedService extends WithManager {
         biggestRoundItems: stats.biggestRound?.items ?? 0,
         biggestRoundSpent: toDinero(stats.biggestRound?.total ?? 0),
         biggestRoundDate: stats.biggestRound?.date ?? null,
-        topUpCount: topUps.get(userId)?.count ?? 0,
-        topUpTotal: toDinero(topUps.get(userId)?.total ?? 0),
-        fineCount: fines.get(userId)?.count ?? 0,
-        fineTotal: toDinero(fines.get(userId)?.total ?? 0),
+        topUpCount: topUp.count,
+        topUpTotal: toDinero(topUp.total),
+        fineCount: fine.count,
+        fineTotal: toDinero(fine.total),
         syncedFrom: period.start,
         syncedTo,
       });
@@ -388,11 +458,12 @@ export default class WrappedService extends WithManager {
   }
 
   /**
-   * Zero-based day of the Wrapped year a moment belongs to.
+   * Zero-based day of the Wrapped year a moment belongs to. Decided by local clock time, because a
+   * day on which the clock changes does not have 24 hours.
    */
   private static dayOf(date: Date, period: Period): number {
-    const day = new Date(date.getTime() - DAY_START_HOUR * HOUR_MS);
-    return (Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) - Date.UTC(period.year, 0, 1)) / DAY_MS;
+    const day = date.getHours() < DAY_START_HOUR ? date.getDate() - 1 : date.getDate();
+    return (Date.UTC(date.getFullYear(), date.getMonth(), day) - Date.UTC(period.year, 0, 1)) / DAY_MS;
   }
 
   /**
@@ -410,11 +481,21 @@ export default class WrappedService extends WithManager {
     )));
   }
 
-  private async getEligibleUserIds(ids?: number[]): Promise<number[]> {
+  /**
+   * The eligible users, in ascending id order.
+   * @param ids - Only return users with one of these ids.
+   * @param lock - Lock the users for the rest of the open transaction, in the same order as
+   * `lockRows`. Lock before any other read in that transaction, for the reason given there.
+   */
+  private async getEligibleUserIds(
+    ids?: number[], lock?: 'pessimistic_read' | 'pessimistic_write',
+  ): Promise<number[]> {
     const query = this.manager.createQueryBuilder(User, 'user')
       .select('user.id', 'id')
-      .where(isEligible('user'));
+      .where(isEligible('user'))
+      .orderBy('user.id', 'ASC');
     if (ids) query.andWhere('user.id IN (:...ids)', { ids });
+    if (lock && !Config.get().database.isSqlite) query.setLock(lock);
 
     return (await query.getRawMany<{ id: number }>()).map((user) => user.id);
   }
@@ -434,7 +515,7 @@ export default class WrappedService extends WithManager {
     return query;
   }
 
-  private async getPurchases(period: Period, userIds?: number[]) {
+  private async getPurchases(period: Period, userIds?: number[]): Promise<Purchase[]> {
     const purchases = await this.purchaseRows(period, userIds)
       .innerJoin(
         PointOfSaleRevision, 'posr',
@@ -515,7 +596,9 @@ export default class WrappedService extends WithManager {
   }
 
   private async getCategoryNames(): Promise<Map<number, string>> {
+    // withDeleted: purchases from before a category was deleted still need its name.
     const categories = await this.manager.createQueryBuilder(ProductCategory, 'category')
+      .withDeleted()
       .select('category.id', 'id')
       .addSelect('category.name', 'name')
       .getRawMany<{ id: number, name: string }>();
@@ -561,12 +644,12 @@ export default class WrappedService extends WithManager {
   }
 
   /**
-   * Rank everyone who rang up transactions for others at the cashier points of sale of an organ, those without
+   * Everyone who rang up transactions for others at the cashier points of sale of an organ, those without
    * authentication. Self-service points of sale and one's own purchases do not count as helping the organ.
    * Memberships play no part, so members who left during the year keep what they contributed.
    */
-  private async computeOrganMembers(period: Period, ids?: number[]): Promise<WrappedOrganMember[]> {
-    const sales = await this.manager.createQueryBuilder(Transaction, 't')
+  private async getSellers(period: Period): Promise<Seller[]> {
+    const sellers = await this.manager.createQueryBuilder(Transaction, 't')
       .select('pos.ownerId', 'organId')
       .addSelect('t.createdById', 'sellerId')
       .addSelect('COUNT(DISTINCT t.id)', 'transactionCount')
@@ -589,38 +672,60 @@ export default class WrappedService extends WithManager {
       .andWhere('t.fromId <> t.createdById')
       .groupBy('pos.ownerId')
       .addGroupBy('t.createdById')
-      .getRawMany<SellerSales>();
+      .getRawMany<{
+      organId: number, sellerId: number, transactionCount: string, customerCount: string, turnover: string,
+    }>();
 
+    return sellers.map((seller) => ({
+      organId: seller.organId,
+      sellerId: seller.sellerId,
+      transactionCount: Number(seller.transactionCount),
+      customerCount: Number(seller.customerCount),
+      turnover: Number(seller.turnover),
+    }));
+  }
+
+  /**
+   * The number of strictly higher values for each distinct value, so equal values share a zero-based rank.
+   */
+  private static computeRanks(values: number[]): Map<number, number> {
+    const ranks = new Map<number, number>();
+    values.toSorted((a, b) => b - a).forEach((value, index) => {
+      if (!ranks.has(value)) ranks.set(value, index);
+    });
+    return ranks;
+  }
+
+  /**
+   * Rank the sellers of each organ, by transactions and by turnover. The rank is the number of sellers with a
+   * strictly higher value, so equal sellers share a rank and the next one skips places: 0, 0, 2.
+   */
+  private async computeOrganMembers(period: Period, ids?: number[]): Promise<WrappedOrganMember[]> {
     const sellersByOrgan = new Map<number, Seller[]>();
-    for (const sale of sales) {
-      const sellers = sellersByOrgan.get(sale.organId) ?? [];
-      sellers.push({
-        sellerId: sale.sellerId,
-        transactionCount: Number(sale.transactionCount),
-        turnover: Number(sale.turnover),
-        customerCount: Number(sale.customerCount),
-      });
-      sellersByOrgan.set(sale.organId, sellers);
+    for (const seller of await this.getSellers(period)) {
+      const sellers = sellersByOrgan.get(seller.organId) ?? [];
+      sellers.push(seller);
+      sellersByOrgan.set(seller.organId, sellers);
     }
 
-    const ordinal = (sellers: Seller[], seller: Seller, key: 'transactionCount' | 'turnover') => sellers
-      .filter((other) => other[key] > seller[key] || (other[key] === seller[key] && other.sellerId < seller.sellerId))
-      .length;
-    const requested = ids && new Set(ids);
+    return [...sellersByOrgan].flatMap(([organId, sellers]) => {
+      const transactionRanks = WrappedService.computeRanks(sellers.map((seller) => seller.transactionCount));
+      const turnoverRanks = WrappedService.computeRanks(sellers.map((seller) => seller.turnover));
 
-    return [...sellersByOrgan].flatMap(([organId, sellers]) => sellers
-      .filter((seller) => !requested || requested.has(seller.sellerId))
-      .map((seller) => Object.assign(new WrappedOrganMember(), {
-        userId: seller.sellerId,
-        year: period.year,
-        organId,
-        ordinalTransactionCreated: ordinal(sellers, seller, 'transactionCount'),
-        ordinalTurnoverCreated: ordinal(sellers, seller, 'turnover'),
-        transactionsCreated: seller.transactionCount,
-        turnoverCreated: toDinero(seller.turnover),
-        customersServed: seller.customerCount,
-        sellerCount: sellers.length,
-      })));
+      return sellers
+        .filter((seller) => !ids || ids.includes(seller.sellerId))
+        .map((seller) => Object.assign(new WrappedOrganMember(), {
+          userId: seller.sellerId,
+          year: period.year,
+          organId,
+          ordinalTransactionCreated: transactionRanks.get(seller.transactionCount),
+          ordinalTurnoverCreated: turnoverRanks.get(seller.turnover),
+          transactionsCreated: seller.transactionCount,
+          turnoverCreated: toDinero(seller.turnover),
+          customersServed: seller.customerCount,
+          sellerCount: sellers.length,
+        }));
+    });
   }
 
   private static async insertRows<T extends ObjectLiteral>(manager: EntityManager, entity: EntityTarget<T>, rows: T[]) {

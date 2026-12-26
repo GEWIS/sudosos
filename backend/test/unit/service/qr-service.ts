@@ -69,7 +69,7 @@ describe('QRService', (): void => {
 
       const result = await new QRService().get(validQr.sessionId);
 
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.sessionId).to.equal(validQr.sessionId);
       expect(result.status).to.equal(QRAuthenticatorStatus.PENDING);
       expect(result.user).to.be.null;
@@ -86,15 +86,15 @@ describe('QRService', (): void => {
 
       const result = await new QRService().get(confirmedQr.sessionId);
 
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.status).to.equal(QRAuthenticatorStatus.CONFIRMED);
       expect(result.user).to.not.be.null;
       expect(result.confirmedAt).to.not.be.null;
     });
 
-    it('should return null for non-existent session ID', async () => {
+    it('should return undefined for non-existent session ID', async () => {
       const result = await new QRService().get('non-existent-session-id');
-      expect(result).to.be.null;
+      expect(result).to.be.undefined;
     });
 
     it('should return EXPIRED status for expired pending QR authenticators', async () => {
@@ -104,13 +104,13 @@ describe('QRService', (): void => {
       await QRAuthenticator.save(expiredQr);
 
       const result = await new QRService().get(expiredQr.sessionId);
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.status).to.equal(QRAuthenticatorStatus.EXPIRED);
     });
   });
 
   describe('get with a deleted point of sale', () => {
-    it('should return null for a session whose point of sale was deleted', async () => {
+    it('should return undefined for a session whose point of sale was deleted', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.deletedAt);
       expect(pointOfSale).to.not.be.undefined;
       const qr = new QRAuthenticator();
@@ -118,7 +118,7 @@ describe('QRService', (): void => {
       await QRAuthenticator.save(qr);
 
       const result = await new QRService().get(qr.sessionId);
-      expect(result).to.be.null;
+      expect(result).to.be.undefined;
     });
   });
 
@@ -127,13 +127,13 @@ describe('QRService', (): void => {
       const pointOfSale = await PointOfSale.findOne({ where: { id: ctx.pointsOfSale[0].id }, relations: { user: true } });
 
       const result = await new QRService().getPointOfSaleOfUser(pointOfSale.user.id);
-      expect(result).to.not.be.null;
+      expect(result).to.not.be.undefined;
       expect(result.id).to.equal(pointOfSale.id);
     });
 
-    it('should return null for a user that is not a point of sale', async () => {
+    it('should return undefined for a user that is not a point of sale', async () => {
       const result = await new QRService().getPointOfSaleOfUser(ctx.users[0].id);
-      expect(result).to.be.null;
+      expect(result).to.be.undefined;
     });
   });
 
@@ -261,6 +261,62 @@ describe('QRService', (): void => {
 
       const updatedQr = await new QRService().get(confirmedQr.sessionId);
       expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CONFIRMED);
+    });
+  });
+
+  describe('cancelOpenSessions', () => {
+    it('should cancel the sessions of the point of sale that can still give a token, and no others', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const otherPointOfSale = ctx.pointsOfSale.find((p) => p.id !== pointOfSale.id && !p.deletedAt);
+
+      const pending = await newPendingSession(pointOfSale);
+      const confirmed = await newPendingSession(pointOfSale);
+      await new QRService().confirm(confirmed, ctx.users[0]);
+      const claimedLongAgo = await newPendingSession(pointOfSale);
+      await new QRService().confirm(claimedLongAgo, ctx.users[0]);
+      await QRAuthenticator.update({ sessionId: claimedLongAgo.sessionId }, { confirmedAt: new Date(Date.now() - 61 * 1000) });
+      const expired = await newPendingSession(pointOfSale);
+      await QRAuthenticator.update({ sessionId: expired.sessionId }, { expiresAt: new Date(Date.now() - 1000) });
+      const otherPending = await newPendingSession(otherPointOfSale);
+
+      try {
+        await new QRService().cancelOpenSessions(pointOfSale.id);
+
+        const [pendingDb, confirmedDb, claimedDb, expiredDb, otherDb] = await Promise.all([
+          QRAuthenticator.findOne({ where: { sessionId: pending.sessionId } }),
+          QRAuthenticator.findOne({ where: { sessionId: confirmed.sessionId } }),
+          QRAuthenticator.findOne({ where: { sessionId: claimedLongAgo.sessionId } }),
+          QRAuthenticator.findOne({ where: { sessionId: expired.sessionId } }),
+          QRAuthenticator.findOne({ where: { sessionId: otherPending.sessionId } }),
+        ]);
+        expect(pendingDb.status).to.equal(QRAuthenticatorStatus.CANCELLED);
+        expect(confirmedDb.cancelled).to.be.true;
+        expect(claimedDb.cancelled).to.be.false;
+        expect(expiredDb.status).to.equal(QRAuthenticatorStatus.EXPIRED);
+        expect(otherDb.status).to.equal(QRAuthenticatorStatus.PENDING);
+      } finally {
+        for (const session of [pending, confirmed, claimedLongAgo, expired, otherPending]) {
+          await QRAuthenticator.delete({ sessionId: session.sessionId });
+        }
+      }
+    });
+
+    it('should prevent confirming a session loaded before the cancellation', async () => {
+      const pointOfSale = ctx.pointsOfSale[0];
+      const qr = await newPendingSession(pointOfSale);
+      const stale = await new QRService().get(qr.sessionId);
+
+      try {
+        await new QRService().cancelOpenSessions(pointOfSale.id);
+
+        const confirmed = await new QRService().confirm(stale, ctx.users[0]);
+        expect(confirmed).to.be.false;
+        const updatedQr = await QRAuthenticator.findOne({ where: { sessionId: qr.sessionId } });
+        expect(updatedQr.status).to.equal(QRAuthenticatorStatus.CANCELLED);
+        expect(updatedQr.user).to.be.null;
+      } finally {
+        await QRAuthenticator.delete({ sessionId: qr.sessionId });
+      }
     });
   });
 });

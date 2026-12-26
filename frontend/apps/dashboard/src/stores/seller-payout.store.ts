@@ -71,27 +71,17 @@ export const useSellerPayoutStore = defineStore('seller-payout', {
       });
     },
     async deletePayout(id: number): Promise<boolean> {
-      return await ApiService.sellerPayouts.deleteSellerPayout({ id }).then(() => {
-        delete this.payouts[id];
+      await ApiService.sellerPayouts.deleteSellerPayout({ id });
+      // The payout is kept as reversed.
+      await this.fetchPayout(id);
+      return true;
+    },
+    async reconcilePayout(id: number): Promise<boolean> {
+      // The server calculates the new amount from the sales in the period.
+      return await ApiService.sellerPayouts.updateSellerPayout({ id, updateSellerPayoutRequest: {} }).then((res) => {
+        this.payouts[id] = res.data;
         return true;
       });
-    },
-    async updatePayoutAmount(id: number, amount: number): Promise<boolean> {
-      return await ApiService.sellerPayouts
-        .updateSellerPayout({
-          id,
-          updateSellerPayoutRequest: {
-            amount: {
-              amount: Math.round(amount * 100),
-              currency: 'EUR',
-              precision: 2,
-            },
-          },
-        })
-        .then((res) => {
-          this.payouts[id] = res.data;
-          return true;
-        });
     },
   },
 });

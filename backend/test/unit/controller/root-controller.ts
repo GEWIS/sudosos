@@ -18,8 +18,8 @@
  *  @license
  */
 
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import RootController from '../../../src/controller/root-controller';
 import { BannerResponse } from '../../../src/controller/response/banner-response';
@@ -34,8 +34,10 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import BannerSeeder from '../../seed/banner-seeder';
 import TermsOfServiceService, { TermsOfService } from '../../../src/service/terms-of-service-service';
 import { TermsOfServiceResponse } from '../../../src/controller/response/terms-of-service-response';
-
-const { expect, request } = chai;
+import express from 'express';
+import Redis from 'ioredis';
+import { AppDataSource } from '../../../src/database/app-data-source';
+import HealthService, { READINESS_CHECK_TIMEOUT_MS } from '../../../src/service/health-service';
 
 describe('RootController', async (): Promise<void> => {
   let ctx: DefaultContext & {
@@ -52,7 +54,7 @@ describe('RootController', async (): Promise<void> => {
     const { banners } = await new BannerSeeder().seed([user, admin]);
 
     const controller = new RootController({ specification: ctx.specification, roleManager: ctx.roleManager });
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use('', controller.getRouter());
 
     ServerSettingsStore.deleteInstance();
@@ -65,16 +67,15 @@ describe('RootController', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
     ServerSettingsStore.deleteInstance();
   });
 
-  describe('GET /banners', () => {
+  describe('GET /public/banners', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/open/banners');
+        .get('/public/banners');
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
         'PaginatedBannerResponse',
@@ -85,11 +86,9 @@ describe('RootController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and all banners in the database if admin', async () => {
       const res = await request(ctx.app)
-        .get('/open/banners');
+        .get('/public/banners');
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(banners.length).to.equal(await Banner.count());
@@ -108,18 +107,24 @@ describe('RootController', async (): Promise<void> => {
       const take = 5;
       const skip = 3;
       const res = await request(ctx.app)
-        .get('/open/banners')
+        .get('/public/banners')
         .query({ take, skip });
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
       expect(pagination.skip).to.equal(skip);
       expect(pagination.count).to.equal(ctx.banners.length);
       expect(banners.length).to.be.at.most(take);
+    });
+    it('should return 400 INVALID_FILTER for invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/public/banners')
+        .query({ take: 'invalid' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
   });
 
@@ -137,24 +142,28 @@ describe('RootController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.body).to.deep.equal({ maintenanceMode: true });
 
-      // Cleanup
       await ServerSettingsStore.getInstance().setSetting('maintenanceMode', false);
     });
-    it('should return an HTTP 500 if database error', async () => {
-      const stub = sinon.stub(ServerSettingsStore.prototype, 'getSettingFromDatabase')
+    it('should return an HTTP 200 without querying the database', async () => {
+      const instanceStub = sinon.stub(ServerSettingsStore.prototype, 'getSettingFromDatabase')
+        .throws(new Error('Mock database error'));
+      const staticStub = sinon.stub(ServerSettingsStore, 'getSettingFromDatabase')
         .throws(new Error('Mock database error'));
 
       const res = await request(ctx.app)
         .get('/ping');
 
-      expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
-      stub.restore();
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ maintenanceMode: false });
+      expect(instanceStub).to.not.be.called;
+      expect(staticStub).to.not.be.called;
+      instanceStub.restore();
+      staticStub.restore();
     });
     it('should return an HTTP 500 if something is wrong', async function () {
-      // This is how to stub live routes...
+      // Stubs the live /ping route handler by replacing it on the nested router's stack.
       let stub;
-      ctx.app._router.stack.forEach((s: any) => {
+      ctx.app.router.stack.forEach((s: any) => {
         if (s.name === 'router') {
           stub = sinon.stub(s.handle.stack[0], 'handle').callsFake(async (req: any, res: any) => {
             const err = new Error('Internal server error.');
@@ -170,8 +179,66 @@ describe('RootController', async (): Promise<void> => {
 
       expect(res.status).to.equal(500);
       expect(res.body).to.equal('Internal server error.');
-      // @ts-ignore
+      // @ts-expect-error - TypeScript does not see the assignment inside the `forEach` callback
       stub.restore();
+    });
+  });
+
+  describe('GET /ready', () => {
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    const appWithRedis = (redis?: Redis) => {
+      const app = express();
+      app.use('', new RootController({ specification: ctx.specification, roleManager: ctx.roleManager }, redis).getRouter());
+      return app;
+    };
+
+    it('should return an HTTP 200 if the database is up and Redis is disabled', async () => {
+      const res = await request(ctx.app)
+        .get('/ready');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ ready: true, database: 'up', redis: 'disabled' });
+      expect(ctx.specification.validateModel('ReadinessResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return an HTTP 200 if the database and Redis are up', async () => {
+      const redis = { status: 'ready', ping: sinon.stub().resolves('PONG') } as unknown as Redis;
+
+      const res = await request(appWithRedis(redis))
+        .get('/ready');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ ready: true, database: 'up', redis: 'up' });
+    });
+    it('should return an HTTP 503 if the database is down', async () => {
+      sinon.stub(AppDataSource, 'query').rejects(new Error('Mock database error'));
+
+      const res = await request(ctx.app)
+        .get('/ready');
+      expect(res.status).to.equal(503);
+      expect(res.body).to.deep.equal({ ready: false, database: 'down', redis: 'disabled' });
+      expect(ctx.specification.validateModel('ReadinessResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return an HTTP 503 without pinging if the Redis connection is not ready', async () => {
+      const ping = sinon.stub().resolves('PONG');
+      const redis = { status: 'reconnecting', ping } as unknown as Redis;
+
+      const res = await request(appWithRedis(redis))
+        .get('/ready');
+      expect(res.status).to.equal(503);
+      expect(res.body).to.deep.equal({ ready: false, database: 'up', redis: 'down' });
+      expect(ping).to.not.be.called;
+    });
+    it('should report Redis as down if it does not answer in time', async () => {
+      // A real database round-trip on MariaDB can outlast the faked timeout, so keep the database check in-process.
+      sinon.stub(AppDataSource, 'query').resolves([]);
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const redis = { status: 'ready', ping: () => new Promise(() => undefined) } as unknown as Redis;
+
+      const pending = HealthService.getReadiness(redis);
+      await clock.tickAsync(READINESS_CHECK_TIMEOUT_MS);
+
+      expect(await pending).to.deep.equal({ ready: false, database: 'up', redis: 'down' });
     });
   });
 
@@ -221,6 +288,20 @@ describe('RootController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
     });
 
+    it('should remain accessible while maintenance mode is enabled', async () => {
+      const tosResponse: TermsOfService = { versionNumber: '1.0', date: new Date('2026-06-06'), content: '# TOS' };
+      tosStub = sinon.stub(TermsOfServiceService, 'getLatestTermsOfService').resolves(tosResponse);
+      const store = ServerSettingsStore.getInstance();
+      await store.setSetting('maintenanceMode', true);
+      try {
+        const res = await request(ctx.app)
+          .get('/terms-of-service/latest');
+        expect(res.status).to.equal(200);
+      } finally {
+        await store.setSetting('maintenanceMode', false);
+      }
+    });
+
     it('should return 500 when the service throws an error', async () => {
       tosStub = sinon.stub(TermsOfServiceService, 'getLatestTermsOfService')
         .rejects(new Error('No terms of service versions found'));
@@ -229,7 +310,10 @@ describe('RootController', async (): Promise<void> => {
         .get('/terms-of-service/latest');
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 });

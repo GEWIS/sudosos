@@ -24,22 +24,37 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import ServerSetting, { ISettings } from '../../../src/entity/server-setting';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import settingDefaults from '../../../src/server-settings/setting-defaults';
+import User, { UserType } from '../../../src/entity/user/user';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
 
 describe('ServerSettingsStore', () => {
   let ctx: {
     connection: DataSource,
+    actor: User,
   };
 
   beforeAll(async () => {
+    const connection = await database.initialize();
+    const actor = await User.save(Object.assign(new User(), {
+      firstName: 'Auditor',
+      lastName: 'User',
+      type: UserType.LOCAL_ADMIN,
+      active: true,
+      tosRequired: true,
+    } as User));
     ctx = {
-      connection: await database.initialize(),
+      connection,
+      actor,
     };
     ServerSettingsStore.deleteInstance();
   });
 
   afterEach(async () => {
     await ServerSetting.clear();
+    await AuditLogEntry.clear();
   });
 
   afterAll(async () => {
@@ -48,14 +63,12 @@ describe('ServerSettingsStore', () => {
 
   describe('#initialize', () => {
     it('should correctly initialize all settings with their defaults', async () => {
-      // Check precondition
       let dbSettings = await ServerSetting.find();
       expect(dbSettings).to.be.lengthOf(0);
 
       const store = new ServerSettingsStore();
       await store.initialize();
 
-      // Check precondition
       dbSettings = await ServerSetting.find();
       expect(dbSettings).to.be.lengthOf(Object.keys(settingDefaults).length);
       dbSettings.forEach((setting) => {
@@ -65,13 +78,11 @@ describe('ServerSettingsStore', () => {
       });
     });
     it('should not overwrite existing setting with default if it already exists', async () => {
-      // Check precondition
       let dbSettings = await ServerSetting.find();
       expect(dbSettings).to.be.lengthOf(0);
 
       const key: keyof ISettings = 'highVatGroupId';
       const value: ISettings[keyof ISettings] = 39;
-      // Sanity check
       expect(value).to.not.deep.equal(settingDefaults[key]);
 
       await ServerSetting.save({ key, value });
@@ -100,7 +111,6 @@ describe('ServerSettingsStore', () => {
     it('should return null if key does not exist', async () => {
       const key: keyof ISettings = 'highVatGroupId';
 
-      // Sanity check
       const record = await ServerSetting.findOne({ where: { key } });
       expect(record).to.be.null;
 
@@ -121,7 +131,6 @@ describe('ServerSettingsStore', () => {
     it('should throw if key does not exist', async () => {
       const store = await new ServerSettingsStore().initialize();
       const randomKey = '39Vooooo' as any as keyof ISettings;
-      // Sanity check
       expect(settingDefaults[randomKey]).to.be.undefined;
 
       expect(() => store.getSetting(randomKey)).to.throw(`Setting with key "${randomKey}" does not exist.`);
@@ -139,24 +148,20 @@ describe('ServerSettingsStore', () => {
       const key: keyof ISettings = 'highVatGroupId';
       const oldValue = store.getSetting(key);
       const newValue: ISettings['highVatGroupId'] = 1000;
-      // Check precondition
       expect(oldValue).to.equal(settingDefaults[key]);
       expect(oldValue).to.not.equal(newValue);
 
       // Change value of key in database, but not in store
       await ServerSetting.update({ key }, { value: newValue });
 
-      // #getSetting should return "old" value
       expect(store.getSetting(key)).to.equal(oldValue);
       // #getSettingFromDatabase should return new value, AND update the existing value in the store
       await expect(store.getSettingFromDatabase(key)).to.eventually.equal(newValue);
-      // #getSetting should return "new" value
       expect(store.getSetting(key)).to.equal(newValue);
     });
     it('should throw if key does not exist', async () => {
       const store = await new ServerSettingsStore().initialize();
       const randomKey = '39Vooooo' as any as keyof ISettings;
-      // Sanity check
       expect(settingDefaults[randomKey]).to.be.undefined;
 
       await expect(store.getSettingFromDatabase(randomKey)).to.eventually.be.rejectedWith(`Setting with key "${randomKey}" does not exist.`);
@@ -174,7 +179,6 @@ describe('ServerSettingsStore', () => {
 
       const key: keyof ISettings = 'highVatGroupId';
       let dbSetting = await ServerSetting.findOne({ where: { key } });
-      // Sanity check
       expect(dbSetting.value).to.deep.equal(settingDefaults[key]);
       const value: ISettings[keyof ISettings] = 39;
 
@@ -186,7 +190,6 @@ describe('ServerSettingsStore', () => {
     it('should throw if key does not exist', async () => {
       const store = await new ServerSettingsStore().initialize();
       const randomKey = '39Vooooo' as any as keyof ISettings;
-      // Sanity check
       expect(settingDefaults[randomKey]).to.be.undefined;
 
       await expect(store.setSetting(randomKey, 9)).to.eventually.be.rejectedWith(`Setting with key "${randomKey}" does not exist.`);
@@ -199,7 +202,99 @@ describe('ServerSettingsStore', () => {
 
       await expect(store.setSetting(key, value)).to.eventually.be.rejectedWith('ServerSettingsStore has not been initialized.');
     });
+    it('should not update the in-memory cache if saving fails', async () => {
+      const store = await new ServerSettingsStore().initialize();
+
+      const key: keyof ISettings = 'highVatGroupId';
+      const original = store.getSetting(key);
+      const value: ISettings[keyof ISettings] = 39;
+      expect(value).to.not.deep.equal(original);
+
+      const saveStub = sinon.stub(ServerSetting.getRepository(), 'save').rejects(new Error('Mock database error'));
+      try {
+        await expect(store.setSetting(key, value)).to.eventually.be.rejectedWith('Mock database error');
+        expect(store.getSetting(key)).to.deep.equal(original);
+        const dbSetting = await ServerSetting.findOne({ where: { key } });
+        expect(dbSetting.value).to.deep.equal(original);
+      } finally {
+        saveStub.restore();
+      }
+    });
   });
+  describe('#updateSetting', () => {
+    it('should record the change in the audit log', async () => {
+      const store = await new ServerSettingsStore().initialize();
+
+      const key: keyof ISettings = 'highVatGroupId';
+      const value: ISettings['highVatGroupId'] = 39;
+      await store.updateSetting(key, value, ctx.actor);
+
+      expect(store.getSetting(key)).to.equal(value);
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.SERVER_SETTING_UPDATE,
+          entityType: AuditEntityType.SERVER_SETTING,
+          entityId: key,
+        },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.actor.id);
+      expect(entries[0].changes).to.deep.equal({
+        highVatGroupId: { before: settingDefaults[key], after: value },
+      });
+    });
+
+    it('should not record an unchanged setting', async () => {
+      const store = await new ServerSettingsStore().initialize();
+      const key: keyof ISettings = 'highVatGroupId';
+
+      await store.updateSetting(key, settingDefaults[key], ctx.actor);
+
+      expect(await AuditLogEntry.count({
+        where: {
+          action: AuditAction.SERVER_SETTING_UPDATE,
+          entityType: AuditEntityType.SERVER_SETTING,
+          entityId: key,
+        },
+      })).to.equal(0);
+    });
+
+    it('should throw if key does not exist', async () => {
+      const store = await new ServerSettingsStore().initialize();
+      const randomKey = '39Vooooo' as unknown as keyof ISettings;
+
+      await expect(store.updateSetting(randomKey, 9, ctx.actor))
+        .to.eventually.be.rejectedWith(`Setting with key "${randomKey}" does not exist.`);
+    });
+
+    it('should throw if not initialized', async () => {
+      const store = new ServerSettingsStore();
+      const key: keyof ISettings = 'highVatGroupId';
+
+      await expect(store.updateSetting(key, 39, ctx.actor))
+        .to.eventually.be.rejectedWith('ServerSettingsStore has not been initialized.');
+    });
+
+    it('should not update the in-memory value if the audit entry cannot be written', async () => {
+      const store = await new ServerSettingsStore().initialize();
+      const key: keyof ISettings = 'highVatGroupId';
+      const original = store.getSetting(key);
+      const value: ISettings['highVatGroupId'] = 39;
+      expect(value).to.not.deep.equal(original);
+
+      const logStub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('Mock audit error'));
+      try {
+        await expect(store.updateSetting(key, value, ctx.actor))
+          .to.eventually.be.rejectedWith('Mock audit error');
+        expect(store.getSetting(key)).to.deep.equal(original);
+        const dbSetting = await ServerSetting.findOne({ where: { key } });
+        expect(dbSetting.value).to.deep.equal(original);
+      } finally {
+        logStub.restore();
+      }
+    });
+  });
+
   describe('#getInstance', () => {
     it('should return same instance', async () => {
       ServerSettingsStore.deleteInstance();

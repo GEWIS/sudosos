@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the request-context.
- *
  * @module internal/helpers
  */
 
@@ -40,9 +38,6 @@ export interface RequestContext {
    */
   requestId: string;
 
-  /**
-   * The HTTP method of the request.
-   */
   method: string;
 
   /**

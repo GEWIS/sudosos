@@ -54,7 +54,7 @@ export function load(app) {
 
     const escapedName = escapeRegex(name);
 
-    // Rewrite breadcrumb: `] / <name>` at end of a line -> `] / <spaced name>`.
+    // Rewrite breadcrumb: `) / <name>` at end of a line -> `) / <spaced name>`.
     const breadcrumbRegex = new RegExp(`(\\) / )${escapedName}(\\s|$)`, 'm');
     page.contents = page.contents.replace(
       breadcrumbRegex,

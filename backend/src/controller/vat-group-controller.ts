@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the vat-group-controller.
- *
  * @module catalogue/vat
  */
 
@@ -30,34 +28,31 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import VatGroupService, {
-  canSetVatGroupToDeleted,
-  parseGetVatCalculationValuesParams,
-  parseGetVatGroupsFilters,
-} from '../service/vat-group-service';
+import VatGroupService from '../service/vat-group-service';
+import { VatGroupNotDeletableError } from '../errors';
+import { parseGetVatGroupsFilters } from './request/filters/vat-group-filters';
+import { InternalServerErrorResponse, VatGroupErrorResponse, sendError } from './response/error-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from './request/vat-group-request';
 
+/** The name is checked as it is stored: trimmed, and in a varchar(255) column. */
 function verifyUpdateVatGroup(vr: UpdateVatGroupRequest): boolean {
-  return vr.name !== ''
-    && typeof vr.deleted === 'boolean';
+  if (typeof vr.name !== 'string') return false;
+  const { length } = vr.name.trim();
+  return length > 0 && length <= 255
+    && typeof vr.deleted === 'boolean'
+    && typeof vr.hidden === 'boolean';
 }
 
 function verifyVatGroup(vr: VatGroupRequest): boolean {
   return verifyUpdateVatGroup(vr)
     && typeof vr.percentage === 'number'
-    && vr.percentage >= 0;
+    && vr.percentage >= 0
+    && vr.percentage <= 100;
 }
 
-/**
- * Controller for managing all routes related to the `vat group` entity.
- */
 export default class VatGroupController extends BaseController {
   private logger: Logger = log4js.getLogger('VatGroupController');
 
-  /**
-   * Creates a new VAT Group controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -84,39 +79,35 @@ export default class VatGroupController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'VatGroup', ['*']),
           handler: this.getSingleVatGroup.bind(this),
         },
-        PATCH: {
+        PUT: {
+          body: { modelName: 'UpdateVatGroupRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'VatGroup', ['*']),
           handler: this.updateVatGroup.bind(this),
-        },
-      },
-      '/declaration': {
-        GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'VatGroup', ['*']),
-          handler: this.getVatDeclarationAmounts.bind(this),
         },
       },
     };
   }
 
   /**
-   * GET /vatgroups
+   * GET /vat-groups
    * @summary Get a list of all VAT groups
    * @operationId getAllVatGroups
-   * @tags vatGroups - Operations of the VAT groups controller
+   * @tags vatGroups - Operations of the VAT group controller
    * @security JWT
    * @param {integer} vatGroupId.query - ID of the VAT group
    * @param {string} name.query - Name of the VAT group
    * @param {number} percentage.query - VAT percentage
-   * @param {boolean} deleted.query - Whether the VAT groups should be hidden if zero
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {boolean} deleted.query - Filter on whether the VAT group is soft-deleted
+   * @param {boolean} hidden.query - Filter on whether the VAT group is hidden
+   * @param {integer} take.query - How many VAT groups the endpoint should return
+   * @param {integer} skip.query - How many VAT groups should be skipped (for pagination)
    * @return {PaginatedVatGroupResponse} 200 - A list of all VAT groups
+   * @return {VatGroupErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllVatGroups(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('vat_group.list');
 
-    // Parse the filters given in the query parameters. If there are any issues,
-    // the parse method will throw an exception. We will then return a 400 error.
     let filters;
     let take;
     let skip;
@@ -126,59 +117,59 @@ export default class VatGroupController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<VatGroupErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const [vatGroups, count] = await VatGroupService.getVatGroups(filters, { take, skip });
-      res.status(200).json(toResponse(vatGroups.map((v) => VatGroupService.toResponse(v)), count, { take, skip }));
+      const [vatGroups, count] = await new VatGroupService().getVatGroups(filters, { take, skip });
+      res.status(200).json(toResponse(vatGroups.map((v) => VatGroupService.asVatGroupResponse(v)), count, { take, skip }));
     } catch (e) {
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('vat_group.list.failed', e);
     }
   }
 
   /**
-   * GET /vatgroups/{id}
+   * GET /vat-groups/{id}
    * @summary Returns the requested VAT group
    * @operationId getSingleVatGroup
-   * @tags vatGroups - Operations of the VAT groups controller
+   * @tags vatGroups - Operations of the VAT group controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the VAT group which should be returned
    * @return {VatGroupResponse} 200 - The requested VAT group entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {VatGroupErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleVatGroup(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('vat_group.get', { id });
 
     try {
-      const [vatGroups] = await VatGroupService.getVatGroups({
+      const [vatGroups] = await new VatGroupService().getVatGroups({
         vatGroupId: Number.parseInt(id, 10),
       });
       if (vatGroups.length > 0) {
-        res.json(VatGroupService.toResponse(vatGroups[0]));
+        res.json(VatGroupService.asVatGroupResponse(vatGroups[0]));
       } else {
-        res.status(404).json('VAT group not found.');
+        sendError<VatGroupErrorResponse>(res, 404, 'VAT_GROUP_NOT_FOUND', 'VAT group not found.');
       }
     } catch (error) {
       this.logger.error('vat_group.get.failed', { id }, error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
   /**
-   * POST /vatgroups
+   * POST /vat-groups
    * @summary Create a new VAT group
    * @operationId createVatGroup
    * @tags vatGroups - Operations of the VAT group controller
    * @param {VatGroupRequest} request.body.required - The VAT group which should be created
    * @security JWT
-   * @return {VatGroupResponse} 200 - The created VAT group entity
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {VatGroupResponse} 201 - The created VAT group entity
+   * @return {ValidationResponse|VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`, `CANNOT_CREATE_DELETED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createVatGroup(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as VatGroupRequest;
@@ -186,36 +177,37 @@ export default class VatGroupController extends BaseController {
 
     const validBody = verifyVatGroup(body);
     if (!validBody) {
-      res.status(400).json('Invalid VAT group.');
+      sendError<VatGroupErrorResponse>(res, 400, 'INVALID_VAT_GROUP', 'Invalid VAT group.');
       return;
     }
 
     if (body.deleted) {
-      res.status(400).json('Don\'t already soft delete a new VAT group, that\'s stupid.');
+      sendError<VatGroupErrorResponse>(res, 400, 'CANNOT_CREATE_DELETED', 'Don\'t already soft delete a new VAT group, that\'s stupid.');
       return;
     }
 
     try {
-      const vatGroup = await VatGroupService.createVatGroup(body);
-      res.json(VatGroupService.toResponse(vatGroup));
+      const vatGroup = await new VatGroupService().createVatGroup({ ...body, name: body.name.trim() }, req.token.user);
+      res.status(201).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (e) {
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('vat_group.create.failed', e);
     }
   }
 
   /**
-   * PATCH /vatgroups/{id}
-   * @summary Create a new VAT group
+   * PUT /vat-groups/{id}
+   * @summary Update an existing VAT group
    * @operationId updateVatGroup
    * @tags vatGroups - Operations of the VAT group controller
    * @param {integer} id.path.required - The ID of the VAT group which should be updated
    * @param {UpdateVatGroupRequest} request.body.required - The VAT group information
    * @security JWT
-   * @return {VatGroupResponse} 200 - The created VAT group entity
-   * @return {string} 400 - Validation error
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {VatGroupResponse} 200 - The updated VAT group entity
+   * @return {ValidationResponse|VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
+   * @return {VatGroupErrorResponse} 404 - Not found error
+   * @return {VatGroupErrorResponse} 409 - The VAT group cannot be deleted: it is still used by one or more products (`VAT_GROUP_IN_USE`), or it is the high VAT group in the server settings (`VAT_GROUP_CONFIGURED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateVatGroup(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UpdateVatGroupRequest;
@@ -224,63 +216,24 @@ export default class VatGroupController extends BaseController {
 
     const validBody = verifyUpdateVatGroup(body);
     if (!validBody) {
-      res.status(400).json('Invalid VAT group.');
+      sendError<VatGroupErrorResponse>(res, 400, 'INVALID_VAT_GROUP', 'Invalid VAT group.');
       return;
     }
 
     try {
-      const [vatGroups] = await VatGroupService.getVatGroups({ vatGroupId: id });
-      if (vatGroups.length === 0) {
-        res.status(404).json('VAT group not found.');
+      const vatGroup = await new VatGroupService().updateVatGroup(id, { ...body, name: body.name.trim() }, req.token.user);
+      if (!vatGroup) {
+        sendError<VatGroupErrorResponse>(res, 404, 'VAT_GROUP_NOT_FOUND', 'VAT group not found.');
         return;
       }
-
-      if (body.deleted) {
-        const canDelete = await canSetVatGroupToDeleted(id);
-        if (!canDelete) {
-          res.status(400).json('Cannot set "deleted" to true, because the VAT group is still used by one or more products.');
-          return;
-        }
-      }
-
-      const vatGroup = await VatGroupService.updateVatGroup(id, body);
-      res.status(200).json(VatGroupService.toResponse(vatGroup));
+      res.status(200).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (error) {
+      if (error instanceof VatGroupNotDeletableError) {
+        sendError<VatGroupErrorResponse>(res, 409, error.code, error.message);
+        return;
+      }
       this.logger.error('vat_group.update.failed', { id }, error);
-      res.status(500).json('Internal server error.');
-    }
-  }
-
-  /**
-   * GET /vatgroups/declaration
-   * @summary Get the VAT collections needed for VAT declarations
-   * @operationId getVatDeclarationAmounts
-   * @tags vatGroups - Operations of the VAT groups controller
-   * @security JWT
-   * @param {number} year.query.required - Calendar year for VAT declarations
-   * @param {string} period.query.required - Period for VAT declarations
-   * @return {PaginatedVatGroupResponse} 200 - A list of all VAT groups with declarations
-   */
-  public async getVatDeclarationAmounts(req: RequestWithToken, res: Response): Promise<void> {
-    let params;
-    try {
-      params = parseGetVatCalculationValuesParams(req);
-    } catch (e) {
-      res.status(400).json(e.message);
-      return;
-    }
-
-    if (params.year === undefined || params.period === undefined) {
-      res.status(400).send('Missing year or period.');
-      return;
-    }
-
-    try {
-      const vatGroups = await VatGroupService.calculateVatDeclaration(params);
-      res.status(200).json(vatGroups);
-    } catch (e) {
-      res.status(500).send('Internal server error.');
-      this.logger.error('vat_group.get_declaration.failed', e);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

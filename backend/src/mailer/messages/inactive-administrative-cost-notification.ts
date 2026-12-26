@@ -22,17 +22,25 @@ import { Dinero } from 'dinero.js';
 import MailContentBuilder from './mail-content-builder';
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
 import { InactiveAdministrativeCostNotificationOptions } from '../../notifications/notification-options';
+import { financialContactHtml, financialContactText } from '../financial-contact';
 
 
 /**
- * This is the module page of the inactive-administrative-cost-notification.
- *
  * @module internal/mailer
  */
 
 const formatBalance = (b: Dinero) => {
   return `<span style="font-weight: bold;">${b.toFormat()}</span>`;
 };
+
+// An inactive account cannot buy or top up, so only a payout keeps its balance from being charged.
+const adviceDutch = ({ accountActive }: InactiveAdministrativeCostNotificationOptions, contact: string) => (accountActive
+  ? 'Doe dan binnen een jaar een transactie of waardeer je saldo op in SudoSOS.'
+  : `Je account is inactief, dus je kunt geen transacties meer doen en je saldo niet meer opwaarderen. Vraag binnen een jaar aan de penningmeester van de BAr Commissie${contact} om je saldo uit te betalen.`);
+
+const adviceEnglish = ({ accountActive }: InactiveAdministrativeCostNotificationOptions, contact: string) => (accountActive
+  ? 'Make a transaction or top up your balance in SudoSOS within the next year.'
+  : `Your account is inactive, so you can no longer make transactions or top up your balance. Within the next year, ask the Treasurer of the BAr Committee${contact} to pay out your balance.`);
 
 const inactiveAdministrativeCostNotificationDutch = new MailContentBuilder<InactiveAdministrativeCostNotificationOptions>({
   getHTML: (context) => `
@@ -42,7 +50,7 @@ const inactiveAdministrativeCostNotificationDutch = new MailContentBuilder<Inact
 
   <p>Er wordt dan ${formatBalance(context.administrativeCostValue)} aan administratiekosten van je SudoSOS-saldo afgeschreven. Je huidige saldo is ${formatBalance(context.currentUserBalance)}.</p>
 
-  <p>Wil je dit voorkomen? Doe dan binnen een jaar een transactie of waardeer je saldo op in SudoSOS.</p>
+  <p>Wil je dit voorkomen? ${adviceDutch(context, financialContactHtml('via'))}</p>
   `,
   getSubject: () => 'Aankondiging administratiekosten SudoSOS',
   getTitle: 'Aankondiging administratiekosten',
@@ -53,7 +61,7 @@ const inactiveAdministrativeCostNotificationDutch = new MailContentBuilder<Inact
 
   Er wordt dan ${context.administrativeCostValue.toFormat()} aan administratiekosten van je SudoSOS-saldo afgeschreven. Je huidige saldo is ${context.currentUserBalance.toFormat()}.
 
-  Wil je dit voorkomen? Doe dan binnen een jaar een transactie of waardeer je saldo op in SudoSOS.
+  Wil je dit voorkomen? ${adviceDutch(context, financialContactText('via'))}
   `,
 });
 
@@ -65,7 +73,7 @@ const inactiveAdministrativeCostNotificationEnglish = new MailContentBuilder<Ina
 
   <p>At that point, ${formatBalance(context.administrativeCostValue)} in administrative costs will be deducted from your SudoSOS balance. Your current balance is ${formatBalance(context.currentUserBalance)}.</p>
 
-  <p>Want to avoid this? Make a transaction or top up your balance in SudoSOS within the next year.</p>
+  <p>Want to avoid this? ${adviceEnglish(context, financialContactHtml('via'))}</p>
   `,
   getSubject: () => 'Upcoming administrative costs SudoSOS',
   getTitle: 'Upcoming administrative costs',
@@ -76,7 +84,7 @@ const inactiveAdministrativeCostNotificationEnglish = new MailContentBuilder<Ina
 
   At that point, ${context.administrativeCostValue.toFormat()} in administrative costs will be deducted from your SudoSOS balance. Your current balance is ${context.currentUserBalance.toFormat()}.
 
-  Want to avoid this? Make a transaction or top up your balance in SudoSOS within the next year.
+  Want to avoid this? ${adviceEnglish(context, financialContactText('via'))}
   `,
 });
 

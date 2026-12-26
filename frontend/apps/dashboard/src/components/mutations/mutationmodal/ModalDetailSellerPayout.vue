@@ -11,7 +11,7 @@
       </Column>
       <Column class="p-1" :header="t('common.amount')">
         <template #body="">
-          {{ formatPrice(sellerPayout.amount) }}
+          {{ formatPrice(sellerPayout.amountInclVat) }}
         </template>
       </Column>
     </DataTable>

@@ -20,7 +20,6 @@ const t = i18n.global.t;
 export enum USER_TYPES {
   MEMBER = 'MEMBER',
   ORGAN = 'ORGAN',
-  VOUCHER = 'VOUCHER',
   LOCAL_USER = 'LOCAL_USER',
   LOCAL_ADMIN = 'LOCAL_ADMIN',
   INVOICE = 'INVOICE',
@@ -41,6 +40,7 @@ export const userUpsertSchema = yup.object({
 });
 
 export const editPasswordSchema = yup.object({
+  currentPassword: yup.string().required(),
   password: yup.string().required(),
   passwordConfirm: yup
     .string()
@@ -72,10 +72,6 @@ export const updateInvoiceAddressingObject = yup.object({
   country: yup.string().required(),
 });
 
-export const updateInvoiceAmountObject = yup.object({
-  amount: yup.number().required().default(0),
-});
-
 export const editPinSchema = yup.object({
   pin: yup
     .string()
@@ -100,26 +96,10 @@ export const userTypes: Ref<Array<{ name: string; value: string }>> = ref([
   ...userTypesCreate.value,
   { name: 'MEMBER', value: USER_TYPES.MEMBER },
   { name: 'ORGAN', value: USER_TYPES.ORGAN },
-  { name: 'VOUCHER', value: USER_TYPES.VOUCHER },
   { name: 'INTEGRATION', value: USER_TYPES.INTEGRATION },
 ]);
 
 export const createPayoutSchema = yup.object({
-  amount: yup
-    .number()
-    .required()
-    .default(0)
-    .test('is-less-than-balance', function (value) {
-      const { balance } = this.parent;
-      if (value && balance != null && value > balance) {
-        return this.createError({
-          message: t('modules.financial.forms.payout.amountTooHigh', {
-            balance: formatPrice({ amount: balance * 100, currency: 'EUR', precision: 2 }),
-          }),
-        });
-      }
-      return true;
-    }),
   balance: yup
     .number()
     .required()
@@ -154,8 +134,8 @@ export const updatePointOfSaleObject = yup.object({
   name: yup.string().required(),
   useAuthentication: yup.boolean().required(),
   containers: yup.mixed<Array<number>>().required(),
-  id: yup.number().required(),
   cashierRoleIds: yup.mixed<Array<number>>(),
+  revision: yup.number().required(),
 });
 
 export const createPointOfSaleObject = yup.object({

@@ -19,14 +19,15 @@
  */
 
 /**
- * This is the module page of the write-off-service.
- *
  * @module write-offs
  */
 
+import type { Dinero } from 'dinero.js';
 import WriteOff from '../entity/transactions/write-off';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import TransferService from './transfer-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { ConflictError, HighVatGroupNotConfiguredError, WriteOffNotAllowedError } from '../errors';
 import {
   BaseWriteOffResponse,
   WriteOffResponse,
@@ -37,104 +38,81 @@ import {
   FindOptionsRelations,
   FindOptionsWhere,
 } from 'typeorm';
-import ContainerRevision from '../entity/container/container-revision';
 import { PaginationParameters } from '../helpers/pagination';
-import User from '../entity/user/user';
+import User, { WriteOffUserTypes } from '../entity/user/user';
 import BalanceService from './balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import UserService from './user-service';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
 import VatGroup from '../entity/vat-group';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import Transfer from '../entity/transactions/transfer';
 import { ISettings } from '../entity/server-setting';
 import WithManager from '../database/with-manager';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 export interface WriteOffFilterParameters {
-  /**
-   * Filter based on to user.
-   */
   toId?: number;
-  /**
-   * Filter based on write-off id.
-   */
   writeOffId?: number;
-  /**
-   * Filter based on the from date.
-   */
   fromDate?: Date;
-  /**
-   * Filter based on the till date.
-   */
   tillDate?: Date;
 }
 
-export function parseWriteOffFilterParameters(req: RequestWithToken): WriteOffFilterParameters {
-  return {
-    writeOffId: asNumber(req.query.writeOffId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
-}
 export default class WriteOffService extends WithManager {
-  /**
-   * Parses a write-off object to a BaseWriteOffResponse
-   * @param writeOff
-   */
   public static asBaseWriteOffResponse(writeOff: WriteOff): BaseWriteOffResponse {
     return {
       id: writeOff.id,
       createdAt: writeOff.createdAt.toISOString(),
       updatedAt: writeOff.updatedAt.toISOString(),
-      to: parseUserToBaseResponse(writeOff.to, false),
+      to: UserService.asBaseUserResponse(writeOff.to, false),
       amount: writeOff.amount.toObject(),
     };
   }
 
-  /**
-   * Parses a write-off object to a WriteOffResponse
-   * @param writeOff
-   */
   public static asWriteOffResponse(writeOff: WriteOff): WriteOffResponse {
     return {
       ...WriteOffService.asBaseWriteOffResponse(writeOff),
-      transfer: writeOff.transfer ? TransferService.asTransferResponse(writeOff.transfer) : undefined,
+      transfer: writeOff.transfer ? TransferService.asTransferResponse(writeOff.transfer) : null,
     };
   }
 
   /**
-   * Returns all write-offs with options.
-   * @param filters - The filtering parameters.
-   * @param pagination - The pagination options.
-   * @returns {Promise<[WriteOff[], number]>} - all write-offs and total count
+   * Returns the write-offs matching the filter and the total count of matches.
    */
-  public static async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
+  public async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
     const { take, skip } = pagination;
 
-    const options = this.getOptions(filters);
-    return WriteOff.findAndCount({ ...options, take, skip });
+    const options = WriteOffService.getOptions(filters);
+    return this.manager.findAndCount(WriteOff, { ...options, take, skip });
+  }
+
+  /**
+   * Returns a single write-off with its transfer and VAT group.
+   */
+  public async getSingleWriteOff(writeOffId: number): Promise<WriteOff | undefined> {
+    return this.manager.findOne(WriteOff, WriteOffService.getOptions({ writeOffId }));
   }
 
   private async getHighVATGroup(): Promise<VatGroup> {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
-    const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
+    const vatGroup = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
     if (vatGroup) return vatGroup;
-    else throw new Error('High vat group not found');
+    else throw new HighVatGroupNotConfiguredError();
   }
 
   /**
-   * Creates a write-off for the given user
-   * @param user - The user to create the write-off for
+   * Returns the debt of the given user as a positive amount.
+   * @throws ConflictError if the user's balance is not negative.
    */
-  private async createWriteOff(user: User): Promise<WriteOff> {
-    const balance = await new BalanceService(this.manager).getBalance(user.id);
-    if (balance.amount.amount > 0) {
-      throw new Error('User has balance, cannot create write off');
+  private async getDebt(userId: number): Promise<Dinero> {
+    const balance = await new BalanceService(this.manager).getBalance(userId);
+    if (balance.amount.amount >= 0) {
+      throw new ConflictError('User has balance, cannot create write off');
     }
+    return DineroTransformer.Instance.from(balance.amount.amount * -1);
+  }
 
-    const amount = DineroTransformer.Instance.from(balance.amount.amount * -1);
+  private async createWriteOff(user: User): Promise<WriteOff> {
+    const amount = await this.getDebt(user.id);
 
     const writeOff = Object.assign(new WriteOff(), {
       to: user,
@@ -160,22 +138,47 @@ export default class WriteOffService extends WithManager {
   }
 
   /**
-   * Creates a write-off for the given user and closes the account, in one database transaction.
+   * Creates a write-off for the given user, closes the account and removes its NFC
+   * authenticator, in one database transaction that locks the user, together with the audit
+   * entry for it.
+   * Open Stripe deposits and payment-link intents are resolved before starting the write
+   * transaction so Stripe network I/O does not hold a database lock and payable intents abort
+   * before creating a write-off.
    * If any step fails, nothing is saved.
    * @param user - The user to create the write-off for
+   * @param actor - The user creating the write-off, recorded in the audit log
+   * @throws WriteOffNotAllowedError if the user is the actor, or not of a type in {@link WriteOffUserTypes}.
+   * @throws ConflictError if the user's balance is not negative.
+   * @throws HighVatGroupNotConfiguredError if the high VAT group is not set or deleted.
+   * @throws OpenDepositsError if a deposit or payment-link intent to the user is processing or paid.
    */
-  public async createWriteOffAndCloseUser(user: User): Promise<WriteOff> {
-    return this.manager.transaction(async (manager) => {
+  public async createWriteOffAndCloseUser(user: User, actor: User): Promise<WriteOff> {
+    if (user.id === actor.id) {
+      throw new WriteOffNotAllowedError('CANNOT_WRITE_OFF_SELF', 'Cannot write off your own account.');
+    }
+    if (!WriteOffUserTypes.includes(user.type)) {
+      throw new WriteOffNotAllowedError('INVALID_USER_TYPE', `Cannot write off a user of type ${user.type}.`);
+    }
+    // Cancelling a deposit at Stripe cannot be undone, so first check what else can refuse the
+    // write-off. The transaction checks both again, with the user locked.
+    await this.getDebt(user.id);
+    await this.getHighVATGroup();
+
+    const resolvedIntentIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
+
+    return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await UserService.closeUser(user.id, true, manager);
+      await new UserService(manager).closeUser(user.id, actor, true, resolvedIntentIds);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.WRITE_OFF_CREATE,
+        entityType: AuditEntityType.WRITE_OFF,
+        entityId: writeOff.id,
+        changes: { toId: user.id, amount: writeOff.amount.toObject() },
+      });
       return writeOff;
     });
   }
 
-  /**
-   * Function that returns FindManyOptions based on the given parameters
-   * @param params
-   */
   public static getOptions(params: WriteOffFilterParameters): FindManyOptions<WriteOff> {
     const filterMapping: FilterMapping = {
       toId: 'to.id',
@@ -189,18 +192,18 @@ export default class WriteOffService extends WithManager {
       },
     };
 
-    let where: FindOptionsWhere<ContainerRevision> = {
+    const where: FindOptionsWhere<WriteOff> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
       createdAt: QueryFilter.createFilterWhereDate(params.fromDate, params.tillDate),
     };
 
     const options: FindManyOptions<WriteOff> = {
       where,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       relations,
     };
 
-    return { ...options, relations };
+    return options;
   }
 
 }

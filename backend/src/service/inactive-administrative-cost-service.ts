@@ -18,9 +18,12 @@
  *  @license
  */
 
-import WithManager from '../database/with-manager';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import AuditService from './audit-service';
+import { lockRows, runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import WithManager, { runInSerialTransaction } from '../database/with-manager';
 import UserService from './user-service';
-import { FindManyOptions, FindOptionsRelations, In } from 'typeorm';
+import { EntityManager, FindManyOptions, FindOptionsRelations, In } from 'typeorm';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { EligibleInactiveUsers } from '../entity/user/user';
@@ -30,19 +33,18 @@ import {
   CreateInactiveAdministrativeCostRequest,
   HandoutInactiveAdministrativeCostsRequest,
 } from '../controller/request/inactive-administrative-cost-request';
-import TransferRequest from '../controller/request/transfer-request';
 import dinero, { Dinero } from 'dinero.js';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
 import Transfer from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asNumber } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
+import { splitVat } from '../helpers/vat';
 import {
+  BaseInactiveAdministrativeCostResponse,
+  InactiveAdministrativeCostReportPreviewResponse,
+  InactiveAdministrativeCostReportResponse,
   InactiveAdministrativeCostResponse,
   UserToInactiveAdministrativeCostResponse,
 } from '../controller/response/inactive-administrative-cost-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import Notifier from '../notifications';
@@ -53,33 +55,46 @@ import {
 } from '../notifications/notification-options';
 import { InactiveAdministrativeCostReport } from '../entity/report/inactive-administrative-cost-report';
 import VatGroup from '../entity/vat-group';
+import {
+  ConflictError,
+  HighVatGroupNotConfiguredError,
+  InsufficientBalanceError,
+  InvalidInputError,
+  ReportedRecordError,
+} from '../errors';
+import { getConfiguredLogger } from '../helpers/logging';
+import { toMySQLString, utcToDate } from '../helpers/timestamps';
+import { runInTransactionWithLockedServerSetting } from '../helpers/lock-server-setting';
 
+// Years without activity before a user is warned.
 const ADMINISTRATIVE_COST_NOTIFY_YEARS = 2;
+// Years without activity before a user is charged.
 const ADMINISTRATIVE_COST_HANDOUT_YEARS = 3;
+// Years between the warning and the first charge, and between two charges.
+const ADMINISTRATIVE_COST_INTERVAL_YEARS = 1;
 
-export interface InactiveAdministrativeCostFilterParameters {
-  /**
-   * Filter based on user id
-   */
-  fromId?: number;
-
-  /**
-   * Filter based on inactive administrative cost id
-   */
-  inactiveAdministrativeCostId?: number;
-
-  /**
-   * Filter on notification or fine
-   */
-  notification?: boolean;
+export interface EligibleInactiveUser {
+  user: User;
+  balance: Dinero;
+  lastActivityAt: Date;
+  /** What a handout deducts from the balance, always more than zero. */
+  deduction: number;
 }
 
-export function parseInactiveAdministrativeCostFilterParameters(req: RequestWithToken): InactiveAdministrativeCostFilterParameters {
-  return {
-    fromId: asNumber(req.query.fromId),
-    inactiveAdministrativeCostId: asNumber(req.query.inactiveAdministrativeCostId),
-    notification: asBoolean(req.query.notification),
-  };
+export interface CreateInactiveAdministrativeCostReportParams {
+  fromDate: Date;
+  toDate: Date;
+  reference: string;
+}
+
+export interface UpdateInactiveAdministrativeCostReportParams {
+  reference: string;
+}
+
+export interface InactiveAdministrativeCostFilterParameters {
+  fromId?: number;
+
+  inactiveAdministrativeCostId?: number;
 }
 
 export default class InactiveAdministrativeCostService extends WithManager {
@@ -96,7 +111,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
     return years;
   }
 
-  private static getAdministrativeCostValue(): number {
+  /** The configured fee per user in cents, before it is capped to a balance. */
+  public static getAdministrativeCostValue(): number {
     return ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as ISettings['administrativeCostValue'];
   }
 
@@ -115,265 +131,440 @@ export default class InactiveAdministrativeCostService extends WithManager {
       : 0;
   }
 
-  private async lastTransferQuery(userId: number): Promise<Transfer | null> {
-    return Transfer.getRepository()
-      .createQueryBuilder('transfer')
-      .leftJoin(InactiveAdministrativeCost, 'inactiveAdministrativeCost', 'inactiveAdministrativeCost.transferId = transfer.id')
-      .where('inactiveAdministrativeCost.id IS NULL')
-      .andWhere('(transfer.fromId = :userId OR transfer.toId = :userId)', { userId })
-      .orderBy('transfer.createdAt', 'DESC')
-      .limit(1)
-      .getOne();
+  public static asBaseInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): BaseInactiveAdministrativeCostResponse {
+    return {
+      id: cost.id,
+      createdAt: cost.createdAt.toISOString(),
+      updatedAt: cost.updatedAt.toISOString(),
+      from: UserService.asBaseUserResponse(cost.from, false),
+      amount: cost.amount.toObject(),
+      reported: cost.reported,
+    };
   }
 
-  private async lastTransactionQuery(userId: number): Promise<Transaction | null> {
-    return Transaction.getRepository()
-      .createQueryBuilder('transaction')
-      .where('transaction.fromId = :userId', { userId })
-      .orderBy('transaction.createdAt', 'DESC')
-      .limit(1)
-      .getOne();
+  public static asInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): InactiveAdministrativeCostResponse {
+    return {
+      ...InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(cost),
+      transfer: TransferService.asTransferResponse(cost.transfer),
+    };
   }
 
-  public static toArrayResponse(inactiveAdministrativeCosts: InactiveAdministrativeCost[]): InactiveAdministrativeCostResponse[] {
-    return inactiveAdministrativeCosts.map(inactiveAdministrativeCost => inactiveAdministrativeCost.toResponse());
+  public static asUserToInactiveAdministrativeCostResponse(
+    eligible: EligibleInactiveUser,
+  ): UserToInactiveAdministrativeCostResponse {
+    return {
+      ...UserService.asBaseUserResponse(eligible.user, false),
+      balance: eligible.balance.toObject(),
+      lastActivityAt: eligible.lastActivityAt.toISOString(),
+      chargeAmount: dinero({ amount: eligible.deduction }).toObject(),
+    };
+  }
+
+  public static asInactiveAdministrativeCostReportPreviewResponse(
+    report: InactiveAdministrativeCostReport,
+  ): InactiveAdministrativeCostReportPreviewResponse {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      totalAmountInclVat: report.totalInclVat.toObject(),
+      totalAmountExclVat: report.totalExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+      count: report.count,
+    };
+  }
+
+  public static asInactiveAdministrativeCostReportResponse(
+    report: InactiveAdministrativeCostReport,
+  ): InactiveAdministrativeCostReportResponse {
+    return {
+      id: report.id,
+      createdAt: report.createdAt.toISOString(),
+      updatedAt: report.updatedAt.toISOString(),
+      version: report.version,
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      reference: report.reference,
+      createdBy: UserService.asBaseUserResponse(report.createdBy, false),
+      totalAmountInclVat: report.totalInclVat.toObject(),
+      totalAmountExclVat: report.totalExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+      count: report.count,
+      cancelledAt: report.cancelledAt?.toISOString() ?? null,
+    };
   }
 
   /**
-   * Years since the user's most recent transfer or transaction. Inactive administrative
-   * cost transfers do not count as activity. Returns null if the user has no activity.
-   * @param userId
+   * Whether the user should be warned about upcoming administrative costs: inactive for at
+   * least ADMINISTRATIVE_COST_NOTIFY_YEARS, and not warned since their last activity.
    */
-  private async yearsSinceLastActivity(userId: number): Promise<number | null> {
-    const [lastTransfer, lastTransaction] = await Promise.all([
-      this.lastTransferQuery(userId),
-      this.lastTransactionQuery(userId),
-    ]);
-
-    const activityYears = [lastTransfer, lastTransaction]
-      .filter((activity) => activity != null)
-      .map((activity) => InactiveAdministrativeCostService.yearDifference(activity.createdAt));
-
-    return activityYears.length > 0 ? Math.min(...activityYears) : null;
-  }
-
-  /**
-   * Whether the user should be notified of upcoming administrative costs: inactive for at
-   * least ADMINISTRATIVE_COST_NOTIFY_YEARS, but not yet long enough for a handout.
-   * @param userId
-   */
-  private async isEligibleForNotification(userId: number): Promise<boolean> {
-    const years = await this.yearsSinceLastActivity(userId);
-    return years != null && years >= ADMINISTRATIVE_COST_NOTIFY_YEARS && years < ADMINISTRATIVE_COST_HANDOUT_YEARS;
+  private static isEligibleForNotification(user: User, lastActivity: Date): boolean {
+    const warnedAt = user.inactiveNotificationSentAt;
+    return InactiveAdministrativeCostService.yearDifference(lastActivity) >= ADMINISTRATIVE_COST_NOTIFY_YEARS
+      && (!warnedAt || warnedAt <= lastActivity);
   }
 
   /**
    * Whether administrative costs should be handed out to the user: inactive for at least
-   * ADMINISTRATIVE_COST_HANDOUT_YEARS.
-   * @param userId
+   * ADMINISTRATIVE_COST_HANDOUT_YEARS, warned after the last activity at least
+   * ADMINISTRATIVE_COST_INTERVAL_YEARS ago, and not charged within that interval.
    */
-  private async isEligibleForHandout(userId: number): Promise<boolean> {
-    const years = await this.yearsSinceLastActivity(userId);
-    return years != null && years >= ADMINISTRATIVE_COST_HANDOUT_YEARS;
+  private static isEligibleForHandout(user: User, lastActivity: Date, lastCostAt: Date | null): boolean {
+    const { yearDifference } = InactiveAdministrativeCostService;
+
+    const warnedAt = user.inactiveNotificationSentAt;
+    if (!warnedAt || yearDifference(warnedAt) < ADMINISTRATIVE_COST_INTERVAL_YEARS) return false;
+
+    // Activity after the warning starts the cycle over, so that warning no longer counts.
+    if (warnedAt <= lastActivity) return false;
+    if (yearDifference(lastActivity) < ADMINISTRATIVE_COST_HANDOUT_YEARS) return false;
+
+    return !lastCostAt || yearDifference(lastCostAt) >= ADMINISTRATIVE_COST_INTERVAL_YEARS;
   }
 
   /**
-   * Checks which users are eligible for either a notification or a fine.
-   * @param params
+   * Last activity per user: the latest counted transfer or purchase. Inactive administrative
+   * cost transfers, reversed transfers and their reversals do not count as activity.
    */
-  public async checkInactiveUsers(params: InactiveAdministrativeCostFilterParameters)
-    : Promise<UserToInactiveAdministrativeCostResponse[]> {
-    const { notification } = params;
+  private async getLastActivityByUser(ids: number[]): Promise<Map<number, Date>> {
+    const lastActivity = new Map<number, Date>();
+    const addRows = (rows: { userId: number, createdAt: string | Date }[]) => {
+      for (const row of rows) {
+        const createdAt = utcToDate(row.createdAt);
+        const known = lastActivity.get(row.userId);
+        if (!known || createdAt > known) lastActivity.set(row.userId, createdAt);
+      }
+    };
 
-    const users = await User.find({
-      where: { type: In(EligibleInactiveUsers), deleted: false },
-    });
-    const eligibleUserIds: number[] = [];
+    // One query per side: a single join on `fromId OR toId` cannot use the index of either column.
+    for (const side of ['transfer.fromId', 'transfer.toId']) {
+      addRows(await this.manager.createQueryBuilder(Transfer, 'transfer')
+        .leftJoin(InactiveAdministrativeCost, 'cost', 'cost.transferId = transfer.id')
+        .leftJoin(Transfer, 'reversal', 'reversal.reversesId = transfer.id')
+        .select(side, 'userId')
+        .addSelect('MAX(transfer.createdAt)', 'createdAt')
+        .where(`${side} IN (:...ids)`, { ids })
+        .andWhere('cost.id IS NULL')
+        .andWhere('transfer.reversesId IS NULL')
+        .andWhere('reversal.id IS NULL')
+        .groupBy(side)
+        .getRawMany());
+    }
 
-    // First, collect all users eligible based on date criteria and notification status
+    addRows(await this.manager.createQueryBuilder(Transaction, 'transaction')
+      .select('transaction.fromId', 'userId')
+      .addSelect('MAX(transaction.createdAt)', 'createdAt')
+      .where('transaction.fromId IN (:...ids)', { ids })
+      .groupBy('transaction.fromId')
+      .getRawMany());
+    return lastActivity;
+  }
+
+  private async getLastCostByUser(ids: number[]): Promise<Map<number, Date>> {
+    const rows = await this.manager.createQueryBuilder(InactiveAdministrativeCost, 'cost')
+      .select('cost.fromId', 'userId')
+      .addSelect('MAX(cost.createdAt)', 'createdAt')
+      .where('cost.fromId IN (:...ids)', { ids })
+      .groupBy('cost.fromId')
+      .getRawMany<{ userId: number, createdAt: string | Date }>();
+    return new Map(rows.map((row) => [row.userId, utcToDate(row.createdAt)]));
+  }
+
+  /**
+   * The users that can be warned or charged right now: eligible by type, dates and earlier
+   * warnings and charges, with a balance to deduct from.
+   * @param notification - Whether to return the users to warn instead of the users to charge.
+   * @param ids - Only consider these users.
+   */
+  private async getEligibleUsers(notification: boolean, ids?: number[]): Promise<EligibleInactiveUser[]> {
+    if (ids?.length === 0) return [];
+    const users = await this.manager.find(User, UserService.getOptions({ id: ids, type: EligibleInactiveUsers }));
+    if (users.length === 0) return [];
+
+    const userIds = users.map((user) => user.id);
+    const lastActivityByUser = await this.getLastActivityByUser(userIds);
+    const lastCostByUser = notification ? new Map<number, Date>() : await this.getLastCostByUser(userIds);
+
+    const eligibleUsers: { user: User, lastActivityAt: Date }[] = [];
     for (const user of users) {
-      if (notification && user.inactiveNotificationSend) continue;
+      const lastActivityAt = lastActivityByUser.get(user.id);
+      if (!lastActivityAt) continue;
 
       const isEligible = notification
-        ? await this.isEligibleForNotification(user.id)
-        : await this.isEligibleForHandout(user.id);
-
-      if (isEligible) {
-        eligibleUserIds.push(user.id);
-      }
+        ? InactiveAdministrativeCostService.isEligibleForNotification(user, lastActivityAt)
+        : InactiveAdministrativeCostService.isEligibleForHandout(
+          user, lastActivityAt, lastCostByUser.get(user.id) ?? null,
+        );
+      if (isEligible) eligibleUsers.push({ user, lastActivityAt });
     }
+    if (eligibleUsers.length === 0) return [];
 
-    // Then, get balances for all eligible users in a single query
-    if (eligibleUserIds.length === 0) {
-      return [];
-    }
+    const [balances] = await new BalanceService(this.manager)
+      .getBalances({ ids: eligibleUsers.map(({ user }) => user.id) });
+    const balanceByUser = new Map(balances.map((b) => [b.id, dinero(b.amount)]));
 
-    const [balanceRecords] = await new BalanceService(this.manager).getBalances({ ids: eligibleUserIds });
-    const eligibleUsersWithPositiveBalance = balanceRecords
-      .filter(balance => balance.amount.amount > 0)
-      .map(balance => balance.id);
-
-    if (eligibleUsersWithPositiveBalance.length === 0) {
-      return [];
-    }
-
-    const mapped = await User.find(UserService.getOptions({ id: eligibleUsersWithPositiveBalance }));
-    return mapped.map(user => parseUserToBaseResponse(user, false));
+    return eligibleUsers
+      .map(({ user, lastActivityAt }) => {
+        const balance = balanceByUser.get(user.id)!;
+        return { user, balance, lastActivityAt, deduction: this.getDeductionAmount(balance) };
+      })
+      .filter(({ deduction }) => deduction > 0)
+      .sort((a, b) => a.user.id - b.user.id);
   }
 
   /**
-   * Hard deletes the given InactiveAdministrativeCost and its linked Transfer.
-   * @param inactiveAdministrativeCostId
+   * Checks which users are eligible for either a warning or a charge.
+   * @param params - `notification` is true for users to warn, otherwise users to charge
+   */
+  public async checkInactiveUsers(params: { notification?: boolean })
+  : Promise<EligibleInactiveUser[]> {
+    return this.getEligibleUsers(params.notification ?? false);
+  }
+
+  /**
+   * Hard deletes the given InactiveAdministrativeCost and its linked Transfer, and logs an
+   * audit entry for the deletion. The charged user is locked, so they cannot be deleted in
+   * the meantime.
+   * @param inactiveAdministrativeCostId - Database id of the cost
+   * @param actor - The user deleting the cost, recorded in the audit log
+   * @throws ConflictError when the charged user is deleted: the refund would credit a closed account.
    * @returns the deleted cost, or undefined when it did not exist.
    */
-  public async deleteInactiveAdministrativeCost(inactiveAdministrativeCostId: number): Promise<InactiveAdministrativeCost | undefined> {
-    // Find inactive administrative cost entity with transfer relation
-    const inactiveAdministrativeCost = await this.manager.findOne(InactiveAdministrativeCost, { ...InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }) });
-    if (!inactiveAdministrativeCost) return undefined;
+  public async deleteInactiveAdministrativeCost(
+    inactiveAdministrativeCostId: number, actor: User,
+  ): Promise<InactiveAdministrativeCost | undefined> {
+    const existing = await this.manager.findOne(InactiveAdministrativeCost, InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }));
+    if (!existing) return undefined;
 
-    // Store transfer reference before deletion
-    const transfer = inactiveAdministrativeCost.transfer;
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager) => (
+      runInTransactionWithLockedUsers(manager, [existing.fromId], async (lockedManager) => {
+        const cost = await lockedManager.findOne(
+          InactiveAdministrativeCost, InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }),
+        );
+        if (!cost) return undefined;
 
-    // Delete InactiveAdministrativeCost first to clear the reference from Transfer
-    await this.manager.delete(InactiveAdministrativeCost, inactiveAdministrativeCostId);
+        const { transfer } = cost;
+        const reports = await new InactiveAdministrativeCostService(lockedManager).getReportsCovering([transfer]);
+        if (InactiveAdministrativeCostService.isCoveredByReport(transfer, reports)) {
+          throw new ReportedRecordError('Inactive administrative cost is included in a stored report.');
+        }
+        if (cost.from.deleted) throw new ConflictError(`User ${cost.fromId} is deleted.`);
 
-    // Delete the linked Transfer
-    await this.manager.delete(Transfer, transfer.id);
+        // The cost goes first, because it references the transfer.
+        await lockedManager.delete(InactiveAdministrativeCost, cost.id);
+        await lockedManager.delete(Transfer, transfer.id);
+        await new TransferService(lockedManager).invalidateBalanceCaches(transfer);
 
-    // Invalidate balance caches for affected users
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
-    return inactiveAdministrativeCost;
+        await new AuditService(lockedManager).log(actor, {
+          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_DELETE,
+          entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
+          entityId: cost.id,
+          changes: { forId: cost.fromId, amount: cost.amount.toObject() },
+        });
+        return cost;
+      })
+    ));
   }
 
   /**
-   * Creates an InactiveAdministrativeCost from an InactiveAdministrativeCostRequest
+   * Creates an InactiveAdministrativeCost from an InactiveAdministrativeCostRequest,
+   * together with the audit entry for it. This charges one user by hand, so it does not
+   * check whether they are inactive or were warned. It locks the high VAT setting first, so
+   * a report created at the same time either includes the cost or ends before it.
    * @param inactiveAdministrativeCostRequest - The InactiveAdministrativeCost request to create
+   * @param actor - The user creating the cost, recorded in the audit log
+   * @throws InsufficientBalanceError when the user has no balance to deduct from.
    */
-  public async createInactiveAdministrativeCost(inactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest)
-    : Promise<InactiveAdministrativeCost> {
+  public async createInactiveAdministrativeCost(
+    inactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest, actor: User,
+  ): Promise<InactiveAdministrativeCost> {
     const { forId } = inactiveAdministrativeCostRequest;
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (settingManager) => (
+      runInTransactionWithLockedUsers(settingManager, [forId], async (manager) => {
+        const user = await manager.findOne(User, UserService.getOptions({ id: forId }));
+        if (!user) throw new Error(`User ${forId} does not exist.`);
+        const userBalanceResponse = await new BalanceService(manager).getBalance(user.id);
+        const service = new InactiveAdministrativeCostService(manager);
+        const deduction = service.getDeductionAmount(dinero(userBalanceResponse.amount));
+        if (deduction <= 0) throw new InsufficientBalanceError(forId);
 
-    // Calculate reduction amount
-    const user = await this.manager.findOne(User, { where: { id: forId } });
-    const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
-    const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
+        return service.charge(user, deduction, actor);
+      })
+    ));
+  }
 
-    const amount: DineroObjectRequest = {
-      amount: monetaryAmount,
-      currency: 'EUR',
-      precision: 2,
-    };
-
-    // Create transfer request and create the linked transfer
-    const transferRequest: TransferRequest = {
-      amount,
+  /**
+   * Deducts the amount (in cents) from the user's balance, and stores the cost and the audit entry for it.
+   */
+  private async charge(user: User, deduction: number, actor: User): Promise<InactiveAdministrativeCost> {
+    const amount = dinero({ amount: deduction });
+    const transfer = await new TransferService(this.manager).createTransfer({
+      amount: amount.toObject(),
       description: 'InactiveAdministrativeCost Transfer',
-      fromId: forId,
+      fromId: user.id,
       toId: 0,
-    };
-
-    const transfer = await new TransferService(this.manager).createTransfer(transferRequest);
-
-    // Create a new inactive administrative cost
-    const newInactiveAdministrativeCost: InactiveAdministrativeCost = Object.assign(new InactiveAdministrativeCost(), {
-      fromId: forId,
-      from: user,
-      amount: dinero(amount),
-      transfer: transfer,
     });
-
-    transfer.inactiveAdministrativeCost = newInactiveAdministrativeCost;
-
-    await this.manager.save(Transfer, transfer);
-    await this.manager.save(newInactiveAdministrativeCost);
-
-    const options = InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId: newInactiveAdministrativeCost.id });
-    return this.manager.findOne(InactiveAdministrativeCost, options);
-  }
-
-  /**
-   * Email all users with the given ids. These user will get notified that an administrative cost has been deducted from their account.
-   * @param users
-   */
-  public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest)
-    : Promise<InactiveAdministrativeCost[]> {
-    return Promise.all(users.userIds.map(async (u) => {
-      const req: CreateInactiveAdministrativeCostRequest = { forId: u };
-
-      const inactiveAdministrativeCost = await this.createInactiveAdministrativeCost(req);
-
-      const user = await this.manager.findOne(User, { where: { id: u } });
-      const balance = await new BalanceService(this.manager).getBalance(user.id);
-      const currentUserBalance = dinero({ amount: balance.amount.amount });
-
-      await Notifier.getInstance().notify({
-        type: NotificationTypes.UserGotInactiveAdministrativeCost,
-        userId: user.id,
-        params: new UserGotInactiveAdministrativeCostOptions(
-          inactiveAdministrativeCost.amount,
-          currentUserBalance,
-        ),
-      });
-
-      return inactiveAdministrativeCost;
+    const { id } = await this.manager.save(Object.assign(new InactiveAdministrativeCost(), {
+      fromId: user.id, from: user, amount, transfer,
     }));
-  }
 
-  /**
-   * Email all users with the given ids. These users will get notified that in a year time money will be deducted from their
-   * account as they have been inactive for three years.
-   * @param users
-   */
-  public async sendInactiveNotification(users: HandoutInactiveAdministrativeCostsRequest)
-    : Promise<void> {
-
-    await Promise.all(users.userIds.map(async (u) => {
-      const user = await this.manager.findOne(User, { where: { id: u } });
-
-      const userBalanceResponse = await new BalanceService(this.manager).getBalance(user.id);
-      const monetaryAmount = this.getDeductionAmount(dinero(userBalanceResponse.amount));
-
-      user.inactiveNotificationSend = true;
-      await user.save();
-
-      const currentUserBalance = dinero({ amount: userBalanceResponse.amount.amount });
-
-      return Notifier.getInstance().notify({
-        type: NotificationTypes.InactiveAdministrativeCostNotification,
-        userId: user.id,
-        params: new InactiveAdministrativeCostNotificationOptions(
-          dinero({ amount: monetaryAmount }),
-          currentUserBalance,
-        ),
-      });
-    }),
+    await new AuditService(this.manager).log(actor, {
+      action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
+      entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
+      entityId: id,
+      changes: { forId: user.id, amount: amount.toObject() },
+    });
+    return this.manager.findOne(
+      InactiveAdministrativeCost, InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId: id }),
     );
   }
 
   /**
-   * Returns database entities based on the given filter params
-   * @param params
+   * Deduct the administrative cost from each given user in one database transaction that
+   * locks them, with an audit entry per cost, then email the users that were charged.
+   * It locks the high VAT setting first, so a report created at the same time either
+   * includes the costs or ends before them.
+   * Users that are not eligible (any more) are skipped, so a repeated handout charges nobody twice.
+   * @param users - The users to charge
+   * @param actor - The user handing out the costs, for the audit log
    */
-  public async getInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {})
-    : Promise<InactiveAdministrativeCost[]> {
-    const options = { ...InactiveAdministrativeCostService.getOptions(params) };
-    return this.manager.find(InactiveAdministrativeCost, { ...options });
+  public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest, actor: User)
+  : Promise<InactiveAdministrativeCost[]> {
+    const userIds = [...new Set(users.userIds)];
+    const costs = await runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (settingManager) => (
+      runInTransactionWithLockedUsers(settingManager, userIds, async (manager) => {
+        const service = new InactiveAdministrativeCostService(manager);
+        const created: InactiveAdministrativeCost[] = [];
+        for (const { user, deduction } of await service.getEligibleUsers(false, userIds)) {
+          created.push(await service.charge(user, deduction, actor));
+        }
+        return created;
+      })
+    ));
+
+    // The costs are committed by now, so a failed email must not fail the handout.
+    for (const cost of costs) {
+      try {
+        const balance = await new BalanceService(this.manager).getBalance(cost.fromId);
+        await Notifier.getInstance().notify({
+          type: NotificationTypes.UserGotInactiveAdministrativeCost,
+          userId: cost.fromId,
+          params: new UserGotInactiveAdministrativeCostOptions(
+            cost.amount,
+            dinero({ amount: balance.amount.amount }),
+            cost.from.active,
+          ),
+        });
+      } catch (error) {
+        getConfiguredLogger('InactiveAdministrativeCostService')
+          .error('inactive_administrative_cost.handout.notify_failed', { userId: cost.fromId }, error);
+      }
+    }
+    return costs;
   }
 
   /**
-   * Function that returns all inactive administrative cost entitites based on given params.
-   * @param params
+   * Warn the given users that administrative costs will be deducted from their balance if they
+   * stay inactive for another year, and store when they were warned.
+   * Users that are not eligible (any more) are skipped, so nobody is warned twice.
+   * Users whose email could not be sent do not count as warned.
+   * @param users - The users to warn
+   */
+  public async sendInactiveNotification(users: HandoutInactiveAdministrativeCostsRequest)
+  : Promise<void> {
+    for (const userId of new Set(users.userIds)) {
+      try {
+        await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+          const [eligible] = await new InactiveAdministrativeCostService(manager).getEligibleUsers(true, [userId]);
+          if (!eligible) return;
+          // The task reserves the warning until SMTP accepts it. Only delivery starts the waiting period.
+          await Notifier.getInstance().notify({
+            type: NotificationTypes.InactiveAdministrativeCostNotification,
+            userId,
+            params: new InactiveAdministrativeCostNotificationOptions(
+              dinero({ amount: eligible.deduction }), eligible.balance, eligible.user.active,
+            ),
+          }, manager);
+        });
+      } catch (error) {
+        if (!(error instanceof ConflictError)) throw error;
+      }
+    }
+  }
+
+  public async getInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {})
+  : Promise<InactiveAdministrativeCost[]> {
+    const costs = await this.manager.find(
+      InactiveAdministrativeCost, InactiveAdministrativeCostService.getOptions(params),
+    );
+    await this.markInactiveAdministrativeCostsReported(costs);
+    return costs;
+  }
+
+  /**
+   * Returns a page of inactive administrative costs matching the filters, with the total count.
+   * @param params - Filters to combine; without any, everything is returned.
    * @param pagination - The pagination params to apply
    */
   public async getPaginatedInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {},
     pagination: PaginationParameters = {}): Promise<[InactiveAdministrativeCost[], number]> {
     const { take, skip } = pagination;
-    const options = { ...InactiveAdministrativeCostService.getOptions(params), skip, take };
+    const [costs, count] = await this.manager.findAndCount(
+      InactiveAdministrativeCost, { ...InactiveAdministrativeCostService.getOptions(params), skip, take },
+    );
+    await this.markInactiveAdministrativeCostsReported(costs);
 
-    const inactiveAdministrativeCosts = await this.manager.find(InactiveAdministrativeCost, { ...options, take });
-    const count = await this.manager.count(InactiveAdministrativeCost, options);
+    return [costs, count];
+  }
 
-    return [inactiveAdministrativeCosts, count];
+  private static isCoveredByReport(
+    transfer: Transfer | null | undefined, reports: InactiveAdministrativeCostReport[],
+  ): boolean {
+    if (transfer?.createdAt == null) return false;
+    return reports.some((report) => report.fromDate <= transfer.createdAt && transfer.createdAt < report.toDate);
+  }
+
+  private async getReportsCovering(transfers: Transfer[]): Promise<InactiveAdministrativeCostReport[]> {
+    const times = transfers
+      .map((transfer) => transfer?.createdAt?.getTime())
+      .filter((time): time is number => time !== undefined && !Number.isNaN(time));
+    if (times.length === 0) return [];
+    const min = new Date(Math.min(...times));
+    const max = new Date(Math.max(...times));
+    return this.manager.createQueryBuilder(InactiveAdministrativeCostReport, 'report')
+      .where('report.fromDate <= :max', { max: toMySQLString(max) })
+      .andWhere('report.toDate > :min', { min: toMySQLString(min) })
+      .andWhere('report.cancelledAt IS NULL')
+      .getMany();
+  }
+
+  /**
+   * Set the transient `reported` flag on each inactive administrative cost based on whether
+   * a stored report that is not cancelled covers its transfer's creation date.
+   */
+  public async markInactiveAdministrativeCostsReported(costs: InactiveAdministrativeCost[]): Promise<void> {
+    if (costs.length === 0) return;
+    const unique = [...new Set(costs)];
+    const missing = unique.filter((cost) => !cost.transfer);
+    if (missing.length > 0) {
+      const loaded = await this.manager.find(InactiveAdministrativeCost, {
+        where: { id: In(missing.map((cost) => cost.id)) },
+        relations: { transfer: true },
+      });
+      const byId = new Map(loaded.map((cost) => [cost.id, cost]));
+      for (const cost of missing) {
+        const loadedCost = byId.get(cost.id);
+        if (loadedCost) cost.transfer = loadedCost.transfer;
+      }
+    }
+    const transfers = unique
+      .map((cost) => cost.transfer)
+      .filter((transfer): transfer is Transfer => transfer != null);
+    const reports = await this.getReportsCovering(transfers);
+    for (const cost of unique) {
+      cost.reported = InactiveAdministrativeCostService.isCoveredByReport(cost.transfer, reports);
+    }
   }
 
   public static getOptions(params: InactiveAdministrativeCostFilterParameters): FindManyOptions<InactiveAdministrativeCost> {
@@ -384,14 +575,14 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
     const relations: FindOptionsRelations<InactiveAdministrativeCost> = {
       from: true,
-      transfer: { to: true },
+      transfer: { from: true, to: true },
     };
 
     const options: FindManyOptions<InactiveAdministrativeCost> = {
       where: {
         ...QueryFilter.createFilterWhereClause(filterMapping, params),
       },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return { ...options, relations };
@@ -403,51 +594,222 @@ export default class InactiveAdministrativeCostService extends WithManager {
    */
   private async getHighVATGroup(): Promise<VatGroup> {
     const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as ISettings['highVatGroupId'];
-    const vatGroup = await this.manager.findOne(VatGroup, { where: { id } });
+    const vatGroup = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
     if (vatGroup) return vatGroup;
-    else throw new Error('High vat group not found');
+    else throw new HighVatGroupNotConfiguredError();
   }
 
   /**
-   * Gets a report of inactive administrative costs within the given date range
+   * Gets a live preview report of inactive administrative costs within the given date range.
    * @param fromDate - The start date of the report (inclusive)
    * @param toDate - The end date of the report (exclusive)
    */
   public async getInactiveAdministrativeCostReport(fromDate: Date, toDate: Date): Promise<InactiveAdministrativeCostReport> {
-    // Query all inactive administrative costs within the date range
-    const costs = await this.manager.find(InactiveAdministrativeCost, {
+    const highVatGroup = await this.getHighVATGroup();
+    return this.calculateInactiveAdministrativeCostReport(fromDate, toDate, highVatGroup.percentage, this.manager);
+  }
+
+  private async calculateInactiveAdministrativeCostReport(
+    fromDate: Date,
+    toDate: Date,
+    vatPercentage: number,
+    manager: EntityManager,
+  ): Promise<InactiveAdministrativeCostReport> {
+    const costs = await manager.find(InactiveAdministrativeCost, {
+      relations: { transfer: true },
       where: {
-        createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate),
+        transfer: {
+          createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate),
+        },
       },
     });
 
-    // Sum all amounts (these are incl. VAT)
+    // The cost amounts include VAT.
     let totalAmountInclVat = dinero({ amount: 0, currency: 'EUR', precision: 2 });
     for (const cost of costs) {
       totalAmountInclVat = totalAmountInclVat.add(cost.amount);
     }
 
-    // Get high VAT percentage from server settings
-    const highVatGroup = await this.getHighVATGroup();
-    const vatPercentage = highVatGroup.percentage;
+    // Split the period total rather than each cost, so VAT is rounded once and past-period reports stay unchanged.
+    const split = splitVat(totalAmountInclVat.getAmount(), vatPercentage);
+    const totalAmountExclVat = dinero({ amount: split.exclVat, currency: 'EUR', precision: 2 });
+    const vatAmount = dinero({ amount: split.vat, currency: 'EUR', precision: 2 });
 
-    // Calculate base (excl VAT) from total (incl VAT) - total is the source of truth
-    // Divide total by (1 + VAT percentage) to get base amount, rounded to cents
-    const totalAmountInclVatAmount = totalAmountInclVat.getAmount();
-    const totalAmountExclVatAmount = Math.round(totalAmountInclVatAmount / (1 + vatPercentage / 100));
-    const totalAmountExclVat = dinero({ amount: totalAmountExclVatAmount, currency: 'EUR', precision: 2 });
-    
-    // Calculate VAT amount as the difference to ensure amounts always add up correctly
-    const vatAmount = totalAmountInclVat.subtract(totalAmountExclVat);
-
-    return new InactiveAdministrativeCostReport({
+    return Object.assign(new InactiveAdministrativeCostReport(), {
       fromDate,
       toDate,
-      totalAmountInclVat,
-      totalAmountExclVat,
+      totalInclVat: totalAmountInclVat,
+      totalExclVat: totalAmountExclVat,
       vatAmount,
       vatPercentage,
       count: costs.length,
+    });
+  }
+
+  /**
+   * Get stored inactive administrative cost reports, newest first.
+   */
+  public async getInactiveAdministrativeCostReports(
+    pagination: PaginationParameters = {},
+  ): Promise<[InactiveAdministrativeCostReport[], number]> {
+    const { take, skip } = pagination;
+    return this.manager.findAndCount(InactiveAdministrativeCostReport, {
+      take,
+      skip,
+      relations: { createdBy: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+  }
+
+  /**
+   * Get one stored inactive administrative cost report by id.
+   */
+  public async getInactiveAdministrativeCostReportById(id: number): Promise<InactiveAdministrativeCostReport | undefined> {
+    const report = await this.manager.findOne(InactiveAdministrativeCostReport, {
+      where: { id },
+      relations: { createdBy: true },
+    });
+    return report ?? undefined;
+  }
+
+  /** The figures of a report, as recorded in the audit log when it is created or cancelled. */
+  private static asAuditChanges(report: InactiveAdministrativeCostReport) {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      reference: report.reference,
+      count: report.count,
+      totalInclVat: report.totalInclVat.toObject(),
+      totalExclVat: report.totalExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+    };
+  }
+
+  /**
+   * Store an inactive administrative cost report for the given period, together with an
+   * audit entry. Runs in a transaction that locks the high VAT setting so concurrent
+   * reports, charges and cost deletions see a consistent state.
+   * @throws HighVatGroupNotConfiguredError if the high VAT group is not set or deleted.
+   */
+  public async createInactiveAdministrativeCostReport(
+    params: CreateInactiveAdministrativeCostReportParams, actor: User,
+  ): Promise<InactiveAdministrativeCostReport> {
+    const { fromDate, toDate, reference } = params;
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager, setting) => {
+      if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+        throw new InvalidInputError('Report period is not a valid date range.');
+      }
+      if (fromDate >= toDate) {
+        throw new InvalidInputError('From date must be before to date.');
+      }
+      if (toDate.getTime() > Date.now()) {
+        throw new InvalidInputError('To date cannot be in the future.');
+      }
+
+      const overlap = await manager.createQueryBuilder(InactiveAdministrativeCostReport, 'report')
+        .where('report.fromDate < :toDate', { toDate: toMySQLString(toDate) })
+        .andWhere('report.toDate > :fromDate', { fromDate: toMySQLString(fromDate) })
+        .andWhere('report.cancelledAt IS NULL')
+        .getOne();
+      if (overlap) throw new ConflictError('Report period overlaps an existing inactive administrative cost report.');
+
+      const vatGroup = await manager.findOne(VatGroup, {
+        where: { id: setting.value as number, deleted: false },
+      });
+      if (vatGroup == null) throw new HighVatGroupNotConfiguredError();
+
+      const report = await this.calculateInactiveAdministrativeCostReport(
+        fromDate, toDate, vatGroup.percentage, manager,
+      );
+      report.reference = reference;
+      report.createdBy = actor;
+      const saved = await manager.save(InactiveAdministrativeCostReport, report);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_CREATE,
+        entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST_REPORT,
+        entityId: saved.id,
+        changes: InactiveAdministrativeCostService.asAuditChanges(saved),
+      });
+      return manager.findOneOrFail(InactiveAdministrativeCostReport, {
+        where: { id: saved.id },
+        relations: { createdBy: true },
+      });
+    });
+  }
+
+  /**
+   * Correct the reference of a stored inactive administrative cost report, together with the
+   * audit entry for it. Writing the same reference again changes nothing and records no audit
+   * entry. The high VAT setting is not locked, because the reference does not affect which
+   * costs are reported. The report row is locked first, so concurrent writes see each other's
+   * committed state.
+   * @param id - The id of the report to update
+   * @param params - The new reference
+   * @param actor - The user updating the report, recorded in the audit log
+   * @returns the updated report, or undefined when it does not exist.
+   * @throws ConflictError when the report is cancelled.
+   */
+  public async updateInactiveAdministrativeCostReport(
+    id: number, params: UpdateInactiveAdministrativeCostReportParams, actor: User,
+  ): Promise<InactiveAdministrativeCostReport | undefined> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      await lockRows(manager, InactiveAdministrativeCostReport, [id]);
+      const report = await manager.findOne(InactiveAdministrativeCostReport, {
+        where: { id }, relations: { createdBy: true },
+      });
+      if (report == null) return undefined;
+      if (report.cancelledAt != null) throw new ConflictError('Inactive administrative cost report is cancelled.');
+      if (report.reference === params.reference) return report;
+
+      await manager.update(InactiveAdministrativeCostReport, id, { reference: params.reference });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_UPDATE,
+        entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST_REPORT,
+        entityId: id,
+        changes: AuditService.diff(
+          { reference: report.reference },
+          { reference: params.reference },
+        ),
+      });
+      return manager.findOneOrFail(InactiveAdministrativeCostReport, {
+        where: { id }, relations: { createdBy: true },
+      });
+    });
+  }
+
+  /**
+   * Cancel a stored inactive administrative cost report, together with an audit entry that
+   * holds its figures. The report and its stored PDFs stay. The costs it covered are no longer
+   * reported, and its period can be reported again under a new number. The high VAT setting is
+   * locked first, because cancelling changes which costs are reported, then the report row,
+   * because storing a PDF locks it.
+   * @param id - The id of the report to cancel
+   * @param actor - The user cancelling the report, recorded in the audit log
+   * @returns the cancelled report, or undefined when it does not exist.
+   * @throws ConflictError when the report is already cancelled.
+   */
+  public async deleteInactiveAdministrativeCostReport(
+    id: number, actor: User,
+  ): Promise<InactiveAdministrativeCostReport | undefined> {
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager) => {
+      await lockRows(manager, InactiveAdministrativeCostReport, [id]);
+      const report = await manager.findOne(InactiveAdministrativeCostReport, {
+        where: { id }, relations: { createdBy: true },
+      });
+      if (report == null) return undefined;
+      if (report.cancelledAt != null) throw new ConflictError('Inactive administrative cost report is cancelled.');
+
+      await manager.update(InactiveAdministrativeCostReport, id, { cancelledAt: new Date() });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_DELETE,
+        entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST_REPORT,
+        entityId: id,
+        changes: InactiveAdministrativeCostService.asAuditChanges(report),
+      });
+      return manager.findOneOrFail(InactiveAdministrativeCostReport, {
+        where: { id }, relations: { createdBy: true },
+      });
     });
   }
 }

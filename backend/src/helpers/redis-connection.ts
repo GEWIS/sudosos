@@ -19,7 +19,7 @@
  */
 
 /**
- * Shared Redis startup logic used by both the API server and the cron process.
+ * Redis connection for the Socket.IO adapter and readiness probe.
  *
  * @module internal/helpers
  */
@@ -27,16 +27,17 @@
 import Redis from 'ioredis';
 import { Logger } from 'log4js';
 import Config from '../config';
+import { ExternalServiceError } from '../errors';
 
 /**
- * Try to connect to Redis. If it is unreachable in non-production environments,
- * resolves to `undefined` so callers can fall back to direct SMTP sending.
- * In production a missing Redis connection is a hard failure.
+ * Connects to Redis. If it is unreachable in non-production environments,
+ * resolves to `undefined` and socket events stay local to the API process.
+ * In production a missing Redis connection throws an `ExternalServiceError`.
  *
- * Mirrors the behaviour previously inlined in `src/index.ts`: wait for the
- * connection to become ready, attach a persistent error handler so post-startup
- * Redis errors are logged rather than crashing the process, and clean up the
- * client on failure so the event loop is not kept alive unnecessarily.
+ * Waits for the connection to become ready, attaches a persistent error handler
+ * so post-startup Redis errors are logged rather than crashing the process, and
+ * disconnects the client on failure so the event loop is not kept alive
+ * unnecessarily.
  */
 export async function initRedisConnection(logger: Logger): Promise<Redis | undefined> {
   const config = Config.get();
@@ -79,14 +80,13 @@ export async function initRedisConnection(logger: Logger): Promise<Redis | undef
     }
 
     if (config.app.isProduction) {
-      throw new Error(
+      throw new ExternalServiceError(
         `Redis is required in production but could not be reached: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
 
     logger.warn('redis.connect.failed', {
-      fallback: 'Email queueing is disabled, emails are sent directly via SMTP. '
-        + 'Start Redis or set REDIS_HOST / REDIS_PORT to enable queued sending.',
+      fallback: 'WebSocket events stay local to this process.',
     }, err);
     return undefined;
   }

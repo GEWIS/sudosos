@@ -109,7 +109,7 @@ import { addListenerOnDialogueOverlay } from '@sudosos/sudosos-frontend-common';
 import { useWriteOffStore } from '@/stores/writeoff.store';
 import { useEntityTable } from '@/composables/useEntityTable';
 import { formatDateFromString, formatPrice } from '@/utils/formatterUtils';
-import { getWriteOffPdfSrc } from '@/utils/urlUtils';
+import { handleError } from '@/utils/errorUtils';
 import CardComponent from '@/components/CardComponent.vue';
 import EntityTable from '@/components/EntityTable.vue';
 import WriteOffUserOverview from '@/modules/financial/components/write-offs/WriteOffUserOverview.vue';
@@ -133,17 +133,17 @@ const downloadingPdf = ref(false);
 const downloadPdf = (id: number) => {
   downloadingPdf.value = true;
   writeOffStore
-    .fetchPdf(id)
-    .then((url) => {
-      if (url) window.location.href = getWriteOffPdfSrc(url);
+    .downloadPdf(id)
+    .then((blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `write-off-${id}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
     })
-    .catch(() => {
-      toast.add({
-        severity: 'warn',
-        summary: t('common.toast.info.info'),
-        detail: t('modules.financial.write-offs.downloadPdf.not-possible'),
-        life: 3000,
-      });
+    .catch((err) => {
+      handleError(err, toast);
     })
     .finally(() => {
       downloadingPdf.value = false;

@@ -22,22 +22,25 @@
  * A `write-off` zeroes an unrecoverable negative {@link balance!Balance | Balance} and
  * closes the account it belongs to. Treasurers use it for users who have left the
  * association without settling up: rather than letting a stale debt sit on the books, the
- * write-off cancels it out in one credit transfer and the account is retired.
+ * write-off cancels it out in one credit transfer and the account is closed.
  *
  * ### Lifecycle
- * `POST /writeoffs` is the only way to create one. The handler refuses if the user has a
- * non-negative balance, then
- * {@link WriteOffService.createWriteOffAndCloseUser | createWriteOffAndCloseUser} runs:
+ * `POST /write-offs` is the only way to create one.
+ * {@link WriteOffService.createWriteOffAndCloseUser | createWriteOffAndCloseUser} refuses
+ * the caller's own account, any account that is not a member or local user, and a user with
+ * a non-negative balance. Only then does it cancel the user's unpaid Stripe deposits, and:
  *
  * - A {@link WriteOff} is saved with `amount = -balance` (always positive) and `to`
  *   pointing at the doomed account.
  * - A credit {@link transfers!Transfer | Transfer} is created with `from = null` and
  *   `to = user`, tagged with the server's high {@link catalogue/vat!VatGroup | VatGroup} so
  *   the consumed goods stay accounted for at the higher rate.
- * - {@link users!User | UserService.closeUser} marks the account closed and deleted.
+ * - {@link users!User | UserService.closeUser} marks the account closed and deleted, and
+ *   its NFC card is removed.
  *
- * There is no `DELETE /writeoffs/{id}`. A write-off is final; reversing one requires a
- * manual transfer.
+ * There is no `DELETE /write-offs/{id}`. A write-off is final; reversing one requires a
+ * manual transfer. An administrator can reopen the account, for example when the user returns to
+ * the association. The write-off then stays, so the debt does not come back. See {@link users}.
  *
  * ### VAT on the credit transfer
  * The write-off's credit transfer is tagged with the server's high
@@ -46,23 +49,21 @@
  * VAT side of the books has to be accounted for too.
  *
  * ### Listing and PDFs
- * `GET /writeoffs` and `GET /writeoffs/{id}` page through past write-offs for treasurer
- * reconciliation. `GET /writeoffs/{id}/pdf` renders the receipt via
- * `WriteOffPdfService`. It is stored once as a {@link WriteOffPdf} relation and only
- * re-rendered with `?force=true`.
+ * `GET /write-offs` and `GET /write-offs/{id}` page through past write-offs for treasurer
+ * reconciliation. `GET /write-offs/{id}/pdf/download` answers the receipt from
+ * `WriteOffPdfService`. The PDF is stored once. A write-off without a transfer has no PDF.
  *
  * @module write-offs
  * @mergeTarget
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
 } from 'typeorm';
 import { Dinero } from 'dinero.js';
 import BaseEntity from '../base-entity';
 import User from '../user/user';
 import DineroTransformer from '../transformer/dinero-transformer';
-// eslint-disable-next-line import/no-cycle
 import Transfer from '../transactions/transfer';
 import WriteOffPdf from '../file/write-off-pdf';
 
@@ -72,9 +73,13 @@ export default class WriteOff extends BaseEntity {
   @JoinColumn()
   public to: User;
 
+  /**
+   * The credit that cancels the debt. `null` when an old write-off failed halfway and its credit
+   * could not be found, so the debt may still be open.
+   */
   @OneToOne(() => Transfer, { nullable: true })
   @JoinColumn()
-  public transfer?: Transfer;
+  public transfer?: Transfer | null;
 
   @Column({
     type: 'integer',
@@ -82,11 +87,8 @@ export default class WriteOff extends BaseEntity {
   })
   public amount: Dinero;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => WriteOffPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: WriteOffPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => WriteOffPdf, (pdf) => pdf.writeOff)
+  public pdfs?: WriteOffPdf[];
   
 }

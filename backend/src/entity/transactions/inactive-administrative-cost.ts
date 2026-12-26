@@ -24,18 +24,23 @@ import BaseEntity from '../base-entity';
 import DineroTransformer from '../transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import Transfer from './transfer';
-import { BaseInactiveAdministrativeCostResponse, InactiveAdministrativeCostResponse } from '../../controller/response/inactive-administrative-cost-response';
-import { parseUserToBaseResponse } from '../../helpers/revision-to-response';
-import TransferService from '../../service/transfer-service';
 
 /**
  * @typedef {BaseEntity} InactiveAdministrativeCost
  * @property {User.model} from - The user from which the administrative cost is transferred.
  * @property {Dinero.model} amount.required - The amount to be transferred.
  * @property {Transfer.model} transfer - The transfer which is linked to this inactive administrative cost.
+ * @property {boolean} reported - Whether a stored {@link reports!InactiveAdministrativeCostReport | InactiveAdministrativeCostReport} that is not cancelled covers this cost's transfer.
  */
 @Entity()
 export default class InactiveAdministrativeCost extends BaseEntity {
+  /**
+   * Whether a stored inactive administrative cost report that is not cancelled covers this
+   * cost's transfer. Set on loaded costs by the service before responding; not stored,
+   * because stored reports define it.
+   */
+  public reported = false;
+
   @Column({ nullable: false })
   public fromId: number;
 
@@ -53,20 +58,4 @@ export default class InactiveAdministrativeCost extends BaseEntity {
   @JoinColumn()
   public transfer: Transfer;
 
-  toBaseResponse(): BaseInactiveAdministrativeCostResponse {
-    return {
-      id: this.id,
-      createdAt: this.createdAt.toISOString(),
-      updatedAt: this.updatedAt.toISOString(),
-      from: parseUserToBaseResponse(this.from, false),
-      amount: this.amount.toObject(),
-    };
-  }
-
-  toResponse(): InactiveAdministrativeCostResponse {
-    return {
-      ...this.toBaseResponse(),
-      transfer: TransferService.asTransferResponse(this.transfer),
-    };
-  }
 }

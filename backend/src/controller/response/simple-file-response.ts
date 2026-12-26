@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the simple-file-response.
- *
  * @module internal/files
  */
 
@@ -40,9 +38,11 @@ export interface SimpleFileResponse extends BaseResponse {
 }
 
 /**
- * @typedef {object} PdfUrlResponse
- * @property {string} pdf - The pdf url
+ * @typedef {object} PdfVersionResponse
+ * @property {integer} id.required - The id of this version of the PDF
+ * @property {string} createdAt.required - When this version was stored
  */
-export interface PdfUrlResponse {
-  pdf: string;
+export interface PdfVersionResponse {
+  id: number;
+  createdAt: string;
 }

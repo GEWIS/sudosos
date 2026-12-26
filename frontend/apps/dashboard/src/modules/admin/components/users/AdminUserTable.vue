@@ -28,15 +28,15 @@
       </div>
     </template>
 
-    <Column field="gewisId" :header="t('common.gewisId')">
+    <Column field="memberId" :header="t('common.gewisId')">
       <template v-if="isLoading" #body>
         <Skeleton class="h-1rem my-1 surface-300 w-6" />
       </template>
       <template v-else #body="slotProps">
         <ExternalLink
-          v-if="slotProps.data.gewisId"
-          :text="slotProps.data.gewisId"
-          :url="getGewisMemberUrl(slotProps.data.gewisId, locale)"
+          v-if="slotProps.data.memberId"
+          :text="slotProps.data.memberId"
+          :url="getGewisMemberUrl(slotProps.data.memberId, locale)"
         />
       </template>
     </Column>

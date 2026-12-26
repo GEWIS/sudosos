@@ -40,17 +40,19 @@
             </div>
           </div>
 
-          <Divider layout="vertical" />
+          <template v-if="showFinancialOverview">
+            <Divider layout="vertical" />
 
-          <!-- Financial overview CTA -->
-          <div class="flex w-1/2 flex-col items-center justify-center gap-2 px-6">
-            <Button
-              icon="pi pi-chart-bar"
-              icon-pos="right"
-              :label="t('modules.admin.dashboard.balanceSummary.financialOverview')"
-              @click="() => router.push({ name: 'financialOverview' })"
-            />
-          </div>
+            <!-- Financial overview CTA -->
+            <div class="flex w-1/2 flex-col items-center justify-center gap-2 px-6">
+              <Button
+                icon="pi pi-chart-bar"
+                icon-pos="right"
+                :label="t('modules.admin.dashboard.balanceSummary.financialOverview')"
+                @click="() => router.push({ name: 'financialOverview' })"
+              />
+            </div>
+          </template>
         </div>
       </CardComponent>
 
@@ -237,7 +239,7 @@ import { InvoiceStatusResponseStateEnum } from '@gewis/sudosos-client';
 import type {
   BasePayoutRequestResponse,
   BalanceResponse,
-  DineroObjectResponse,
+  DineroObject,
   InvoiceResponse,
   TotalBalanceResponse,
   UserTypeTotalBalanceResponse,
@@ -249,6 +251,7 @@ import { formatPrice, formatDateFromString, formatDineroObject } from '@/utils/f
 import { usePayoutStore } from '@/stores/payout.store';
 import { useInvoiceStore } from '@/stores/invoice.store';
 import { useDebtorStore } from '@/stores/debtor.store';
+import { canViewFinancialOverview } from '@/modules/financial/routes';
 import apiService from '@/services/ApiService';
 
 const { t } = useI18n();
@@ -260,6 +263,7 @@ const invoiceStore = useInvoiceStore();
 const debtorStore = useDebtorStore();
 
 const currentUser = computed(() => authStore.getUser);
+const showFinancialOverview = computed(() => canViewFinancialOverview());
 
 // Balance summary
 const loadingBalance = ref(true);
@@ -273,7 +277,7 @@ const filteredUserTypeBalances = computed<UserTypeTotalBalanceResponse[]>(() => 
   return all.filter((b) => BALANCE_USER_TYPES.includes(b.userType));
 });
 
-const filteredTotalPositive = computed<DineroObjectResponse | null>(() => {
+const filteredTotalPositive = computed<DineroObject | null>(() => {
   const first = filteredUserTypeBalances.value[0];
   if (!first) return null;
   return {
@@ -282,7 +286,7 @@ const filteredTotalPositive = computed<DineroObjectResponse | null>(() => {
   };
 });
 
-const filteredTotalNegative = computed<DineroObjectResponse | null>(() => {
+const filteredTotalNegative = computed<DineroObject | null>(() => {
   const first = filteredUserTypeBalances.value[0];
   if (!first) return null;
   return {

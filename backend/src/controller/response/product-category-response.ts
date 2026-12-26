@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-category-response.
- *
  * @module catalogue/product-categories
  */
 
@@ -33,10 +31,13 @@ import { PaginationResult } from '../../helpers/pagination';
  * @typedef {allOf|BaseResponse} ProductCategoryResponse
  * @property {string} name.required - The name of the productCategory.
  * @property {ProductCategoryResponse} parent - The parent category, or omitted for root categories.
+ * @property {string} deletedAt - When the category was deleted, or omitted if it is not deleted.
+ * Deleted categories still show up through old product revisions and reports.
  */
 export interface ProductCategoryResponse extends BaseResponse {
   name: string,
   parent?: ProductCategoryResponse,
+  deletedAt?: string,
 }
 
 /**

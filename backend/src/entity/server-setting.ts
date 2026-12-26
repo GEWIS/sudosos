@@ -60,9 +60,6 @@ export interface ISettings {
   wrappedEnabled: boolean;
 }
 
-/**
- * Key-value store
- */
 @Entity()
 export default class ServerSetting<T extends keyof ISettings = keyof ISettings> extends BaseEntity {
   @Column({ type: 'varchar', unique: true })

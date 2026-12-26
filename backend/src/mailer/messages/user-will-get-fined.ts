@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-will-get-fined.
- *
  * @module internal/mailer
  */
 
@@ -39,7 +37,6 @@ const formatBalance = (b: Dinero) => {
 
 const getDateNL = (d: Date) => {
   const diff = Math.abs(new Date().getTime() - d.getTime());
-  // Last 15 minutes
   if (diff < 15 * 60 * 1000) {
     return 'Op het moment van schrijven heb';
   }
@@ -48,7 +45,6 @@ const getDateNL = (d: Date) => {
 
 const getDateEN = (d: Date) => {
   const diff = Math.abs(new Date().getTime() - d.getTime());
-  // Last 15 minutes
   if (diff < 15 * 60 * 1000) {
     return 'Currently, you have';
   }

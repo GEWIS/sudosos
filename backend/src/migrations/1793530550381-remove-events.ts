@@ -42,14 +42,18 @@ export class RemoveEvents1793530550381 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    const isSqlite = queryRunner.dataSource.options.type === 'better-sqlite3';
+    const idType = isSqlite ? 'integer' : 'int';
+    const timestampType = isSqlite ? 'datetime' : 'datetime(6)';
+    const timestampDefault = isSqlite ? 'CURRENT_TIMESTAMP' : 'CURRENT_TIMESTAMP(6)';
     await queryRunner.createTable(new Table({
       name: 'event',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
         { name: 'startDate', type: 'datetime', isNullable: false },
         { name: 'endDate', type: 'datetime', isNullable: false },
@@ -73,11 +77,11 @@ export class RemoveEvents1793530550381 implements MigrationInterface {
       name: 'event_shift',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
-        { name: 'deletedAt', type: 'datetime(6)', isNullable: true },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'deletedAt', type: timestampType, isNullable: true },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
       ],
       indices: [
@@ -147,8 +151,8 @@ export class RemoveEvents1793530550381 implements MigrationInterface {
       name: 'event_shift_answer',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'availability', type: 'varchar', length: '255', isNullable: true },

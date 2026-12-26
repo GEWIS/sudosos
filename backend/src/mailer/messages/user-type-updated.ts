@@ -23,8 +23,6 @@ import MailContentBuilder from './mail-content-builder';
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
 
 /**
- * This is the module page of the user-type-updated.
- *
  * @module internal/mailer
  */
 

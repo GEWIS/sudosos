@@ -19,47 +19,42 @@
  */
 
 /**
- * This is the module page of the schema.
- *
  * @module internal/database
  */
 
-import log4js from 'log4js';
 import dinero, { Currency } from 'dinero.js';
 import Database from './database';
 import { Application } from '../index';
 import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import getAppLogger from '../helpers/logging';
 
 export default async function createApp() {
   const config = Config.get();
   const application = new Application();
-  application.logger = log4js.getLogger('Seeder');
-  applyConfiguredLogLevel(application.logger);
+  application.logger = getAppLogger('Seeder');
   application.logger.info('database.schema_sync.starting');
 
   application.connection = await Database.initialize();
 
   // Silent in-dependency logs unless really wanted by the environment.
-  const logger = log4js.getLogger('Console');
-  applyConfiguredLogLevel(logger);
+  const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-  // Set up monetary value configuration.
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
   try {
     await application.connection.synchronize();
     application.logger.info('database.schema_sync.finished');
+  } finally {
     await application.connection.destroy();
-  } catch (e) {
-    application.logger.error('database.schema_sync.failed', e);
   }
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  createApp();
+  createApp().catch((e) => {
+    getAppLogger('Seeder').error('database.schema_sync.failed', e);
+    // Non-zero exit so callers (CI, `init:schema`) stop instead of continuing on an incomplete schema.
+    process.exitCode = 1;
+  });
 }

@@ -18,8 +18,9 @@
  *  @license
  */
 
-import chai from 'chai';
-import { json } from 'body-parser';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
+import express from 'express';
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
@@ -27,10 +28,9 @@ import User from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
-import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
-
-const { expect, request } = chai;
 
 describe('AuditController', () => {
   let ctx: DefaultContext & {
@@ -52,7 +52,9 @@ describe('AuditController', () => {
     const adminToken = await signTokenFor(admin, c.tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, c.tokenHandler);
 
-    c.app.use(json());
+    // As in src/index.ts, because this parser changes shape above 20 repeated values.
+    c.app.set('query parser', 'extended');
+    c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     c.app.use('/audit-logs', new AuditController({
       specification: c.specification, roleManager: c.roleManager,
@@ -108,14 +110,28 @@ describe('AuditController', () => {
       expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
     });
 
+    it('should offer every system actor as an enum value', () => {
+      const { properties } = schemaOf('AuditLogEntryResponse');
+      expect(properties.systemActor.enum).to.have.members(Object.values(SystemActor));
+    });
+
+    it('should offer every action and entity type on ExportedAuditLogEntryResponse', () => {
+      const { properties } = schemaOf('ExportedAuditLogEntryResponse');
+      expect(properties.action.enum).to.have.members(Object.values(AuditAction));
+      expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
+    });
+
     it('should offer the same values as query parameters', () => {
       const parameters = (ctx.specification as unknown as {
-        paths: Record<string, { get: { parameters: { name: string, schema?: { enum?: string[] } }[] } }>,
+        paths: Record<string, { get: {
+          parameters: { name: string, schema?: { enum?: string[], items?: { enum?: string[] } } }[],
+        } }>,
       }).paths['/audit-logs'].get.parameters;
-      const enumOf = (name: string) => parameters.find((p) => p.name === name)?.schema?.enum;
+      const schemaOfParameter = (name: string) => parameters.find((p) => p.name === name)?.schema;
 
-      expect(enumOf('action')).to.have.members(Object.values(AuditAction));
-      expect(enumOf('entityType')).to.have.members(Object.values(AuditEntityType));
+      expect(schemaOfParameter('action')?.items?.enum).to.have.members(Object.values(AuditAction));
+      expect(schemaOfParameter('entityType')?.items?.enum).to.have.members(Object.values(AuditEntityType));
+      expect(schemaOfParameter('systemActor')?.enum).to.have.members(Object.values(SystemActor));
     });
   });
 
@@ -154,13 +170,106 @@ describe('AuditController', () => {
       expect(entries[1].changes).to.deep.equal({ state: 'DELETED' });
     });
 
+    it('should name the system actor of an automated change', async () => {
+      await new AuditService().log(SystemActor.STRIPE, {
+        action: AuditAction.STRIPE_DEPOSIT_SETTLE,
+        entityType: AuditEntityType.STRIPE_DEPOSIT,
+        entityId: 1,
+      });
+
+      const res = await request(ctx.app)
+        .get('/audit-logs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const [entry, byUser] = res.body.records as AuditLogEntryResponse[];
+      expect(entry.actor).to.be.undefined;
+      expect(entry.actorName).to.equal('Stripe');
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(byUser.systemActor).to.be.undefined;
+      expect(ctx.specification.validateModel('PaginatedAuditLogEntryResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    describe('point of sale actors', () => {
+      async function createPointOfSale(name: string) {
+        const { pointOfSale } = await new PointOfSaleService().createPointOfSale({
+          name, useAuthentication: false, ownerId: ctx.admin.id, containers: [], cashierRoleIds: [],
+        }, ctx.admin);
+        return pointOfSale;
+      }
+
+      async function logAs(actor: User | SystemActor) {
+        await new AuditService().log(actor, {
+          action: AuditAction.TERMINAL_PAYMENT_CREATE,
+          entityType: AuditEntityType.TERMINAL_PAYMENT,
+          entityId: 1,
+        });
+      }
+
+      async function getEntries(): Promise<AuditLogEntryResponse[]> {
+        const res = await request(ctx.app)
+          .get('/audit-logs?entityType=TerminalPayment')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel('PaginatedAuditLogEntryResponse', res.body, false, true).valid).to.be.true;
+        return res.body.records;
+      }
+
+      it('should tell apart the entries of two points of sale, and only name those', async () => {
+        const bar = await createPointOfSale('Bar');
+        const stand = await createPointOfSale('Stand');
+        for (const actor of [bar.user, stand.user, ctx.localUser, SystemActor.STRIPE, bar.user]) {
+          await logAs(actor);
+        }
+
+        const entries = await getEntries();
+        expect(entries.map((e) => e.pointOfSale && { id: e.pointOfSale.id, name: e.pointOfSale.name })).to.deep.equal([
+          { id: bar.id, name: 'Bar' },
+          undefined,
+          undefined,
+          { id: stand.id, name: 'Stand' },
+          { id: bar.id, name: 'Bar' },
+        ]);
+        expect(entries[2]).to.not.have.property('pointOfSale');
+        expect(entries[0].actor).to.not.have.property('pos');
+      });
+
+      it('should still name a deleted point of sale', async () => {
+        const pointOfSale = await createPointOfSale('Closed bar');
+        await logAs(pointOfSale.user);
+        await new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.admin);
+
+        const [entry] = await getEntries();
+        expect(entry.pointOfSale.id).to.equal(pointOfSale.id);
+        expect(entry.pointOfSale.name).to.equal('Closed bar');
+      });
+
+      it('should show the current name after a rename and keep the recorded actor name', async () => {
+        const pointOfSale = await createPointOfSale('Old name');
+        await logAs(pointOfSale.user);
+        const [before] = await getEntries();
+        await new PointOfSaleService().updatePointOfSale({
+          id: pointOfSale.id, revision: 1, name: 'New name', useAuthentication: false, containers: [], cashierRoleIds: [],
+        }, ctx.admin);
+
+        const entries = await getEntries();
+        expect(entries).to.have.length(1);
+        expect(entries[0].pointOfSale.name).to.equal('New name');
+        expect(entries[0].actorName).to.equal(before.actorName);
+      });
+    });
+
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/audit-logs')
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
 
     it('should filter on the mutated object', async () => {
@@ -183,6 +292,51 @@ describe('AuditController', () => {
       expect(res.body._pagination.count).to.equal(1);
     });
 
+    describe('system actor filters', () => {
+      // Next to the three entries by users: two by the system and one by a user that was removed.
+      beforeEach(async () => {
+        for (const systemActor of [SystemActor.STRIPE, SystemActor.LDAP_SYNC]) {
+          await new AuditService().log(systemActor, {
+            action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: 1,
+          });
+        }
+        const removed = await new AuditService().log(ctx.admin, {
+          action: AuditAction.BANNER_DELETE, entityType: AuditEntityType.BANNER, entityId: 1,
+        });
+        await AuditLogEntry.update(removed.id, { actor: null });
+      });
+
+      it.each([
+        { query: 'systemActor=STRIPE', expected: ['STRIPE'] },
+        { query: 'systemActor=USER_EXPIRY', expected: [] },
+        { query: 'automated=true', expected: ['LDAP_SYNC', 'STRIPE'] },
+        { query: 'automated=false', expected: [undefined, undefined, undefined, undefined] },
+        { query: 'automated=true&systemActor=STRIPE', expected: ['STRIPE'] },
+        { query: 'automated=false&systemActor=STRIPE', expected: [] },
+        { query: 'automated=false&entityType=Banner', expected: [undefined] },
+        { query: 'automated=true&entityType=Invoice', expected: [] },
+      ])('should filter on $query', async ({ query, expected }) => {
+        const res = await request(ctx.app)
+          .get(`/audit-logs?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect((res.body.records as AuditLogEntryResponse[]).map((e) => e.systemActor)).to.deep.equal(expected);
+        expect(res.body._pagination.count).to.equal(expected.length);
+      });
+
+      it('should count and page only the matching entries', async () => {
+        const res = await request(ctx.app)
+          .get('/audit-logs?automated=false&take=1&skip=1')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: 4 });
+        expect((res.body.records as AuditLogEntryResponse[]).map((e) => e.action))
+          .to.deep.equal([AuditAction.PRODUCT_DELETE]);
+      });
+    });
+
     it('should filter on the action', async () => {
       const res = await request(ctx.app)
         .get('/audit-logs?action=invoice.delete')
@@ -190,6 +344,36 @@ describe('AuditController', () => {
 
       expect(res.status).to.equal(200);
       expect(res.body._pagination.count).to.equal(1);
+    });
+
+    describe('repeated filters', () => {
+      it.each([
+        { query: 'action=invoice.create&action=product.delete', expected: ['product.delete', 'invoice.create'] },
+        { query: 'entityType=Invoice&entityType=Product', expected: ['product.delete', 'invoice.delete', 'invoice.create'] },
+        { query: 'entityType=Product&entityType=Banner', expected: ['product.delete'] },
+        { query: 'entityType=Invoice&action=invoice.create&action=product.delete', expected: ['invoice.create'] },
+        { query: 'entityType=Invoice&entityType=Invoice&entityId=1', expected: ['invoice.delete', 'invoice.create'] },
+      ])('should match any of the values of $query', async ({ query, expected }) => {
+        const res = await request(ctx.app)
+          .get(`/audit-logs?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect((res.body.records as AuditLogEntryResponse[]).map((e) => e.action)).to.deep.equal(expected);
+        expect(res.body._pagination.count).to.equal(expected.length);
+      });
+
+      it('should accept every action but one', async () => {
+        const query = Object.values(AuditAction)
+          .filter((action) => action !== AuditAction.PRODUCT_DELETE)
+          .map((action) => `action=${action}`).join('&');
+        const res = await request(ctx.app)
+          .get(`/audit-logs?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination.count).to.equal(2);
+      });
     });
 
     it('should adhere to pagination', async () => {
@@ -272,15 +456,27 @@ describe('AuditController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
 
     [
       ['actorId is not a number', 'actorId=abc'],
+      ['systemActor is unknown', 'systemActor=GREMLIN'],
+      ['systemActor is empty', 'systemActor='],
+      ['systemActor is given twice', 'systemActor=STRIPE&systemActor=LDAP_SYNC'],
+      ['automated is not a boolean', 'automated=nope'],
+      ['automated is empty', 'automated='],
       ['action is unknown', 'action=invoice.explode'],
+      ['one of several actions is unknown', 'action=invoice.create&action=invoice.explode'],
+      ['action is empty', 'action='],
       ['entityType is unknown', 'entityType=Unicorn'],
-      ['entityId is given twice', 'entityId=1&entityId=2'],
-      ['entityId is empty', 'entityId='],
-      ['entityId is too long', `entityId=${'x'.repeat(65)}`],
+      ['one of several entityTypes is unknown', 'entityType=Invoice&entityType=Unicorn'],
+      ['entityId has no entityType', 'entityId=1'],
+      ['entityId has several entityTypes', 'entityType=Invoice&entityType=Product&entityId=1'],
+      ['entityId is given twice', 'entityType=Invoice&entityId=1&entityId=2'],
+      ['entityId is empty', 'entityType=Invoice&entityId='],
+      ['entityId is too long', `entityType=Invoice&entityId=${'x'.repeat(65)}`],
       ['fromDate is not a date', 'fromDate=yesterday-ish'],
       ['tillDate is not a date', 'tillDate=tomorrow-ish'],
     ].forEach(([reason, query]) => {
@@ -290,6 +486,8 @@ describe('AuditController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+        expect(res.body.message).to.be.a('string');
       });
     });
   });

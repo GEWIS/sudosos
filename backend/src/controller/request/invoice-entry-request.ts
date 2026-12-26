@@ -19,23 +19,21 @@
  */
 
 /**
- * This is the module page of the invoice-entry-request.
- *
  * @module invoicing
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} InvoiceEntryRequest
  * @property {string} description.required - The description of the entry
  * @property {integer} amount.required - Amount of item sold.
- * @property {DineroObjectRequest} priceInclVat.required - The price per item.
+ * @property {DineroObject} priceInclVat.required - The price per item.
  * @property {number} vatPercentage.required - The percentage of VAT applied to this item
  */
 export default interface InvoiceEntryRequest {
   description: string,
   amount: number,
-  priceInclVat: DineroObjectRequest,
+  priceInclVat: DineroObject,
   vatPercentage: number,
 }

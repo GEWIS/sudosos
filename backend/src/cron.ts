@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page the cron job service.
- *
  * @module internal/cron
  */
 
@@ -28,11 +26,12 @@ import log4js, { Logger } from 'log4js';
 import Database from './database/database';
 import dinero, { Currency } from 'dinero.js';
 import { DataSource } from 'typeorm';
-import cron from 'node-cron';
+import cron, { ScheduledTask } from 'node-cron';
 import BalanceService from './service/balance-service';
 import RoleManager from './rbac/role-manager';
 import DefaultRoles from './rbac/default-roles';
 import UserSyncServiceFactory from './service/sync/user/user-sync-service-factory';
+import UserSyncTaskService from './service/sync/user/user-sync-task-service';
 import UserSyncManager from './service/sync/user/user-sync-manager';
 import getAppLogger from './helpers/logging';
 import ServerSettingsStore from './server-settings/server-settings-store';
@@ -40,109 +39,84 @@ import UserNotificationPreferenceService from './service/user-notification-prefe
 import WrappedService from './service/wrapped-service';
 import UserExpiryService from './service/user-expiry-service';
 import Config from './config';
-import { applyConfiguredLogLevel } from './helpers/logging';
-import Redis from 'ioredis';
-import Mailer from './mailer';
-import { initRedisConnection } from './helpers/redis-connection';
+import { registerShutdownHandlers } from './helpers/graceful-shutdown';
+
+/** The jobs follow Dutch time, whatever time zone the container runs in. */
+const SCHEDULE_OPTIONS = { timezone: 'Europe/Amsterdam' };
 
 class CronApplication {
   logger: Logger;
 
   connection: DataSource;
 
-  tasks: cron.ScheduledTask[];
+  tasks: ScheduledTask[];
 
   roleManager: RoleManager;
 
-  redisConnection: Redis | undefined;
-
   public async stop(): Promise<void> {
+    this.logger.info('cron.stopping');
     this.tasks.forEach((task) => task.stop());
-    if (this.redisConnection) {
-      await this.redisConnection.quit();
-    }
     await this.connection.destroy();
     this.logger.info('cron.stopped');
   }
 }
 
-async function createCronTasks(): Promise<void> {
+/**
+ * Schedules a job that logs when it starts, finishes and fails. A failed run does not stop
+ * the later ones.
+ * @param logger - The logger for the runs of the job.
+ * @param event - The start of the log messages of the job, like `cron.sync_balances`.
+ * @param expression - The cron expression for when to run the job.
+ * @param run - The work to do.
+ * @param summarize - Picks what to log about the result when the job finishes.
+ */
+function scheduleJob<T>(
+  logger: Logger, event: string, expression: string, run: () => Promise<T>, summarize?: (result: T) => object,
+): ScheduledTask {
+  return cron.schedule(expression, async () => {
+    logger.debug(`${event}.started`);
+    try {
+      const result = await run();
+      logger.debug(`${event}.finished`, ...(summarize ? [summarize(result)] : []));
+    } catch (error) {
+      logger.error(`${event}.failed`, error);
+    }
+  }, SCHEDULE_OPTIONS);
+}
+
+async function createCronTasks(): Promise<CronApplication> {
   const config = Config.get();
   const application = new CronApplication();
-  application.connection = await Database.initialize();
-  application.logger = log4js.getLogger('Application');
-  applyConfiguredLogLevel(application.logger);
+  application.logger = getAppLogger('Application');
   application.logger.info('cron.starting');
+  application.connection = await Database.initialize();
 
   const logger = getAppLogger('Console (cron)');
-  applyConfiguredLogLevel(logger);
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-  // Set up monetary value configuration.
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
-  application.redisConnection = await initRedisConnection(logger);
-
-  new Mailer(application.redisConnection);
-
-  // Initialize database-stored settings
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) await store.initialize();
 
-  // Setup RBAC.
   application.roleManager = await new RoleManager().initialize();
 
-  // Synchronize SudoSOS system roles
   await DefaultRoles.synchronize();
 
   await new BalanceService().updateBalances({});
-  const syncBalances = cron.schedule('41 1 * * *', () => {
-    logger.debug('cron.sync_balances.started');
-    new BalanceService().updateBalances({}).then(() => {
-      logger.debug('cron.sync_balances.finished');
-    }).catch((error => {
-      logger.error('cron.sync_balances.failed', error);
-    }));
-  });
-  const updateWrapped = () => {
-    logger.debug('cron.sync_wrapped.started');
-    new WrappedService().updateWrapped().then(() => {
-      logger.debug('cron.sync_wrapped.finished');
-    }).catch((error => {
-      logger.error('cron.sync_wrapped.failed', error);
-    }));
-  };
-  const syncWrapped = cron.schedule('45 1 * 12 *', updateWrapped);
-  const closeWrapped = cron.schedule('15 6 1 1 *', updateWrapped);
-  const syncUserNotificationPreferences = cron.schedule('0 1 * * *', () => {
-    logger.debug('cron.sync_notification_preferences.started');
-    new UserNotificationPreferenceService().syncAllUserNotificationPreferences().then(() => {
-      logger.debug('cron.sync_notification_preferences.finished');
-    }).catch((error) => {
-      logger.error('cron.sync_notification_preferences.failed', error);
-    });
-  });
-  const deactivateExpiredUsers = cron.schedule('45 2 * * *', () => {
-    logger.debug('cron.deactivate_expired_users.started');
-    new UserExpiryService().deactivateExpiredUsers().then(() => {
-      logger.debug('cron.deactivate_expired_users.finished');
-    }).catch((error) => {
-      logger.error('cron.deactivate_expired_users.failed', error);
-    });
-  });
-  const notifyNearExpirationUsers = cron.schedule('45 3 * * *', () => {
-    logger.debug('cron.notify_near_expiration_users.started');
-    new UserExpiryService().notifyNearExpirationUsers().then(() => {
-      logger.debug('cron.notify_near_expiration_users.finished');
-    }).catch((error) => {
-      logger.error('cron.notify_near_expiration_users.failed', error);
-    });
-  });
 
-  application.tasks = [syncBalances, syncWrapped, closeWrapped, syncUserNotificationPreferences, deactivateExpiredUsers, notifyNearExpirationUsers];
+  application.tasks = [
+    scheduleJob(logger, 'cron.expire_sync_previews', '0 * * * *', () => new UserSyncTaskService().expirePreviews()),
+    scheduleJob(logger, 'cron.sync_balances', '41 1 * * *', () => new BalanceService().updateBalances({})),
+    scheduleJob(logger, 'cron.sync_wrapped', '45 1 * 12 *', () => new WrappedService().updateWrapped()),
+    // Once more after New Year, to close the past year.
+    scheduleJob(logger, 'cron.sync_wrapped', '15 6 1 1 *', () => new WrappedService().updateWrapped()),
+    scheduleJob(logger, 'cron.sync_notification_preferences', '0 1 * * *', () => new UserNotificationPreferenceService().syncAllUserNotificationPreferences()),
+    scheduleJob(logger, 'cron.deactivate_expired_users', '45 2 * * *', () => new UserExpiryService().deactivateExpiredUsers()),
+    scheduleJob(logger, 'cron.notify_near_expiration_users', '45 3 * * *', () => new UserExpiryService().notifyNearExpirationUsers()),
+  ];
 
-  // Create sync services using the factory
   const syncServiceFactory = new UserSyncServiceFactory();
   const syncServices = syncServiceFactory.createSyncServices({
     roleManager: application.roleManager,
@@ -153,34 +127,26 @@ async function createCronTasks(): Promise<void> {
     application.logger.info('cron.user_sync.registering', { services: syncServices.map(s => s.constructor.name) });
     const syncManager = new UserSyncManager(syncServices);
 
-    const userSyncer = cron.schedule('41 1 * * *', async () => {
-      logger.debug('cron.user_sync.started');
-      const results = await syncManager.run();
-      logger.debug('cron.user_sync.finished', {
-        passed: results.passed.length,
-        failed: results.failed.length,
-        skipped: results.skipped.length,
-      });
-    });
-    application.tasks.push(userSyncer);
-
-    const userFetcher = cron.schedule('*/15 * * * *', async () => {
-      logger.debug('cron.user_fetch.started');
-      await syncManager.fetch();
-    });
-    application.tasks.push(userFetcher);
+    application.tasks.push(
+      scheduleJob(logger, 'cron.user_sync', '11 1 * * *', () => new UserSyncTaskService().nightly(),
+        (task) => ({ taskId: task.id })),
+      scheduleJob(logger, 'cron.user_fetch', '*/15 * * * *', () => syncManager.fetch()),
+    );
   } else {
     application.logger.warn('cron.user_sync.skipped');
   }
 
   application.logger.info('cron.tasks_registered');
+  return application;
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
-  createCronTasks().catch((e) => {
+  createCronTasks().then((application) => {
+    registerShutdownHandlers(() => application.stop(), application.logger);
+  }).catch((e) => {
     const logger = log4js.getLogger('cron');
     logger.level = process.env.LOG_LEVEL ?? 'info';
     logger.fatal('cron.start_failed', e);
+    process.exit(1);
   });
 }

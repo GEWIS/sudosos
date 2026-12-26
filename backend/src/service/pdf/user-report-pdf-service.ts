@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of user-report-pdf-service.
- *
  * @module internal/pdf/user-report-pdf-service
  */
 
@@ -29,6 +27,8 @@ import { PdfService } from './pdf-service';
 import { reportToDocumentLines, UserReportType } from '../../helpers/pdf';
 import { createUserReportPdf, IUserReportPdf } from '../../html/user-report.html';
 import User from '../../entity/user/user';
+import UserService from '../user-service';
+import { InvalidInputError, NotFoundError } from '../../errors';
 
 export default class UserReportPdfService<T extends SalesReport | BuyerReport> extends PdfService<T, IUserReportPdf> {
 
@@ -39,10 +39,10 @@ export default class UserReportPdfService<T extends SalesReport | BuyerReport> e
   }
 
   async getParameters(entity: T): Promise<IUserReportPdf> {
-    if (!entity.data.products) throw new Error('No products found in report');
+    if (!entity.data.products) throw new InvalidInputError('No products found in report');
 
-    const user = await this.manager.findOne(User, { where: { id: entity.forId } });
-    if (!user) throw new Error('User not found');
+    const user = await this.manager.findOne(User, UserService.getOptions({ id: entity.forId, allowDeleted: true }));
+    if (!user) throw new NotFoundError('User not found');
 
     return {
       kind: UserReportPdfService.kind(entity),

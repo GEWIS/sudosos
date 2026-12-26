@@ -18,9 +18,12 @@
  *  @license
  */
 
+import { escapeHtml } from './escape';
 import { createBasePdf } from './base.html';
 
 export interface IFineReportPdf {
+  number: string;
+  reference: string;
   fromDate: string;
   toDate: string;
   count: number;
@@ -31,13 +34,20 @@ export interface IFineReportPdf {
   vatAmount: string;
   vatPercentage: number;
   totalInclVat: string;
+  /** Stamp on every page of a cancelled report. */
+  watermark?: string;
 }
 
 export function createFineReportPdf(options: IFineReportPdf): string {
   const meta = `
     <div class="card">
+      <h3>Report</h3>
+      <p>Number ${escapeHtml(options.number)}</p>
+      <p>Reference ${escapeHtml(options.reference)}</p>
+    </div>
+    <div class="card">
       <h3>Report Period</h3>
-      <p>From ${options.fromDate} till ${options.toDate}</p>
+      <p>From ${escapeHtml(options.fromDate)} till ${escapeHtml(options.toDate)}</p>
     </div>
     <div class="card">
       <h3>Total</h3>
@@ -120,8 +130,9 @@ export function createFineReportPdf(options: IFineReportPdf): string {
     pageTitle: 'Fine Report PDF',
     headerTitle: 'Fine Report',
     headerRightTitle: 'Report Period',
-    headerRightSub: `${options.fromDate} - ${options.toDate}`,
+    headerRightSub: `${escapeHtml(options.fromDate)} - ${escapeHtml(options.toDate)}`,
     meta,
     details,
+    watermark: options.watermark,
   });
 }

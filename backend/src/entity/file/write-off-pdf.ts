@@ -20,16 +20,18 @@
 
 
 /**
- * This is the module page of write-off-pdf.
- *
  * @module write-offs
  */
 
-import { Entity } from 'typeorm';
+import { Entity, ManyToOne } from 'typeorm';
 import Pdf from './pdf-file';
+import WriteOff from '../transactions/write-off';
 
 /**
  * @typedef {Pdf} WriteOffPdf
  */
 @Entity()
-export default class WriteOffPdf extends Pdf {}
+export default class WriteOffPdf extends Pdf {
+  @ManyToOne(() => WriteOff, (writeOff) => writeOff.pdfs, { nullable: true, onDelete: 'RESTRICT' })
+  public writeOff?: WriteOff;
+}

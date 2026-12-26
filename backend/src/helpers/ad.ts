@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the ad.
- *
  * @module helpers
  */
 
@@ -70,8 +68,8 @@ export interface LDAPUser {
 }
 
 /**
- * Function that takes a valid ADUser response and binds it
- * to a existing User such that the AD user can authenticate as the existing user.
+ * Binds an AD user response to an existing User so the AD user can authenticate
+ * as that user.
  * @param manager - Transaction manager.
  * @param ADUser - The AD user to bind.
  * @param user - The User to bind to.
@@ -85,23 +83,31 @@ export async function bindUser(manager: EntityManager,
 }
 
 /**
- * Makes and bind an LDAP connection.
+ * Creates an LDAP client bound as the configured reader, or returns `undefined`
+ * when LDAP is disabled or the reader bind fails.
  */
-export async function getLDAPConnection(): Promise<Client> {
-  const logger: Logger = log4js.getLogger('LDAP');
+export async function getLDAPConnection(timeout?: number): Promise<Client | undefined> {
+  const logger: Logger = log4js.getLogger('LDAPConnection');
   applyConfiguredLogLevel(logger);
+
+  if (!Config.get().ldap.enabled) {
+    logger.trace('ldap.disabled');
+    return undefined;
+  }
 
   const ldapSettings = getLDAPSettings();
 
   const client = new Client({
     url: ldapSettings.url,
+    ...(timeout && { timeout, connectTimeout: timeout }),
   });
 
-  // Bind LDAP Reader
   try {
     await client.bind(ldapSettings.reader, ldapSettings.readerPassword);
-  } catch (error) {
-    logger.error('ldap.bind_reader.failed', { reader: ldapSettings.reader }, error);
+  } catch {
+    logger.error('ldap.bind_reader.failed');
+    // A rejected bind leaves the socket open.
+    await client.unbind();
     return undefined;
   }
 
@@ -121,8 +127,8 @@ export interface LDAPResult {
 }
 
 /**
- * Wrapper for typing the untyped ldap result.
- * @param ldapResult - Search result to type
+ * Maps an LDAP result to a user, renaming `employeeNumber` to `mNumber`.
+ * @param ldapResult - Search result to map
  */
 export function userFromLDAP(ldapResult: LDAPResult): LDAPUser {
   const {

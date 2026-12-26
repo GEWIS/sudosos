@@ -19,11 +19,11 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import { json } from 'body-parser';
 import * as jwt from 'jsonwebtoken';
 import log4js from 'log4js';
 import sinon from 'sinon';
@@ -40,13 +40,13 @@ import MemberUser from '../../../../src/entity/user/member-user';
 import AuthenticationLDAPRequest from '../../../../src/controller/request/authentication-ldap-request';
 import userIsAsExpected from '../../../helpers/authentication-helpers';
 import AuthenticationService from '../../../../src/service/authentication-service';
+import UserService from '../../../../src/service/user-service';
 import PinAuthenticator from '../../../../src/entity/authenticator/pin-authenticator';
 import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authenticator';
 import { truncateAllTables } from '../../../helpers/database-helpers';
 import { finishTestDB } from '../../../helpers/test-helpers';
 import { RbacSeeder } from '../../../seed';
-
-const { expect, request } = chai;
+import Config from '../../../../src/config';
 
 describe('GewisAuthenticationController', async (): Promise<void> => {
   let ctx: {
@@ -67,7 +67,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // Initialize context
     ctx = {
       connection: connection,
       app: express(),
@@ -102,7 +101,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       secret: '42',
     };
 
-    await new AuthenticationService().setUserAuthenticationHash(await User.findOne({ where: { id: 1 } }), '1000', PinAuthenticator);
+    await new AuthenticationService().setUserAuthenticationHash(await User.findOne({ where: { id: 1 } }), '1000', PinAuthenticator, ctx.user);
 
     const roles = await new RbacSeeder().seed([{
       name: 'Role',
@@ -123,7 +122,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler, ctx.secret);
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use('/authentication', ctx.controller.getRouter());
   });
 
@@ -143,7 +142,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.body).to.equal(process.env.GEWISWEB_PUBLIC_TOKEN);
 
-      // Cleanup
       process.env.GEWISWEB_PUBLIC_TOKEN = oldPublic;
     });
   });
@@ -205,7 +203,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       token = await ctx.tokenHandler.verifyToken(auth.token);
       expect(token.roles).to.deep.equal(['Role']);
     });
-    it('should give an HTTP 403 when user does not exist', async () => {
+    it('should give an HTTP 401 when user does not exist', async () => {
       const req = {
         token: jwt.sign({ sub: String(ctx.memberUser2.memberId + 1), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS256',
@@ -215,9 +213,9 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
     });
-    it('should give an HTTP 403 and not re-activate a deleted user', async () => {
+    it('should give an HTTP 401 and not re-activate a deleted user', async () => {
       const userId = ctx.memberUser1.user.id;
       await User.update(userId, { deleted: true, active: false });
       try {
@@ -230,14 +228,43 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .post('/authentication/gewisweb')
           .send(req);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
 
         const user = await User.findOne({ where: { id: userId } });
         expect(user.active).to.be.false;
       } finally {
         await User.update(userId, { deleted: false, active: true });
       }
+    });
+    it('should let a member sign in again and activate them once the closed account is reopened', async () => {
+      const member = await User.save({
+        firstName: 'Returning', type: UserType.MEMBER, active: true, canGoIntoDebt: true, email: 'returning@example.com',
+      } as User);
+      const { memberId } = await MemberUser.save({ user: { id: member.id } as User, memberId: 4213 } as MemberUser);
+      const signIn = () => request(ctx.app)
+        .post('/authentication/gewisweb')
+        .send({
+          token: jwt.sign({ sub: String(memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
+            algorithm: 'HS512',
+          }),
+          nonce: 'HelloWorld',
+        });
+
+      await new UserService().deleteUser(member.id, ctx.user2);
+      expect((await signIn()).status).to.equal(401);
+
+      await new UserService().reopenUser(member.id, ctx.user2);
+      expect((await User.findOneByOrFail({ id: member.id })).active).to.be.false;
+
+      const res = await signIn();
+      expect(res.status).to.equal(200);
+      expect((res.body as AuthenticationResponse).user.id).to.equal(member.id);
+      const reopened = await User.findOneByOrFail({ id: member.id });
+      expect(reopened).to.include({ deleted: false, active: true, canGoIntoDebt: false });
     });
     it('should re-activate and update an inactive local user', async () => {
       const userId = ctx.memberUser1.user.id;
@@ -264,7 +291,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         await User.update(userId, { firstName, type, active: true });
       }
     });
-    it('should give an HTTP 403 when the nonce does not match the token', async () => {
+    it('should give an HTTP 401 when the nonce does not match the token', async () => {
       const req = {
         token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
@@ -274,10 +301,13 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
-    it('should give an HTTP 403 when the subject is not a member number', async () => {
+    it('should give an HTTP 401 when the subject is not a member number', async () => {
       const req = {
         token: jwt.sign({ sub: 'not-a-number', nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
           algorithm: 'HS512',
@@ -287,8 +317,11 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
     it('should create a new member from a token without a middle_name claim', async () => {
       const memberId = ctx.memberUser2.memberId + 1000;
@@ -315,7 +348,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(memberUser.user.lastName).to.equal('Member');
       expect(memberUser.user.type).to.equal(UserType.MEMBER);
     });
-    it('should give an HTTP 403 with invalid JWT signature', async () => {
+    it('should give an HTTP 401 with invalid JWT signature', async () => {
       const req = {
         token: jwt.sign({ sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' } as GewiswebToken, 'Imposter', {
           algorithm: 'HS256',
@@ -325,10 +358,14 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .post('/authentication/gewisweb')
         .send(req);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_GEWISWEB_TOKEN',
+        message: 'Invalid JWT signature.',
+      });
     });
   });
-  describe('POST /authentication/GEWIS/LDAP', () => {
+  describe('POST /authentication/gewis/ldap', () => {
     const stubs: sinon.SinonStub[] = [];
 
     const validADUser = {
@@ -360,12 +397,16 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     };
 
     function stubLDAP(searchEntries: any[]) {
-      // Stub LDAP functions
       process.env.LDAP_SERVER_URL = 'ldaps://gewisdc03.gewis.nl:636';
       process.env.LDAP_BASE = 'DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';
       process.env.LDAP_BIND_USER = 'CN=Service account SudoSOS,OU=Service Accounts,OU=Special accounts,DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_BIND_PW = 'BIND PW';
+      const original = Config.get();
+      stubs.push(sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true },
+      }));
       const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
       const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({ searchReferences: [], searchEntries });
       stubs.push(clientBindStub);
@@ -376,25 +417,28 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       stubLDAP([validADUser]);
 
       const res = await request(ctx.app)
-        .post('/authentication/GEWIS/LDAP')
+        .post('/authentication/gewis/ldap')
         .send(validLDAPRequest);
       userIsAsExpected((res.body as AuthenticationResponse).user, validADUser);
       expect(res.status).to.equal(200);
     });
 
-    it('should return an HTTP 403 if the login is incorrect', async () => {
+    it('should return an HTTP 401 if the login is incorrect', async () => {
       stubLDAP([]);
       const res = await request(ctx.app)
-        .post('/authentication/GEWIS/LDAP')
+        .post('/authentication/gewis/ldap')
         .send(validLDAPRequest);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
-    it('should return an HTTP 403 if the bound user is deleted', async () => {
+    it('should return an HTTP 401 if the bound user is deleted', async () => {
       stubLDAP([validADUser]);
       const first = await request(ctx.app)
-        .post('/authentication/GEWIS/LDAP')
+        .post('/authentication/gewis/ldap')
         .send(validLDAPRequest);
       expect(first.status).to.equal(200);
       const userId = (first.body as AuthenticationResponse).user.id;
@@ -402,16 +446,19 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { deleted: true });
       try {
         const res = await request(ctx.app)
-          .post('/authentication/GEWIS/LDAP')
+          .post('/authentication/gewis/ldap')
           .send(validLDAPRequest);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await User.update(userId, { deleted: false });
       }
     });
 
-    it('should return an HTTP 403 and not bind a deleted unbound user', async () => {
+    it('should return an HTTP 401 and not bind a deleted unbound user', async () => {
       const unboundADUser = {
         ...validADUser,
         dn: 'CN=Roy Clone (m12),OU=Member accounts,DC=gewiswg,DC=gewis,DC=nl',
@@ -426,14 +473,37 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { deleted: true });
       try {
         const res = await request(ctx.app)
-          .post('/authentication/GEWIS/LDAP')
+          .post('/authentication/gewis/ldap')
           .send({ ...validLDAPRequest, accountName: 'm12' });
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
 
         expect(await LDAPAuthenticator.count({ where: { user: { id: userId } } })).to.equal(0);
       } finally {
         await User.update(userId, { deleted: false });
+      }
+    });
+
+    it('should return an HTTP 503 when LDAP authentication is disabled', async () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: false },
+      });
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/gewis/ldap')
+          .send(validLDAPRequest);
+        expect(res.status).to.equal(503);
+        expect(res.body).to.deep.equal({
+          code: 'LDAP_DISABLED',
+          message: 'LDAP authentication is disabled.',
+        });
+      } finally {
+        stub.restore();
       }
     });
   });

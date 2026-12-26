@@ -15,8 +15,7 @@
       </div>
       <div class="flex flex-grow flex-row flex-wrap gap-5 justify-center">
         <div class="flex flex-col gap-5">
-          <InvoiceAmountCard v-if="dirty" :invoice-id="invoice.id" />
-          <InvoiceStepsCard v-else :invoice-id="invoice.id" />
+          <InvoiceStepsCard :invoice-id="invoice.id" />
           <InvoiceSettingsCard :invoice-id="invoice.id" />
           <InvoiceAddressingCard :invoice-id="invoice.id" />
           <InvoiceInfo :invoice-id="invoice.id" />
@@ -50,7 +49,6 @@ import InvoiceAddressingCard from '@/modules/financial/components/invoice/Invoic
 import InvoiceStepsCard from '@/modules/financial/components/invoice/InvoiceStepsCard.vue';
 import InvoicePdf from '@/modules/financial/components/invoice/InvoicePdf.vue';
 import InvoiceInfo from '@/modules/financial/components/invoice/InvoiceInfo.vue';
-import InvoiceAmountCard from '@/modules/financial/components/invoice/InvoiceAmountCard.vue';
 import { isDirty } from '@/utils/invoiceUtil';
 import PageContainer from '@/layout/PageContainer.vue';
 import InvoiceVatCard from '@/modules/financial/components/invoice/InvoiceVatCard.vue';

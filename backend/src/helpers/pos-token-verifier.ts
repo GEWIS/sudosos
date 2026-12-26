@@ -19,41 +19,32 @@
  */
 
 /**
- * This is the module page of the pos-token-verifier.
- *
  * @module internal/helpers
  */
 
 import { RequestWithToken } from '../middleware/token-middleware';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 
-/**
- * Utility class for verifying POS tokens in lesser authentication scenarios.
- * This class handles the verification logic for ensuring that lesser tokens
- * (PIN/NFC authentication) are properly associated with the correct POS.
- */
 export default class POSTokenVerifier {
   /**
-   * Verifies POS token for lesser tokens.
-   * 
+   * Verifies that the token in the request may be used for the given POS.
+   * When `strictPosToken` is enabled, the token must have a matching `posId`.
+   * Otherwise, a token without `posId` is accepted, and one with a `posId` must
+   * still match.
    * @param req - The request containing the token to verify
    * @param posId - The POS identifier to verify against
-   * @returns true if verification passes, false otherwise
    */
   public static async verify(req: RequestWithToken, posId: number): Promise<boolean> {
     const settingsStore = ServerSettingsStore.getInstance();
     const strictPosToken = settingsStore.getSetting('strictPosToken');
 
     if (strictPosToken) {
-      // Strict mode: require the token to have a posId
       if (!req.token.posId) {
         return false;
       }
-      
-      // Verify the posId matches
+
       return req.token.posId === posId;
     } else {
-      // Non-strict mode: if token has posId, it must match
       if (req.token.posId && req.token.posId !== posId) {
         return false;
       }

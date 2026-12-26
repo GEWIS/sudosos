@@ -39,6 +39,9 @@ import PayoutRequest from '../../../src/entity/transactions/payout/payout-reques
 import Fine from '../../../src/entity/fine/fine';
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
+import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import { DecoratedTransferError, NotFoundError } from '../../../src/errors';
 
 describe('TransferPdfService', () => {
   let connection: DataSource;
@@ -115,8 +118,8 @@ describe('TransferPdfService', () => {
       await Transfer.save(transfer);
 
       await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        Error,
-        'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        DecoratedTransferError,
+        `Transfer ${transfer.id} belongs to another record that has its own document.`,
       );
     });
 
@@ -140,8 +143,8 @@ describe('TransferPdfService', () => {
       await Transfer.save(transfer);
 
       await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        Error,
-        'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        DecoratedTransferError,
+        `Transfer ${transfer.id} belongs to another record that has its own document.`,
       );
     });
 
@@ -172,8 +175,8 @@ describe('TransferPdfService', () => {
       await Transfer.save(transfer);
 
       await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        Error,
-        'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        DecoratedTransferError,
+        `Transfer ${transfer.id} belongs to another record that has its own document.`,
       );
     });
 
@@ -199,8 +202,8 @@ describe('TransferPdfService', () => {
       await Transfer.save(transfer);
 
       await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        Error,
-        'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        DecoratedTransferError,
+        `Transfer ${transfer.id} belongs to another record that has its own document.`,
       );
     });
 
@@ -237,8 +240,8 @@ describe('TransferPdfService', () => {
       await Transfer.save(transfer);
 
       await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        Error,
-        'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        DecoratedTransferError,
+        `Transfer ${transfer.id} belongs to another record that has its own document.`,
       );
     });
 
@@ -246,9 +249,97 @@ describe('TransferPdfService', () => {
       const transfer = Object.assign(new Transfer(), { id: 99999 });
 
       await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        Error,
+        NotFoundError,
         'Transfer not found',
       );
+    });
+
+    it('should return parameters if transfer has a seller payout', async () => {
+      const transfer = await Transfer.save({
+        fromId: users[0].id,
+        toId: null,
+        amountInclVat: DineroTransformer.Instance.from(100),
+        description: 'Seller payout transfer',
+        version: 1,
+      });
+
+      await SellerPayout.save({
+        requestedBy: users[0],
+        transfer,
+        amount: DineroTransformer.Instance.from(100),
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2026-01-02'),
+        reference: 'SELLER-PAYOUT-001',
+        version: 1,
+      });
+
+      const params = await service.getParameters(transfer);
+
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Seller payout transfer');
+    });
+
+    it('should return parameters if transfer is a credit invoice transfer', async () => {
+      const invoiceTransfer = await Transfer.save({
+        fromId: null,
+        toId: users[1].id,
+        amountInclVat: DineroTransformer.Instance.from(100),
+        description: 'Invoice transfer',
+        version: 1,
+      });
+
+      const transfer = await Transfer.save({
+        fromId: users[1].id,
+        toId: null,
+        amountInclVat: DineroTransformer.Instance.from(100),
+        description: 'Credit invoice transfer',
+        version: 1,
+      });
+
+      await Invoice.save(Object.assign(new Invoice(), {
+        to: users[1],
+        addressee: 'Test Addressee',
+        reference: 'CREDIT-REF-001',
+        street: 'Test Street',
+        postalCode: '1234AB',
+        city: 'Test City',
+        country: 'Netherlands',
+        transfer: invoiceTransfer,
+        creditTransfer: transfer,
+        date: new Date(),
+        subTransactionRows: [],
+        invoiceStatus: [],
+        version: 1,
+      }));
+
+      const params = await service.getParameters(transfer);
+
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Credit invoice transfer');
+    });
+
+    it('should return parameters if transfer belongs to a payment request', async () => {
+      const paymentRequest = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: users[1],
+        createdBy: users[0],
+        amount: DineroTransformer.Instance.from(100),
+        expiresAt: new Date('2026-12-31'),
+        version: 1,
+      }));
+
+      const transfer = await Transfer.save({
+        fromId: null,
+        toId: users[1].id,
+        amountInclVat: DineroTransformer.Instance.from(100),
+        description: 'Payment request transfer',
+        paymentRequest,
+        version: 1,
+      });
+
+      const params = await service.getParameters(transfer);
+
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Payment request transfer');
     });
   });
 

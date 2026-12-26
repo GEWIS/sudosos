@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-response.
- *
  * @module catalogue/products
  */
 
@@ -28,7 +26,7 @@ import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { ProductCategoryResponse } from './product-category-response';
 import { PaginationResult } from '../../helpers/pagination';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { BaseVatGroupResponse } from './vat-group-response';
 
 /**
@@ -36,13 +34,13 @@ import { BaseVatGroupResponse } from './vat-group-response';
  * @typedef {allOf|BaseResponse} BaseProductResponse
  * @property {string} name.required - The name of the product.
  * @property {integer} revision.required - The product revision ID
- * @property {DineroObjectResponse} priceInclVat.required - The price of the product.
+ * @property {DineroObject} priceInclVat.required - The price of the product.
  * @property {BaseVatGroupResponse} vat.required - The VAT percentage
  */
 export interface BaseProductResponse extends BaseResponse {
   name: string,
   revision: number,
-  priceInclVat: DineroObjectResponse,
+  priceInclVat: DineroObject,
   vat: BaseVatGroupResponse,
 }
 
@@ -52,9 +50,9 @@ export interface BaseProductResponse extends BaseResponse {
  * @property {BaseUserResponse} owner.required - The owner of the product.
  * @property {ProductCategoryResponse} category.required -
  *           The category the product belongs to.
- * @property {DineroObjectResponse} priceExclVat.required - The price of the product
+ * @property {DineroObject} priceExclVat.required - The price of the product
  *           excluding VAT
- * @property {string} image - The URL to the picture representing this product.
+ * @property {string} image.required - The file name of the picture representing this product, or null if it has none - json:{"nullable":true}
  * @property {number} alcoholPercentage.required - The percentage of alcohol in this product.
  * @property {boolean} featured.required - If product is featured
  * @property {boolean} preferred.required - If product is preferred
@@ -63,9 +61,9 @@ export interface BaseProductResponse extends BaseResponse {
 export interface ProductResponse extends BaseProductResponse {
   revision: number,
   owner: BaseUserResponse,
-  priceExclVat: DineroObjectResponse,
+  priceExclVat: DineroObject,
   category: ProductCategoryResponse,
-  image?: string,
+  image: string | null,
   alcoholPercentage: number,
   featured: boolean,
   preferred: boolean,

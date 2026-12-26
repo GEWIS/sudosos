@@ -19,21 +19,25 @@
  */
 
 /**
- * This is the module page of fine.
- *
  * @module fines
  */
 
 import { Column, Entity, JoinColumn, ManyToOne, OneToOne } from 'typeorm';
 import BaseEntity from '../base-entity';
 import Transfer from '../transactions/transfer';
-import DineroTransformer from '../transformer/dinero-transformer';
+import DineroTransformer, { NullableDineroTransformer } from '../transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 import FineHandoutEvent from './fineHandoutEvent';
 import UserFineGroup from './userFineGroup';
 
 @Entity()
 export default class Fine extends BaseEntity {
+  /**
+   * Whether a stored fine report covers this fine's transfer. Set on loaded fines
+   * by the service before responding; not stored, because reports define it.
+   */
+  public reported = false;
+
   @ManyToOne(() => FineHandoutEvent, { nullable: false })
   @JoinColumn()
   public fineHandoutEvent: FineHandoutEvent;
@@ -51,4 +55,15 @@ export default class Fine extends BaseEntity {
     transformer: DineroTransformer.Instance,
   })
   public amount: Dinero;
+
+  /**
+   * The user's balance on the handout's reference date, which determined this fine.
+   * `null` for older fines whose balance could not be recovered.
+   */
+  @Column({
+    type: 'integer',
+    nullable: true,
+    transformer: NullableDineroTransformer.Instance,
+  })
+  public referenceBalance: Dinero | null;
 }

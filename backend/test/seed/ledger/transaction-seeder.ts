@@ -33,8 +33,9 @@ export interface DevTransactions {
 
 export default class TransactionSeeder extends WithManager {
   /**
-   * Defines transaction objects subtransactions and rows based on the parameters passed.
-   * A deterministic subset of the containers and products will be used for every transaction.
+   * Creates transactions, subtransactions and rows with deterministic IDs that
+   * continue from the given counters. A deterministic subset of the containers
+   * and products will be used for every transaction.
    *
    * @param start - The number of transactions that already exist.
    * @param startSubTransaction - The number of subtransactions that already exist.
@@ -42,7 +43,7 @@ export default class TransactionSeeder extends WithManager {
    * @param count - The number of transactions to generate.
    * @param pointOfSale - The point of sale for which to generate transactions.
    * @param from - The user that buys stuff from the point of sale.
-   * @param createdBy - The user that has created the transaction for the 'from' user, or null.
+   * @param createdBy - The user that has created the transaction for the 'from' user.
    * @param createdAt - Date of transaction creation
    */
   private defineTransactions(
@@ -108,11 +109,11 @@ export default class TransactionSeeder extends WithManager {
   }
 
   /**
-   * Creates a small set of named transactions for dev seeding.
-   * Alice and Bob each make two purchases from the Bar POS.
+   * Creates two transactions per buyer for dev seeding, each with one row from
+   * every container that has products.
    *
-   * @param buyers - The member users who buy from the POS (alice and bob).
-   * @param posRevision - The POS revision to buy from (barRevision).
+   * @param buyers - The users who buy from the POS.
+   * @param posRevision - The POS revision to buy from.
    */
   public async init(buyers: User[], posRevision: PointOfSaleRevision): Promise<DevTransactions> {
     const transactions: Transaction[] = [];
@@ -157,8 +158,7 @@ export default class TransactionSeeder extends WithManager {
    * revision dataset. Every point of sale revision will receive transactions.
    *
    * @param users - The dataset of users to base the point of sale dataset on.
-   * @param pointOfSaleRevisions
-   *  - The dataset of point of sale revisions to base the transaction dataset on.
+   * @param pointOfSaleRevisions - The dataset of point of sale revisions to base the transaction dataset on.
    * @param beginDate - The lower bound for the range of transaction creation dates
    * @param endDate - The upper bound for the range of transaction creation dates
    * @param nrMultiplier - Multiplier for the number of transactions to create
@@ -170,9 +170,9 @@ export default class TransactionSeeder extends WithManager {
     endDate?: Date,
     nrMultiplier: number = 1,
   ): Promise<{
-      transactions: Transaction[],
-      subTransactions: SubTransaction[],
-    }> {
+    transactions: Transaction[],
+    subTransactions: SubTransaction[],
+  }> {
     let pointOfSaleRevisions1 = pointOfSaleRevisions ?? (await new PointOfSaleSeeder().seed(users)).pointOfSaleRevisions;
 
     let transactions: Transaction[] = [];
@@ -199,7 +199,6 @@ export default class TransactionSeeder extends WithManager {
         createdAt,
       );
 
-      // Update the start id counters.
       for (let a = 0; a < trans.length; a += 1) {
         const t = trans[a];
         startSubTransaction += t.subTransactions.length;
@@ -209,29 +208,26 @@ export default class TransactionSeeder extends WithManager {
         }
       }
 
-      // First, save all transactions.
-      await this.manager.save(Transaction, trans)
-        .then(async () => {
-          // Then, save all subtransactions for the transactions.
-          // const subPromises: Promise<any>[] = [];
-          for (let j = trans.length - 1; j >= 0; j--) {
-            await this.manager.save(SubTransaction, trans[j].subTransactions);
-          }
-        }).then(async () => {
-          // Then, save all subtransactions rows for the subtransactions.
-          for (let j = trans.length - 1; j >= 0; j--) {
-            for (let k = trans[j].subTransactions.length - 1; k >= 0; k--) {
-              await this.manager.save(SubTransactionRow, trans[j].subTransactions[k].subTransactionRows);
-            }
-          }
-        });
-
       transactions = transactions.concat(trans);
-
     }
+
+    // Insert all three levels directly in chunks (instead of cascading save(), which
+    // issues extra SELECT checks and per-row queries for every nested entity).
+    const allSubTransactions = transactions.flatMap((t) => t.subTransactions);
+    const allRows = allSubTransactions.flatMap((s) => s.subTransactionRows);
+    for (let i = 0; i < transactions.length; i += 200) {
+      await this.manager.insert(Transaction, transactions.slice(i, i + 200));
+    }
+    for (let i = 0; i < allSubTransactions.length; i += 200) {
+      await this.manager.insert(SubTransaction, allSubTransactions.slice(i, i + 200));
+    }
+    for (let i = 0; i < allRows.length; i += 200) {
+      await this.manager.insert(SubTransactionRow, allRows.slice(i, i + 200));
+    }
+
     return {
       transactions,
-      subTransactions: transactions.map((t) => t.subTransactions).flat(),
+      subTransactions: allSubTransactions,
     };
   }
 }

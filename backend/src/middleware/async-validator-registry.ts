@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the async-validator-registry.
- *
  * @module internal/middleware
  */
 
@@ -44,7 +42,7 @@ export type SpecificationFactory<T = any, F extends Joinable = Joinable> = () =>
  * calls this instead of using raw `req.body`, allowing specs that need route
  * params, token data, or other request context.
  */
-export type BuildTarget<T = any> = (req: RequestWithToken) => T;
+export type BuildTarget<T = any> = (req: RequestWithToken) => T | Promise<T>;
 
 export interface RegistryEntry {
   factory: SpecificationFactory;
@@ -65,10 +63,6 @@ export default class AsyncValidatorRegistry {
     this.registry.set(modelName, { factory, buildTarget });
   }
 
-  /**
-   * Retrieve the registry entry for the given model name, or undefined if none.
-   * @param modelName - The Swagger model name to look up.
-   */
   public get(modelName: string): RegistryEntry | undefined {
     return this.registry.get(modelName);
   }

@@ -106,7 +106,6 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
       ],
     }), true);
 
-    // Foreign keys
     await queryRunner.createForeignKey('payment_request', new TableForeignKey({
       columnNames: ['forId'],
       referencedColumnNames: ['id'],
@@ -139,7 +138,6 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
       onUpdate: 'NO ACTION',
     }));
 
-    // Indexes
     await queryRunner.createIndex('payment_request', new TableIndex({
       name: 'IDX_payment_request_createdAt',
       columnNames: ['createdAt'],
@@ -170,7 +168,7 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
       columnNames: ['paidAt'],
     }));
 
-    // Composite index for the most common query: "open requests for user X"
+    // Composite index for filtering a user's requests by paid state.
     await queryRunner.createIndex('payment_request', new TableIndex({
       name: 'IDX_payment_request_forId_paidAt',
       columnNames: ['forId', 'paidAt'],
@@ -178,29 +176,8 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Drop indexes
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_forId_paidAt');
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_paidAt');
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_expiresAt');
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_fulfilledById');
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_cancelledById');
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_createdById');
-    await queryRunner.dropIndex('payment_request', 'IDX_payment_request_createdAt');
-
-    // Drop foreign keys
-    const table = await queryRunner.getTable('payment_request');
-    if (table) {
-      const fulfilledByFk = table.foreignKeys.find(f => f.columnNames.indexOf('fulfilledById') !== -1);
-      if (fulfilledByFk) await queryRunner.dropForeignKey('payment_request', fulfilledByFk);
-      const cancelledByFk = table.foreignKeys.find(f => f.columnNames.indexOf('cancelledById') !== -1);
-      if (cancelledByFk) await queryRunner.dropForeignKey('payment_request', cancelledByFk);
-      const createdByFk = table.foreignKeys.find(f => f.columnNames.indexOf('createdById') !== -1);
-      if (createdByFk) await queryRunner.dropForeignKey('payment_request', createdByFk);
-      const forFk = table.foreignKeys.find(f => f.columnNames.indexOf('forId') !== -1);
-      if (forFk) await queryRunner.dropForeignKey('payment_request', forFk);
-    }
-
-    await queryRunner.dropTable('payment_request');
+    // Drops the foreign keys first: MariaDB refuses to drop an index that still backs one.
+    await queryRunner.dropTable('payment_request', true, true);
   }
 
 }

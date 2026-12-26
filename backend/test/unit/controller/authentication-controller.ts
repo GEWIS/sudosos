@@ -19,11 +19,11 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import { json } from 'body-parser';
 import log4js from 'log4js';
 import sinon from 'sinon';
 import { Client } from 'ldapts';
@@ -53,8 +53,9 @@ import { UserSeeder } from '../../seed';
 import { ensureProductionRoles } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
-
-const { expect, request } = chai;
+import ResetToken from '../../../src/entity/authenticator/reset-token';
+import Notifier from '../../../src/notifications';
+import Config from '../../../src/config';
 
 describe('AuthenticationController', async (): Promise<void> => {
   let ctx: {
@@ -75,13 +76,11 @@ describe('AuthenticationController', async (): Promise<void> => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // Initialize ServerSettingsStore for tests
     ServerSettingsStore.deleteInstance();
     await ServerSettingsStore.getInstance().initialize();
 
     await ensureProductionRoles();
 
-    // Initialize context
     ctx = {
       connection: connection,
       app: express(),
@@ -147,7 +146,7 @@ describe('AuthenticationController', async (): Promise<void> => {
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use('/authentication', ctx.controller.getRouter());
   });
   afterAll(async () => {
@@ -261,11 +260,11 @@ describe('AuthenticationController', async (): Promise<void> => {
       // relation, or the response (and the JWT it signs) has no memberId at all.
       expect((res.body as AuthenticationResponse).user.memberId).to.be.equal(1234);
     });
-    it('should return an HTTP 403 if incorrect', async () => {
+    it('should return an HTTP 401 if incorrect', async () => {
       const res = await request(ctx.app)
         .post(`/authentication/${type}`)
         .send(wrong);
-      expect(res.status).to.equal(403);
+      expect(res.status).to.equal(401);
     });
   }
 
@@ -275,20 +274,113 @@ describe('AuthenticationController', async (): Promise<void> => {
       password: '1',
     };
     testHashAuthentication('local', validLocalRequest, { ...validLocalRequest, password: '2' });
-    it('should return an HTTP 403 if user does not exist', async () => {
+    it('should return an HTTP 401 if user does not exist', async () => {
       const accountMail = 'fake@gewis.nl';
       const res = await request(ctx.app)
         .post('/authentication/local')
         .send({ accountMail, password: '1' });
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
-    it('should return an HTTP 403 if user does not have a password', async () => {
+    it('should return an HTTP 401 if user does not have a password', async () => {
       const res = await request(ctx.app)
         .post('/authentication/local')
         .send({ accountMail: 'Roy41@gewis.nl', password: '1' } as AuthenticationLocalRequest);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
+    });
+    it('should match local user types only when a member shares the same email', async () => {
+      const sharedMail = 'shared-local-member@gewis.nl';
+      const member = await User.save({
+        firstName: 'SharedMember',
+        email: sharedMail,
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const localUser = await User.save({
+        firstName: 'SharedLocal',
+        email: sharedMail,
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(member, 'member-pw', LocalAuthenticator, member);
+      await authService.setUserAuthenticationHash(localUser, 'local-pw', LocalAuthenticator, localUser);
+      try {
+        const memberRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail, password: 'member-pw' } as AuthenticationLocalRequest);
+        expect(memberRes.status).to.equal(401);
+
+        const localRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail, password: 'local-pw' } as AuthenticationLocalRequest);
+        expect(localRes.status).to.equal(200);
+        expect((localRes.body as AuthenticationResponse).user.id).to.equal(localUser.id);
+
+        const mixedCaseRes = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: sharedMail.toUpperCase(), password: 'local-pw' } as AuthenticationLocalRequest);
+        expect(mixedCaseRes.status).to.equal(200);
+        expect((mixedCaseRes.body as AuthenticationResponse).user.id).to.equal(localUser.id);
+      } finally {
+        await LocalAuthenticator.delete({ userId: member.id });
+        await LocalAuthenticator.delete({ userId: localUser.id });
+        await User.delete(member.id);
+        await User.delete(localUser.id);
+      }
+    });
+    it('should return an HTTP 401 for an inactive LOCAL_ADMIN account', async () => {
+      const mail = 'inactive-admin@gewis.nl';
+      const inactiveAdmin = await User.save({
+        firstName: 'InactiveAdmin',
+        email: mail,
+        type: UserType.LOCAL_ADMIN,
+        active: false,
+        tosRequired: true,
+      } as User);
+      await new AuthenticationService().setUserAuthenticationHash(inactiveAdmin, 'admin-pw', LocalAuthenticator, inactiveAdmin);
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: mail, password: 'admin-pw' } as AuthenticationLocalRequest);
+        expect(res.status).to.equal(401);
+      } finally {
+        await LocalAuthenticator.delete({ userId: inactiveAdmin.id });
+        await User.delete(inactiveAdmin.id);
+      }
+    });
+    it('should return an HTTP 401 for an empty accountMail even if a local user has an empty email', async () => {
+      const emptyMailLocal = await User.save({
+        firstName: 'EmptyMailLocal',
+        email: '',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User);
+      const authService = new AuthenticationService();
+      await authService.setUserAuthenticationHash(emptyMailLocal, 'empty-pw', LocalAuthenticator, emptyMailLocal);
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/local')
+          .send({ accountMail: '', password: 'empty-pw' } as AuthenticationLocalRequest);
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
+      } finally {
+        await LocalAuthenticator.delete({ userId: emptyMailLocal.id });
+        await User.delete(emptyMailLocal.id);
+      }
     });
   });
 
@@ -300,28 +392,33 @@ describe('AuthenticationController', async (): Promise<void> => {
 
     testHashAuthentication('key', validKeyRequest, { ...validKeyRequest, key: '2' });
 
-    it('should return an HTTP 403 if user does not exist', async () => {
+    it('should return an HTTP 401 if user does not exist', async () => {
       const userId = 0;
       const res = await request(ctx.app)
         .post('/authentication/key')
         .send({ userId, key: '1' } as AuthenticationKeyRequest);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
-    it('should return an HTTP 403 if user does not have a key', async () => {
+    it('should return an HTTP 401 if user does not have a key', async () => {
       const res = await request(ctx.app)
         .post('/authentication/key')
         .send({ userId: 3, key: '1' } as AuthenticationKeyRequest);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
     describe('HashAuthentication posId handling', () => {
       let hashAuthStub: sinon.SinonStub;
 
       beforeEach(() => {
-        // Mock the HashAuthentication method
         hashAuthStub = sinon.stub(AuthenticationService.prototype, 'HashAuthentication')
           .resolves({
             user: ctx.user,
@@ -337,7 +434,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         }
       });
 
-      it('should call HashAuthentication with correct posId when user is a POS', async () => {
+      it('should call HashAuthentication without a posId when user is a POS', async () => {
         await PointOfSale.save({
           owner: ctx.user,
           user: ctx.posUser,
@@ -360,11 +457,12 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/key')
           .send(keyRequest);
 
-        // Verify HashAuthentication was called
         expect(hashAuthStub.calledOnce).to.be.true;
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
         expect(callArgs[2]).to.deep.include({ roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler });
+        // A posId would make this a lesser token, but the point of sale itself needs a full one.
+        expect(callArgs[3]).to.be.undefined;
       });
 
       it('should call HashAuthentication without a posId when user is not a POS', async () => {
@@ -384,17 +482,16 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/key')
           .send(keyRequest);
 
-        // Verify HashAuthentication was called without posId (undefined)
         expect(hashAuthStub.calledOnce).to.be.true;
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
         expect(callArgs[2]).to.deep.include({ roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler });
-        expect(callArgs[3]).to.be.undefined; // posId should be undefined for non-POS users
+        expect(callArgs[3]).to.be.undefined;
       });
     });
   });
 
-  describe('POST /authentication/LDAP', () => {
+  describe('POST /authentication/ldap', () => {
     const stubs: sinon.SinonStub[] = [];
 
     const validADUser = {
@@ -425,12 +522,16 @@ describe('AuthenticationController', async (): Promise<void> => {
     };
 
     function stubLDAP(searchEntries: any[]) {
-      // Stub LDAP functions
       process.env.LDAP_SERVER_URL = 'ldaps://gewisdc03.gewis.nl:636';
       process.env.LDAP_BASE = 'DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';
       process.env.LDAP_BIND_USER = 'CN=Service account SudoSOS,OU=Service Accounts,OU=Special accounts,DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_BIND_PW = 'BIND PW';
+      const original = Config.get();
+      stubs.push(sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true },
+      }));
       const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
       const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({ searchReferences: [], searchEntries });
       stubs.push(clientBindStub);
@@ -441,25 +542,28 @@ describe('AuthenticationController', async (): Promise<void> => {
       stubLDAP([validADUser]);
 
       const res = await request(ctx.app)
-        .post('/authentication/LDAP')
+        .post('/authentication/ldap')
         .send(validLDAPRequest);
       userIsAsExpected((res.body as AuthenticationResponse).user, validADUser);
       expect(res.status).to.equal(200);
     });
 
-    it('should return an HTTP 403 if the login is incorrect', async () => {
+    it('should return an HTTP 401 if the login is incorrect', async () => {
       stubLDAP([]);
       const res = await request(ctx.app)
-        .post('/authentication/LDAP')
+        .post('/authentication/ldap')
         .send(validLDAPRequest);
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
-    it('should return an HTTP 403 if the bound user is deleted', async () => {
+    it('should return an HTTP 401 if the bound user is deleted', async () => {
       stubLDAP([validADUser]);
       const first = await request(ctx.app)
-        .post('/authentication/LDAP')
+        .post('/authentication/ldap')
         .send(validLDAPRequest);
       expect(first.status).to.equal(200);
       const userId = (first.body as AuthenticationResponse).user.id;
@@ -467,13 +571,44 @@ describe('AuthenticationController', async (): Promise<void> => {
       await User.update(userId, { deleted: true });
       try {
         const res = await request(ctx.app)
-          .post('/authentication/LDAP')
+          .post('/authentication/ldap')
           .send(validLDAPRequest);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid credentials.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid credentials.',
+        });
       } finally {
         await User.update(userId, { deleted: false });
       }
+    });
+
+    it('should return an HTTP 503 when LDAP authentication is disabled', async () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: false },
+      });
+      try {
+        const res = await request(ctx.app)
+          .post('/authentication/ldap')
+          .send(validLDAPRequest);
+        expect(res.status).to.equal(503);
+        expect(res.body).to.deep.equal({
+          code: 'LDAP_DISABLED',
+          message: 'LDAP authentication is disabled.',
+        });
+      } finally {
+        stub.restore();
+      }
+    });
+  });
+
+  describe('GET /authentication/providers', () => {
+    it('should report whether LDAP authentication is enabled', async () => {
+      const res = await request(ctx.app).get('/authentication/providers');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ ldap: Config.get().ldap.enabled });
     });
   });
 
@@ -489,6 +624,24 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.equal(204);
       });
     });
+    it('should match the email case-insensitively and ignore surrounding whitespace', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+          user.type = UserType.LOCAL_USER;
+          await User.save(user);
+
+          const res = await request(ctx.app)
+            .post('/authentication/local/reset')
+            .send({ accountMail: `  ${user.email.toUpperCase()} ` } as ResetLocalRequest);
+          expect(res.status).to.equal(204);
+          expect(await ResetToken.count({ where: { userId: user.id } })).to.equal(1);
+          expect(notifyStub.calledOnce).to.be.true;
+        });
+      } finally {
+        notifyStub.restore();
+      }
+    });
     it('should return an HTTP 204 is user does not exist', async () => {
       const req: ResetLocalRequest = {
         accountMail: 'fake@sudosos.nl',
@@ -502,11 +655,10 @@ describe('AuthenticationController', async (): Promise<void> => {
   describe('PUT /authentication/local', () => {
     it('should reset local if token is correct', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -529,13 +681,31 @@ describe('AuthenticationController', async (): Promise<void> => {
         expect(res.status).to.be.eq(200);
       });
     });
-    it('should return an HTTP 403 if user does not exist', async () => {
+    it('should return an HTTP 400 if the new password is not strong enough', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const req: AuthenticationResetTokenRequest = {
+          accountMail: user.email,
+          password: 'Password2',
+          token: resetToken.password,
+        };
+
+        const res = await request(ctx.app)
+          .put('/authentication/local')
+          .send(req);
+        expect(res.status).to.equal(400);
+        expect(res.body.valid).to.be.false;
+        expect(res.body.errors[0]).to.include('Password not strong enough.');
+      });
+    });
+    it('should return an HTTP 401 if user does not exist', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        user.type = UserType.LOCAL_USER;
+        await User.save(user);
+        const resetToken = await new AuthenticationService().createResetToken(user);
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: 'wrong@sudosos.nl',
           password,
@@ -545,16 +715,18 @@ describe('AuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .put('/authentication/local')
           .send(req);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid request.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_RESET_TOKEN',
+          message: 'Invalid request.',
+        });
       });
     });
-    it('should return an HTTP 403 if the user has requested no reset', async () => {
+    it('should return an HTTP 401 if the user has requested no reset', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -564,19 +736,21 @@ describe('AuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .put('/authentication/local')
           .send(req);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid request.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_RESET_TOKEN',
+          message: 'Invalid request.',
+        });
       });
     });
-    it('should return an HTTP 403 if the token is expired', async () => {
+    it('should return an HTTP 401 if the token is expired', async () => {
       const { RESET_TOKEN_EXPIRES } = process.env;
       process.env.RESET_TOKEN_EXPIRES = '0';
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -588,18 +762,20 @@ describe('AuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .put('/authentication/local')
           .send(req);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Token expired.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'RESET_TOKEN_EXPIRED',
+          message: 'Token expired.',
+        });
       });
       process.env.RESET_TOKEN_EXPIRES = RESET_TOKEN_EXPIRES;
     });
-    it('should return an HTTP 403 if the wrong token password is provided', async () => {
+    it('should return an HTTP 401 if the wrong token password is provided', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         await new AuthenticationService().createResetToken(user);
-        const password = 'Password2';
+        const password = 'Password2!';
         const req: AuthenticationResetTokenRequest = {
           accountMail: user.email,
           password,
@@ -609,9 +785,43 @@ describe('AuthenticationController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .put('/authentication/local')
           .send(req);
-        expect(res.status).to.equal(403);
-        expect(res.body.message).to.equal('Invalid request.');
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_RESET_TOKEN',
+          message: 'Invalid request.',
+        });
       });
+    });
+    it('should keep earlier valid reset tokens working and suppress duplicate emails during cooldown', async () => {
+      const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
+      try {
+        await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+          user.type = UserType.LOCAL_USER;
+          await User.save(user);
+
+          const firstToken = await new AuthenticationService().createResetToken(user);
+
+          // Second request inside cooldown returns 204 without sending another email or deleting firstToken.
+          const res = await request(ctx.app)
+            .post('/authentication/local/reset')
+            .send({ accountMail: user.email });
+          expect(res.status).to.equal(204);
+          expect(notifyStub.called).to.be.false;
+          expect(await ResetToken.countBy({ userId: user.id })).to.equal(1);
+
+          // The original reset link still works.
+          const confirmRes = await request(ctx.app)
+            .put('/authentication/local')
+            .send({
+              accountMail: user.email,
+              password: 'Password2!',
+              token: firstToken.password,
+            });
+          expect(confirmRes.status).to.equal(204);
+        });
+      } finally {
+        notifyStub.restore();
+      }
     });
   });
 });

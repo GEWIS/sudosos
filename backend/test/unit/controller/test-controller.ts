@@ -51,9 +51,9 @@ describe('TestController', () => {
   });
 
   describe('getPolicy', () => {
-    it('should expose POST /helloworld with an always-allow policy', async () => {
+    it('should expose POST /test/hello-world with an always-allow policy', async () => {
       const policy = TestController.prototype.getPolicy.call(TestController.prototype);
-      const route = policy['/helloworld'];
+      const route = policy['/hello-world'];
       expect(route).to.not.be.undefined;
       expect(route.POST).to.not.be.undefined;
       expect(route.POST!.handler).to.be.a('function');
@@ -94,7 +94,10 @@ describe('TestController', () => {
 
       expect(notifyStub.calledOnce).to.be.true;
       expect(res.status.calledOnceWith(500)).to.be.true;
-      expect(res.json.calledOnceWith('Internal server error.')).to.be.true;
+      expect(res.json.calledOnceWith({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      })).to.be.true;
     });
   });
 });

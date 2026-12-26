@@ -32,9 +32,9 @@
 export enum PaymentRequestStatus {
   /** Awaiting payment, not yet expired or cancelled. */
   PENDING = 'PENDING',
-  /** A linked StripeDeposit succeeded and the credit Transfer was created. */
+  /** A payment succeeded, or an admin marked the request paid out-of-band. */
   PAID = 'PAID',
-  /** `expiresAt` has passed without payment. */
+  /** `expiresAt` has passed while the request is neither paid nor cancelled. */
   EXPIRED = 'EXPIRED',
   /** Explicitly cancelled by an authorized user. */
   CANCELLED = 'CANCELLED',

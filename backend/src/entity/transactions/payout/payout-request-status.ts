@@ -19,15 +19,13 @@
  */
 
 /**
- * This is the module page of the payout-request-status.
- *
  * @module payout-requests
  */
 
 import { Column, Entity, ManyToOne } from 'typeorm';
 import BaseEntity from '../../base-entity';
-// eslint-disable-next-line import/no-cycle
 import PayoutRequest from './payout-request';
+import User from '../../user/user';
 
 export enum PayoutRequestState {
   CREATED = 'CREATED',
@@ -43,4 +41,11 @@ export default class PayoutRequestStatus extends BaseEntity {
 
   @Column({ type: 'varchar' })
   public state: PayoutRequestState;
+
+  /**
+   * Who set this status. Null when the system did, such as a sync that deleted the requester, or
+   * when it was not recorded. The audit log then names the part of the system.
+   */
+  @ManyToOne(() => User, { nullable: true })
+  public changedBy: User | null;
 }

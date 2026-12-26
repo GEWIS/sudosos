@@ -19,31 +19,32 @@
  */
 
 /**
- * This is the module page of the swagger-service.
- *
  * @module internal/swagger
  */
 
+import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import Validator, { SwaggerSpecification } from 'swagger-model-validator';
 import expressJSDocSwagger from 'express-jsdoc-swagger';
-import log4js, { Logger } from 'log4js';
+import { Logger } from 'log4js';
 import Config from '../config';
+import { getConfiguredLogger } from '../helpers/logging';
 
 export default class Swagger {
-  private static logger: Logger = log4js.getLogger('SwaggerGenerator');
+  private static logger: Logger;
 
   /**
    * Generate Swagger specification on-demand and serve it.
    * @param app - The express application to mount on.
    * @param filesPattern - Glob pattern to find your jsdoc files
-   * @returns The Swagger specification with model validator.
+   * @returns The generated Swagger specification with the model validator attached.
    */
   public static generateSpecification(app: express.Application, filesPattern: string[]): Promise<SwaggerSpecification> {
     const config = Config.get();
+    Swagger.logger ??= getConfiguredLogger('SwaggerGenerator');
     return new Promise((resolve, reject) => {
       const options = {
         info: {
@@ -69,15 +70,14 @@ export default class Swagger {
           },
         },
         baseDir: __dirname,
-        // Glob pattern to find your jsdoc files
         filesPattern,
-        exposeApiDocs: true, // Expose API Docs JSON
+        exposeApiDocs: true,
         apiDocsPath: '/api-docs.json',
       };
 
       const instance = expressJSDocSwagger(app)(options);
 
-      instance.on('finish', async (swaggerObject) => {
+      instance.on('finish', (swaggerObject) => {
         Swagger.logger.trace('swagger.generate.finished');
 
         // Fix express-jsdoc-swagger bug: enum is emitted on the array schema instead of on items,
@@ -95,23 +95,31 @@ export default class Swagger {
         }
 
         new Validator(swaggerObject);
-        await fs.writeFile(
-          path.join(process.cwd(), 'out/swagger.json'),
-          JSON.stringify(swaggerObject),
-          { encoding: 'utf-8' },
-        ).catch((e) => {
-          Swagger.logger.error('swagger.write.failed', e);
-        });
         instance.removeAllListeners();
-        resolve(swaggerObject); // Resolve the promise with the swaggerObject
+        resolve(swaggerObject);
       });
 
       instance.on('error', (error) => {
         Swagger.logger.error('swagger.generate.failed', error);
         instance.removeAllListeners();
-        reject(error); // Reject the promise in case of an error
+        reject(error);
       });
     });
+  }
+
+  /**
+   * Writes the specification to `out/swagger.json`. The file is replaced in one step, because
+   * other processes, such as parallel test workers, can read it at the same time.
+   */
+  private static async writeSpecification(specification: SwaggerSpecification): Promise<void> {
+    const file = path.join(process.cwd(), 'out/swagger.json');
+    const temporary = `${file}.${randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(temporary, JSON.stringify(specification), { encoding: 'utf-8' });
+      await fs.rename(temporary, file);
+    } catch (e) {
+      Swagger.logger.error('swagger.write.failed', e);
+    }
   }
 
   /**
@@ -127,9 +135,9 @@ export default class Swagger {
   }
 
   /**
-   * Initializes the Swagger specification for the current environment and serve it.
-   * Depending on the NODE_ENV, it will be generated on-demand or import a pre-generated
-   * specification.
+   * Initializes the Swagger specification for the current environment and serves it.
+   * In production or compiled JavaScript it imports a pre-generated specification;
+   * otherwise it generates one on demand and writes it to `out/swagger.json`.
    * @param app - The express application which will serve the specification.
    */
   public static async initialize(app: express.Application): Promise<SwaggerSpecification> {
@@ -139,8 +147,6 @@ export default class Swagger {
     // only do so in production so developers get a live-generated spec locally.
     const isCompiledJs = __filename.endsWith('.js');
     if (isCompiledJs || config.app.isProduction) {
-      // Import a pre-generated spec when running in production or when running compiled JS
-      // (where ts-node is not available to scan .ts source files on the fly).
       const specification = await Swagger.importSpecification();
       specification.info = {
         version: process.env.npm_package_version ? process.env.npm_package_version : 'v1.0.0',
@@ -158,7 +164,7 @@ export default class Swagger {
       return specification;
     }
 
-    return Swagger.generateSpecification(app, [
+    const specification = await Swagger.generateSpecification(app, [
       '../controller/*.ts',
       '../helpers/pagination.ts',
 
@@ -167,11 +173,12 @@ export default class Swagger {
       '../controller/response/**/*.ts',
       '../gewis/controller/**/*.ts',
     ]);
+    await Swagger.writeSpecification(specification);
+    return specification;
   }
 }
 
 if (require.main === module) {
-  // Only execute directly if this is the main execution file.
   const app = express();
 
   void fs.mkdir('out', { recursive: true })

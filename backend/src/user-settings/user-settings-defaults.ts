@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-settings defaults.
- *
  * @module internal/user-settings
  */
 
@@ -30,6 +28,7 @@ const UserSettingsDefaults: IUserSettings = {
   betaEnabled: false,
   dashboardTheme: null,
   language: undefined,
+  themeChoice: { mode: 'auto' },
 };
 
 export default UserSettingsDefaults;

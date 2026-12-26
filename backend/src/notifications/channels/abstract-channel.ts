@@ -19,14 +19,13 @@
  */
 
 
+import { EntityManager } from 'typeorm';
 import { NotificationTypes, TemplateObject, TemplateOptions } from '../notification-types';
 import User from '../../entity/user/user';
 import NotificationLog from '../../entity/notifications/notification-log';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 
 /**
- * This is the module page of the abstract-notification-channel.
- *
  * @module notifications
  */
 
@@ -44,9 +43,9 @@ import { NotificationChannels } from '../../entity/notifications/user-notificati
  *                        Example: a MailMessage for email.
  */
 export abstract class NotificationChannel<
-    TTemplate extends TemplateObject<TParams, TRendered>,
-    TParams extends TemplateOptions,
-    TRendered,
+  TTemplate extends TemplateObject<TParams, TRendered>,
+  TParams extends TemplateOptions,
+  TRendered,
 > {
   abstract readonly templates: Record<string, TTemplate>;
 
@@ -63,11 +62,7 @@ export abstract class NotificationChannel<
     return this.templates[type];
   }
 
-  async log(user: User, code: NotificationTypes): Promise<void> {
-    await NotificationLog.create({
-      user: user,
-      handler: this.name,
-      type: code,
-    }).save();
+  async log(user: User, code: NotificationTypes, manager: EntityManager): Promise<void> {
+    await manager.insert(NotificationLog, { user, handler: this.name, type: code });
   }
 }

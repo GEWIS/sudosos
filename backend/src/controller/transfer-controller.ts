@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the transfer-controller.
- *
  * @module transfers
  */
 
@@ -29,16 +27,47 @@ import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import TransferService, { parseGetTransferAggregateFilters, parseGetTransferFilters, parseGetTransferSummaryFilters } from '../service/transfer-service';
+import TransferService, {
+  TRANSFER_DESCRIPTION_MAX_LENGTH,
+  TransferVerificationFailureReason,
+} from '../service/transfer-service';
+import {
+  parseGetTransferAggregateFilters,
+  parseGetTransferFilters,
+  parseGetTransferSummaryFilters,
+} from './request/filters/transfer-filters';
 import TransferRequest from './request/transfer-request';
-import Transfer from '../entity/transactions/transfer';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';
-import { PdfError } from '../errors';
+import { DecoratedTransferError, NotFoundError, PdfError, TransferNotReversibleError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/database';
+import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
+
+/**
+ * Maps a {@link TransferVerificationFailureReason} to the error message returned with HTTP 400.
+ */
+function verificationFailureMessage(reason: TransferVerificationFailureReason): string {
+  switch (reason) {
+    case 'MISSING_PARTY':
+      return 'A transfer needs a sender, a receiver or both.';
+    case 'SAME_PARTY':
+      return 'A transfer cannot go from a user to that same user.';
+    case 'INVALID_AMOUNT':
+      return 'The amount must be a positive whole number of cents in the default currency.';
+    case 'USER_NOT_FOUND':
+      return 'The sender or receiver does not exist or is deleted.';
+    case 'USER_TYPE_NOT_ALLOWED':
+      return 'The sender or receiver is a user type that cannot hold money.';
+    case 'DESCRIPTION_REQUIRED':
+      return 'A transfer needs a description.';
+    case 'DESCRIPTION_TOO_LONG':
+      return `The description can be at most ${TRANSFER_DESCRIPTION_MAX_LENGTH} characters.`;
+    case 'VAT_GROUP_NOT_FOUND':
+      return 'The VAT group does not exist or is deleted.';
+    case 'INVALID_CREATED_AT':
+      return 'The creation date must be a valid date that is not in the future.';
+  }
+}
 
 /**
  * Controller for the `transfers` module. Exposes CRUD over transfers, aggregate and per-category
@@ -50,16 +79,12 @@ import { AppDataSource } from '../database/database';
 export default class TransferController extends BaseController {
   private logger: Logger = log4js.getLogger('TransferController');
 
-  /**
-   * Creates a new transfer controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
   }
 
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/aggregate': {
         GET: {
@@ -104,18 +129,14 @@ export default class TransferController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get transaction
-   *        all if user is not connected to transaction
-   *        own if user is connected to transaction
-   *        organ if user is connected to transaction via organ
-   * @param req
-   * @return whether transaction is connected to used token
+   * Determines which relation the caller has to the transfer with the id in the request params,
+   * for policy checks: 'organ' when the from or to user is an organ in the caller's token, 'own'
+   * when the caller is the from or to user, and 'all' otherwise.
+   * @param req - Request with the transfer id as param.
+   * @returns The relation to the transfer: `'organ'`, `'own'` or `'all'`.
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
-    const transfer = await Transfer.findOne({ where: { id: parseInt(req.params.id, 10) }, relations: {
-      to: true,
-      from: true,
-    } });
+    const transfer = await new TransferService().getTransfer(parseInt(req.params.id, 10));
     if (!transfer) return 'all';
     const fromId = transfer.from != null ? transfer.from.id : undefined;
     const toId = transfer.to != null ? transfer.to.id : undefined;
@@ -132,16 +153,16 @@ export default class TransferController extends BaseController {
    * GET /transfers/aggregate
    * @summary Returns the aggregate (sum and count) of transfers matching the given filters
    * @operationId getTransferAggregate
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @security JWT
    * @param {string} fromDate.query - Start date for selected transfers (inclusive)
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
    * @return {TransferAggregateResponse} 200 - Aggregate sum and count of matching transfers
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {TransferErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnTransferAggregate(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('transfer.get_aggregate');
@@ -150,7 +171,7 @@ export default class TransferController extends BaseController {
     try {
       filters = parseGetTransferAggregateFilters(req);
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<TransferErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -159,7 +180,7 @@ export default class TransferController extends BaseController {
       res.json({ total: total.toObject(), count });
     } catch (error) {
       this.logger.error('transfer.get_aggregate.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -167,15 +188,15 @@ export default class TransferController extends BaseController {
    * GET /transfers/summary
    * @summary Returns an aggregate breakdown of transfers for every category plus an overall total
    * @operationId getTransferSummary
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @security JWT
    * @param {string} fromDate.query - Start date for selected transfers (inclusive)
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
    * @return {TransferSummaryResponse} 200 - Per-category aggregate sums and counts
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {TransferErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnTransferSummary(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('transfer.get_summary');
@@ -184,29 +205,18 @@ export default class TransferController extends BaseController {
     try {
       filters = parseGetTransferSummaryFilters(req);
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<TransferErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
       const summary = await new TransferService().getTransferSummary(filters);
-      res.json({
-        total: { total: summary.total.total.toObject(), count: summary.total.count },
-        deposits: { total: summary.deposits.total.toObject(), count: summary.deposits.count },
-        payoutRequests: { total: summary.payoutRequests.total.toObject(), count: summary.payoutRequests.count },
-        sellerPayouts: { total: summary.sellerPayouts.total.toObject(), count: summary.sellerPayouts.count },
-        invoices: { total: summary.invoices.total.toObject(), count: summary.invoices.count },
-        creditInvoices: { total: summary.creditInvoices.total.toObject(), count: summary.creditInvoices.count },
-        fines: { total: summary.fines.total.toObject(), count: summary.fines.count },
-        waivedFines: { total: summary.waivedFines.total.toObject(), count: summary.waivedFines.count },
-        writeOffs: { total: summary.writeOffs.total.toObject(), count: summary.writeOffs.count },
-        inactiveAdministrativeCosts: { total: summary.inactiveAdministrativeCosts.total.toObject(), count: summary.inactiveAdministrativeCosts.count },
-        manualCreations: { total: summary.manualCreations.total.toObject(), count: summary.manualCreations.count },
-        manualDeletions: { total: summary.manualDeletions.total.toObject(), count: summary.manualDeletions.count },
-      });
+      res.json(Object.fromEntries(Object.entries(summary).map(
+        ([key, { total, count }]) => [key, { total: total.toObject(), count }],
+      )));
     } catch (error) {
       this.logger.error('transfer.get_summary.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -214,22 +224,21 @@ export default class TransferController extends BaseController {
    * GET /transfers
    * @summary Returns all existing transfers
    * @operationId getAllTransfers
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @security JWT
    * @param {string} fromDate.query - Start date for selected transfers (inclusive)
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, inactiveAdministrativeCost, manualCreation, manualDeletion
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
    * @param {integer} take.query - How many transfers the endpoint should return
    * @param {integer} skip.query - How many transfers should be skipped (for pagination)
    * @return {PaginatedTransferResponse} 200 - All existing transfers
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {TransferErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllTransfers(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('transfer.list', { filters: body });
+    this.logger.trace('transfer.list', { query: req.query });
 
     let filters;
     let take;
@@ -240,7 +249,7 @@ export default class TransferController extends BaseController {
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<TransferErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -250,7 +259,7 @@ export default class TransferController extends BaseController {
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('transfer.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -258,12 +267,12 @@ export default class TransferController extends BaseController {
    * GET /transfers/{id}
    * @summary Returns the requested transfer
    * @operationId getSingleTransfer
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @param {integer} id.path.required - The id of the transfer which should be returned
    * @security JWT
    * @return {TransferResponse} 200 - The requested transfer entity
-   * @return {string} 404 - Not found error
-   * @return {string} 500 - Internal server error
+   * @return {TransferErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnTransfer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -274,11 +283,11 @@ export default class TransferController extends BaseController {
       if (transfers.length > 0) {
         res.json(TransferService.asTransferResponse(transfers[0]));
       } else {
-        res.status(404).json('Transfer not found.');
+        sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
       }
     } catch (error) {
       this.logger.error('transfer.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -286,86 +295,65 @@ export default class TransferController extends BaseController {
    * POST /transfers
    * @summary Post a new transfer.
    * @operationId createTransfer
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @param {TransferRequest} request.body.required
    * - The transfer which should be created
    * @security JWT
-   * @return {TransferResponse} 200 - The created transfer entity
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {TransferResponse} 201 - The created transfer entity
+   * @return {TransferErrorResponse} 400 - Validation error. A manual transfer needs at least one side,
+   * two different sides, members, organs, local users or invoice accounts as sides, a non-blank description
+   * and a `createdAt` that is not in the future.
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async postTransfer(req: RequestWithToken, res: Response) : Promise<void> {
     const request = req.body as TransferRequest;
     this.logger.trace('transfer.create', { request });
 
     try {
-      if (!(await new TransferService().verifyTransferRequest(request))) {
-        res.status(400).json('Invalid transfer.');
+      const verification = await new TransferService().verifyTransferRequest(request);
+      if (verification.valid === false) {
+        sendError<TransferErrorResponse>(res, 400, verification.reason, verificationFailureMessage(verification.reason));
         return;
       }
 
-      // Mutation and audit entry commit together: a failed audit write rolls back the
-      // transfer instead of leaving a committed transfer with no matching row.
-      const transfer = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new TransferService(manager).postTransfer(request);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.TRANSFER_CREATE,
-          entityType: AuditEntityType.TRANSFER,
-          entityId: created.id,
-          changes: { fromId: request.fromId, toId: request.toId, amount: request.amount },
-        });
-        return created;
-      });
+      const transfer = await new TransferService().postTransfer(request, req.token.user);
 
-      res.json(TransferService.asTransferResponse(transfer));
+      res.status(201).json(TransferService.asTransferResponse(transfer));
     } catch (error) {
       this.logger.error('transfer.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
   /**
-     * DELETE /transfers/{id}
-     * @summary Deletes a transfer.
-     * @operationId deleteTransfer
-     * @tags transfers - Operations of transfer controller
-     * @param {integer} id.path.required - The id of the transfer which should be deleted
-     * @security JWT
-     * @return 204 - Transfer successfully deleted
-     * @return {string} 400 - Cannot delete transfer because it is referenced by another entityreturn
-     * @return {string} 404 - Not found error
-     */
+   * DELETE /transfers/{id}
+   * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+   * @operationId deleteTransfer
+   * @tags transfers - Operations of the transfer controller
+   * @param {integer} id.path.required - The id of the transfer which should be undone
+   * @security JWT
+   * @return 204 - Transfer successfully reversed
+   * @return {TransferErrorResponse} 404 - Not found error
+   * @return {TransferErrorResponse} 409 - The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
   public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transfer.delete', { id });
 
     try {
       const transferId = parseInt(id);
-      await AppDataSource.manager.transaction(async (manager) => {
-        const deleted = await new TransferService(manager).deleteTransfer(transferId);
-        // The transfer row is gone after this, so keep what it was on the entry.
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.TRANSFER_DELETE,
-          entityType: AuditEntityType.TRANSFER,
-          entityId: transferId,
-          changes: {
-            fromId: deleted.from?.id,
-            toId: deleted.to?.id,
-            amount: deleted.amountInclVat.toObject(),
-            description: deleted.description,
-          },
-        });
-      });
+      await new TransferService().deleteTransfer(transferId, req.token.user);
 
       res.status(204).send();
     } catch (error) {
-      if (error.message === 'Transfer not found') {
-        res.status(404).json('Transfer not found.');
-      } else if (error.message === 'Cannot delete transfer because it is referenced by another entity') {
-        res.status(400).json('Cannot delete transfer because it is referenced by another entity.');
+      if (error instanceof NotFoundError) {
+        sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
+      } else if (error instanceof TransferNotReversibleError) {
+        sendError<TransferErrorResponse>(res, 409, error.code, error.message);
       } else {
         this.logger.error('transfer.delete.failed', error);
-        res.status(500).json('Internal server error.');
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       }
     }
   }
@@ -378,9 +366,10 @@ export default class TransferController extends BaseController {
    * @param {integer} id.path.required - The transfer ID
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transfer - application/pdf
-   * @return {string} 400 - Transfer is decorated and has its own PDF service
-   * @return {string} 404 - Transfer not found
-   * @return {string} 500 - Internal server error
+   * @return {TransferErrorResponse} 400 - Transfer has its own PDF service, or is a reversal and has none (`DECORATED_TRANSFER`)
+   * @return {TransferErrorResponse} 404 - Transfer not found (`TRANSFER_NOT_FOUND`)
+   * @return {TransferErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getTransferPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -388,11 +377,9 @@ export default class TransferController extends BaseController {
     this.logger.trace('transfer.get_pdf', { id });
 
     try {
-      const transfer = await Transfer.findOne({
-        where: { id: transferId },
-      });
+      const transfer = await new TransferService().getTransfer(transferId);
       if (!transfer) {
-        res.status(404).json('Transfer not found.');
+        sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
         return;
       }
 
@@ -402,12 +389,17 @@ export default class TransferController extends BaseController {
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.status(200).send(pdf);
     } catch (error: any) {
+      if (error instanceof DecoratedTransferError) {
+        sendError<TransferErrorResponse>(res, 400, 'DECORATED_TRANSFER', error.message);
+        return;
+      }
       if (error instanceof PdfError) {
-        res.status(400).json(error.message);
+        this.logger.error('transfer.get_pdf.failed', error);
+        sendError<TransferErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
       this.logger.error('transfer.get_pdf.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

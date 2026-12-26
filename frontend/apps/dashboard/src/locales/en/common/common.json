@@ -112,7 +112,6 @@
         "invoiceDeleted": "Successfully deleted invoice.",
         "invoiceCreated": "Successfully created invoice.",
         "invoiceUpdated": "Successfully updated invoice.",
-        "invoiceAmountUpdated": "Successfully updated invoice amount.",
         "pointOfSaleDeleted": "Successfully deleted POS.",
         "pointOfSaleUpdated": "Successfully updated POS.",
         "pointOfSaleCreated": "Successfully created POS.",

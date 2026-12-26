@@ -23,21 +23,24 @@ export class AddWrappedOrganMember1765826596888 implements MigrationInterface {
   private WRAPPED_ORGAN_MEMBER_TABLE = 'wrapped_organ_member';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    const isSqlite = queryRunner.dataSource.options.type === 'better-sqlite3';
+    const timestampType = isSqlite ? 'datetime' : 'datetime(6)';
+    const timestampDefault = isSqlite ? 'CURRENT_TIMESTAMP' : 'CURRENT_TIMESTAMP(6)';
     await queryRunner.createTable(
       new Table({
         name: this.WRAPPED_ORGAN_MEMBER_TABLE,
         columns: [
           {
             name: 'createdAt',
-            type: 'datetime(6)',
-            default: 'CURRENT_TIMESTAMP(6)',
+            type: timestampType,
+            default: timestampDefault,
             isNullable: false,
           },
           {
             name: 'updatedAt',
-            type: 'datetime(6)',
-            default: 'CURRENT_TIMESTAMP(6)',
-            onUpdate: 'CURRENT_TIMESTAMP(6)',
+            type: timestampType,
+            default: timestampDefault,
+            onUpdate: timestampDefault,
             isNullable: false,
           },
           {

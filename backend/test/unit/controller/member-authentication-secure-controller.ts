@@ -19,11 +19,11 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import { json } from 'body-parser';
 import log4js from 'log4js';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -43,8 +43,6 @@ import { PointOfSaleSeeder } from '../../seed';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
-
-const { expect, request } = chai;
 
 describe('MemberAuthenticationSecureController', async (): Promise<void> => {
   let ctx: {
@@ -69,7 +67,6 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     await ServerSettingsStore.getInstance().initialize();
     await ensureProductionRoles();
 
-    // Create users
     const memberUser = await User.save({
       firstName: 'Member',
       lastName: 'User',
@@ -78,21 +75,17 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
       tosRequired: true,
     } as User);
 
-    // Create Member user linked to member user
     const memberUserEntity = await MemberUser.save({
       user: memberUser,
       memberId: 12345,
     } as MemberUser);
 
-    // Set up PIN authenticator for the member user
-    await new AuthenticationService().setUserAuthenticationHash(memberUser, '1234', PinAuthenticator);
+    await new AuthenticationService().setUserAuthenticationHash(memberUser, '1234', PinAuthenticator, memberUser);
 
-    // Create POS user and point of sale
     const { pointsOfSale, pointOfSaleUsers } = await new PointOfSaleSeeder().seed([memberUser]);
     const posUser = pointOfSaleUsers[0];
     const pointOfSale = pointsOfSale[0];
 
-    // Create tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -101,7 +94,6 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     const posUserToken = await signTokenFor(posUser, tokenHandler);
     const memberUserToken = await signTokenFor(memberUser, tokenHandler);
 
-    // Initialize app
     const app = express();
     const specification = await Swagger.initialize(app);
     const controller = new MemberAuthenticationSecureController(
@@ -114,7 +106,7 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     logger.level = process.env.LOG_LEVEL;
     console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/authentication', controller.getRouter());
 
@@ -168,7 +160,6 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
       expect(auth.user.id).to.equal(ctx.memberUser.id);
       expect(auth.token).to.be.a('string');
 
-      // Verify the token contains posId
       const decoded = await ctx.tokenHandler.verifyToken(auth.token);
       expect(decoded.posId).to.equal(ctx.pointOfSale.id);
     });
@@ -185,7 +176,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only POS users can use member PIN authentication.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only POS users can use member PIN authentication.',
+      });
     });
 
     it('should return HTTP 403 when POS user ID does not match requested posId', async () => {
@@ -200,10 +194,13 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('POS user ID does not match the requested posId.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
-    it('should return HTTP 403 when member user does not exist', async () => {
+    it('should return HTTP 401 when member user does not exist', async () => {
       const requestBody = {
         ...validPinRequest,
         memberId: 99999, // Non-existent member ID
@@ -215,11 +212,14 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('User 99999 not registered');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
-    it('should return HTTP 403 when PIN is incorrect', async () => {
+    it('should return HTTP 401 when PIN is incorrect', async () => {
       const requestBody = {
         ...validPinRequest,
         pin: '9999', // Wrong PIN
@@ -231,12 +231,14 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
-    it('should return HTTP 403 when user does not have a PIN authenticator', async () => {
-      // Create a user without PIN
+    it('should return HTTP 401 when user does not have a PIN authenticator', async () => {
       const userWithoutPin = await User.save({
         firstName: 'No',
         lastName: 'Pin',
@@ -260,8 +262,11 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
   });
 });

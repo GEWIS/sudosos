@@ -10,6 +10,8 @@ When maintainers read a comment, an issue, or a pull request from you, they want
 - We value clear, human communication over perfect grammar or spelling
 - Avoid copy-pasting AI-generated summaries that don't reflect your own understanding
 
+If a factual, AI-generated overview of the diff is helpful for reviewers, put it in the PR template's collapsed `AI summary` section rather than in `# Description`. Keeping it collapsed and explicitly labeled keeps it clearly separate from your own words; it supplements, and never replaces, a description written in your own voice.
+
 AI-generated summaries tend to be long-winded, dense, and often inaccurate. Simplicity is an art. The goal is not to sound impressive, but to communicate clearly.
 
 ## Never let an LLM think for you
@@ -28,6 +30,7 @@ Our aim is ensuring quality and maintaining the joy of collaborating and communi
 
 - AI may be used to generate code or explore ideas
 - Comments, issues, and pull request descriptions must be written in your own voice
+- Optional AI-generated technical summaries belong only in the clearly labeled, collapsed `AI summary` section of the PR template and never replace the contributor's description
 - Contributions must be fully understood and explainable by the contributor
 - Contribution guidelines must still be followed
 

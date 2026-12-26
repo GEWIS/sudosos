@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource, Not } from 'typeorm';
+import { DataSource, EntityManager, InsertEvent, Not } from 'typeorm';
 import User, {
   NotifyDebtUserTypes,
   TermsOfServiceStatus,
@@ -29,11 +29,11 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import { calculateBalance } from '../../helpers/balance';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
-import Mailer from '../../../src/mailer';
 import sinon, { SinonSandbox } from 'sinon';
 import { expect } from 'chai';
 import TransactionService from '../../../src/service/transaction-service';
@@ -50,10 +50,9 @@ import {
   UserNotificationSeeder,
   UserSeeder,
 } from '../../seed';
-import { rootStubs } from '../../root-hooks';
+import TaskService from '../../../src/service/task-service';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
-import UserDebtNotification from '../../../src/mailer/messages/user-debt-notification';
-import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
+import { DineroObject } from '../../../src/controller/response/dinero-object';
 import UserNotificationPreference from '../../../src/entity/notifications/user-notification-preference';
 import UserNotificationPreferenceService from '../../../src/service/user-notification-preference-service';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
@@ -61,7 +60,7 @@ import {
   UserNotificationPreferenceUpdateParams,
 } from '../../../src/controller/request/user-notification-preference-request';
 import { createValidTransactionRequest } from '../../helpers/transaction-factory';
-import Redis from 'ioredis';
+import TransactionSubscriber from '../../../src/subscriber/transaction-subscriber';
 
 describe('TransactionSubscriber', () => {
   let ctx: {
@@ -77,11 +76,10 @@ describe('TransactionSubscriber', () => {
     subTransactions: SubTransaction[],
     transfers: Transfer[];
     notificationPreferences: UserNotificationPreference[];
-    mailer: Mailer,
   };
 
+  let enqueue: sinon.SinonSpy;
   let sandbox: SinonSandbox;
-  let redis: Redis;
 
   let env: string;
 
@@ -89,7 +87,6 @@ describe('TransactionSubscriber', () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -108,14 +105,6 @@ describe('TransactionSubscriber', () => {
     const subTransactions: SubTransaction[] = Array.prototype.concat(...transactions
       .map((t) => t.subTransactions));
 
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
-
     ctx = {
       connection,
       adminUser,
@@ -129,36 +118,22 @@ describe('TransactionSubscriber', () => {
       subTransactions,
       transfers,
       notificationPreferences,
-      mailer,
     };
 
     env = process.env.NODE_ENV;
     process.env.NODE_ENV = 'test-transactions';
 
-    // Sanity check
     expect(ctx.usersInDebt.length).to.be.at.least(3);
   });
 
   beforeEach(() => {
-    // Restore the default stub
-    rootStubs?.mail.restore();
-
-    // Reset the mailer, because it was created with an old, expired stub
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
-
     sandbox = sinon.createSandbox();
+    enqueue = sandbox.spy(TaskService.prototype, 'enqueue');
   });
 
   afterAll(async () => {
     await finishTestDB(ctx.connection);
     sandbox.restore();
-
-    Mailer.reset();
-    if (redis) await redis.quit();
 
     process.env.NODE_ENV = env;
   });
@@ -181,7 +156,7 @@ describe('TransactionSubscriber', () => {
         await new UserNotificationPreferenceService().updateUserNotificationPreference({
           userNotificationPreferenceId: pref.id,
           enabled: false,
-        });
+        }, user);
       }
       
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
@@ -230,7 +205,7 @@ describe('TransactionSubscriber', () => {
       }
       await transactionService.createTransaction(transactionRequest, verification.context);
 
-      expect(rootStubs.queueAdd).to.be.calledOnce;
+      expect(enqueue).to.be.calledOnce;
     });
     it('should not send email if someone does not go into debt', async () => {
       const user = ctx.usersNotInDebt[2];
@@ -245,7 +220,7 @@ describe('TransactionSubscriber', () => {
         await new UserNotificationPreferenceService().updateUserNotificationPreference({
           userNotificationPreferenceId: pref.id,
           enabled: false,
-        });
+        }, user);
       }
       
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
@@ -255,7 +230,6 @@ describe('TransactionSubscriber', () => {
       const pos = ctx.pointOfSales[0];
       const container = ctx.containers[0];
       const product = ctx.products[0];
-
 
       const amount = Math.floor(currentBalance.getAmount() / product.priceInclVat.getAmount());
       expect(amount).to.be.at.least(1);
@@ -292,7 +266,7 @@ describe('TransactionSubscriber', () => {
       }
       await transactionService.createTransaction(transactionRequest, verification.context);
 
-      expect(rootStubs.queueAdd).to.not.be.called;
+      expect(enqueue).to.not.be.called;
     });
     it('should not send email if someone is already in debt', async () => {
       const user = ctx.usersInDebt[0];
@@ -307,7 +281,7 @@ describe('TransactionSubscriber', () => {
         await new UserNotificationPreferenceService().updateUserNotificationPreference({
           userNotificationPreferenceId: pref.id,
           enabled: false,
-        });
+        }, user);
       }
       
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
@@ -353,7 +327,7 @@ describe('TransactionSubscriber', () => {
       }
       await transactionService.createTransaction(transactionRequest, verification.context);
 
-      expect(rootStubs.queueAdd).to.not.be.called;
+      expect(enqueue).to.not.be.called;
     });
 
     it('should send an email if someone goes in debt after a multi-item transaction', async () => {
@@ -363,24 +337,13 @@ describe('TransactionSubscriber', () => {
       const product = ctx.products[0];
       const pricePerItemDinero = product.priceInclVat;
 
-      const notificationConstructorSpy = sandbox.spy();
-      const origGetOptions = UserDebtNotification.prototype.getOptions;
-      sandbox.stub(UserDebtNotification.prototype, 'getOptions').callsFake(function (to, language) {
-        // record the constructor options passed when the message was created
-        notificationConstructorSpy((this as any).contentOptions);
-        // return the original getOptions result so sendMail receives a proper options object
-        return origGetOptions.apply(this, [to, language]);
-      });
-
-
-      const builder = await (await UserFactory()).addBalance(pricePerItemDinero.getAmount()); // ensure enough balance to buy one item
+      // Ensure enough balance to buy one item
+      const builder = await (await UserFactory()).addBalance(pricePerItemDinero.getAmount());
       const newUser = await builder.get();
       // Ensure user has an email so the mailer receives a valid recipient
       newUser.email = 'test@example.com';
       await User.save(newUser);
       await inUserContext([newUser], async function (u: User) {
-        
-        // test case goes here
         const balance = await new BalanceService().getBalance(u.id);
         const balanceCents = balance.amount.amount;
 
@@ -388,21 +351,8 @@ describe('TransactionSubscriber', () => {
 
         const amount = 1;
 
-        const pricePerItem: DineroObjectRequest = pricePerItemDinero.toObject();
-        const totalPriceInclVat: DineroObjectRequest = pricePerItemDinero.multiply(2).toObject();
-
-
-        // Stub BalanceService.getBalance so the subscriber sees the pre-transaction snapshot
-        // This exploits the poor transaction-subscriber logic which only checks the first row
-        const origGetBalance = BalanceService.prototype.getBalance;
-        const getBalanceStub = sandbox.stub(BalanceService.prototype, 'getBalance').callsFake(async function (id: number, date?: Date) {
-          if (id === u.id) {
-            // Return the pre-transaction balance for any call (current or snapshot)
-            return balance;
-          }
-          // For other calls use the original
-          return origGetBalance.apply(this, [id, date]);
-        });
+        const pricePerItem: DineroObject = pricePerItemDinero.toObject();
+        const totalPriceInclVat: DineroObject = pricePerItemDinero.multiply(2).toObject();
 
         let subTransactionRow = {
           product: {
@@ -421,8 +371,8 @@ describe('TransactionSubscriber', () => {
           },
           to: product.product.owner.id,
           totalPriceInclVat,
-          subTransactionRows: [ subTransactionRow, subTransactionRow ], // buy two items
-          // User should go into debt after second item
+          // Buy two items so the user goes into debt after the second.
+          subTransactionRows: [ subTransactionRow, subTransactionRow ],
         };
 
         const transactionService3 = new TransactionService();
@@ -442,20 +392,16 @@ describe('TransactionSubscriber', () => {
         }
         await transactionService3.createTransaction(transactionRequest3, verification3.context);
 
-        // restore getBalance so we can query the true current balance
-        getBalanceStub.restore();
-
-        // Query user balance after transaction
         const newBalance = await new BalanceService().getBalance(u.id);
 
         expect(newBalance.amount.amount).to.be.below(0);
-        expect(rootStubs.queueAdd).to.be.called;
+        expect(enqueue).to.be.called;
       });
     });
     it('should not throw when the transaction is from a point of sale user', async () => {
       // Anonymous terminal payments create a transaction whose `from` is the point of
-      // sale user. Those users are excluded from balance reporting, so getBalance
-      // returns undefined and the subscriber used to throw a TypeError.
+      // sale user. Those users are excluded from balance reporting, so `getBalance`
+      // returns undefined.
       const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE, active: true } });
       expect(posUser).to.not.be.null;
 
@@ -492,7 +438,10 @@ describe('TransactionSubscriber', () => {
       };
 
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(transactionRequest);
+      const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+      const verification = await transactionService.verifyTransaction(
+        transactionRequest, false, persistedAdmin, undefined, { allowPointOfSaleBuyer: true },
+      );
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
@@ -501,7 +450,6 @@ describe('TransactionSubscriber', () => {
       expect(transaction).to.not.be.undefined;
     });
     it('should send a notification email if the user wants from itself', async () => {
-      // Find a user that is not in debt and has the notification preference
       let user: User | undefined;
       let notificationPreference: UserNotificationPreference | undefined;
       
@@ -510,7 +458,7 @@ describe('TransactionSubscriber', () => {
           p.userId === candidateUser.id && p.type === NotificationTypes.TransactionNotificationSelf,
         );
         if (pref && candidateUser.active
-          && await TermsOfServiceService.getUserTosStatus(candidateUser) !== TermsOfServiceStatus.NOT_ACCEPTED) {
+          && await new TermsOfServiceService().getUserTosStatus(candidateUser) !== TermsOfServiceStatus.NOT_ACCEPTED) {
           user = candidateUser;
           notificationPreference = pref;
           break;
@@ -528,7 +476,7 @@ describe('TransactionSubscriber', () => {
         userNotificationPreferenceId: notificationPreference.id,
         enabled: true,
       };
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams, user);
 
       const balanceService = new BalanceService();
       const balance = await balanceService.getBalance(user.id);
@@ -536,7 +484,6 @@ describe('TransactionSubscriber', () => {
 
       expect(currentBalance.amount).to.be.at.least(0);
 
-      // Find another user to be the seller (product owner)
       // The transaction is "from itself" meaning user initiated it, but they're buying from someone else
       const seller = ctx.users.find((u) => u.id !== user.id && u.active);
       expect(seller).to.not.be.undefined;
@@ -545,8 +492,7 @@ describe('TransactionSubscriber', () => {
         throw new Error('Could not find a seller for the transaction');
       }
 
-      // Use the transaction factory helper to create a valid transaction request
-      // This ensures we have a POS with containers and products
+      // The transaction factory ensures a POS with containers and products.
       // byId = user.id (buyer and creator), toId = seller.id (product owner/seller)
       const transactionRequest = await createValidTransactionRequest(user.id, seller.id);
 
@@ -558,8 +504,58 @@ describe('TransactionSubscriber', () => {
 
       await (new TransactionService()).createTransaction(transactionRequest, verification.context);
 
-      expect(rootStubs.queueAdd).to.be.calledOnce;
+      expect(enqueue).to.be.calledOnce;
     });
+    describe('commit handling', () => {
+      async function buyerWithReceipts(): Promise<{ buyer: User, seller: User }> {
+        for (const candidate of ctx.usersNotInDebt) {
+          const pref = ctx.notificationPreferences.find((p) =>
+            p.userId === candidate.id && p.type === NotificationTypes.TransactionNotificationSelf);
+          if (!pref || !candidate.active
+            || await new TermsOfServiceService().getUserTosStatus(candidate) === TermsOfServiceStatus.NOT_ACCEPTED) continue;
+          await new UserNotificationPreferenceService().updateUserNotificationPreference({
+            userNotificationPreferenceId: pref.id, enabled: true,
+          }, candidate);
+          return { buyer: candidate, seller: ctx.users.find((u) => u.id !== candidate.id && u.active)! };
+        }
+        throw new Error('No buyer with receipt notifications found');
+      }
+
+      async function purchase(manager: EntityManager, buyer: User, seller: User) {
+        const request = await createValidTransactionRequest(buyer.id, seller.id);
+        const service = new TransactionService(manager);
+        const { context } = await service.verifyTransaction(request);
+        return { request, transaction: await service.createTransaction(request, context) };
+      }
+
+      it('should send the receipt only after the outer transaction commits', async () => {
+        const { buyer, seller } = await buyerWithReceipts();
+        await AppDataSource.manager.transaction(async (manager) => {
+          await purchase(manager, buyer, seller);
+          expect(enqueue).to.not.be.called;
+        });
+        expect(enqueue).to.be.calledOnce;
+      });
+
+      it('should not send a receipt when the transaction rolls back', async () => {
+        const { buyer, seller } = await buyerWithReceipts();
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          await purchase(manager, buyer, seller);
+          throw new Error('roll back');
+        })).to.eventually.be.rejectedWith('roll back');
+        expect(enqueue).to.not.be.called;
+      });
+
+      it('should not send a receipt again when the transaction is updated', async () => {
+        const { buyer, seller } = await buyerWithReceipts();
+        const { request, transaction } = await purchase(AppDataSource.manager, buyer, seller);
+        enqueue.resetHistory();
+
+        await new TransactionService().updateTransaction(transaction.id, request, seller);
+        expect(enqueue).to.not.be.called;
+      });
+    });
+
     it('should send a notification email when charged by others', async () => {
       const user = ctx.usersNotInDebt[4];
       const notificationPreference = ctx.notificationPreferences.find((pref) =>
@@ -570,7 +566,7 @@ describe('TransactionSubscriber', () => {
         userNotificationPreferenceId: notificationPreference.id,
         enabled: true,
       };
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParams, user);
 
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
       expect(currentBalance.getAmount()).to.be.at.least(0);
@@ -615,14 +611,15 @@ describe('TransactionSubscriber', () => {
       };
 
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(transactionRequest);
+      const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+      const verification = await transactionService.verifyTransaction(transactionRequest, false, persistedAdmin);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
 
       await (new TransactionService()).createTransaction(transactionRequest, verification.context);
 
-      expect(rootStubs.queueAdd).to.be.calledOnce;
+      expect(enqueue).to.be.calledOnce;
     });
     it('should not send a notification email', async () => {
       const user = ctx.usersNotInDebt[5];
@@ -642,8 +639,8 @@ describe('TransactionSubscriber', () => {
         userNotificationPreferenceId: notificationPreferenceOther.id,
         enabled: false,
       };
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsSelf);
-      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsOther);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsSelf, user);
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(updateParamsOther, user);
 
       const currentBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount;
       expect(currentBalance.getAmount()).to.be.at.least(0);
@@ -686,14 +683,28 @@ describe('TransactionSubscriber', () => {
       };
 
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(transactionRequest);
+      const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
+      const verification = await transactionService.verifyTransaction(transactionRequest, false, persistedAdmin);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
 
       await (new TransactionService()).createTransaction(transactionRequest, verification.context);
 
-      expect(rootStubs.queueAdd).to.not.be.called;
+      expect(enqueue).to.not.be.called;
+    });
+    it('should reload the buyer when the inserted entity has no sub transactions loaded', async () => {
+      const existing = ctx.transactions[0];
+      // An entity without relations forces the subscriber to reload it from the
+      // database. The reload must include `from`, since the subscriber reads
+      // `entity.from.id`.
+      const event = {
+        entity: { id: existing.id } as Transaction,
+        manager: ctx.connection.manager,
+        metadata: { discriminatorValue: 'Transaction' },
+      } as unknown as InsertEvent<Transaction>;
+
+      await expect(new TransactionSubscriber().afterInsert(event)).to.eventually.be.fulfilled;
     });
   });
 });

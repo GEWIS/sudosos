@@ -20,16 +20,20 @@
 
 import sinon, { SinonSandbox } from 'sinon';
 import generateBalance, { defaultBefore, DefaultContext, finishTestDB } from '../../helpers/test-helpers';
-import Mailer from '../../../src/mailer';
 import { BasicApi, MemberAllAttributes, MembersApi } from 'gewisdb-ts-client';
 import GewisDBSyncService from '../../../src/gewis/service/gewisdb-sync-service';
 import { expect } from 'chai';
-import { rootStubs } from '../../root-hooks';
+import TaskService from '../../../src/service/task-service';
 import MemberUser from '../../../src/entity/user/member-user';
 import User from '../../../src/entity/user/user';
+import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
+import AuthenticationService from '../../../src/service/authentication-service';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
-import Redis from 'ioredis';
+import UserService from '../../../src/service/user-service';
+import PayoutRequestService from '../../../src/service/payout-request-service';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 async function createMemberUser(user: User, memberId: number): Promise<MemberUser> {
   expect(await MemberUser.findOne({ where: { user: { id: user.id } } })).to.be.null;
@@ -76,47 +80,29 @@ async function checkUpdateAgainstDB(update: MemberAllAttributes, userId: number)
 
 describe('GewisDBSyncService', () => {
   let ctx: DefaultContext & {
-    mailer: Mailer,
   };
   let membersApiStub: sinon.SinonStubbedInstance<MembersApi>;
   let basicApiStub: sinon.SinonStubbedInstance<BasicApi>;
+  let enqueue: sinon.SinonSpy;
   let sandbox: SinonSandbox;
   let serverSettingsStore: ServerSettingsStore;
-  let redis: Redis;
 
   beforeAll(async () => {
 
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
-
     ctx = {
       ...(await defaultBefore()),
-      mailer,
     } as any;
     ServerSettingsStore.deleteInstance();
     serverSettingsStore = await ServerSettingsStore.getInstance().initialize();
   });
 
   beforeEach(async () => {
-    // Restore the default stub
-    rootStubs?.mail.restore();
     await serverSettingsStore.setSetting('allowGewisSyncDelete', false);
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
     sandbox = sinon.createSandbox();
+    enqueue = sandbox.spy(TaskService.prototype, 'enqueue');
   });
 
   afterAll(async () => {
-    Mailer.reset();
-    if (redis) await redis.quit();
     await finishTestDB(ctx.connection);
   });
 
@@ -132,9 +118,9 @@ describe('GewisDBSyncService', () => {
       syncService = new GewisDBSyncService();
       membersApiStub = sinon.createStubInstance(MembersApi);
       basicApiStub = sinon.createStubInstance(BasicApi);
-      // @ts-ignore
+      // @ts-expect-error - `api` is private
       syncService.api = membersApiStub as any;
-      // @ts-ignore
+      // @ts-expect-error - `pinger` is private
       syncService.pinger = basicApiStub as any;
 
       basicApiStub.healthGet.resolves({ data: { healthy: true, sync_paused: false } } as any);
@@ -162,7 +148,6 @@ describe('GewisDBSyncService', () => {
         );
       });
     });
-
 
     it('should abort synchronization if GEWISDB API is unhealthy', async () => {
       basicApiStub.healthGet.resolves({ data: { healthy: false, sync_paused: false } } as any);
@@ -206,6 +191,54 @@ describe('GewisDBSyncService', () => {
       );
     });
 
+    it('should record a USER_UPDATE audit entry when user details change', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(1),
+        async (user: User) => {
+          const memberUser = await createMemberUser(user, user.id);
+          const ofAgeBefore = memberUser.user.ofAge;
+          const updatedResponse: MemberAllAttributes = toWebResponse(memberUser);
+          updatedResponse.given_name = 'AuditName';
+          updatedResponse.family_name = 'AuditFamily';
+          updatedResponse.email = 'audit@example.com';
+          updatedResponse.is_18_plus = true;
+          membersApiStub.membersLidnrGet.resolves({ data: { data: updatedResponse } } as any);
+
+          await syncService.sync(memberUser.user);
+
+          const entry = await AuditLogEntry.findOne({
+            where: {
+              action: AuditAction.USER_UPDATE,
+              entityType: AuditEntityType.USER,
+              entityId: String(user.id),
+            },
+          });
+          expect(entry).to.not.be.null;
+          expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+          expect(entry.changes.firstName).to.deep.equal({ changed: true });
+          expect(entry.changes.lastName).to.deep.equal({ changed: true });
+          expect(entry.changes.email).to.deep.equal({ changed: true });
+          expect(entry.changes.ofAge).to.deep.equal({ before: ofAgeBefore, after: true });
+        },
+      );
+    });
+
+    it('should not record a USER_UPDATE audit entry when nothing changes', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(1),
+        async (user: User) => {
+          const memberUser = await createMemberUser(user, user.id);
+          const updatedResponse: MemberAllAttributes = toWebResponse(memberUser);
+          membersApiStub.membersLidnrGet.resolves({ data: { data: updatedResponse } } as any);
+
+          expect(await syncService.sync(memberUser.user)).to.be.true;
+          expect(await AuditLogEntry.count({
+            where: { action: AuditAction.USER_UPDATE, entityId: String(user.id) },
+          })).to.equal(0);
+        },
+      );
+    });
+
     it('should not update user details in dry-run mode', async () => {
       await inUserContext(
         await (await UserFactory()).clone(1),
@@ -227,7 +260,6 @@ describe('GewisDBSyncService', () => {
           const result = await syncService.sync(memberUser.user, true);
           expect(result).to.be.true;
 
-          // Check that the user was not actually updated in the database
           const dbUser = await MemberUser.findOne({ where: { userId: memberUser.user.id }, relations: {
             user: true,
           } });
@@ -235,6 +267,15 @@ describe('GewisDBSyncService', () => {
           expect(dbUser.user.lastName).to.eq(originalLastName);
           expect(dbUser.user.email).to.eq(originalEmail);
           expect(dbUser.user.ofAge).to.eq(originalOfAge);
+
+          // The in-memory entity returned to the preview must also keep its stored values
+          expect(memberUser.user.firstName).to.eq(originalFirstName);
+          expect(memberUser.user.lastName).to.eq(originalLastName);
+          expect(memberUser.user.email).to.eq(originalEmail);
+          expect(memberUser.user.ofAge).to.eq(originalOfAge);
+          expect(await AuditLogEntry.count({
+            where: { action: AuditAction.USER_UPDATE, entityId: String(memberUser.user.id) },
+          })).to.equal(0);
         },
       );
     });
@@ -279,6 +320,56 @@ describe('GewisDBSyncService', () => {
         });
     }); 
 
+    describe('with a waiting payout request', () => {
+      const requestPayout = (user: User) => new PayoutRequestService().createPayoutRequest({
+        forId: user.id, bankAccountName: 'Payout Sync', bankAccountNumber: 'NL22ABNA0528195913',
+      }, user);
+      const respondWith = (update: MemberAllAttributes) => membersApiStub.membersLidnrGet
+        .resolves({ data: { data: update } } as any);
+      const syncEntries = (id: number) => AuditLogEntry.countBy({
+        entityType: AuditEntityType.USER, entityId: String(id), systemActor: SystemActor.GEWISDB_SYNC,
+      });
+
+      it('should write nothing when only `active` differs, and update the other fields', async () => {
+        const user = await (await (await UserFactory()).addBalance(500)).get();
+        const memberUser = await createMemberUser(user, 990001);
+        const { id } = await requestPayout(user);
+        const before = await User.findOneBy({ id: user.id });
+        const update = toWebResponse(memberUser);
+        respondWith(update);
+
+        expect(await syncService.sync(before)).to.be.true;
+        const unchanged = await User.findOneBy({ id: user.id });
+        expect(unchanged).to.deep.include({ active: false, version: before.version, updatedAt: before.updatedAt });
+        expect(await syncEntries(user.id)).to.equal(0);
+
+        respondWith({ ...update, given_name: 'Renamed' });
+        await syncService.sync(unchanged);
+        expect(await User.findOneBy({ id: user.id })).to.deep.include({ active: false, firstName: 'Renamed' });
+        expect(await syncEntries(user.id)).to.equal(1);
+
+        await new PayoutRequestService().updateStatus(id, PayoutRequestState.APPROVED, user, {
+          amount: 500, currency: 'EUR', precision: 2,
+        });
+        await syncService.sync(unchanged);
+        expect((await User.findOneBy({ id: user.id })).active).to.be.true;
+      });
+
+      it('should not undo a request that is made after the user was loaded', async () => {
+        const user = await (await (await UserFactory()).addBalance(500)).get();
+        const memberUser = await createMemberUser(user, 990002);
+        const update = { ...toWebResponse(memberUser), given_name: 'Renamed' };
+        membersApiStub.membersLidnrGet.callsFake(async () => {
+          await requestPayout(user);
+          return { data: { data: update } } as any;
+        });
+
+        await syncService.sync(user);
+
+        expect(await User.findOneBy({ id: user.id })).to.deep.include({ active: false, firstName: 'Renamed' });
+      });
+    });
+
     describe('down', () => {
       it('should correctly delete the user', async () => {
         await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
@@ -291,6 +382,35 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.false;
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.canGoIntoDebt).to.be.false;
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_DELETE,
+                entityType: AuditEntityType.USER,
+                entityId: String(memberUser.user.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+            expect(entry.changes).to.deep.equal({ type: 'MEMBER' });
+          },
+        );
+      });
+      it('should free the NFC card of the deleted user', async () => {
+        await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+        await inUserContext(
+          await (await UserFactory()).clone(2),
+          async (user: User, nextHolder: User) => {
+            const nfcCode = 'syncDeletedUserNfc';
+            const memberUser = await createMemberUser(user, user.id);
+            await NfcAuthenticator.save({ userId: user.id, nfcCode });
+
+            await syncService.down(memberUser.user);
+            expect(await NfcAuthenticator.existsBy({ userId: user.id })).to.be.false;
+
+            await new AuthenticationService()
+              .setUserAuthenticationNfc(nextHolder, nfcCode, NfcAuthenticator, nextHolder);
+            expect(await NfcAuthenticator.existsBy({ userId: nextHolder.id, nfcCode })).to.be.true;
           },
         );
       });
@@ -305,7 +425,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.true;
             expect(dbUser.deleted).to.be.false;
             expect(dbUser.canGoIntoDebt).to.be.true;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
           },
         );
       });
@@ -321,7 +441,19 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.false;
             expect(dbUser.deleted).to.be.false;
             expect(dbUser.canGoIntoDebt).to.be.false;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+            expect(enqueue.callCount).to.be.equal(1);
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_UPDATE,
+                entityType: AuditEntityType.USER,
+                entityId: String(memberUser.user.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+            expect(entry.changes.active).to.deep.equal({ before: true, after: false });
+            expect(entry.changes.canGoIntoDebt).to.deep.equal({ before: true, after: false });
           },
         );
       });
@@ -336,7 +468,45 @@ describe('GewisDBSyncService', () => {
 
             const dbUser = await User.findOne({ where: { id: memberUser.user.id } });
             await syncService.down(dbUser);
-            expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+            expect(enqueue.callCount).to.be.equal(1);
+          },
+        );
+      });
+      [true, false].forEach((active) => {
+        it(`should ${active ? '' : 'not '}notify a user who became ${active ? 'active' : 'inactive'} after the sync loaded them`, async () => {
+          await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+          await inUserContext(
+            await (await UserFactory()).clone(1),
+            async (user: User) => {
+              await createMemberUser(user, user.id);
+              await generateBalance(100, user.id);
+              await User.update(user.id, { active: !active });
+              const loaded = await User.findOneByOrFail({ id: user.id });
+              await User.update(user.id, { active });
+
+              await syncService.down(loaded);
+
+              expect((await User.findOneByOrFail({ id: user.id })).active).to.be.false;
+              expect(enqueue.callCount).to.equal(active ? 1 : 0);
+            },
+          );
+        });
+      });
+      it('should not fail or notify when the user was removed during the sync', async () => {
+        await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+        await inUserContext(
+          await (await UserFactory()).clone(1),
+          async (user: User) => {
+            const memberUser = await createMemberUser(user, user.id);
+            await generateBalance(100, memberUser.user.id);
+            sandbox.stub(UserService.prototype, 'closeUser').resolves(undefined);
+            // eslint-disable-next-line @typescript-eslint/dot-notation -- `logger` is private
+            const errorStub = sandbox.stub(syncService['logger'], 'error');
+
+            await syncService.down(memberUser.user);
+
+            expect(errorStub.called).to.be.false;
+            expect(enqueue.callCount).to.be.equal(0);
           },
         );
       });
@@ -351,7 +521,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.false;
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.canGoIntoDebt).to.be.false;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
           });
       });
 
@@ -371,7 +541,10 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.eq(originalActive);
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.canGoIntoDebt).to.eq(originalCanGoIntoDebt);
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
+            expect(await AuditLogEntry.count({
+              where: { entityId: String(memberUser.user.id) },
+            })).to.equal(0);
           },
         );
       });
@@ -394,7 +567,10 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.eq(originalActive);
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.canGoIntoDebt).to.eq(originalCanGoIntoDebt);
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
+            expect(await AuditLogEntry.count({
+              where: { entityId: String(memberUser.user.id) },
+            })).to.equal(0);
           },
         );
       });

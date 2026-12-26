@@ -74,7 +74,7 @@ export default class Banner extends BaseEntity {
   public endDate: Date;
 
   // onDelete: 'CASCADE' is not possible here, because removing the
-  // image from the database will not remove it form storage
+  // image from the database will not remove it from storage
   @OneToOne(() => BannerImage, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn()
   public image?: BannerImage;

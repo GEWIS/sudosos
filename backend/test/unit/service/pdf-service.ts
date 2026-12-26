@@ -20,18 +20,24 @@
 
 import { expect } from 'chai';
 import sinon, { SinonStub } from 'sinon';
+import log4js from 'log4js';
+import { EntityManager } from 'typeorm';
 import { PdfCompiler, PdfService, StoredPdfService } from '../../../src/service/pdf/pdf-service';
 import Pdf from '../../../src/entity/file/pdf-file';
 import User from '../../../src/entity/user/user';
 import FileService from '../../../src/service/file-service';
-import { PdfError } from '../../../src/errors';
-import { ReturnFileType } from '../../../src/helpers/pdf';
+import { NotFoundError, PdfError } from '../../../src/errors';
+import { currentPdf, ReturnFileType } from '../../../src/helpers/pdf';
 import { hashJSON } from '../../../src/helpers/hash';
 
 class TestEntity {
   id = 1;
 
-  pdf?: Pdf;
+  version = 1;
+
+  issued = true;
+
+  pdfs?: Pdf[];
 }
 
 type TestParams = { id: number };
@@ -53,8 +59,14 @@ class TestStoredPdfService extends StoredPdfService<TestEntity, Pdf, TestParams>
 
   readonly pdfConstructor = Pdf;
 
+  readonly documentRelation = 'document';
+
   getOwner(): User {
     return owner;
+  }
+
+  isIssued(entity: TestEntity): boolean {
+    return entity.issued;
   }
 
   async getParameters(entity: TestEntity): Promise<TestParams> {
@@ -102,55 +114,182 @@ describe('PdfService', () => {
 describe('StoredPdfService', () => {
   let compileStub: SinonStub;
   let uploadStub: SinonStub;
+  let findStub: SinonStub;
+  let updateStub: SinonStub;
+  let existsByStub: SinonStub;
+  let manager: EntityManager;
 
   beforeEach(() => {
     compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
-    uploadStub = sinon.stub(FileService.prototype, 'uploadPdf').resolves(new Pdf());
+    uploadStub = sinon.stub(FileService.prototype, 'uploadPdf').callsFake(async (pdf: Pdf) => pdf);
+    findStub = sinon.stub().resolves([]);
+    updateStub = sinon.stub().resolves({ affected: 1 });
+    existsByStub = sinon.stub().resolves(true);
+    const queryBuilder = {
+      setLock: sinon.stub().returnsThis(),
+      where: sinon.stub().returnsThis(),
+      getOne: sinon.stub().resolves(null),
+    };
+    manager = {
+      queryRunner: { isTransactionActive: true },
+      find: findStub,
+      update: updateStub,
+      existsBy: existsByStub,
+      createQueryBuilder: sinon.stub().returns(queryBuilder),
+    } as unknown as EntityManager;
   });
 
   afterEach(() => {
     sinon.restore();
   });
 
-  it('getOrCreate should return the stored PDF without rendering', async () => {
-    const entity = Object.assign(new TestEntity(), { pdf: Object.assign(new Pdf(), { hash: 'hash' }) });
+  it('getOrCreate should return the stored version without rendering when the document version matches', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 2 });
+    const pdf = Object.assign(new Pdf(), { id: 5, documentVersion: 2, hash: 'hash' });
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([pdf]);
 
-    expect(await new TestStoredPdfService().getOrCreate(entity)).to.equal(entity.pdf);
+    expect(await service.getOrCreate(entity)).to.equal(pdf);
     expect(compileStub).to.not.have.been.called;
     expect(uploadStub).to.not.have.been.called;
   });
 
-  it('getOrCreate should upload a new PDF if forced', async () => {
-    const entity = Object.assign(new TestEntity(), { pdf: new Pdf() });
+  it('getOrCreate should render and upload a new version when the document is newer', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 2 });
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([]);
 
-    await new TestStoredPdfService().getOrCreate(entity, true);
+    await service.getOrCreate(entity);
 
+    expect(compileStub).to.have.been.calledOnceWith('<html>1</html>');
     expect(uploadStub).to.have.been.calledOnce;
+    const [pdf, data, uploadManager] = uploadStub.firstCall.args;
+    expect(pdf).to.be.instanceOf(Pdf);
+    expect(pdf.document).to.deep.equal({ id: 1 });
+    expect(pdf.createdBy).to.equal(owner);
+    expect(pdf.hash).to.equal(hashJSON({ id: 1 }));
+    expect(pdf.documentVersion).to.equal(2);
+    expect(data).to.deep.equal(Buffer.from('PDF content'));
+    expect(uploadManager).to.equal(manager);
   });
 
-  it('getOrCreate should not re-render a stored PDF if its data changed', async () => {
-    const pdf = Object.assign(new Pdf(), { hash: 'outdated' });
-    const entity = Object.assign(new TestEntity(), { pdf });
+  it('getOrCreate should keep the current pdf and only move its documentVersion when the hash is equal', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 2 });
+    const pdf = Object.assign(new Pdf(), { id: 5, documentVersion: 1, hash: hashJSON({ id: 1 }) });
+    findStub.resolves([pdf]);
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([pdf]);
 
-    expect(await new TestStoredPdfService().getOrCreate(entity)).to.equal(pdf);
+    expect(await service.getOrCreate(entity)).to.equal(pdf);
+    expect(compileStub).to.not.have.been.called;
+    expect(uploadStub).to.not.have.been.called;
+    expect(updateStub).to.have.been.calledOnceWith(Pdf, 5, { documentVersion: 2 });
+    expect(pdf.documentVersion).to.equal(2);
+  });
+
+  it('getOrCreate should deduplicate a concurrent request that stored the same hash under the lock', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 3 });
+    const stored = Object.assign(new Pdf(), { id: 6, documentVersion: 2, hash: hashJSON({ id: 1 }) });
+    findStub.resolves([stored]);
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([]);
+
+    expect(await service.getOrCreate(entity)).to.equal(stored);
+    expect(compileStub).to.have.been.calledOnce;
+    expect(uploadStub).to.not.have.been.called;
+    expect(updateStub).to.have.been.calledOnceWith(Pdf, 6, { documentVersion: 3 });
+    expect(stored.documentVersion).to.equal(3);
+  });
+
+  it('getOrCreate should throw NotFoundError when the document was deleted before storing', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 1 });
+    existsByStub.resolves(false);
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([]);
+
+    await expect(service.getOrCreate(entity)).to.be.rejectedWith(NotFoundError);
+    expect(uploadStub).to.not.have.been.called;
+  });
+
+  it('getOrCreate should append a newly stored pdf to entity.pdfs when loaded', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 2, pdfs: [] });
+    uploadStub.callsFake(async (pdf: Pdf) => Object.assign(pdf, { id: 9, downloadName: 'v2.pdf' }));
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([]);
+
+    const stored = await service.getOrCreate(entity);
+    expect(entity.pdfs).to.deep.equal([stored]);
+  });
+
+  it('getOrCreate should return the version a concurrent request stored without uploading', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 2 });
+    const stored = Object.assign(new Pdf(), { id: 6, documentVersion: 2, hash: 'other' });
+    findStub.resolves([stored]);
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([]);
+
+    expect(await service.getOrCreate(entity)).to.equal(stored);
+    expect(compileStub).to.have.been.calledOnce;
+    expect(uploadStub).to.not.have.been.called;
+  });
+
+  it('download should render a draft live and never upload', async () => {
+    const entity = Object.assign(new TestEntity(), { issued: false });
+    const service = new TestStoredPdfService(manager);
+    const getVersions = sinon.stub(service, 'getVersions');
+
+    expect(await service.download(entity)).to.deep.equal(Buffer.from('PDF content'));
+    expect(compileStub).to.have.been.calledOnceWith('<html>1</html>');
+    expect(getVersions).to.not.have.been.called;
+    expect(uploadStub).to.not.have.been.called;
+  });
+
+  it('storeIssued should do nothing for a draft', async () => {
+    const entity = Object.assign(new TestEntity(), { issued: false });
+    const service = new TestStoredPdfService(manager);
+    const getOrCreate = sinon.stub(service, 'getOrCreate');
+
+    await service.storeIssued(entity);
+
+    expect(getOrCreate).to.not.have.been.called;
     expect(compileStub).to.not.have.been.called;
   });
 
-  it('getOrCreate should re-render a stored PDF whose hash was cleared', async () => {
-    const pdf = Object.assign(new Pdf(), { hash: '' });
-    const entity = Object.assign(new TestEntity(), { pdf });
+  it('storeIssued should swallow a render failure and log it', async () => {
+    const entity = Object.assign(new TestEntity(), { version: 2 });
+    const error = new Error('render failed');
+    compileStub.rejects(error);
+    const errorStub = sinon.stub(Object.getPrototypeOf(log4js.getLogger('StoredPdfService')), 'error');
+    const service = new TestStoredPdfService(manager);
+    sinon.stub(service, 'getVersions').resolves([]);
 
-    await new TestStoredPdfService().getOrCreate(entity);
+    await service.storeIssued(entity);
 
-    expect(uploadStub).to.have.been.calledOnceWith(entity, Pdf, Buffer.from('PDF content'), owner, hashJSON({ id: 1 }));
+    expect(errorStub).to.have.been.calledOnceWith('pdf.store_issued.failed', {
+      documentId: 1,
+      type: Pdf.name,
+    }, error);
+  });
+});
+
+describe('currentPdf', () => {
+  it('should return the pdf with the highest documentVersion', () => {
+    const older = Object.assign(new Pdf(), { id: 2, documentVersion: 1 });
+    const newer = Object.assign(new Pdf(), { id: 1, documentVersion: 2 });
+
+    expect(currentPdf([older, newer])).to.equal(newer);
   });
 
-  it('getOrCreate should upload a new PDF with the parameter hash if none is stored', async () => {
-    const entity = new TestEntity();
+  it('should tie-break on the highest id', () => {
+    const first = Object.assign(new Pdf(), { id: 1, documentVersion: 2 });
+    const second = Object.assign(new Pdf(), { id: 2, documentVersion: 2 });
 
-    await new TestStoredPdfService().getOrCreate(entity);
+    expect(currentPdf([first, second])).to.equal(second);
+  });
 
-    expect(uploadStub).to.have.been.calledOnceWith(entity, Pdf, Buffer.from('PDF content'), owner, hashJSON({ id: 1 }));
+  it('should return undefined for undefined or empty', () => {
+    expect(currentPdf(undefined)).to.be.undefined;
+    expect(currentPdf([])).to.be.undefined;
   });
 });
 

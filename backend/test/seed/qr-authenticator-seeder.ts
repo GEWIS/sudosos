@@ -24,18 +24,11 @@ import User from '../../src/entity/user/user';
 import PointOfSale from '../../src/entity/point-of-sale/point-of-sale';
 import { getRandomDate } from './helpers';
 
-/**
- * Seeder for QR authenticators
- */
 export default class QRAuthenticatorSeeder extends WithManager {
   /**
-   * Defines QR authenticator objects with the given parameters.
-   *
-   * @param count - The number of objects to define.
-   * @param status - The status of the QR authenticators.
-   * @param pointsOfSale - Points of sale that requested the sessions, assigned round-robin.
-   * @param users - Optional users to associate with confirmed authenticators.
-   * @param expired - Whether to create expired authenticators.
+   * Defines QR authenticators, assigning points of sale round-robin. Users are
+   * only attached to confirmed authenticators; `expired` sets the expiry an hour
+   * in the past.
    */
   public defineQRAuthenticators(
     count: number,
@@ -53,18 +46,15 @@ export default class QRAuthenticatorSeeder extends WithManager {
       authenticator.pointOfSale = pointsOfSale[nr % pointsOfSale.length];
 
       if (expired) {
-        // Create expired authenticators (expired 1 hour ago)
         authenticator.expiresAt = new Date(now.getTime() - 60 * 60 * 1000);
       } else {
-        // Create valid authenticators (expires in the future)
         authenticator.expiresAt = new Date(now.getTime() + expiresIn);
       }
 
-      // Set user and confirmedAt for confirmed authenticators
       if (status === QRAuthenticatorStatus.CONFIRMED && users && users.length > 0) {
         authenticator.user = users[nr % users.length];
         authenticator.confirmedAt = getRandomDate(
-          new Date(now.getTime() - 10 * 60 * 1000), // 10 minutes ago
+          new Date(now.getTime() - 10 * 60 * 1000), // Ten minutes ago
           now,
           nr,
         );
@@ -73,7 +63,6 @@ export default class QRAuthenticatorSeeder extends WithManager {
         authenticator.confirmedAt = null;
       }
 
-      // Set cancelled flag for cancelled authenticators
       if (status === QRAuthenticatorStatus.CANCELLED) {
         authenticator.cancelled = true;
       }
@@ -84,31 +73,25 @@ export default class QRAuthenticatorSeeder extends WithManager {
   }
 
   /**
-   * Seeds a default dataset of QR authenticators and stores them in the database.
-   *
-   * @param pointsOfSale - Points of sale that requested the sessions.
-   * @param users - Optional users to associate with confirmed authenticators.
+   * Seeds a default dataset of QR authenticators and stores them in the database,
+   * assigning points of sale round-robin and attaching optional users to the
+   * confirmed authenticators.
    */
   public async seed(pointsOfSale: PointOfSale[], users?: User[]): Promise<QRAuthenticator[]> {
     const authenticators: QRAuthenticator[] = [];
 
-    // Create pending authenticators
     const pendingAuths = this.defineQRAuthenticators(5, QRAuthenticatorStatus.PENDING, pointsOfSale);
     authenticators.push(...pendingAuths);
 
-    // Create confirmed authenticators
     const confirmedAuths = this.defineQRAuthenticators(3, QRAuthenticatorStatus.CONFIRMED, pointsOfSale, users);
     authenticators.push(...confirmedAuths);
 
-    // Create expired authenticators
     const expiredAuths = this.defineQRAuthenticators(2, QRAuthenticatorStatus.EXPIRED, pointsOfSale, undefined, true);
     authenticators.push(...expiredAuths);
 
-    // Create cancelled authenticators
     const cancelledAuths = this.defineQRAuthenticators(2, QRAuthenticatorStatus.CANCELLED, pointsOfSale);
     authenticators.push(...cancelledAuths);
 
-    // Save all authenticators to the database
     await this.manager.save(QRAuthenticator, authenticators);
 
     return authenticators;

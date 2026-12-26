@@ -22,6 +22,7 @@ import fs from 'fs';
 import path from 'path';
 import { escapeHtml } from './escape';
 import { BAC_FOOTER_CSS, bacFooterHtml } from './bac-footer.html';
+import { WATERMARK_CSS, watermarkHtml } from './watermark.html';
 
 const bacLogo = fs.readFileSync(path.resolve(__dirname, '../../static/pdf/bac_logo.svg'), 'utf-8');
 
@@ -32,13 +33,28 @@ export interface IPdfBase {
   headerRightSub: string,
   meta: string,
   details: string,
+  /** Diagonal stamp on every page, e.g. "CANCELLED". */
+  watermark?: string,
 }
+
+/** The VAT inside an amount. The amounts are formatted for display. */
+export interface IVatAmounts {
+  percentage: number;
+  exclVat: string;
+  vat: string;
+}
+
+const NO_VAT_NOTE = `No VAT is due on balance top-ups, payouts, or transfers between accounts.
+        VAT only becomes applicable when a balance is used to purchase goods or services.`;
 
 /**
  * Explanation block used on balance-movement documents (transfers, payouts,
- * write-offs): SudoSOS balance is a Multi Purpose Voucher, so no VAT is due.
+ * write-offs): SudoSOS balance is a Multi Purpose Voucher.
+ * @param title - The heading of the block, as HTML.
+ * @param intro - What the document records, as HTML.
+ * @param vatNote - What the block says about VAT, as HTML. By default that none is due.
  */
-export function balanceNoticeHtml(title: string, intro: string): string {
+export function balanceNoticeHtml(title: string, intro: string, vatNote = NO_VAT_NOTE): string {
   return `
     <div style="margin-bottom: 1.5em; padding: 1em; background: #F9F9F9; border-left: 4px solid var(--primary); border-radius: 4px;">
       <h3 style="margin: 0 0 0.5em 0; font-size: 16px; color: var(--ink);">${title}</h3>
@@ -48,18 +64,29 @@ export function balanceNoticeHtml(title: string, intro: string): string {
         <a href="https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32016L1065" target="_blank" rel="noopener noreferrer">
           Directive (EU) 2016/1065
         </a>.
-        No VAT is due on balance top-ups, payouts, or transfers between accounts.
-        VAT only becomes applicable when a balance is used to purchase goods or services.
+        ${vatNote}
       </p>
     </div>`;
 }
 
 /**
  * A single-row amount table plus grand total, as used by transfer-style documents.
- * Both values are escaped here, so callers pass them raw.
+ * All values are escaped here, so callers pass them raw.
+ * @param description - What the amount is for.
+ * @param amount - The total, including any VAT.
+ * @param vat - The VAT inside the amount. When omitted, the document shows no VAT.
  */
-export function singleAmountHtml(description: string, amount: string): string {
+export function singleAmountHtml(description: string, amount: string, vat?: IVatAmounts): string {
   const amt = escapeHtml(amount);
+  const vatRows = vat ? `
+        <tr>
+          <td class="label">Amount excluding VAT</td>
+          <td class="amt">${escapeHtml(vat.exclVat)}</td>
+        </tr>
+        <tr>
+          <td class="label">VAT ${vat.percentage}%</td>
+          <td class="amt">${escapeHtml(vat.vat)}</td>
+        </tr>` : '';
   return `
     <table class="items" role="table">
       <thead>
@@ -77,9 +104,9 @@ export function singleAmountHtml(description: string, amount: string): string {
     </table>
 
     <div class="totals">
-      <table>
+      <table>${vatRows}
         <tr>
-          <td class="label grand">Total</td>
+          <td class="label grand">${vat ? 'Total including VAT' : 'Total'}</td>
           <td class="amt grand">${amt}</td>
         </tr>
       </table>
@@ -156,6 +183,7 @@ export function createBasePdf(options: IPdfBase): string {
         .grand{font-size:18px;color:var(--accent)}
 
         ${BAC_FOOTER_CSS}
+        ${WATERMARK_CSS}
         /* Absolutely positioned against the initial containing block, i.e.
            the bottom of the first page only, like the invoice cover page.
            The repeating <tfoot> spacer keeps rows clear of it. */
@@ -177,6 +205,7 @@ export function createBasePdf(options: IPdfBase): string {
     </style>
 </head>
 <body>
+${watermarkHtml(options.watermark)}
 <table class="page-wrap" role="document">
     <thead>
         <tr>

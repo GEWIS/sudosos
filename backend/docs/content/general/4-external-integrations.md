@@ -8,6 +8,16 @@ SudoSOS is not a closed system. It depends on GEWIS infrastructure for identity 
 
 The system-level diagram lives in **[System Architecture](/general/3-system-architecture)**. This page focuses on what each integration does and how to debug it.
 
+## User sync tasks
+
+Cron queues the nightly sync at 01:11 Amsterdam time. An API worker runs
+`UserSyncManager` for the enabled sources. The separate LDAP fetch runs every
+15 minutes. A manual preview never applies changes or runs that fetch.
+
+Start a preview with `POST /v1/sync/users`. Poll the URL in the 202 response's
+`Location` header until the task completes or fails. Results are available for
+24 hours. Filter by `outcome` and page with `skip` and `take`.
+
 ## GEWISDB (members and membership data)
 
 - **Source of truth**: GEWIS member database.
@@ -30,9 +40,11 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 ## LDAP/AD (organs, groups, roles)
 
 - **Source of truth**: GEWIS LDAP / Active Directory groups.
-- **What we sync**: organ accounts and role assignments based on group membership.
+- **What we sync**: organ accounts and role assignments based on group membership. A group maps to the custom role with the same name; system default roles are never synced, and deleted users are never assigned. Only the difference with the current assignments is written, in one transaction.
 - **Where the code lives**: `src/service/sync/user/ldap-sync-service.ts`
 - **How it runs**: enabled via environment config (`ENABLE_LDAP=true`) and run by the sync manager (see `src/maintenance.ts` for development).
+- **How often roles sync**: every 15 minutes (`src/cron.ts`), for the AD groups under the base DN in `LDAP_ROLE_FILTER`. The sync overwrites who has the role, so a manual assignment or removal is undone by the next sync. It does not change the permissions of the role. If removing users would leave nobody able to manage roles, the role keeps its current users and `rbac.set_role_users.lockout` is logged as a warning, until the AD groups contain an active role manager again.
+- **Which roles are synced**: `RoleResponse.ldapGroup` names the AD group, or is `null` when LDAP or `LDAP_ROLE_FILTER` is not configured. The names must match, ignoring case, so giving a role another name stops its sync.
 
 **Debugging**
 - Confirm LDAP connectivity and bind credentials.
@@ -43,7 +55,7 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 Stripe is used for top-ups. The backend owns the rules around allowed amounts and the effect on the ledger.
 
 - **Source of truth**: Stripe for payment state; SudoSOS for the resulting transfers/balance.
-- **Deposit entry point**: `POST /stripe/deposit` (`src/controller/stripe-controller.ts`)
+- **Deposit entry point**: `POST /stripe/deposits` (`src/controller/stripe-controller.ts`)
 - **Webhook receiver**: `POST /stripe/webhook` (`src/controller/stripe-webhook-controller.ts`)
 - **Public key**: `GET /stripe/public`
 
@@ -54,7 +66,10 @@ Stripe is used for top-ups. The backend owns the rules around allowed amounts an
 
 ## Mail (notifications and receipts)
 
-Mail is used for user-facing notifications (receipts, debt notifications, invoice emails, etc.).
+`Notifier` queues one delivery per enabled channel. An API worker renders and
+sends the message. Check `GET /v1/tasks?type=send-notification` for failed
+attempts. A retry can duplicate a message if the worker stopped after SMTP
+accepted it and before it recorded success.
 
 - **Where the code lives**: `src/mailer/` and `src/notifications/`
 - **Typical triggers**: subscribers after transactions/transfers, and scheduled tasks.

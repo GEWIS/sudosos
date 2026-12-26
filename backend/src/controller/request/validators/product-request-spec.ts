@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-request-spec.
- *
  * @module internal/spec/product-request-spec
  */
 
@@ -31,22 +29,25 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import ProductCategory from '../../../entity/product/product-category';
-import stringSpec from './string-spec';
+import { catalogNameSpec } from './string-spec';
 import { INVALID_PRODUCT_PRICE } from './validation-errors';
-import VatGroup from '../../../entity/vat-group';
 import { ownerIsOrgan } from './general-validators';
-import { DineroObjectRequest } from '../dinero-request';
+import { DineroObject } from '../../response/dinero-object';
+import ProductCategoryService from '../../../service/product-category-service';
+import VatGroupService from '../../../service/vat-group-service';
 
 const validAlcohol = (alcoholPercentage: number) => {
   if (alcoholPercentage < 0) {
     return toFail(new ValidationError('Alcohol percentage must be non-negative'));
   }
+  if (alcoholPercentage > 100) {
+    return toFail(new ValidationError('Alcohol percentage must be at most 100'));
+  }
   return toPass(alcoholPercentage);
 };
 
 const validCategory = async (categoryId: number) => {
-  const category = await ProductCategory.findOne({ where: { id: categoryId } });
+  const category = await new ProductCategoryService().getSingleProductCategory(categoryId);
   if (!category) {
     return toFail(new ValidationError(`${categoryId} is an invalid product category.`));
   }
@@ -54,14 +55,14 @@ const validCategory = async (categoryId: number) => {
 };
 
 const validVatGroup = async (vat: number) => {
-  const vatGroup = await VatGroup.find({ where: { id: vat } });
-  if (!vatGroup || vatGroup.length === 0 || vatGroup[0].deleted) {
+  const vatGroup = await new VatGroupService().getSingleVatGroup(vat);
+  if (!vatGroup || vatGroup.deleted) {
     return toFail(new ValidationError(`${vat} is an invalid VAT group.`));
   }
   return toPass(vat);
 };
 
-const validPrice = (priceInclVat: DineroObjectRequest) => {
+const validPrice = (priceInclVat: DineroObject) => {
   if (priceInclVat.amount < 0) {
     return toFail(INVALID_PRODUCT_PRICE());
   }
@@ -70,7 +71,7 @@ const validPrice = (priceInclVat: DineroObjectRequest) => {
 
 const baseProductRequestSpec: <T extends BaseProductParams>()
 => Specification<T, ValidationError> = () => [
-  [stringSpec(), 'name', new ValidationError('Name:')],
+  [catalogNameSpec(), 'name', new ValidationError('Name:')],
   [[validPrice], 'priceInclVat', new ValidationError('priceInclVat:')],
   [[validCategory], 'category', new ValidationError('category:')],
   [[validVatGroup], 'vat', new ValidationError('vat:')],

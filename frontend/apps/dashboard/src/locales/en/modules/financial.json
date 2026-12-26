@@ -83,12 +83,10 @@
         "creditNoteWarning": "This will not create a credit note.",
         "unrecoverable": "This deletes the invoice and cannot be undone.",
         "table": "Table",
-        "recompile": "Recompile",
         "reload": "Reload",
         "missingPdf": "PDF is missing or generation failed",
         "deleted": "Invoice has been deleted.",
         "dirty": "Invoice amount does not match transfer amount.",
-        "total": "The current total on the invoice is {total}",
         "for": "Invoice for",
         "create": {
           "create": "Create Invoice",
@@ -114,15 +112,17 @@
         "details": "Payout details #{payoutId}",
         "approvedBy": "Approved by {approvedBy}",
         "approve": "Approve",
-        "deny": "Deny"
+        "deny": "Deny",
+        "closesAccount": "This user does not agree with the terms of service. Approving also closes their account.",
+        "amountChanged": "The amount has changed",
+        "amountChangedDetail": "The balance of this user changed while the request was open. Nothing was paid out. Check the new amount and approve again."
       },
       "forms": {
         "payout": {
           "for": "For",
           "currentBalance": "User has a current balance of {balance}",
           "bankAccountNumber": "Bank account number",
-          "bankAccountName": "Bank account name",
-          "amountTooHigh": "Amount is higher than the user's balance"
+          "bankAccountName": "Bank account name"
         },
         "invoice": {
           "reference": "Reference",
@@ -157,10 +157,7 @@
           "delete": "Delete write-off",
           "not-possible": "Write offs cannot be deleted."
         },
-        "create": "Create write-off",
-        "downloadPdf": {
-          "not-possible": "This is not yet possible."
-        }
+        "create": "Create write-off"
       },
       "seller": {
         "title": "Sellers",
@@ -194,7 +191,10 @@
           "payoutRequests": "Payout Requests",
           "manualDeletions": "Manual Deletions",
           "sellerPayouts": "Seller Payouts",
-          "manual": "Manual Mutations"
+          "manual": "Manual Mutations",
+          "reversals": "Reversed Mutations",
+          "reversalCreations": "Returned to users",
+          "reversalDeletions": "Taken back from users"
         }
       },
       "administrative": {
@@ -258,12 +258,18 @@
           }
         },
         "report": {
-          "title": "Download Administrative Cost Report",
-          "button": "Report",
+          "title": "Administrative Cost Reports",
+          "button": "Reports",
           "fromDate": "From Date (inclusive)",
           "toDate": "To Date (exclusive)",
-          "downloadSuccess": "Report successfully downloaded.",
-          "downloadError": "Failed to download report. Please try again."
+          "reference": "Reference",
+          "period": "Period",
+          "create": "Create report",
+          "empty": "There are no reports yet.",
+          "createSuccess": "Report successfully created.",
+          "cancelled": "Cancelled",
+          "confirmDelete": "Do you want to delete report {number}? The report is cancelled but stays in this list with its PDFs. Its costs can then be deleted again, and its period can be reported again under a new number.",
+          "deleteSuccess": "Report successfully cancelled."
         }
       },
       "transfer": {
@@ -279,7 +285,9 @@
           "writeOffs": "Write-off",
           "payoutRequests": "Payout request",
           "manualCreations": "Manual creation",
-          "manualDeletions": "Manual deletion"
+          "manualDeletions": "Manual deletion",
+          "reversalCreations": "Returned to user",
+          "reversalDeletions": "Taken back from user"
         },
         "saldo": "Saldo (€)",
         "widget": {

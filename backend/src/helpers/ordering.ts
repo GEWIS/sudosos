@@ -18,28 +18,27 @@
  *  @license
  */
 
+import { InvalidInputError } from '../errors';
+
 /**
- * This is the module page of the ordering.
- *
  * @module helpers
  */
 
 export enum OrderingDirection {
   ASC = 'ASC',
   DESC = 'DESC',
-  asc = 'asc',
-  desc = 'desc',
 }
 
 /**
- * Convert the given input to an OrderingDirection object or undefined if correct. Throw error otherwise
- * @throws TypeError input not a valid OrderingDirection
- * @param input
+ * Converts the input to an {@link OrderingDirection}.
+ * @param input - Must be `ASC` or `DESC`.
+ * @returns `undefined` when the input is `undefined`.
+ * @throws InvalidInputError when the input is not a valid {@link OrderingDirection}.
  */
 export function asOrderingDirection(input?: any): OrderingDirection | undefined {
   if (input === undefined) return undefined;
-  if (!Object.values(OrderingDirection).includes(input as any)) {
-    throw new TypeError(`Input '${input}' is not a valid OrderingDirection`);
+  if (!Object.values(OrderingDirection).includes(input)) {
+    throw new InvalidInputError(`Input '${input}' is not a valid OrderingDirection`);
   }
 
   return input as OrderingDirection;

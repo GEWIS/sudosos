@@ -18,12 +18,11 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import express, { Application, Response } from 'express';
 import RequestContextMiddleware from '../../../src/middleware/request-context-middleware';
 import { getRequestContext, RequestContext } from '../../../src/helpers/request-context';
-
-const { expect, request } = chai;
 
 describe('RequestContextMiddleware', (): void => {
   let app: Application;

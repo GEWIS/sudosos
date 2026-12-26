@@ -30,7 +30,7 @@
  * No endpoint edits memberships.
  *
  * Each member has an `index` within the organ. Existing members keep theirs; new members get the
- * lowest free one. `GET /pointsofsale/{id}/associates` uses it to list members in a stable order.
+ * lowest free one. `GET /points-of-sale/{id}/associates` uses it to list members in a stable order.
  *
  * ### Permissions
  * - Members of any organ get the `Seller` role. See {@link rbac}.
@@ -38,7 +38,7 @@
  *   whether the token's user is a member of a given organ, which gives the `organ` relation on
  *   that organ's resources. For products and containers, the organ must also have
  *   `productSelfService` enabled.
- * - `UserService.areInSameOrgan()` checks whether two users share at least one organ.
+ * - `new UserService().areInSameOrgan()` checks whether two users share at least one organ.
  *
  * `GET /users/{id}/members` lists the members of an organ.
  *

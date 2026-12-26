@@ -1,0 +1,9 @@
+# Used by `pnpm run swagger:validate`. Checks that the generated spec is valid OpenAPI, not its style.
+telemetry: off
+rules:
+  struct: error
+  no-unresolved-refs: error
+  no-identical-paths: error
+  operation-operationId-unique: error
+  operation-parameters-unique: error
+  path-parameters-defined: error

@@ -20,9 +20,10 @@
 
 import express, { Application, Response } from 'express';
 import { DataSource } from 'typeorm';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
-import RestrictionMiddleware from '../../../src/middleware/restriction-middleware';
+import RestrictionMiddleware, { TokenRestrictions } from '../../../src/middleware/restriction-middleware';
 import Database from '../../../src/database/database';
 import { UserFactory } from '../../helpers/user-factory';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
@@ -32,8 +33,6 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import sinon from 'sinon';
-
-const { expect, request } = chai;
 
 describe('RestrictionMiddleware', (): void => {
   let ctx: {
@@ -45,7 +44,9 @@ describe('RestrictionMiddleware', (): void => {
     userNotRequired: User,
     userAccepted: User,
     lesser?: boolean,
+    own?: boolean,
     acceptTOS?: boolean,
+    ownBeforeTOS?: TokenRestrictions['ownBeforeTOS'],
     availableDuringMaintenance?: boolean,
   };
 
@@ -90,17 +91,23 @@ describe('RestrictionMiddleware', (): void => {
       userNotRequired,
       userAccepted,
       lesser: undefined,
+      own: undefined,
       acceptTOS: undefined,
       availableDuringMaintenance: undefined,
     };
 
     ctx.middleware = new RestrictionMiddleware(() => ({
       lesser: ctx.lesser,
+      own: ctx.own,
       acceptedTOS: ctx.acceptTOS,
+      ownBeforeTOS: ctx.ownBeforeTOS,
       availableDuringMaintenance: ctx.availableDuringMaintenance,
     }));
 
     ctx.app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
+    ctx.app.get('/users/:id', ctx.middleware.getMiddleware(), (req: any, res: Response) => {
+      res.end('Success');
+    });
     ctx.app.use(ctx.middleware.getMiddleware());
     ctx.app.use((req: any, res: Response) => {
       res.end('Success');
@@ -109,7 +116,9 @@ describe('RestrictionMiddleware', (): void => {
 
   afterEach(() => {
     ctx.lesser = undefined;
+    ctx.own = undefined;
     ctx.acceptTOS = undefined;
+    ctx.ownBeforeTOS = undefined;
   });
 
   afterAll(async () => {
@@ -124,7 +133,6 @@ describe('RestrictionMiddleware', (): void => {
     });
 
     it('should not be in maintenance mode by default', async () => {
-      // Check precondition
       await expect(ServerSettingsStore.getInstance().getSettingFromDatabase('maintenanceMode')).to.eventually.equal(false);
 
       const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
@@ -142,7 +150,10 @@ describe('RestrictionMiddleware', (): void => {
         .get('/')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(503);
-      expect(res.text).to.equal('Service is in maintenance mode. Please try again later.');
+      expect(res.body).to.deep.equal({
+        code: 'MAINTENANCE_MODE',
+        message: 'Service is in maintenance mode. Please try again later.',
+      });
     });
     it('should return 200 if SudoSOS is in maintenance mode, but endpoint is excluded', async () => {
       ctx.availableDuringMaintenance = true;
@@ -174,9 +185,24 @@ describe('RestrictionMiddleware', (): void => {
         .get('/')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
 
-      // Cleanup
+      stub.restore();
+    });
+    it('should not query the database if endpoint is available during maintenance', async () => {
+      ctx.availableDuringMaintenance = true;
+      const stub = sinon.stub(ServerSettingsStore, 'getSettingFromDatabase')
+        .throws(new Error('Mock database error.'));
+
+      const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
+      const res = await request(ctx.app)
+        .get('/')
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+      expect(stub).to.not.be.called;
       stub.restore();
     });
   });
@@ -197,7 +223,10 @@ describe('RestrictionMiddleware', (): void => {
         .get('/')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have a lesser token, but this endpoint only accepts full-rights tokens.');
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
     });
   });
   describe('Lesser endpoints', async () => {
@@ -217,18 +246,56 @@ describe('RestrictionMiddleware', (): void => {
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(200);
     });
-    it('should allow both lesser and non-lesser tokens by default', async () => {
-      // Sanity check
+    it('should reject lesser tokens and allow full tokens when the endpoint does not opt in', async () => {
+      // No explicit restriction: lesser tokens are rejected by default
       ctx.lesser = undefined;
-      let token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
-      let res = await request(ctx.app)
+      const fullToken = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
+      const fullRes = await request(ctx.app)
         .get('/')
+        .set('Authorization', `Bearer ${fullToken}`);
+      expect(fullRes.status).to.equal(200);
+
+      const lesserToken = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [], posId: 123 }, '39');
+      const lesserRes = await request(ctx.app)
+        .get('/')
+        .set('Authorization', `Bearer ${lesserToken}`);
+      expect(lesserRes.status).to.equal(403);
+      expect(lesserRes.body).to.deep.equal({
+        code: 'LESSER_TOKEN_FORBIDDEN',
+        message: 'You have a lesser token, but this endpoint only accepts full-rights tokens.',
+      });
+    });
+  });
+
+  describe('Own-account lesser endpoints', () => {
+    it('should allow lesser tokens for their own account', async () => {
+      ctx.lesser = true;
+      ctx.own = true;
+      const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [], posId: 123 }, '39');
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.userAccepted.id}`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(200);
-
-      token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [], posId: 123 }, '39');
-      res = await request(ctx.app)
-        .get('/')
+    });
+    it('should reject lesser tokens for another account', async () => {
+      ctx.lesser = true;
+      ctx.own = true;
+      const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [], posId: 123 }, '39');
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.userNotRequired.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'LESSER_TOKEN_OWN_ONLY',
+        message: 'You have a lesser token, but this endpoint only accepts requests for your own account.',
+      });
+    });
+    it('should allow full tokens for another account', async () => {
+      ctx.lesser = true;
+      ctx.own = true;
+      const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
+      const res = await request(ctx.app)
+        .get(`/users/${ctx.userNotRequired.id}`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(200);
     });
@@ -264,10 +331,12 @@ describe('RestrictionMiddleware', (): void => {
         .get('/')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have not yet accepted the Terms of Service. Please do this first.');
+      expect(res.body).to.deep.equal({
+        code: 'TOS_NOT_ACCEPTED',
+        message: 'You have not yet accepted the Terms of Service. Please do this first.',
+      });
     });
     it('should reject not accepted users by default', async () => {
-      // sanity check
       ctx.acceptTOS = undefined;
       let token = await ctx.tokenHandler.signToken({
         user: ctx.userAccepted, roles: [], acceptedToS: TermsOfServiceStatus.ACCEPTED,
@@ -284,7 +353,42 @@ describe('RestrictionMiddleware', (): void => {
         .get('/')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(403);
-      expect(res.text).to.equal('You have not yet accepted the Terms of Service. Please do this first.');
+      expect(res.body).to.deep.equal({
+        code: 'TOS_NOT_ACCEPTED',
+        message: 'You have not yet accepted the Terms of Service. Please do this first.',
+      });
+    });
+  });
+  describe('Own records before accepting the TOS', () => {
+    const get = async (user: User, acceptedToS: TermsOfServiceStatus, posId?: number) => {
+      const token = await ctx.tokenHandler.signToken({ user, roles: [], acceptedToS, posId }, '39');
+      return request(ctx.app).get('/').set('Authorization', `Bearer ${token}`);
+    };
+
+    it('should only allow relation own for a user who has not accepted the TOS', async () => {
+      for (const [relation, status] of [['own', 200], ['organ', 403], ['all', 403]] as const) {
+        ctx.ownBeforeTOS = async () => relation;
+        const res = await get(ctx.userNotAccepted, TermsOfServiceStatus.NOT_ACCEPTED);
+        expect(res.status, relation).to.equal(status);
+        if (status === 403) expect(res.body.code).to.equal('TOS_NOT_ACCEPTED');
+      }
+    });
+    it('should not look up the relation for anyone else', async () => {
+      const relation = sinon.stub().returns('all');
+      ctx.ownBeforeTOS = relation;
+      expect((await get(ctx.userAccepted, TermsOfServiceStatus.ACCEPTED)).status).to.equal(200);
+      expect((await get(ctx.userNotRequired, TermsOfServiceStatus.NOT_REQUIRED)).status).to.equal(200);
+      expect(relation).to.not.have.been.called;
+    });
+    it('should still reject lesser tokens', async () => {
+      ctx.ownBeforeTOS = () => 'own';
+      const res = await get(ctx.userNotAccepted, TermsOfServiceStatus.NOT_ACCEPTED, 123);
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
+    });
+    it('should reject when the relation cannot be looked up', async () => {
+      ctx.ownBeforeTOS = async () => { throw new Error('Mock database error.'); };
+      expect((await get(ctx.userNotAccepted, TermsOfServiceStatus.NOT_ACCEPTED)).status).to.equal(500);
     });
   });
   describe('Not accepted TOS endpoints', async () => {

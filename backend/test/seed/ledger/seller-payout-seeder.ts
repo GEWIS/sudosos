@@ -27,6 +27,8 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import dinero from 'dinero.js';
 import { Dinero } from 'dinero.js';
 import WithManager from '../../../src/database/with-manager';
+import { In } from 'typeorm';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 
 export default class SellerPayoutSeeder extends WithManager {
   /**
@@ -58,6 +60,18 @@ export default class SellerPayoutSeeder extends WithManager {
       reference,
     });
 
+    const rows = await this.manager.createQueryBuilder(SubTransaction, 'subTransaction')
+      .innerJoin('subTransaction.transaction', 'transaction')
+      .select('subTransaction.id', 'id')
+      .where('subTransaction.toId = :toId', { toId: organ.id })
+      .andWhere('transaction.createdAt >= :fromDate', { fromDate: toMySQLString(startDate) })
+      .andWhere('transaction.createdAt < :tillDate', { tillDate: toMySQLString(now) })
+      .getRawMany<{ id: number }>();
+    const ids = rows.map((row) => Number(row.id));
+    if (ids.length > 0) {
+      await this.manager.update(SubTransaction, { id: In(ids) }, { sellerPayoutId: sellerPayout.id });
+    }
+
     return sellerPayout;
   }
 
@@ -77,7 +91,6 @@ export default class SellerPayoutSeeder extends WithManager {
       const balance = calculateBalance(organ, transactions, subTransactions, transfers);
       if (balance.amount.getAmount() <= 0) continue;
 
-      // Random startDate between epoch and 2020
       const startDate = new Date(Math.round(Math.random() * new Date('2020-01-01').getTime()));
       // Get the greatest end date
       const endDate = balance.lastTransaction?.createdAt && balance.lastTransfer?.createdAt
@@ -92,7 +105,6 @@ export default class SellerPayoutSeeder extends WithManager {
 
       const incomingTransactions = subTransactions.filter((s) => s.to.id === organ.id);
       const rows = incomingTransactions.map((s) => s.subTransactionRows).flat();
-      // Calculate the total value of all incoming transactions
       const sellerPayoutValue = rows.reduce((total, r) => total.add(r.product.priceInclVat.multiply(r.amount)), dinero({ amount: 0 }));
 
       const transfer = await this.manager.save(Transfer, {
@@ -108,6 +120,11 @@ export default class SellerPayoutSeeder extends WithManager {
         endDate,
         reference: '',
       });
+      const incomingIds = incomingTransactions.map((s) => s.id);
+      if (incomingIds.length > 0) {
+        await this.manager.update(SubTransaction, { id: In(incomingIds) }, { sellerPayoutId: sellerPayout.id });
+      }
+      incomingTransactions.forEach((s) => { s.sellerPayoutId = sellerPayout.id; });
       sellerPayouts.push(sellerPayout);
     }
 

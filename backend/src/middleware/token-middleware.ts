@@ -19,41 +19,57 @@
  */
 
 /**
- * This is the module page of the token-middleware.
- *
  * @module internal/middleware
  */
 
-import { v4 as uuid4 } from 'uuid';
-import log4js from 'log4js';
-import { RequestHandler, Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import { NextFunction, RequestHandler, Response } from 'express';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { setRequestActor } from '../helpers/request-context';
-import User from '../entity/user/user';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import User, { UserType } from '../entity/user/user';
+import Role from '../entity/rbac/role';
+import { In } from 'typeorm';
+import { getConfiguredLogger } from '../helpers/logging';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  TokenErrorResponse,
+} from '../controller/response/error-response';
+import PointOfSaleService from '../service/point-of-sale-service';
 
-/**
- * The configuration options for the token middleware.
- */
 export interface MiddlewareOptions {
-  /**
-   * The token handler instance internally used by the middleware.
-   */
   tokenHandler: TokenHandler;
   /**
    * The factor of the configured expiry of the token handler at which the token will be refreshed.
    * Set to `0.0` for refreshing on every request. Setting to `1.0` or higher will prevent
-   * refeshing, as tokens will expire before a possible refresh.
+   * refreshing, as tokens will expire before a possible refresh.
    */
   refreshFactor: number;
   /**
    * Checks whether the user with the given id has been soft-deleted. Tokens of deleted users
    * are rejected, so deleting a user also revokes their existing tokens.
-   * Defaults to a database lookup.
+   * Defaults to a database lookup, which also matches inactive local admins.
    */
   isUserDeleted?: (userId: number) => Promise<boolean>;
+  /**
+   * Checks whether a token has been revoked by unpairing its point of sale.
+   * Defaults to `PointOfSaleService.isTokenRevoked`, which only queries the
+   * database for tokens of a `POINT_OF_SALE` user or lesser tokens with `posId`.
+   */
+  isTokenRevoked?: (token: JsonWebToken) => Promise<boolean>;
+  /**
+   * Re-derives JWT claims from the database when issuing a sliding refresh token.
+   * Returning `null` rejects the request instead of issuing a refreshed token.
+   */
+  resolveRefreshPayload?: (token: JsonWebToken) => Promise<JsonWebToken | null>;
+  /**
+   * Returns the current names of the roles with the given ids, leaving out roles
+   * that no longer exist. Used to resolve the roles of tokens that carry
+   * {@link JsonWebToken.roleIds}. Defaults to a database lookup.
+   */
+  resolveRoleNames?: (roleIds: number[]) => Promise<string[]>;
 }
 
 /**
@@ -61,91 +77,184 @@ export interface MiddlewareOptions {
  * middleware.
  */
 export interface RequestWithToken extends RequestWithRawBody {
-  /**
-   * The parsed JWT in the request header.
-   */
   token: JsonWebToken;
 }
 
 /**
- * This class is responsible for:
- * - parsing JWT tokens in the request Authorization header.
- * - validating parsed JWT tokens.
- * - rejecting tokens of deleted users.
- * - refreshing the JWT tokens in the request header allowing sliding expiration.
+ * Parses and validates JWT tokens from the request Authorization header, rejects tokens of
+ * deleted users and tokens revoked by unpairing their point of sale, and refreshes tokens
+ * for sliding expiration.
  */
 export default class TokenMiddleware {
-  /**
-   * A reference to the options to be used by this middleware instance.
-   */
   private readonly options: MiddlewareOptions;
 
-  private readonly logger = log4js.getLogger('TokenMiddleware');
+  private readonly logger = getConfiguredLogger('TokenMiddleware');
 
-  /**
-   * Creates a new token middleware instance.
-   * @param options - the options to be used by this middleware.
-   */
   public constructor(options: MiddlewareOptions) {
     this.options = {
       ...options,
-      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({ where: { id: userId, deleted: true } })),
+      isUserDeleted: options.isUserDeleted ?? ((userId) => User.exists({
+        where: [
+          { id: userId, deleted: true },
+          { id: userId, active: false, type: UserType.LOCAL_ADMIN },
+        ],
+      })),
+      isTokenRevoked: options.isTokenRevoked ?? ((token) => new PointOfSaleService().isTokenRevoked(token)),
+      resolveRoleNames: options.resolveRoleNames ?? (async (roleIds) => {
+        if (roleIds.length === 0) return [];
+        const roles = await Role.find({ where: { id: In(roleIds) }, select: { id: true, name: true } });
+        return roles.map((r) => r.name);
+      }),
     };
-    applyConfiguredLogLevel(this.logger);
   }
 
   /**
-   * Middleware handler for parsing and validating JWT tokens.
-   * @param req - the express request to handle.
-   * @param res - the express response object.
-   * @param next - the express next function to continue processing of the request.
+   * Parses and validates the JWT token of the request. Any unexpected error is passed to
+   * `next` instead of leaving the request hanging.
    */
-  public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
-    // Check that a token exist in the request headers.
+  public async handle(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await this.authenticate(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Parses, validates and (if needed) refreshes the JWT token of the request.
+   */
+  private async authenticate(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
     let tokenString = req.headers.authorization;
     if (!tokenString || !tokenString.startsWith('Bearer ')) {
-      res.status(401).end('No token in Authorization header.');
+      sendError<TokenErrorResponse>(res, 401, 'MISSING_TOKEN', 'No token in Authorization header.');
       return;
     }
 
-    // Validate the request token.
     try {
-      tokenString = tokenString.substr('Bearer '.length);
+      tokenString = tokenString.slice('Bearer '.length);
       req.token = await this.options.tokenHandler.verifyToken(tokenString);
     } catch {
-      res.status(403).end('Invalid token supplied.');
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
       return;
     }
-    let deleted: boolean;
-    try {
-      deleted = await this.options.isUserDeleted(req.token.user.id);
-    } catch (error) {
-      this.logger.error('token.check_deleted.failed', { userId: req.token.user.id }, error);
-      res.status(500).end('Internal server error.');
-      return;
-    }
-    if (deleted) {
-      res.status(403).end('Invalid token supplied.');
-      return;
-    }
+
+    if (!await this.ensureUserActive(req, res)) return;
+    if (!await this.ensureTokenNotRevoked(req, res)) return;
     setRequestActor(req.token.user.id);
 
-    // Refresh the token if needed.
-    // There is no need to check if now is after the expiry, as verification would've failed.
-    const now = Math.round(new Date().getTime() / 1000);
-    const { expiry } = this.options.tokenHandler.getOptions();
-    const refreshAfter = req.token.exp - expiry * (1.0 - this.options.refreshFactor);
-    if (now >= refreshAfter) {
-      const newToken = await this.options.tokenHandler.refreshToken(tokenString, uuid4());
-      res.header('Set-Authorization', newToken);
-    }
+    if (!await this.resolveTokenRoles(req, res)) return;
+    if (!await this.refreshTokenIfNeeded(req, res, tokenString)) return;
 
     next();
   }
 
   /**
-   * @returns a middleware handler to be used by express.
+   * Rejects the token of a deleted user.
+   * @returns whether the request may continue. If not, the error response is already sent.
    */
+  private async ensureUserActive(req: RequestWithToken, res: Response): Promise<boolean> {
+    let deleted: boolean;
+    try {
+      deleted = await this.options.isUserDeleted(req.token.user.id);
+    } catch (error) {
+      this.logger.error('token.check_deleted.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
+    }
+    if (deleted) {
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Rejects a token whose point of sale was unpaired.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async ensureTokenNotRevoked(req: RequestWithToken, res: Response): Promise<boolean> {
+    let revoked: boolean;
+    try {
+      revoked = await this.options.isTokenRevoked(req.token);
+    } catch (error) {
+      this.logger.error('token.check_revoked.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
+    }
+    if (revoked) {
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Permission checks match roles by name. Resolve the names from the role ids
+   * in the token, so a deleted role stops counting at once and a role that
+   * reuses its name does not inherit the token.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async resolveTokenRoles(req: RequestWithToken, res: Response): Promise<boolean> {
+    if (!Array.isArray(req.token.roleIds)) return true;
+    try {
+      req.token = { ...req.token, roles: await this.options.resolveRoleNames(req.token.roleIds) };
+      return true;
+    } catch (error) {
+      this.logger.error('token.resolve_roles.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
+    }
+  }
+
+  /**
+   * Sends a refreshed token in the `Set-Authorization` header once the token is past its
+   * refresh threshold.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async refreshTokenIfNeeded(req: RequestWithToken, res: Response, tokenString: string): Promise<boolean> {
+    // There is no need to check if now is after the expiry, as verification would've failed.
+    const now = Math.round(new Date().getTime() / 1000);
+    const { expiry } = this.options.tokenHandler.getOptions();
+    const refreshAfter = req.token.exp - expiry * (1.0 - this.options.refreshFactor);
+    if (now < refreshAfter) return true;
+
+    let resolvedPayload: JsonWebToken | undefined;
+    if (this.options.resolveRefreshPayload) {
+      let refreshed: JsonWebToken | null;
+      try {
+        refreshed = await this.options.resolveRefreshPayload(req.token);
+      } catch (error) {
+        this.logger.error('token.refresh_claims.failed', { userId: req.token.user.id }, error);
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+        return false;
+      }
+      if (refreshed === null) {
+        sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
+        return false;
+      }
+      resolvedPayload = refreshed;
+    }
+
+    let newToken: string;
+    try {
+      newToken = await this.options.tokenHandler.refreshToken(tokenString, randomUUID(), resolvedPayload);
+    } catch (error) {
+      this.logger.error('token.refresh.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
+    }
+    if (resolvedPayload) {
+      req.token = {
+        ...resolvedPayload,
+        iat: req.token.iat,
+        exp: req.token.exp,
+        nbf: req.token.nbf,
+      };
+    }
+    res.header('Set-Authorization', newToken);
+    return true;
+  }
+
   public getMiddleware(): RequestHandler {
     return this.handle.bind(this);
   }

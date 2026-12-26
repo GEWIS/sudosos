@@ -33,7 +33,9 @@
  * ### Deleted vs. hidden
  * Two flags control visibility, and they solve different problems:
  * - `deleted` — soft deletion. A group can only be marked deleted once no products reference it
- *   (see `canSetVatGroupToDeleted`). The row stays in the database so historical
+ *   and it is not the `highVatGroupId` server setting, which write-offs and the fine and inactive
+ *   administrative cost reports use (see `VatGroupService.updateVatGroup`). The row stays in the
+ *   database so historical
  *   {@link transactions/sub-transactions!SubTransaction | SubTransaction} rows and revisions keep
  *   resolving.
  * - `hidden` — excludes the group from user-facing pickers without affecting historical data.
@@ -46,11 +48,6 @@
  * moved to a different VAT group does not rewrite history — old sub-transaction rows keep
  * resolving to the revision they were created against.
  *
- * ### VAT declarations (Belastingdienst)
- * `VatGroupService.calculateVatDeclaration` aggregates VAT collected per group per period, so the
- * treasurer can file with the Dutch tax authority. The cadence (monthly / quarterly / annually)
- * is picked via {@link VatDeclarationPeriod}, matching the options the Belastingdienst offers.
- *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/vatGroups).
  *
  * @module catalogue/vat
@@ -59,15 +56,6 @@
 
 import { Column, Entity } from 'typeorm';
 import BaseEntity from './base-entity';
-
-/**
- * Cadence of Dutch VAT declarations filed with the Belastingdienst.
- */
-export enum VatDeclarationPeriod {
-  MONTHLY = 'monthly',
-  QUARTERLY = 'quarterly',
-  ANNUALLY = 'annually',
-}
 
 /**
  * TypeORM entity for the `vat_groups` table.

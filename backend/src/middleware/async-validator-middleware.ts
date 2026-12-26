@@ -19,14 +19,13 @@
  */
 
 /**
- * This is the module page of the async-validator-middleware.
- *
  * @module internal/middleware
  */
 
 import { RequestHandler, Response } from 'express';
 import { RequestWithToken } from './token-middleware';
 import { BodyValidator } from '../controller/policy';
+import { sendValidationError } from '../controller/response/validation-response';
 import AsyncValidatorRegistry from './async-validator-registry';
 import { isFail, validateSpecification } from '../helpers/specification-validation';
 
@@ -44,11 +43,6 @@ export default class AsyncValidatorMiddleware {
 
   private readonly validator: BodyValidator;
 
-  /**
-   * Creates a new async validator middleware instance.
-   * @param registry - The registry to look up specs from.
-   * @param validator - The BodyValidator containing the model name to look up.
-   */
   public constructor(registry: AsyncValidatorRegistry, validator: BodyValidator) {
     this.registry = registry;
     this.validator = validator;
@@ -64,6 +58,7 @@ export default class AsyncValidatorMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
+    req.body ??= {};
     const entry = this.registry.get(this.validator.modelName);
     if (!entry) {
       next();
@@ -74,27 +69,20 @@ export default class AsyncValidatorMiddleware {
     // body and the incoming body is empty/undefined, skip async validation — but
     // only when no buildTarget is registered, since buildTarget may construct a
     // valid target from route params or token data even with an empty body.
-    if (this.validator.allowBlankTarget && !entry.buildTarget) {
-      const body = req.body;
-      const isUndefinedOrNull = body === undefined || body === null;
-      const isEmptyObject =
-        typeof body === 'object' &&
-        body !== null &&
-        !Array.isArray(body) &&
-        Object.keys(body).length === 0;
-
-      if (isUndefinedOrNull || isEmptyObject) {
-        next();
-        return;
-      }
+    const isBlankBody = typeof req.body === 'object'
+      && !Array.isArray(req.body)
+      && Object.keys(req.body).length === 0;
+    if (this.validator.allowBlankTarget && !entry.buildTarget && isBlankBody) {
+      next();
+      return;
     }
 
     try {
       const spec = entry.factory();
-      const target = entry.buildTarget ? entry.buildTarget(req) : req.body;
+      const target = entry.buildTarget ? await entry.buildTarget(req) : req.body;
       const result = await validateSpecification(target, spec);
       if (isFail(result)) {
-        res.status(400).json({ valid: false, errors: [String(result.fail.value)] });
+        sendValidationError(res, [String(result.fail.value)]);
         return;
       }
 

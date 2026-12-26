@@ -19,12 +19,16 @@
  */
 
 import { expect } from 'chai';
-import { DataSource } from 'typeorm';
+import sinon from 'sinon';
+import { DataSource, EntityManager } from 'typeorm';
 import dinero from 'dinero.js';
 import { SwaggerSpecification } from 'swagger-model-validator';
+import Config from '../../../src/config';
 import Database from '../../../src/database/database';
+import { runInSerialTransaction } from '../../../src/database/with-manager';
 import WrappedService, { UpdateWrappedParameters } from '../../../src/service/wrapped-service';
-import UserService from '../../../src/service/user-service';
+import UserService, { AcceptTosResult } from '../../../src/service/user-service';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import Wrapped from '../../../src/entity/wrapped';
@@ -70,6 +74,7 @@ describe('WrappedService', (): void => {
     carol: User,
     optedOut: User,
     inactive: User,
+    deleted: User,
     beer: ProductRevision,
     snack: ProductRevision,
     sodas: ProductRevision[],
@@ -90,18 +95,18 @@ describe('WrappedService', (): void => {
   }));
 
   const createShop = async (organ: User, products: ProductRevision[], useAuthentication = false): Promise<Shop> => {
-    const container = await ContainerService.createContainer({
+    const container = await new ContainerService().createContainer({
       ownerId: organ.id,
       name: `Fridge of ${organ.firstName}`,
       public: true,
       products: products.map((p) => p.productId),
-    });
-    const pointOfSale = await PointOfSaleService.createPointOfSale({
+    }, organ);
+    const pointOfSale = await new PointOfSaleService().createPointOfSale({
       ownerId: organ.id,
       name: `Bar of ${organ.firstName}`,
       containers: [container.containerId],
       useAuthentication,
-    });
+    }, organ);
     return { organ, container, pointOfSale };
   };
 
@@ -131,6 +136,31 @@ describe('WrappedService', (): void => {
 
   const wrappedOf = (user: User) => ctx.service.getWrappedForUser(user.id, YEAR);
 
+  /**
+   * Run `change` once, after the statistics are computed and before they are saved. MariaDB uses another
+   * connection for it. SQLite has only one, so there it joins the transaction that is open.
+   */
+  const changeBeforeSave = (change: (manager?: EntityManager) => Promise<unknown>) => {
+    const prototype = WrappedService.prototype as unknown as { computeOrganMembers: (...args: unknown[]) => unknown };
+    const compute = prototype.computeOrganMembers;
+    const stub = sinon.stub(prototype, 'computeOrganMembers').callThrough();
+    stub.onFirstCall().callsFake(async function (this: { manager: EntityManager }, ...args: unknown[]) {
+      const members = await compute.apply(this, args);
+      await change(Config.get().database.isSqlite ? this.manager : undefined);
+      return members;
+    });
+  };
+
+  const LOSING_ELIGIBILITY: [string, (user: User, manager?: EntityManager) => Promise<unknown>][] = [
+    ['withdraws their consent', (user, manager) => (
+      new UserService(manager).patchUser(user.id, { extensiveDataProcessing: false }, ctx.alice)
+    )],
+    ['is deactivated', (user, manager) => (
+      new UserService(manager).patchUser(user.id, { active: false }, ctx.alice)
+    )],
+    ['is deleted', (user, manager) => new UserService(manager).deleteUser(user.id, ctx.alice)],
+  ];
+
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
@@ -138,6 +168,7 @@ describe('WrappedService', (): void => {
     const [alice, bob, carol] = await Promise.all(['Alice', 'Bob', 'Carol'].map((name) => createUser(name)));
     const optedOut = await createUser('OptedOut', { extensiveDataProcessing: false });
     const inactive = await createUser('Inactive', { active: false });
+    const deleted = await createUser('Deleted', { deleted: true });
     const organ = await createUser('Organ', { type: UserType.ORGAN, extensiveDataProcessing: false });
     const closedOrgan = await createUser('ClosedOrgan', {
       type: UserType.ORGAN, extensiveDataProcessing: false, active: false,
@@ -154,14 +185,14 @@ describe('WrappedService', (): void => {
     )));
     const createProduct = (
       name: string, amount: number, category = drinks, alcoholPercentage = 0,
-    ) => ProductService.createProduct({
+    ) => new ProductService().createProduct({
       ownerId: organ.id,
       name,
       priceInclVat: { amount, currency: dinero.defaultCurrency, precision: dinero.defaultPrecision },
       vat: vat.id,
       category: category.id,
       alcoholPercentage,
-    });
+    }, organ);
     const beer = await createProduct('Beer', 100, drinks, 5);
     const snack = await createProduct('Snack', 250, food);
     const sodas: ProductRevision[] = [];
@@ -177,6 +208,7 @@ describe('WrappedService', (): void => {
       carol,
       optedOut,
       inactive,
+      deleted,
       beer,
       snack,
       sodas,
@@ -193,6 +225,10 @@ describe('WrappedService', (): void => {
     ]) {
       await ctx.connection.manager.createQueryBuilder().delete().from(entity).execute();
     }
+  });
+
+  afterEach(() => {
+    sinon.restore();
   });
 
   afterAll(async () => {
@@ -213,10 +249,64 @@ describe('WrappedService', (): void => {
 
       try {
         await update();
-        expect(await wrappedOf(ctx.carol)).to.be.null;
+        expect(await wrappedOf(ctx.carol)).to.be.undefined;
       } finally {
         await User.update(ctx.carol.id, { extensiveDataProcessing: true });
       }
+    });
+
+    LOSING_ELIGIBILITY.forEach(([description, change]) => {
+      it(`should not save the Wrapped of a user that ${description} while it is computed`, async () => {
+        const seller = await createUser('Seller');
+        await buy(ctx.carol, new Date(YEAR, 4, 1, 21), [[ctx.beer, 1]], { createdBy: seller });
+        await update();
+        expect((await wrappedOf(seller)).organs).to.have.length(1);
+        changeBeforeSave((manager) => change(seller, manager));
+
+        await update();
+
+        expect(await Wrapped.countBy({ userId: seller.id })).to.equal(0);
+        expect(await WrappedOrganMember.countBy({ userId: seller.id })).to.equal(0);
+        expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
+      });
+    });
+
+    it('should save the Wrapped of a user that signs in while it is computed', async () => {
+      await buy(ctx.bob, new Date(YEAR, 4, 1, 21), [[ctx.beer, 1]]);
+      changeBeforeSave((manager = ctx.connection.manager) => manager.update(User, ctx.bob.id, { lastSeen: new Date() }));
+
+      await update();
+
+      expect((await wrappedOf(ctx.bob)).transactionCount).to.equal(1);
+      expect(await Wrapped.count()).to.equal(3);
+    });
+
+    it('should keep the Wrapped of a user that gave consent and requested it while the others were computed', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      const user = await createUser('Newcomer', { extensiveDataProcessing: false });
+      changeBeforeSave(async (manager) => {
+        await new UserService(manager).patchUser(user.id, { extensiveDataProcessing: true }, ctx.alice);
+        await new WrappedService(manager).ensureWrappedForUser(user.id, user);
+      });
+
+      try {
+        await update();
+
+        expect(await wrappedOf(user)).to.not.be.undefined;
+        expect(await wrappedOf(ctx.alice)).to.not.be.undefined;
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+        await new UserService().patchUser(user.id, { extensiveDataProcessing: false }, ctx.alice);
+      }
+    });
+
+    it('should join the transaction of the caller', async () => {
+      await runInSerialTransaction(undefined, async (manager) => {
+        await new WrappedService(manager).updateWrapped({ year: YEAR });
+        expect(await manager.count(Wrapped)).to.equal(3);
+      });
+
+      expect(await Wrapped.count()).to.equal(3);
     });
 
     it('should not fail when no requested user is eligible', async () => {
@@ -267,13 +357,61 @@ describe('WrappedService', (): void => {
       expect(transactionHeatmap[364]).to.equal(1);
     });
 
+    describe('when the clock changes', () => {
+      let originalTimeZone: string | undefined;
+
+      beforeAll(() => {
+        // CI runs in UTC, which has no clock changes.
+        originalTimeZone = process.env.TZ;
+        process.env.TZ = 'Europe/Amsterdam';
+      });
+
+      afterAll(() => {
+        if (originalTimeZone === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTimeZone;
+      });
+
+      const heatmapOf2027 = async (...moments: string[]) => {
+        for (const moment of moments) await buy(ctx.alice, new Date(moment), [[ctx.beer, 1]]);
+        await update({ year: 2027 });
+        return (await ctx.service.getWrappedForUser(ctx.alice.id, 2027)).transactionHeatmap;
+      };
+
+      it('should start the day at 06:00 when summer time begins', async () => {
+        const heatmap = await heatmapOf2027('2027-03-28T05:30:00+02:00', '2027-03-28T06:30:00+02:00');
+
+        // 27 and 28 March.
+        expect(heatmap.slice(85, 87)).to.deep.equal([1, 1]);
+      });
+
+      it('should start the day at 06:00 when summer time ends', async () => {
+        const heatmap = await heatmapOf2027('2027-10-31T05:00:00+01:00', '2027-10-31T06:00:00+01:00');
+
+        // 30 and 31 October.
+        expect(heatmap.slice(302, 304)).to.deep.equal([1, 1]);
+      });
+
+      it('should start and end the year at 06:00', async () => {
+        const heatmap = await heatmapOf2027(
+          '2027-01-01T05:59:00+01:00', '2027-01-01T06:00:00+01:00', '2028-01-01T05:59:00+01:00', '2028-01-01T06:00:00+01:00',
+        );
+
+        expect(heatmap).to.have.length(365);
+        expect(heatmap[0]).to.equal(1);
+        expect(heatmap[364]).to.equal(1);
+      });
+    });
+
     it('should give a leap year 366 days', async () => {
+      await buy(ctx.alice, new Date(2024, 2, 1, 3), [[ctx.beer, 1]]);
       await buy(ctx.alice, new Date(2024, 11, 31, 12), [[ctx.beer, 1]]);
 
       await update({ year: 2024 });
 
       const { transactionHeatmap } = await ctx.service.getWrappedForUser(ctx.alice.id, 2024);
       expect(transactionHeatmap).to.have.length(366);
+      // 29 February.
+      expect(transactionHeatmap[59]).to.equal(1);
       expect(transactionHeatmap[365]).to.equal(1);
     });
 
@@ -392,6 +530,20 @@ describe('WrappedService', (): void => {
       expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250], ['Drinks', 150]]);
     });
 
+    it('should keep the name of a deleted product category', async () => {
+      await buy(ctx.alice, new Date(YEAR, 5, 1, 12), [[ctx.snack, 1]]);
+      await ProductCategory.getRepository().softDelete(ctx.snack.category.id);
+
+      try {
+        await update();
+
+        const { categories } = await wrappedOf(ctx.alice);
+        expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250]]);
+      } finally {
+        await ProductCategory.getRepository().restore(ctx.snack.category.id);
+      }
+    });
+
     it('should count the transactions per hour of the day', async () => {
       await buy(ctx.alice, new Date(YEAR, 5, 1, 14, 0), [[ctx.beer, 1]]);
       await buy(ctx.alice, new Date(YEAR, 5, 1, 14, 30), [[ctx.beer, 1]]);
@@ -508,6 +660,72 @@ describe('WrappedService', (): void => {
       expect(bob.sellerCount).to.equal(2);
     });
 
+    describe('with equal sellers', () => {
+      /** Rings up one transaction for each of the given rows. */
+      const sell = async (seller: User, ...transactions: [ProductRevision, number][]) => {
+        for (const row of transactions) {
+          await buy(ctx.optedOut, new Date(YEAR, 4, 1, 21), [row], { createdBy: seller });
+        }
+      };
+
+      const ranksOf = async (user: User) => {
+        const [organ] = (await wrappedOf(user)).organs;
+        return { transactions: organ.ordinalTransactionCreated, turnover: organ.ordinalTurnoverCreated };
+      };
+
+      it('should share the first place and skip the second', async () => {
+        await sell(ctx.alice, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.bob, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.carol, [ctx.beer, 1]);
+
+        await update();
+
+        expect(await ranksOf(ctx.alice)).to.deep.equal({ transactions: 0, turnover: 0 });
+        expect(await ranksOf(ctx.bob)).to.deep.equal({ transactions: 0, turnover: 0 });
+        expect(await ranksOf(ctx.carol)).to.deep.equal({ transactions: 2, turnover: 2 });
+      });
+
+      it('should share only the transaction rank when the turnover differs', async () => {
+        await sell(ctx.alice, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.bob, [ctx.snack, 1], [ctx.snack, 1]);
+        await sell(ctx.carol, [ctx.beer, 1]);
+
+        await update();
+
+        expect(await ranksOf(ctx.alice)).to.deep.equal({ transactions: 0, turnover: 1 });
+        expect(await ranksOf(ctx.bob)).to.deep.equal({ transactions: 0, turnover: 0 });
+        expect(await ranksOf(ctx.carol)).to.deep.equal({ transactions: 2, turnover: 2 });
+      });
+
+      it('should share only the turnover rank when the number of transactions differs', async () => {
+        await sell(ctx.alice, [ctx.beer, 2]);
+        await sell(ctx.bob, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.carol, [ctx.sodas[0], 1], [ctx.sodas[0], 1], [ctx.sodas[0], 1]);
+
+        await update();
+
+        expect(await ranksOf(ctx.alice)).to.deep.equal({ transactions: 2, turnover: 0 });
+        expect(await ranksOf(ctx.bob)).to.deep.equal({ transactions: 1, turnover: 0 });
+        expect(await ranksOf(ctx.carol)).to.deep.equal({ transactions: 0, turnover: 2 });
+      });
+
+      it('should give a user the same ranks when only that user is updated', async () => {
+        await sell(ctx.alice, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.bob, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.carol, [ctx.beer, 1]);
+
+        for (const [user, rank] of [[ctx.alice, 0], [ctx.bob, 0], [ctx.carol, 2]] as const) {
+          await update();
+          const full = await ranksOf(user);
+          await WrappedOrganMember.delete({ userId: user.id });
+          await update({ ids: [user.id] });
+
+          expect(await ranksOf(user)).to.deep.equal(full);
+          expect(full).to.deep.equal({ transactions: rank, turnover: rank });
+        }
+      });
+    });
+
     it('should only count transactions rung up for others at points of sale without authentication', async () => {
       const membership = { userId: ctx.carol.id, organId: ctx.bar.organ.id };
       const index = (await OrganMembership.findOneByOrFail(membership)).index;
@@ -549,14 +767,14 @@ describe('WrappedService', (): void => {
       await update({ year: YEAR - 1 });
       await update();
 
-      await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: false });
+      await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: false }, ctx.alice);
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect(await WrappedOrganMember.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
       } finally {
-        await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
@@ -564,23 +782,151 @@ describe('WrappedService', (): void => {
       await update();
       await TermsOfServiceAcceptance.delete({ userId: ctx.bob.id });
 
-      await UserService.acceptToS(ctx.bob.id, {
+      await new UserService().acceptToS(ctx.bob.id, {
         extensiveDataProcessing: false, version: await TermsOfServiceService.getCurrentVersion(),
       });
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
-        await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
+      }
+    });
+
+    it('should run when a user accepts the terms of service while their Wrapped is saved', async () => {
+      await TermsOfServiceAcceptance.delete({ userId: ctx.bob.id });
+      const version = await TermsOfServiceService.getCurrentVersion();
+
+      try {
+        let accepting: Promise<AcceptTosResult>;
+        await runInSerialTransaction(undefined, async (manager) => {
+          await new WrappedService(manager).updateWrapped({ year: YEAR });
+          accepting = new UserService().acceptToS(ctx.bob.id, { extensiveDataProcessing: false, version });
+          // Let it run until it waits for this transaction.
+          await Promise.race([Promise.allSettled([accepting]), new Promise((resolve) => { setTimeout(resolve, 200); })]);
+        });
+
+        expect(await accepting).to.equal(AcceptTosResult.SUCCESS);
+        expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
+      } finally {
+        await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
     it('should keep the Wrapped when other properties of the user change', async () => {
       await update();
 
-      await UserService.updateUser(ctx.bob.id, { nickname: 'Bobby' });
+      await new UserService().patchUser(ctx.bob.id, { nickname: 'Bobby' }, ctx.alice);
 
       expect(await wrappedOf(ctx.bob)).to.not.be.null;
+    });
+  });
+
+  describe('ensureWrappedForUser', () => {
+    LOSING_ELIGIBILITY.forEach(([description, change]) => {
+      it(`should return nothing when the user ${description} while the Wrapped is computed`, async () => {
+        process.env.WRAPPED_YEAR = String(YEAR);
+        const user = await createUser('Requester');
+        changeBeforeSave((manager) => change(user, manager));
+
+        try {
+          expect(await ctx.service.ensureWrappedForUser(user.id, user)).to.be.undefined;
+
+          expect(await Wrapped.countBy({ userId: user.id })).to.equal(0);
+          expect(await AuditLogEntry.countBy({
+            action: AuditAction.USER_COMPUTE_WRAPPED, entityId: String(user.id),
+          })).to.equal(0);
+        } finally {
+          delete process.env.WRAPPED_YEAR;
+        }
+      });
+    });
+
+    it('should create one Wrapped and one entry for simultaneous requests', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      const entity = { action: AuditAction.USER_COMPUTE_WRAPPED, entityId: String(ctx.carol.id) };
+      const entriesBefore = await AuditLogEntry.countBy(entity);
+
+      try {
+        const results = await Promise.all([1, 2, 3].map(() => (
+          new WrappedService().ensureWrappedForUser(ctx.carol.id, ctx.carol)
+        )));
+
+        expect(results.map((wrapped) => wrapped?.userId)).to.deep.equal([ctx.carol.id, ctx.carol.id, ctx.carol.id]);
+        expect(await AuditLogEntry.countBy(entity)).to.equal(entriesBefore + 1);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
+    });
+
+    it('should join the transaction of the caller', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      try {
+        const wrapped = await runInSerialTransaction(undefined, (manager) => (
+          new WrappedService(manager).ensureWrappedForUser(ctx.bob.id, ctx.bob)
+        ));
+
+        expect(wrapped.userId).to.equal(ctx.bob.id);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
+    });
+
+    it('should record computing a new Wrapped and not reuse of an existing one', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      try {
+        const wrapped = await ctx.service.ensureWrappedForUser(ctx.alice.id, ctx.bob);
+        expect(wrapped.year).to.equal(YEAR);
+
+        const filter = {
+          action: AuditAction.USER_COMPUTE_WRAPPED,
+          entityType: AuditEntityType.USER,
+          entityId: String(ctx.alice.id),
+        };
+        const entries = await AuditLogEntry.find({ where: filter });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(ctx.bob.id);
+        expect(entries[0].changes).to.deep.equal({ year: YEAR });
+
+        await ctx.service.ensureWrappedForUser(ctx.alice.id, ctx.bob);
+        expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
+    });
+
+    (['optedOut', 'inactive', 'deleted'] as const).forEach((name) => {
+      it(`should compute and record nothing for an ineligible user (${name})`, async () => {
+        process.env.WRAPPED_YEAR = String(YEAR);
+        const transaction = sinon.spy(ctx.connection.manager, 'transaction');
+        try {
+          expect(await ctx.service.ensureWrappedForUser(ctx[name].id, ctx.bob)).to.be.undefined;
+          expect(transaction.called).to.be.false;
+          expect(await AuditLogEntry.count({
+            where: {
+              action: AuditAction.USER_COMPUTE_WRAPPED,
+              entityType: AuditEntityType.USER,
+              entityId: String(ctx[name].id),
+            },
+          })).to.equal(0);
+        } finally {
+          transaction.restore();
+          delete process.env.WRAPPED_YEAR;
+        }
+      });
+    });
+
+    it('should return the existing Wrapped of a user that became inactive', async () => {
+      await update();
+      await User.update(ctx.carol.id, { active: false });
+      process.env.WRAPPED_YEAR = String(YEAR);
+      try {
+        const wrapped = await ctx.service.ensureWrappedForUser(ctx.carol.id, ctx.bob);
+        expect(wrapped.userId).to.equal(ctx.carol.id);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+        await User.update(ctx.carol.id, { active: true });
+      }
     });
   });
 
@@ -591,7 +937,7 @@ describe('WrappedService', (): void => {
 
       expect((await ctx.service.getWrappedForUser(ctx.alice.id)).year).to.equal(YEAR);
       expect((await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 1)).year).to.equal(YEAR - 1);
-      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.null;
+      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.undefined;
     });
   });
 

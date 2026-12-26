@@ -168,7 +168,7 @@ const getUserTransactionsOnly = async (
       type: FinancialMutationResponseTypeEnum.Transaction,
       mutation: t,
     })),
-    _pagination: response.data._pagination,
+    _pagination: { ...response.data._pagination, nextCursor: null },
   };
 };
 </script>
