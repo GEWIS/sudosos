@@ -19,6 +19,7 @@ export {
   canManageWrapped,
   canOpenMemberPayouts,
   canOpenOperations,
+  canOpenTasks,
   canOpenPaymentRequests,
   canPreviewUserSync,
   canReadFinancialOverview,
@@ -194,15 +195,13 @@ export {
   useStripeConfig,
 } from './domains/stripe';
 export {
-  fetchUserSyncPreview,
   useUserSyncPreview,
-  userSyncRequestForSource,
-  type UserSyncPreviewHook,
   type UserSyncPreviewResponse,
   type UserSyncPreviewSource,
   type UserSyncResultUser,
   type UserSyncSource,
 } from './domains/user-sync';
+export { useTasks, type TaskFilters, type TaskResponse, type TaskStatsResponse, type TaskProgress } from './domains/tasks';
 export {
   invalidateMaintenanceQuery,
   invalidateWrappedEnabledQuery,

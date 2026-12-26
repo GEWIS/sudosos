@@ -18,6 +18,7 @@
  *  @license
  */
 
+import type { TaskResponse } from '../controller/response/task-response';
 import { Logger } from 'log4js';
 import { createServer } from 'http';
 import { Server, Socket } from 'socket.io';
@@ -104,6 +105,14 @@ export default class WebSocketService {
     this.roleManager = options.roleManager;
     this.registerTransactionRooms();
     this.registerTerminalPaymentRooms();
+    this.registerRoom({
+      pattern: 'tasks:all',
+      policy: async (context) => this.roleManager.can(context.token.roles, 'get', 'all', 'Task', ['*']),
+    });
+    this.eventRegistry.register<TaskResponse>('task:updated', {
+      resolver: () => [{ roomName: 'tasks:all', entityId: null }],
+      guard: async (_, room) => room.isGlobal && room.entityType === 'tasks',
+    });
     WebSocketService.instance = this;
   }
 
@@ -764,6 +773,11 @@ export default class WebSocketService {
         this.removeFromRoom(socket, room, refusal);
       }
     }));
+  }
+
+  public static async emitTaskUpdated(task: TaskResponse): Promise<void> {
+    // Cron also enqueues notifications, but only API processes host sockets.
+    await this.instance?.emit('task:updated', task);
   }
 
   public async emitTransactionCreated(transaction: TransactionResponse): Promise<void> {

@@ -1,20 +1,11 @@
-import type {
-  UserSyncCategory,
-  UserSyncCounts,
-  UserSyncPhase,
-} from '../hooks/user-sync.pure';
-import type {
-  UserSyncPreviewResponse,
-  UserSyncPreviewSource,
-  UserSyncResultUser,
-} from '@sudosos/api';
+import type { UserSyncCategory, UserSyncCounts, UserSyncPhase } from '../hooks/user-sync.pure';
+import type { UserSyncPreviewResponse, UserSyncPreviewSource, UserSyncResultUser } from '@sudosos/api';
 import {
   Alert,
   Badge,
   Button,
   Card,
   CardContent,
-  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -36,6 +27,8 @@ import {
   TabsTrigger,
   type ColumnDef,
 } from '@sudosos/ui';
+import { TableCard } from '../../../lib/TableCard';
+import type { TablePageSize } from '../../../lib/table-search.pure';
 import { Link } from '@tanstack/react-router';
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -58,7 +51,15 @@ export interface UserSyncContentProps {
   error: string | null;
   announcement: string;
   canOpenUsers: boolean;
-  disabled?: boolean;
+  paging?: {
+    loading: boolean;
+    outcome: UserSyncCategory;
+    page: number;
+    pageSize: TablePageSize;
+    onOutcome: (category: UserSyncCategory) => void;
+    onPage: (page: number) => void;
+    onSize: (pageSize: TablePageSize) => void;
+  };
 }
 
 const CATEGORY_TONE: Record<UserSyncCategory, 'success' | 'destructive' | 'neutral'> = {
@@ -94,11 +95,7 @@ function SyncCountCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card
-      aria-label={t(countAriaKey(category))}
-      data-testid={`user-sync-count-${category}`}
-      role="group"
-    >
+    <Card aria-label={t(countAriaKey(category))} data-testid={`user-sync-count-${category}`} role="group">
       <CardContent className="flex items-center justify-between gap-3 p-3">
         <span className="text-sm text-muted-foreground">{t(countLabelKey(category))}</span>
         {loading ? (
@@ -111,13 +108,7 @@ function SyncCountCard({
   );
 }
 
-function UserSyncSummary({
-  counts,
-  loading,
-}: {
-  counts: UserSyncCounts;
-  loading: boolean;
-}) {
+function UserSyncSummary({ counts, loading }: { counts: UserSyncCounts; loading: boolean }) {
   return (
     <div className="grid shrink-0 gap-3 sm:grid-cols-3" data-testid="user-sync-summary">
       {USER_SYNC_CATEGORIES.map((category) => (
@@ -134,10 +125,14 @@ function UserSyncSummary({
 
 function UserSyncTable({
   category,
+  paging,
+  total,
   users,
   canOpenUsers,
 }: {
   category: UserSyncCategory;
+  paging?: UserSyncContentProps['paging'];
+  total: number;
   users: readonly UserSyncResultUser[];
   canOpenUsers: boolean;
 }) {
@@ -149,7 +144,7 @@ function UserSyncTable({
       cell: ({ row }) => {
         const user = row.original;
         const name = userSyncDisplayName(user);
-        if (!canOpenUsers) return <span className="font-medium text-foreground">{name}</span>;
+        if (!canOpenUsers || !user.type) return <span className="font-medium text-foreground">{name}</span>;
         return (
           <Link
             className="font-medium text-foreground underline-offset-4 transition-colors hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -164,38 +159,52 @@ function UserSyncTable({
     {
       id: 'type',
       header: t('operations.userSync.table.type'),
-      cell: ({ row }) => <Badge variant="neutral">{row.original.type}</Badge>,
+      cell: ({ row }) =>
+        row.original.type ? (
+          <Badge variant="neutral">
+            {t('users.types.' + row.original.type, { defaultValue: row.original.type })}
+          </Badge>
+        ) : (
+          '—'
+        ),
     },
     {
       id: 'id',
       header: t('operations.userSync.table.id'),
-      cell: ({ row }) => (
-        <span className="tabular-nums text-muted-foreground">{row.original.id}</span>
-      ),
+      cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{row.original.id}</span>,
     },
   ];
 
   return (
-    <div
-      className="min-h-0 flex-1 overflow-auto rounded-md border border-border"
+    <TableCard
       data-testid={`user-sync-table-${category}`}
-    >
-      <DataTable
-        className="overflow-visible rounded-none border-0"
-        columns={columns}
-        data={[...users]}
-        dense
-        emptyMessage={t(emptyKey(category))}
-        stickyHeader
-      />
-    </div>
+      state={paging?.loading ? 'loading' : 'loaded'}
+      columns={columns}
+      rows={users}
+      empty={{ title: t(emptyKey(category)) }}
+      errorMessage={t('operations.userSync.errors.run')}
+      onRetry={() => paging?.onPage(1)}
+      pagination={
+        paging && total > 0
+          ? {
+              page: paging.page,
+              pageSize: paging.pageSize,
+              totalCount: total,
+              onPageChange: paging.onPage,
+              onPageSizeChange: paging.onSize,
+            }
+          : undefined
+      }
+    />
   );
 }
 
 function UserSyncResults({
   data,
   canOpenUsers,
+  paging,
 }: {
+  paging?: UserSyncContentProps['paging'];
   data: UserSyncPreviewResponse;
   canOpenUsers: boolean;
 }) {
@@ -211,7 +220,16 @@ function UserSyncResults({
     );
   }
   return (
-    <Tabs className="flex min-h-0 flex-1 flex-col" defaultValue="passed" variant="underline">
+    <Tabs
+      className="flex min-h-0 flex-1 flex-col"
+      defaultValue="passed"
+      variant="underline"
+      value={paging?.outcome}
+      onValueChange={(value) => {
+        const outcome = USER_SYNC_CATEGORIES.find((category) => category === value);
+        if (outcome) paging?.onOutcome(outcome);
+      }}
+    >
       <TabsList
         aria-label={t('operations.userSync.tabs.label')}
         className="w-fit shrink-0"
@@ -225,15 +243,13 @@ function UserSyncResults({
         ))}
       </TabsList>
       {USER_SYNC_CATEGORIES.map((category) => (
-        <TabsContent
-          className="mt-3 flex min-h-0 flex-1 flex-col"
-          key={category}
-          value={category}
-        >
+        <TabsContent className="mt-3 flex min-h-0 flex-1 flex-col" key={category} value={category}>
           <UserSyncTable
             canOpenUsers={canOpenUsers}
             category={category}
-            users={data.users[category]}
+            paging={paging}
+            total={counts[category]}
+            users={data.records.filter((row) => row.outcome === category)}
           />
         </TabsContent>
       ))}
@@ -269,12 +285,12 @@ function UserSyncSkeleton() {
   );
 }
 
-function UserSyncExplanation({ disabled = false }: { disabled?: boolean }) {
+function UserSyncExplanation() {
   const { t } = useTranslation();
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button disabled={disabled} variant="outline">
+        <Button variant="outline">
           <CircleHelp aria-hidden="true" className="size-4" />
           {t('operations.userSync.explanation.trigger')}
         </Button>
@@ -305,14 +321,14 @@ export function UserSyncContent({
   error,
   announcement,
   canOpenUsers,
-  disabled = false,
+  paging,
 }: UserSyncContentProps) {
   const { t } = useTranslation();
   const phase: UserSyncPhase = derivePhase(pending, data !== null);
   const counts = userSyncCounts(data);
   const hasData = data !== null;
   const statusText = phase === 'refreshing'
-    ? t('operations.userSync.refreshing')
+    ? [t('operations.userSync.refreshing'), announcement].filter(Boolean).join(' ')
     : announcement;
 
   return (
@@ -322,7 +338,7 @@ export function UserSyncContent({
       data-viewport-fit=""
     >
       <PageHeader
-        actions={<UserSyncExplanation disabled={disabled} />}
+        actions={<UserSyncExplanation />}
         className="shrink-0"
         title={t('operations.userSync.title')}
       />
@@ -331,7 +347,7 @@ export function UserSyncContent({
           <div className="flex w-full flex-col gap-1.5 sm:max-w-xs">
             <Label htmlFor="user-sync-source">{t('operations.userSync.sourceLabel')}</Label>
             <Select
-              disabled={pending || disabled}
+              disabled={pending}
               onValueChange={(value) => {
                 if (value === 'ALL' || value === 'LDAP' || value === 'GEWISDB') {
                   onSourceChange(value);
@@ -351,18 +367,18 @@ export function UserSyncContent({
               </SelectContent>
             </Select>
           </div>
-          <Button disabled={pending || disabled} onClick={onRun} type="button">
+          <Button disabled={pending} onClick={onRun} type="button">
             {t(userSyncRunLabelKey(hasData))}
           </Button>
+          <p
+            aria-live="polite"
+            className={pending ? 'self-center text-sm text-muted-foreground' : 'sr-only'}
+            role="status"
+          >
+            {statusText}
+          </p>
         </CardContent>
       </Card>
-      <p
-        aria-live="polite"
-        className={phase === 'refreshing' ? 'shrink-0 text-sm text-muted-foreground' : 'sr-only'}
-        role="status"
-      >
-        {statusText}
-      </p>
       {error ? (
         <Alert
           className="shrink-0"
@@ -372,7 +388,7 @@ export function UserSyncContent({
         >
           <div className="flex flex-col items-start gap-2">
             <span>{error}</span>
-            <Button disabled={pending || disabled} onClick={onRetry} size="sm" variant="outline">
+            <Button disabled={pending} onClick={onRetry} size="sm" variant="outline">
               {t('operations.userSync.retry')}
             </Button>
           </div>
@@ -394,7 +410,7 @@ export function UserSyncContent({
           data-testid="user-sync-results"
         >
           <UserSyncSummary counts={counts} loading={false} />
-          <UserSyncResults canOpenUsers={canOpenUsers} data={data} />
+          <UserSyncResults canOpenUsers={canOpenUsers} data={data} paging={paging} />
         </div>
       ) : null}
     </div>

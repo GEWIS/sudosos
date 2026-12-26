@@ -1061,7 +1061,7 @@ export const zSyncErrorResponse = z.object({
     code: z.enum([
         'INVALID_SERVICE',
         'NO_SYNC_SERVICES',
-        'SYNC_SOURCE_UNAVAILABLE'
+        'SYNC_ALREADY_RUNNING'
     ]),
     message: z.string()
 });
@@ -1075,11 +1075,6 @@ export const zSyncForbiddenErrorResponse = z.object({
     message: z.string()
 });
 
-export const zSyncUnavailableErrorResponse = z.object({
-    code: z.enum(['MAINTENANCE_MODE', 'SYNC_SOURCE_UNAVAILABLE']),
-    message: z.string()
-});
-
 export const zAuditErrorResponse = z.object({
     code: z.enum(['INVALID_FILTER']),
     message: z.string()
@@ -1087,6 +1082,16 @@ export const zAuditErrorResponse = z.object({
 
 export const zStripeDepositLimitResponse = z.object({
     code: z.enum(['AMOUNT_TOO_LOW', 'AMOUNT_TOO_HIGH']),
+    message: z.string()
+});
+
+export const zTaskErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_FILTER',
+        'INVALID_TASK_ID',
+        'TASK_NOT_FOUND',
+        'TASK_NOT_RETRYABLE'
+    ]),
     message: z.string()
 });
 
@@ -1288,8 +1293,13 @@ export const zStripePaymentTerminalResponse = z.object({
 
 export const zUserSyncResultUser = z.object({
     id: z.int(),
-    firstName: z.string(),
-    lastName: z.string(),
+    outcome: z.enum([
+        'passed',
+        'failed',
+        'skipped'
+    ]),
+    firstName: z.string().optional(),
+    lastName: z.string().optional(),
     type: z.enum([
         'MEMBER',
         'ORGAN',
@@ -1298,17 +1308,54 @@ export const zUserSyncResultUser = z.object({
         'INVOICE',
         'POINT_OF_SALE',
         'INTEGRATION'
-    ])
+    ]).optional()
 });
 
-export const zUserSyncUsersResponse = z.object({
-    passed: z.array(zUserSyncResultUser),
-    failed: z.array(zUserSyncResultUser),
-    skipped: z.array(zUserSyncResultUser)
+export const zTaskProgress = z.object({
+    total: z.int(),
+    passed: z.int(),
+    failed: z.int(),
+    skipped: z.int()
 });
+
+export const zTaskResponse = zBaseResponse.and(z.object({
+    type: z.string(),
+    status: z.enum([
+        'pending',
+        'processing',
+        'completed',
+        'failed'
+    ]),
+    attempts: z.int(),
+    maxAttempts: z.int(),
+    nextAttemptAt: z.string().optional(),
+    startedAt: z.string().optional(),
+    finishedAt: z.string().optional(),
+    progress: zTaskProgress.optional(),
+    retryable: z.boolean(),
+    lastError: z.enum([
+        'DELIVERY_FAILED',
+        'LEASE_EXPIRED',
+        'SYNC_FAILED'
+    ]).optional()
+}));
 
 export const zUserSyncResponse = z.object({
-    users: zUserSyncUsersResponse
+    task: zTaskResponse,
+    _pagination: zPaginationResult,
+    records: z.array(zUserSyncResultUser)
+});
+
+export const zPaginatedTaskResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zTaskResponse)
+});
+
+export const zTaskStatsResponse = z.object({
+    pending: z.int(),
+    processing: z.int(),
+    completed: z.int(),
+    failed: z.int()
 });
 
 export const zTermsOfServiceResponse = z.object({
@@ -1396,6 +1443,13 @@ export const zUpdateKeyResponse = z.object({
  */
 export const zExportedAuditLogEntryResponse = z.object({
     action: z.enum([
+        'task.expire',
+        'task.enqueue',
+        'task.claim',
+        'task.renew',
+        'task.complete',
+        'task.fail',
+        'task.retry',
         'invoice.create',
         'invoice.update',
         'invoice.delete',
@@ -1484,6 +1538,7 @@ export const zExportedAuditLogEntryResponse = z.object({
         'payment_request.settle_failed'
     ]),
     entityType: z.enum([
+        'Task',
         'Invoice',
         'InvoiceUser',
         'SellerPayout',
@@ -1559,6 +1614,7 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
     actorName: z.string(),
     pointOfSale: zBasePointOfSaleResponse.optional(),
     systemActor: z.enum([
+        'TASK_QUEUE',
         'LDAP_SYNC',
         'GEWISDB_SYNC',
         'USER_EXPIRY',
@@ -1567,6 +1623,13 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'PASSWORD_RESET_REQUEST'
     ]).optional(),
     action: z.enum([
+        'task.expire',
+        'task.enqueue',
+        'task.claim',
+        'task.renew',
+        'task.complete',
+        'task.fail',
+        'task.retry',
         'invoice.create',
         'invoice.update',
         'invoice.delete',
@@ -1655,6 +1718,7 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'payment_request.settle_failed'
     ]),
     entityType: z.enum([
+        'Task',
         'Invoice',
         'InvoiceUser',
         'SellerPayout',
@@ -2546,6 +2610,13 @@ export const zPaginatedWriteOffResponse = z.object({
 export const zGetAllAuditLogEntriesQuery = z.object({
     actorId: z.int().optional(),
     action: z.array(z.enum([
+        'task.expire',
+        'task.enqueue',
+        'task.claim',
+        'task.renew',
+        'task.complete',
+        'task.fail',
+        'task.retry',
         'invoice.create',
         'invoice.update',
         'invoice.delete',
@@ -2634,6 +2705,7 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'payment_request.settle_failed'
     ])).optional(),
     entityType: z.array(z.enum([
+        'Task',
         'Invoice',
         'InvoiceUser',
         'SellerPayout',
@@ -2662,6 +2734,7 @@ export const zGetAllAuditLogEntriesQuery = z.object({
     ])).optional(),
     entityId: z.string().optional(),
     systemActor: z.enum([
+        'TASK_QUEUE',
         'LDAP_SYNC',
         'GEWISDB_SYNC',
         'USER_EXPIRY',
@@ -4174,14 +4247,73 @@ export const zGetStripePublicKeyResponse = zStripePublicKeyResponse;
  */
 export const zWebhookResponse = z.void();
 
-export const zGetUserSyncResultsQuery = z.object({
-    service: z.array(z.enum(['LDAP', 'GEWISDB'])).optional()
+export const zStartUserSyncPreviewQuery = z.object({
+    service: z.array(z.enum(['ldap', 'gewisdb'])).optional()
 });
 
 /**
- * Dry-run sync results
+ * Queued preview
+ */
+export const zStartUserSyncPreviewResponse = zTaskResponse;
+
+export const zGetUserSyncResultsPath = z.object({
+    id: z.int()
+});
+
+export const zGetUserSyncResultsQuery = z.object({
+    outcome: z.enum([
+        'passed',
+        'failed',
+        'skipped'
+    ]).optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
+/**
+ * Task with progress and available outcomes
  */
 export const zGetUserSyncResultsResponse = zUserSyncResponse;
+
+export const zListTasksQuery = z.object({
+    status: z.array(z.enum([
+        'pending',
+        'processing',
+        'completed',
+        'failed'
+    ])).optional(),
+    type: z.string().optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
+/**
+ * Matching tasks
+ */
+export const zListTasksResponse = zPaginatedTaskResponse;
+
+/**
+ * Counts across all handlers
+ */
+export const zGetTaskStatsResponse = zTaskStatsResponse;
+
+export const zGetTaskPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Task metadata
+ */
+export const zGetTaskResponse = zTaskResponse;
+
+export const zRetryTaskPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Pending task
+ */
+export const zRetryTaskResponse = zTaskResponse;
 
 /**
  * Payment options

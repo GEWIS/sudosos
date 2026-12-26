@@ -44,10 +44,7 @@ export function userSyncPhase(pending: boolean, hasData: boolean): UserSyncPhase
 }
 
 export function userSyncCounts(data: UserSyncPreviewResponse | null): UserSyncCounts {
-  const passed = data?.users.passed.length ?? 0;
-  const failed = data?.users.failed.length ?? 0;
-  const skipped = data?.users.skipped.length ?? 0;
-  return { passed, failed, skipped, total: passed + failed + skipped };
+  return data?.task.progress ?? { passed: 0, failed: 0, skipped: 0, total: 0 };
 }
 
 export function userSyncRunLabelKey(hasData: boolean): string {
@@ -58,7 +55,7 @@ export function userSyncDisplayName(
   user: Pick<UserSyncResultUser, 'id' | 'firstName' | 'lastName'>,
 ): string {
   const name = [user.firstName, user.lastName]
-    .map((part) => part.trim())
+    .map((part) => part?.trim() ?? '')
     .filter((part) => part.length > 0)
     .join(' ');
   return name.length > 0 ? name : `#${user.id}`;
@@ -76,11 +73,4 @@ export function userSyncErrorMessage(error: unknown, fallback: string): string {
     return error.message;
   }
   return fallback;
-}
-
-export function userSyncRows(
-  data: UserSyncPreviewResponse,
-  category: UserSyncCategory,
-): UserSyncResultUser[] {
-  return data.users[category];
 }

@@ -18,62 +18,18 @@
  *  @license
  */
 
-/**
- * @module internal/mailer
- */
-
-import log4js, { Logger } from 'log4js';
 import User from '../entity/user/user';
 import MailMessage, { Language } from './mail-message';
-import type { SendMailOptions, Transporter } from 'nodemailer';
-import { ConnectionOptions, Queue } from 'bullmq';
-import Redis from 'ioredis';
+import type { SendMailOptions } from 'nodemailer';
 import createSMTPTransporter from './transporter';
-import { applyConfiguredLogLevel } from '../helpers/logging';
-import { ConfigurationError } from '../errors';
-
-enum MailQueues {
-  SendEmail = 'send-email',
-}
 
 export default class Mailer {
   private static instance: Mailer;
 
-  private mailQueue: Queue | undefined;
-
-  private transporter: Transporter | undefined;
-
-  private logger: Logger = log4js.getLogger('Mailer');
-
-  /**
-   * Queues emails through BullMQ when a Redis connection is provided.
-   * Without one, emails are sent directly through the SMTP transporter,
-   * for local development where Redis may not be running.
-   */
-  constructor(redisConnection?: Redis) {
-    applyConfiguredLogLevel(this.logger);
-
-    if (redisConnection) {
-      this.mailQueue = new Queue('mail-queue', {
-        connection: redisConnection as unknown as ConnectionOptions,
-      });
-      this.logger.info('mailer.initialized', { mode: 'queued' });
-    } else {
-      this.transporter = createSMTPTransporter();
-      this.logger.warn('mailer.initialized', {
-        mode: 'direct',
-        reason: 'Redis unavailable, emails are sent synchronously without retries. '
-          + 'Set REDIS_HOST / REDIS_PORT to enable queued sending.',
-      });
-    }
-
-    Mailer.instance = this;
-  }
+  private readonly transporter = createSMTPTransporter();
 
   static getInstance(): Mailer {
-    if (this.instance === undefined) {
-      throw new ConfigurationError('Mailer has not been initialized. Create an instance first using: new Mailer(redisConnection)');
-    }
+    this.instance ??= new Mailer();
     return this.instance;
   }
 
@@ -82,61 +38,16 @@ export default class Mailer {
     template: MailMessage<T>,
     language: Language = Language.ENGLISH,
     extraOptions?: SendMailOptions,
-  ) {
-    const mailOptions = {
+  ): Promise<void> {
+    await this.transporter.sendMail({
       ...template.getOptions(to, language),
       ...extraOptions,
       to: to.email,
-    };
-
-    if (this.mailQueue) {
-      try {
-        await this.mailQueue.add(MailQueues.SendEmail, mailOptions, {
-          attempts: 5,
-          backoff: { type: 'exponential', delay: 2000 },
-        });
-
-        this.logger.info('mailer.queue', {
-          template: template.constructor.name,
-          userId: to.id,
-        });
-      } catch (error) {
-        this.logger.error('mailer.queue.failed', {
-          template: template.constructor.name,
-          userId: to.id,
-        }, error);
-
-        throw error;
-      }
-    } else {
-      try {
-        await this.transporter.sendMail(mailOptions);
-
-        this.logger.info('mailer.send', {
-          template: template.constructor.name,
-          userId: to.id,
-        });
-      } catch (error) {
-        this.logger.error('mailer.send.failed', {
-          template: template.constructor.name,
-          userId: to.id,
-        }, error);
-
-        throw error;
-      }
-    }
+    });
   }
 
-  async close(): Promise<void> {
-    if (this.mailQueue) {
-      await this.mailQueue.close();
-    }
-  }
-
-  /**
-   * Test-only: resets the singleton so tests get fresh stubs.
-   */
-  static reset() {
+  static close(): void {
+    this.instance?.transporter.close();
     this.instance = undefined;
   }
 }

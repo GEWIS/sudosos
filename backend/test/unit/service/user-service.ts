@@ -36,6 +36,8 @@ import TermsOfServiceService from '../../../src/service/terms-of-service-service
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import WelcomeWithReset from '../../../src/mailer/messages/welcome-with-reset';
 import WelcomeToSudosos from '../../../src/mailer/messages/welcome-to-sudosos';
+import Task from '../../../src/entity/task';
+import TaskRunner from '../../../src/workers/task-runner';
 import Mailer from '../../../src/mailer';
 import AuthenticationService from '../../../src/service/authentication-service';
 import Database from '../../../src/database/database';
@@ -131,7 +133,8 @@ describe('UserService', async (): Promise<void> => {
     };
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await Task.clear();
     sendStub = sinon.stub().resolves();
     sinon.stub(Mailer, 'getInstance').returns({ send: sendStub } as any);
 
@@ -787,6 +790,7 @@ describe('UserService', async (): Promise<void> => {
       }, ctx.users[0]);
 
       expect(result).to.not.be.undefined;
+      await new TaskRunner().runOne();
       expect(sendStub.calledOnce).to.be.true;
 
       const [user, message] = sendStub.getCall(0).args;
@@ -806,6 +810,7 @@ describe('UserService', async (): Promise<void> => {
       }, ctx.users[0]);
 
       expect(result).to.not.be.undefined;
+      await new TaskRunner().runOne();
       expect(sendStub.calledOnce).to.be.true;
 
       const [user, message] = sendStub.getCall(0).args;
@@ -2366,6 +2371,7 @@ describe('UserService', async (): Promise<void> => {
 
         await new UserService().updateUserType(user, newType, ctx.users[1]);
 
+        await new TaskRunner().runOne();
         expect(sendStub.calledOnce).to.be.true;
 
         const [messagedUser, message] = sendStub.getCall(0).args;
@@ -2380,6 +2386,7 @@ describe('UserService', async (): Promise<void> => {
 
         await new UserService().updateUserType(user, newType, ctx.users[1]);
 
+        await new TaskRunner().runOne();
         expect(sendStub.calledOnce).to.be.true;
 
         const [messagedUser, message] = sendStub.getCall(0).args;

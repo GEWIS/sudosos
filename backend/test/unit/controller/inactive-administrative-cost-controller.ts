@@ -50,12 +50,10 @@ import { defaultPagination, PaginationResult } from '../../../src/helpers/pagina
 import { INVALID_USER_ID } from '../../../src/controller/request/validators/validation-errors';
 import Transfer from '../../../src/entity/transactions/transfer';
 import sinon, { SinonSandbox } from 'sinon';
-import { rootStubs } from '../../root-hooks';
-import Mailer from '../../../src/mailer';
+import TaskService from '../../../src/service/task-service';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import VatGroup from '../../../src/entity/vat-group';
 import { PdfError } from '../../../src/errors';
-import Redis from 'ioredis';
 import dinero from 'dinero.js';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import InactiveAdministrativeCostService from '../../../src/service/inactive-administrative-cost-service';
@@ -81,11 +79,10 @@ describe('InactiveAdministrativeCostController', async () => {
     token: string,
     inactiveAdministrativeCosts: InactiveAdministrativeCost[],
     users: User[],
-    mailer: Mailer,
   };
 
+  let enqueue: sinon.SinonSpy;
   let sandbox: SinonSandbox;
-  let redis: Redis;
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -155,14 +152,6 @@ describe('InactiveAdministrativeCostController', async () => {
       toId: localUser.id, amountInclVat: dinero({ amount: 10000 }), description: 'top-up',
     } as Transfer);
 
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
-
     ctx = {
       connection,
       app,
@@ -175,25 +164,15 @@ describe('InactiveAdministrativeCostController', async () => {
       adminToken,
       inactiveAdministrativeCosts,
       users,
-      mailer,
     };
   });
 
   beforeEach(() => {
-    rootStubs?.mail.restore();
-
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
-
     sandbox = sinon.createSandbox();
+    enqueue = sandbox.spy(TaskService.prototype, 'enqueue');
   });
 
   afterAll(async () => {
-    Mailer.reset();
-    if (redis) await redis.quit();
 
     await finishTestDB(ctx.connection);
   });
@@ -593,7 +572,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .send({ userIds: ctx.users.map((u) => u.id) });
       expect(res.status).to.equal(204);
 
-      expect(rootStubs.queueAdd.called).to.be.true;
+      expect(enqueue.called).to.be.true;
     });
     it('should return 403 if user is not an admin', async () => {
       const res = await request(ctx.app)
@@ -659,7 +638,7 @@ describe('InactiveAdministrativeCostController', async () => {
       const first = await handOut();
       expect(first.status).to.equal(201);
       expect((first.body as InactiveAdministrativeCostResponse[]).map((c) => c.from.id)).to.have.members(eligibleIds);
-      expect(rootStubs.queueAdd.callCount).to.equal(eligibleIds.length);
+      expect(enqueue.callCount).to.equal(eligibleIds.length);
 
       const second = await handOut();
       expect(second.status).to.equal(201);

@@ -126,19 +126,14 @@
     "nav": "User sync",
     "noAccessTitle": "No access to user sync",
     "noAccess": "Your account does not have permission to preview user sync.",
-    "wip": {
-      "title": "Work in progress - user sync preview is disabled",
-      "body": "Running the full user sync for roughly 3,000 members exceeds the HTTP request timeout. The backend needs long-running task support before this page can be used.",
-      "link": "See PR #54 for the backend update."
-    },
     "explanation": {
       "trigger": "How this works",
       "close": "Close",
       "title": "What this preview does",
-      "intro": "Dry run of the nightly user classification. Nothing is saved and no accounts are changed. The real sync runs automatically on the server schedule.",
+      "intro": "No accounts are changed. This preview checks the same users as the nightly sync. Results remain available for 24 hours.",
       "fetch": "It does not include the separate 15-minute LDAP account and role fetch.",
       "passed": "Passed users are handled by at least one selected source, including accounts that are already up to date.",
-      "failed": "Failed users may be acted on by the next real sync: LDAP failures remove LDAP bindings and may close accounts, while GEWISDB failures only close accounts when allowGewisSyncDelete is enabled (off by default and not exposed here). Per-user source errors also appear as Failed.",
+      "failed": "A failed lookup can mean a source error or a missing account. The nightly sync may remove an LDAP binding or close an account. GEWISDB can close accounts only when allowGewisSyncDelete is enabled.",
       "skipped": "Skipped users are not managed by any selected source."
     },
     "sourceLabel": "Sync source",
@@ -152,7 +147,9 @@
     "retry": "Retry",
     "refreshing": "Refreshing preview…",
     "status": {
-      "completed": "Preview finished."
+      "completed": "Preview finished.",
+      "queued": "Waiting for the preview to start…",
+      "progress": "Checked {{done}} of {{total}} users"
     },
     "summary": {
       "passed": "Passed",
@@ -181,7 +178,51 @@
     "emptyTitle": "No users were returned for this preview.",
     "emptyDescription": "This preview returned no users. Check that the selected source is configured before reading this as healthy.",
     "errors": {
-      "run": "Could not run the user sync preview."
+      "run": "Could not run the user sync preview.",
+      "expired": "This preview is missing or has expired. Start a new preview.",
+      "failed": "The worker could not finish this preview. Check the source and try again.",
+      "busy": "A preview is already running. Wait for it to finish.",
+      "unavailable": "The selected source is unavailable."
+    }
+  },
+  "tasks": {
+    "title": "Background tasks",
+    "denied": "You do not have permission to view background tasks.",
+    "task": "Task",
+    "refresh": "Refresh",
+    "status": "Status",
+    "pending": "Pending",
+    "processing": "Processing",
+    "completed": "Completed",
+    "failed": "Failed",
+    "checked": "Users checked",
+    "type": "Task type",
+    "all": "All task types",
+    "clear": "Clear filters",
+    "attempts": "Attempts",
+    "createdAt": "Created",
+    "startedAt": "Started",
+    "nextAttemptAt": "Next attempt",
+    "finishedAt": "Finished",
+    "lastError": "Last failure",
+    "progress": "{{done}} / {{total}}",
+    "outcomes": "Results",
+    "summary": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped",
+    "DELIVERY_FAILED": "Delivery failed",
+    "LEASE_EXPIRED": "Worker stopped responding",
+    "SYNC_FAILED": "Sync failed",
+    "noMatches": "No tasks match these filters",
+    "empty": "No background tasks yet",
+    "error": "Could not load background tasks.",
+    "stale": "Updates failed. Refresh to see the latest tasks.",
+    "retryFailed": "Could not retry this task. Check its current status.",
+    "close": "Close",
+    "retry": "Retry delivery",
+    "preview": "Open preview",
+    "types": {
+      "send-notification": "Notification",
+      "user-sync-preview": "User sync preview",
+      "nightly-user-sync": "Nightly user sync"
     }
   }
 }

@@ -227,3 +227,16 @@ describe('a live room', () => {
     expect(client.state(ROOM).status).toBe('lost');
   });
 });
+
+it('routes task updates only to the tasks room and unsubscribes on exit', () => {
+  const receive = vi.fn();
+  const other = vi.fn();
+  const { client, socket, leave } = joined({ 'task:updated': other });
+  const stop = client.watch('tasks:all', { onChange: () => {}, handlers: () => ({ 'task:updated': receive }) });
+  socket.receive('task:updated', { id: 17 });
+  expect(receive).toHaveBeenCalledWith({ id: 17 });
+  expect(other).not.toHaveBeenCalled();
+  stop();
+  expect(socket.rooms('unsubscribe')).toContain('tasks:all');
+  leave();
+});
