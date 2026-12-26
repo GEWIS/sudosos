@@ -34,7 +34,6 @@ import {
   isDirectoryType,
   isLocalUserType,
   USER_DIRECTORY_TYPES,
-  USER_PAGE_SIZES,
   type UserAgeFilter,
   type UserDirectoryType,
   type UsersDirectorySearch,
@@ -89,7 +88,6 @@ export function UsersDirectoryContent({
 }: UsersDirectoryContentProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActiveDirectoryFilters(search);
 
   function renderTypeLabel(userType: string): string {
@@ -444,25 +442,12 @@ export function UsersDirectoryContent({
 
               <PaginationFooter
                 data-testid="users-pagination"
-                labels={{
-                  summary: t('users.table.pageSummary', {
-                    page: search.page,
-                    totalPages,
-                    count: totalCount,
-                  }),
-                  pageSize: t('users.table.pageSize'),
-                  navigation: t('users.table.paginationNav'),
-                  previous: t('users.actions.previous'),
-                  next: t('users.actions.next'),
-                  goToPage: (page) => t('users.table.goToPage', { page }),
-                }}
                 onPageChange={(page) => onSearchChange({ page })}
                 onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
                 page={search.page}
                 pageSize={search.pageSize}
-                pageSizes={USER_PAGE_SIZES}
                 state={state}
-                totalPages={totalPages}
+                totalCount={totalCount}
               />
             </CardContent>
           </Card>

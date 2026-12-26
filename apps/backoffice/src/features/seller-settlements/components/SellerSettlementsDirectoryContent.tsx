@@ -39,7 +39,6 @@ import {
   formatSettlementPeriod,
   hasActiveDirectoryFilters,
   isReversedPayout,
-  SELLER_SETTLEMENT_PAGE_SIZES,
   type SellerSettlementsSearch,
   type SellerSettlementStatusFilter,
   type SellerSettlementTab,
@@ -130,7 +129,6 @@ export function SellerSettlementsDirectoryContent({
   }
 
   const showClear = hasActiveDirectoryFilters(search, isOrganScoped);
-  const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
 
   const columns: ColumnDef<SellerPayoutResponse>[] = [
     {
@@ -352,25 +350,12 @@ export function SellerSettlementsDirectoryContent({
           {state !== 'failed' ? (
             <PaginationFooter
               data-testid="seller-settlements-pagination"
-              labels={{
-                summary: t('table.pageSummary', {
-                  page: search.page,
-                  totalPages,
-                  count: totalCount,
-                }),
-                pageSize: t('table.pageSize'),
-                navigation: t('table.paginationNav'),
-                previous: t('actions.previous'),
-                next: t('actions.next'),
-                goToPage: (page) => t('table.goToPage', { page }),
-              }}
               onPageChange={(page) => onSearchChange({ page })}
               onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
               page={search.page}
               pageSize={search.pageSize}
-              pageSizes={SELLER_SETTLEMENT_PAGE_SIZES}
               state={state === 'loading' ? 'loading' : 'loaded'}
-              totalPages={totalPages}
+              totalCount={totalCount}
             />
           ) : null}
         </CardContent>

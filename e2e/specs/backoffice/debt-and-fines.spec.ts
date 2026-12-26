@@ -799,7 +799,7 @@ test.describe('backoffice/debt-and-fines', () => {
     }
     await driver.link('Start administrative costs').click();
     for (const step of [notification, handout]) {
-      await expect(step.locator('[aria-busy="false"]')).toBeVisible();
+      await expect(step).toHaveAttribute('aria-busy', 'false');
       await expect(step.getByRole('checkbox', { name: /^Select Df/ })).toHaveCount(0);
       await driver.button('Continue').click();
     }

@@ -41,14 +41,6 @@
       "reason": "Dit staat in een opgeslagen rapport. Annuleer eerst dat rapport.",
       "link": "Naar rapporten"
     },
-    "pagination": {
-      "summary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
-      "pageSize": "Rijen per pagina",
-      "navigation": "Pagina's",
-      "previous": "Vorige",
-      "next": "Volgende",
-      "goToPage": "Ga naar pagina {{page}}"
-    },
     "searchName": "Zoek op naam"
   },
   "errors": {

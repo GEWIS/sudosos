@@ -104,3 +104,32 @@ export const Sortable: Story = {
     await expect(within(amount).queryByRole('button')).toBeNull();
   },
 };
+
+export const InCard: Story = {
+  render: () => (
+    <div className="grid gap-6">
+      <div data-testid="loading">
+        <DataTable columns={columns} data={[]} inCard loading onRowClick={fn()} skeletonRows={2} />
+      </div>
+      <div data-testid="loaded">
+        <DataTable
+          columns={columns}
+          data={sampleRows}
+          inCard
+          isRowClickable={(row) => row.id === 1}
+          onRowClick={fn()}
+        />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heights = (id: string) =>
+      [...canvas.getByTestId(id).querySelectorAll('tr')].map(
+        (row) => row.getBoundingClientRect().height,
+      );
+    await expect(heights('loading')).toEqual(heights('loaded'));
+    const chevrons = canvas.getByTestId('loaded').querySelectorAll('tbody svg');
+    await expect(chevrons).toHaveLength(1);
+  },
+};

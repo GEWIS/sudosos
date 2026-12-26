@@ -2,7 +2,8 @@ import { MaintenanceNotice } from '@sudosos/auth';
 import { Alert, Button, Card, CardContent, cn, EmptyState, PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import { PaginationFooter } from '../../../lib/PaginationFooter';
-import { hasActiveFilters, PAGE_SIZES, type PageSize } from '../hooks/search.pure';
+import type { TablePageSize } from '../../../lib/table-search.pure';
+import { hasActiveFilters } from '../hooks/search.pure';
 import { AuditLogFilters, type AuditLogFiltersProps } from './AuditLogFilters';
 import { AuditLogTable, AuditLogTableSkeleton, type AuditLogTableProps } from './AuditLogTable';
 
@@ -17,7 +18,7 @@ export interface AuditLogContentProps
   refreshFailed?: boolean;
   onRetry: () => void;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: PageSize) => void;
+  onPageSizeChange: (pageSize: TablePageSize) => void;
 }
 
 export function AuditLogContent({
@@ -38,7 +39,6 @@ export function AuditLogContent({
   ...tableProps
 }: AuditLogContentProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'audit-log' });
-  const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
 
   if (state === 'noAccess' || state === 'maintenance') {
     return (
@@ -114,21 +114,12 @@ export function AuditLogContent({
           </div>
           <PaginationFooter
             data-testid="audit-log-pagination"
-            labels={{
-              summary: t('table.pageSummary', { page: search.page, totalPages, count: totalCount }),
-              pageSize: t('table.pageSize'),
-              navigation: t('table.paginationNav'),
-              previous: t('actions.previous'),
-              next: t('actions.next'),
-              goToPage: (page) => t('table.goToPage', { page }),
-            }}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
             page={search.page}
             pageSize={search.pageSize}
-            pageSizes={PAGE_SIZES}
             state={state}
-            totalPages={totalPages}
+            totalCount={totalCount}
           />
         </CardContent>
       </Card>

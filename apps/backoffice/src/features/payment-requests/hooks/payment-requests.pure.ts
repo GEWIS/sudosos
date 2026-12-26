@@ -8,6 +8,11 @@ import {
 } from '@sudosos/api';
 import { formatMoney } from '@sudosos/ui';
 import { z } from 'zod';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export const PAYMENT_REQUEST_STATUSES: readonly PaymentRequestStatus[] = [
   'PENDING',
@@ -15,13 +20,10 @@ export const PAYMENT_REQUEST_STATUSES: readonly PaymentRequestStatus[] = [
   'EXPIRED',
   'CANCELLED',
 ];
-export const PAGE_SIZES = [5, 10, 20, 50, 100] as const;
-export type PageSize = (typeof PAGE_SIZES)[number];
 export const EXPIRY_PRESET_DAYS = [7, 14, 30] as const;
 export const DEFAULT_EXPIRY_DAYS = 14;
 export const MAX_DESCRIPTION_LENGTH = 255;
 
-const DEFAULT_PAGE_SIZE: PageSize = 20;
 const MAX_AMOUNT_CENTS = 2_147_483_647;
 const REASON_ROOM_BEFORE_ACTOR_ID = 177;
 const ELIGIBLE_TYPES: ReadonlySet<string> = new Set([
@@ -38,7 +40,7 @@ export interface PaymentRequestsSearch {
   from: string;
   till: string;
   page: number;
-  pageSize: PageSize;
+  pageSize: TablePageSize;
 }
 
 export type ActionProblem =
@@ -199,7 +201,6 @@ function positiveInt(value: unknown): number | undefined {
 }
 
 export function parsePaymentRequestsSearch(raw: Record<string, unknown>): PaymentRequestsSearch {
-  const pageSize = positiveInt(raw.pageSize);
   return {
     status: PAYMENT_REQUEST_STATUSES.find((status) => status === raw.status),
     forId: positiveInt(raw.forId),
@@ -207,7 +208,7 @@ export function parsePaymentRequestsSearch(raw: Record<string, unknown>): Paymen
     from: isDay(raw.from) ? raw.from : '',
     till: isDay(raw.till) ? raw.till : '',
     page: positiveInt(raw.page) ?? 1,
-    pageSize: PAGE_SIZES.find((size) => size === pageSize) ?? DEFAULT_PAGE_SIZE,
+    pageSize: parseTablePageSize(raw.pageSize),
   };
 }
 
@@ -219,7 +220,7 @@ export function toSearchParams(search: PaymentRequestsSearch): Record<string, st
     ['from', search.from || undefined],
     ['till', search.till || undefined],
     ['page', search.page > 1 ? String(search.page) : undefined],
-    ['pageSize', search.pageSize === DEFAULT_PAGE_SIZE ? undefined : String(search.pageSize)],
+    ['pageSize', search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize)],
   ];
   return Object.fromEntries(entries.filter((entry): entry is [string, string] => !!entry[1]));
 }

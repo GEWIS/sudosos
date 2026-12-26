@@ -38,5 +38,14 @@
     "nextMonth": "Next month",
     "nextYear": "Next year",
     "time": "Time"
+  },
+  "table": {
+    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} total)",
+    "pageSize": "Rows per page",
+    "navigation": "Pages",
+    "previous": "Previous",
+    "next": "Next",
+    "goToPage": "Go to page {{page}}",
+    "refreshing": "Checking for changes..."
   }
 }

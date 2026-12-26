@@ -41,14 +41,6 @@
       "reason": "This is in a stored report. Cancel that report first.",
       "link": "Go to reports"
     },
-    "pagination": {
-      "summary": "Page {{page}} of {{totalPages}} ({{count}} total)",
-      "pageSize": "Rows per page",
-      "navigation": "Pages",
-      "previous": "Previous",
-      "next": "Next",
-      "goToPage": "Go to page {{page}}"
-    },
     "searchName": "Search by name"
   },
   "errors": {

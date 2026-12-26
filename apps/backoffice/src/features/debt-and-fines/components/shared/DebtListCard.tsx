@@ -1,12 +1,6 @@
 import {
-  Alert,
-  Button,
-  Card,
-  CardContent,
   CardTitle,
   cn,
-  DataTable,
-  Skeleton,
   type CellContext,
   type ColumnDef,
   type HeaderContext,
@@ -14,8 +8,7 @@ import {
 import { Info } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PaginationFooter } from '../../../../lib/PaginationFooter';
-import { DEBT_PAGE_SIZES } from '../../hooks/search.pure';
+import { TableCard, type TableCardState } from '../../../../lib/TableCard';
 import {
   nextSortParam,
   pageRows,
@@ -25,7 +18,7 @@ import {
 } from '../../hooks/table.pure';
 import type { DebtTabProps } from './tab-props';
 
-export type DebtListState = 'loading' | 'error' | 'loaded';
+export type DebtListState = TableCardState;
 
 export interface DebtColumn<TRow> extends SortableColumn<TRow> {
   header: ReactNode;
@@ -52,40 +45,24 @@ export interface DebtListCardProps<TRow> {
   description?: ReactNode;
   actions?: ReactNode;
   footer?: ReactNode;
-  rowContent?: keyof typeof CONTENT_HEIGHT;
+  rowContent?: 'text' | 'control';
   skeletonRows?: number;
 }
 
-interface DebtColumnMeta<TRow> {
-  column: DebtColumn<TRow>;
-  contentHeight: string;
+function DebtHeader<TRow>({ column }: HeaderContext<TRow, unknown>) {
+  return (column.columnDef.meta as DebtColumn<TRow>).header;
 }
 
-interface DebtTableRow<TRow> {
-  row: TRow | null;
-}
-
-const CONTENT_HEIGHT = { text: 'min-h-6', control: 'min-h-8' } as const;
-
-function DebtHeader<TRow>({ column }: HeaderContext<DebtTableRow<TRow>, unknown>) {
-  return (column.columnDef.meta as DebtColumnMeta<TRow>).column.header;
-}
-
-function DebtCell<TRow>({ column, row }: CellContext<DebtTableRow<TRow>, unknown>) {
-  const { column: definition, contentHeight } = column.columnDef.meta as DebtColumnMeta<TRow>;
+function DebtCell<TRow>({ column, row }: CellContext<TRow, unknown>) {
+  const definition = column.columnDef.meta as DebtColumn<TRow>;
   return (
     <div
       className={cn(
         'flex items-center',
-        contentHeight,
-        definition.align === 'right' && 'justify-end text-right tabular-nums',
+        definition.align === 'right' && 'justify-end tabular-nums',
       )}
     >
-      {row.original.row === null ? (
-        <Skeleton className={cn('h-5', definition.skeleton)} />
-      ) : (
-        definition.cell(row.original.row)
-      )}
+      {definition.cell(row.original)}
     </div>
   );
 }
@@ -108,9 +85,9 @@ export function DebtListCard<TRow>({
   actions,
   footer,
   rowContent = 'text',
-  skeletonRows = 8,
+  skeletonRows,
 }: DebtListCardProps<TRow>) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'debt-and-fines.common' });
+  const { i18n } = useTranslation();
   const [localSort, setLocalSort] = useState(defaultSort);
   const currentSort = resolveSort(tab ? tab.search.sort : localSort, columns, defaultSort);
   const sorted = sortRows(rows, columns, currentSort, i18n.language);
@@ -119,20 +96,34 @@ export function DebtListCard<TRow>({
     tab?.search.page ?? 1,
     tab?.search.pageSize ?? Math.max(1, rows.length),
   );
-  const tableRows: DebtTableRow<TRow>[] =
-    state === 'loading'
-      ? Array.from({ length: skeletonRows }, () => ({ row: null }))
-      : shown.rows.map((row) => ({ row }));
-
-  const tableColumns: ColumnDef<DebtTableRow<TRow>>[] = columns.map((column) => ({
+  const tableColumns: ColumnDef<TRow>[] = columns.map((column) => ({
     id: column.id,
-    meta: { column, contentHeight: CONTENT_HEIGHT[rowContent] } satisfies DebtColumnMeta<TRow>,
+    meta: column,
     header: DebtHeader,
     cell: DebtCell,
   }));
 
   return (
-    <Card className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1" data-testid={testId}>
+    <TableCard
+      columnClassNames={Object.fromEntries(
+        columns.map(({ id, align, narrow }) => [
+          id,
+          cn(align === 'right' && 'text-right', narrow && 'w-px'),
+        ]),
+      )}
+      columns={tableColumns}
+      data-testid={testId}
+      empty={{ title: emptyMessage }}
+      errorMessage={errorMessage}
+      footer={
+        footer ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3">
+            {footer}
+          </div>
+        ) : null
+      }
+      header={
+        <>
       {tab ? <CardTitle className="sr-only">{title}</CardTitle> : null}
       {!tab || summary !== undefined || actions ? (
         <div
@@ -164,92 +155,35 @@ export function DebtListCard<TRow>({
           {description}
         </div>
       ) : null}
-      <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-        {state === 'error' ? (
-          <div
-            className="flex min-h-48 flex-col items-start justify-center gap-4 p-6 lg:flex-1"
-            data-testid={`${testId}-error`}
-          >
-            <Alert className="w-full" variant="destructive">
-              {errorMessage}
-            </Alert>
-            <Button onClick={onRetry} type="button" variant="outline">
-              {t('retry')}
-            </Button>
-          </div>
-        ) : (
-          <div
-            aria-busy={state === 'loading'}
-            className="relative min-h-0 overflow-auto lg:flex-1"
-            data-testid={state === 'loading' ? `${testId}-loading` : undefined}
-          >
-            <DataTable
-              className="overflow-visible rounded-none border-0"
-              columnClassNames={Object.fromEntries(
-                columns.map(({ id, align, narrow }, index) => [
-                  id,
-                  cn(
-                    align === 'right' && 'text-right',
-                    narrow && 'w-px',
-                    index === 0 && 'pl-6',
-                    index === columns.length - 1 && 'pr-6',
-                  ),
-                ]),
-              )}
-              columns={tableColumns}
-              data={tableRows}
-              dense
-              emptyMessage={emptyMessage}
-              onRowClick={
-                onRowClick && state === 'loaded'
-                  ? ({ row }) => {
-                      if (row !== null) onRowClick(row);
-                    }
-                  : undefined
-              }
-              sorting={{
-                columnIds: columns.filter(({ sortValue }) => sortValue).map(({ id }) => id),
-                current: currentSort,
-                onSort: (id) => {
-                  const next = nextSortParam(currentSort, id, columns);
-                  if (tab) tab.onSearchChange({ sort: next });
-                  else setLocalSort(next);
-                },
-              }}
-              stickyHeader
-            />
-          </div>
-        )}
-        {footer ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-3">
-            {footer}
-          </div>
-        ) : null}
-        {tab ? (
-          <PaginationFooter
-            data-testid={`${testId}-pagination`}
-            labels={{
-              summary: t('pagination.summary', {
-                page: shown.page,
-                totalPages: shown.totalPages,
-                count: rows.length,
-              }),
-              pageSize: t('pagination.pageSize'),
-              navigation: t('pagination.navigation'),
-              previous: t('pagination.previous'),
-              next: t('pagination.next'),
-              goToPage: (page) => t('pagination.goToPage', { page }),
-            }}
-            onPageChange={(page) => tab.onSearchChange({ page })}
-            onPageSizeChange={(pageSize) => tab.onSearchChange({ pageSize })}
-            page={shown.page}
-            pageSize={tab.search.pageSize}
-            pageSizes={DEBT_PAGE_SIZES}
-            state={state}
-            totalPages={shown.totalPages}
-          />
-        ) : null}
-      </CardContent>
-    </Card>
+        </>
+      }
+      onRetry={onRetry}
+      onRowClick={onRowClick}
+      pagination={
+        tab
+          ? {
+              page: shown.page,
+              pageSize: tab.search.pageSize,
+              totalCount: rows.length,
+              onPageChange: (page) => tab.onSearchChange({ page }),
+              onPageSizeChange: (pageSize) => tab.onSearchChange({ pageSize }),
+            }
+          : undefined
+      }
+      rows={shown.rows}
+      skeletonClassNames={Object.fromEntries(columns.map(({ id, skeleton }) => [id, skeleton]))}
+      skeletonRows={skeletonRows}
+      sorting={{
+        columnIds: columns.filter(({ sortValue }) => sortValue).map(({ id }) => id),
+        current: currentSort,
+        onSort: (id) => {
+          const next = nextSortParam(currentSort, id, columns);
+          if (tab) tab.onSearchChange({ sort: next });
+          else setLocalSort(next);
+        },
+      }}
+      state={state}
+      tallRows={rowContent === 'control'}
+    />
   );
 }

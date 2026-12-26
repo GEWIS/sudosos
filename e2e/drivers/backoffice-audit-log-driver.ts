@@ -33,7 +33,7 @@ export class BackofficeAuditLogDriver extends BackofficeDriver {
   }
 
   public entryCount(count: number): Locator {
-    return this.driverPage.getByTestId('audit-log-pagination').getByText(`(${count} entries)`);
+    return this.driverPage.getByTestId('audit-log-pagination').getByText(`(${count} total)`);
   }
 
   public async openEntry(row: Locator): Promise<Locator> {

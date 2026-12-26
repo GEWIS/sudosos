@@ -38,5 +38,14 @@
     "nextMonth": "Volgende maand",
     "nextYear": "Volgend jaar",
     "time": "Tijd"
+  },
+  "table": {
+    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
+    "pageSize": "Rijen per pagina",
+    "navigation": "Pagina's",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "goToPage": "Naar pagina {{page}}",
+    "refreshing": "Controleren op wijzigingen..."
   }
 }

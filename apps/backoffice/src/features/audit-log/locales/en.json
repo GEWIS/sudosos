@@ -7,9 +7,7 @@
   },
   "actions": {
     "retry": "Try again",
-    "clearFilters": "Clear filters",
-    "previous": "Previous",
-    "next": "Next"
+    "clearFilters": "Clear filters"
   },
   "filters": {
     "since": "From",
@@ -58,11 +56,7 @@
     "noMatchesTitle": "No entries match these filters",
     "noMatchesDescription": "Clear a filter or choose a longer period.",
     "loadError": "Could not load the audit log.",
-    "refreshError": "Could not refresh the audit log.",
-    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} entries)",
-    "pageSize": "Rows per page",
-    "paginationNav": "Audit log pages",
-    "goToPage": "Go to page {{page}}"
+    "refreshError": "Could not refresh the audit log."
   },
   "entry": {
     "automatic": "Automatic",

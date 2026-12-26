@@ -24,7 +24,6 @@ import {
   formatDate,
   formatUserName,
   hasActivePayoutFilters,
-  PAYOUT_PAGE_SIZES,
   PAYOUT_STATES,
   togglePayoutStatus,
   type MemberPayoutsSearch,
@@ -72,7 +71,6 @@ export function MemberPayoutsDirectoryContent({
   const id = useId();
   const [clearCount, setClearCount] = useState(0);
   const locale = i18n.language === 'nl' ? 'nl-NL' : 'en-NL';
-  const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActivePayoutFilters(search);
 
   const columns: ColumnDef<BasePayoutRequestResponse>[] = [
@@ -341,25 +339,12 @@ export function MemberPayoutsDirectoryContent({
 
           <PaginationFooter
             data-testid="member-payouts-pagination"
-            labels={{
-              summary: t('table.pageSummary', {
-                page: search.page,
-                totalPages,
-                count: totalCount,
-              }),
-              pageSize: t('table.pageSize'),
-              navigation: t('table.paginationNav'),
-              previous: t('actions.previous'),
-              next: t('actions.next'),
-              goToPage: (page) => t('table.goToPage', { page }),
-            }}
             onPageChange={(page) => onSearchChange({ page })}
             onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
             page={search.page}
             pageSize={search.pageSize}
-            pageSizes={PAYOUT_PAGE_SIZES}
             state={state}
-            totalPages={totalPages}
+            totalCount={totalCount}
           />
         </CardContent>
       </Card>

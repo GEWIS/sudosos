@@ -302,7 +302,7 @@ describe('UsersDirectoryContent', () => {
     expect(host.textContent).not.toContain('#2');
     expect(host.textContent).toContain('ToS pending');
     expect(host.textContent).toContain('Deleted');
-    expect(host.textContent).toContain('Page 1 of 3 (45 accounts)');
+    expect(host.textContent).toContain('Page 1 of 3 (45 total)');
 
     const rows = [...host.querySelectorAll('tbody tr')];
     const memberExpiryCell = rows[0]?.querySelectorAll('td')[5];
@@ -399,7 +399,7 @@ describe('UsersDirectoryContent', () => {
       />,
     );
 
-    const page10Button = host.querySelector('button[aria-label="Page 10"]') as HTMLButtonElement;
+    const page10Button = host.querySelector('button[aria-label="Go to page 10"]') as HTMLButtonElement;
     expect(page10Button).not.toBeNull();
     act(() => page10Button.click());
     expect(onSearchChange).toHaveBeenCalledWith({ page: 10 });

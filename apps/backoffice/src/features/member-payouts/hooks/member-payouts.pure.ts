@@ -6,6 +6,11 @@ import {
   type PayoutRequestState,
 } from '@sudosos/api';
 import { z } from 'zod';
+import {
+  DEFAULT_TABLE_PAGE_SIZE,
+  parseTablePageSize,
+  type TablePageSize,
+} from '../../../lib/table-search.pure';
 
 export const PAYOUT_STATES: readonly PayoutRequestState[] = [
   'CREATED',
@@ -14,8 +19,6 @@ export const PAYOUT_STATES: readonly PayoutRequestState[] = [
   'CANCELLED',
 ];
 
-export const PAYOUT_PAGE_SIZES = [5, 10, 20, 50, 100] as const;
-export type MemberPayoutsPageSize = (typeof PAYOUT_PAGE_SIZES)[number];
 
 export const USER_LOOKUP_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
 
@@ -39,7 +42,7 @@ export interface MemberPayoutsSearch {
   from: string;
   till: string;
   page: number;
-  pageSize: MemberPayoutsPageSize;
+  pageSize: TablePageSize;
 }
 
 function amsterdamWallClock(instant: Date): number {
@@ -149,7 +152,6 @@ function parseStatusParam(raw: unknown): PayoutRequestState[] {
 }
 
 export function parseMemberPayoutsSearch(raw: Record<string, unknown>): MemberPayoutsSearch {
-  const pageSize = parsePositiveInt(raw.pageSize);
   return {
     status: parseStatusParam(raw.status),
     requestedById: parsePositiveInt(raw.requestedById),
@@ -157,7 +159,7 @@ export function parseMemberPayoutsSearch(raw: Record<string, unknown>): MemberPa
     from: isDay(raw.from) ? raw.from : '',
     till: isDay(raw.till) ? raw.till : '',
     page: parsePositiveInt(raw.page) ?? 1,
-    pageSize: PAYOUT_PAGE_SIZES.find((size) => size === pageSize) ?? 20,
+    pageSize: parseTablePageSize(raw.pageSize),
   };
 }
 
@@ -171,7 +173,7 @@ export function toMemberPayoutsSearchParams(
     from: search.from || undefined,
     till: search.till || undefined,
     page: search.page > 1 ? String(search.page) : undefined,
-    pageSize: search.pageSize === 20 ? undefined : String(search.pageSize),
+    pageSize: search.pageSize === DEFAULT_TABLE_PAGE_SIZE ? undefined : String(search.pageSize),
   };
 }
 

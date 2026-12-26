@@ -7,8 +7,9 @@ import {
   type HeaderContext,
 } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, ChevronsUpDown } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { Skeleton } from './Skeleton';
 
 export type { CellContext, ColumnDef, HeaderContext };
 
@@ -26,9 +27,14 @@ export interface DataTableSorting {
 export interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
-  emptyMessage?: string;
+  emptyMessage?: ReactNode;
   className?: string;
   dense?: boolean;
+  inCard?: boolean;
+  tallRows?: boolean;
+  loading?: boolean;
+  skeletonRows?: number;
+  skeletonClassNames?: Readonly<Record<string, string>>;
   stickyHeader?: boolean;
   onRowClick?: (row: TData) => void;
   isRowClickable?: (row: TData) => boolean;
@@ -74,8 +80,13 @@ export function DataTable<TData, TValue>({
   data,
   emptyMessage = 'No records found.',
   className,
-  dense = false,
-  stickyHeader = false,
+  inCard = false,
+  dense = inCard,
+  tallRows = false,
+  loading = false,
+  skeletonRows = 8,
+  skeletonClassNames,
+  stickyHeader = inCard,
   onRowClick,
   isRowClickable,
   columnClassNames,
@@ -88,8 +99,21 @@ export function DataTable<TData, TValue>({
     getCoreRowModel: getCoreRowModel(),
   });
 
+  const showChevron = inCard && onRowClick !== undefined;
+  const edge = inCard && 'first:pl-6 last:pr-6';
+  const cellPadding = inCard ? 'px-3 py-2' : dense ? 'px-4 py-2.5' : 'p-4';
+  const rowHeight = inCard && (tallRows ? 'h-14' : 'h-11');
+  const columnCount = table.getVisibleLeafColumns().length + (showChevron ? 1 : 0);
+
   return (
-    <div className={cn('w-full overflow-x-auto rounded-md border border-border', className)}>
+    <div
+      aria-busy={loading || undefined}
+      className={cn(
+        'w-full',
+        inCard ? 'overflow-visible' : 'overflow-x-auto rounded-md border border-border',
+        className,
+      )}
+    >
       <table className="w-full caption-bottom text-sm">
         <thead
           className={cn(
@@ -116,8 +140,10 @@ export function DataTable<TData, TValue>({
                     }
                     key={header.id}
                     className={cn(
-                      'whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground',
+                      'whitespace-nowrap text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground',
+                      inCard ? 'px-3' : 'px-4',
                       dense ? 'h-9' : 'h-10',
+                      edge,
                       columnClassNames?.[header.column.id],
                     )}
                   >
@@ -131,11 +157,37 @@ export function DataTable<TData, TValue>({
                   </th>
                 );
               })}
+              {showChevron ? <td aria-hidden="true" className="w-px pr-6" /> : null}
             </tr>
           ))}
         </thead>
         <tbody className="divide-y divide-border bg-card">
-          {table.getRowModel().rows.length > 0 ? (
+          {loading ? (
+            Array.from({ length: skeletonRows }, (_, index) => (
+              <tr data-skeleton-row="" key={index}>
+                {table.getVisibleLeafColumns().map((column) => (
+                  <td
+                    className={cn(
+                      'align-middle',
+                      cellPadding,
+                      rowHeight,
+                      edge,
+                      columnClassNames?.[column.id],
+                    )}
+                    key={column.id}
+                  >
+                    <Skeleton
+                      className={cn(
+                        'inline-block h-5 w-24 align-middle',
+                        skeletonClassNames?.[column.id],
+                      )}
+                    />
+                  </td>
+                ))}
+                {showChevron ? <td aria-hidden="true" className="w-px pr-6" /> : null}
+              </tr>
+            ))
+          ) : table.getRowModel().rows.length > 0 ? (
             table.getRowModel().rows.map((row) => {
               const clickable =
                 Boolean(onRowClick) && (isRowClickable ? isRowClickable(row.original) : true);
@@ -170,19 +222,28 @@ export function DataTable<TData, TValue>({
                       key={cell.id}
                       className={cn(
                         'align-middle text-foreground',
-                        dense ? 'px-4 py-2.5' : 'p-4',
+                        cellPadding,
+                        rowHeight,
+                        edge,
                         columnClassNames?.[cell.column.id],
                       )}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
+                  {showChevron ? (
+                    <td aria-hidden="true" className="w-px pr-6 align-middle">
+                      {clickable ? (
+                        <ChevronRight className="size-4 text-muted-foreground transition-transform duration-100 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:transform-none" />
+                      ) : null}
+                    </td>
+                  ) : null}
                 </tr>
               );
             })
           ) : (
             <tr>
-              <td className="h-24 text-center text-muted-foreground" colSpan={columns.length}>
+              <td className="h-24 text-center text-muted-foreground" colSpan={columnCount}>
                 {emptyMessage}
               </td>
             </tr>
