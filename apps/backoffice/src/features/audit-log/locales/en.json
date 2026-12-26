@@ -397,7 +397,9 @@
         "authenticate": "Authenticate",
         "override": "Override",
         "notify": "Notify",
-        "approve": "Approve"
+        "approve": "Approve",
+        "retry": "Retry",
+        "cancel": "Cancel"
       },
       "attributes": {
         "*": "All fields"

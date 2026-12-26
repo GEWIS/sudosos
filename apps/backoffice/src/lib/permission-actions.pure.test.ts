@@ -4,6 +4,7 @@ import { compareActions, isKnownAction, KNOWN_ACTIONS } from './permission-actio
 describe('permission actions', () => {
   it('recognises only the actions the backend checks', () => {
     expect(isKnownAction('acceptToS')).toBe(true);
+    expect(isKnownAction('retry')).toBe(true);
     expect(isKnownAction('frobnicate')).toBe(false);
   });
 

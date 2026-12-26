@@ -60,6 +60,7 @@
     "override": "Overschrijven",
     "notify": "Melden",
     "approve": "Goedkeuren",
+    "retry": "Opnieuw proberen",
     "cancel": "Annuleren"
   }
 }

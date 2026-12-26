@@ -10,6 +10,7 @@ export const KNOWN_ACTIONS = [
   'override',
   'notify',
   'approve',
+  'retry',
   'cancel',
 ] as const satisfies readonly RbacAction[];
 

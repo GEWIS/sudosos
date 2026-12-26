@@ -11,6 +11,8 @@ export const CHANGE_OPTIONS = {
     'override',
     'notify',
     'approve',
+    'retry',
+    'cancel',
   ],
   attributes: ['*'],
   authenticator: ['pin', 'local', 'key', 'nfc', 'ldap'],

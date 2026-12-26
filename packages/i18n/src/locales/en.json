@@ -60,6 +60,7 @@
     "override": "Override",
     "notify": "Notify",
     "approve": "Approve",
+    "retry": "Retry",
     "cancel": "Cancel"
   }
 }

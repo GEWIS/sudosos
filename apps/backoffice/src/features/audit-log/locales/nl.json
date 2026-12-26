@@ -397,7 +397,9 @@
         "authenticate": "Inloggen als",
         "override": "Omzeilen",
         "notify": "Berichten sturen",
-        "approve": "Goedkeuren"
+        "approve": "Goedkeuren",
+        "retry": "Opnieuw proberen",
+        "cancel": "Annuleren"
       },
       "attributes": {
         "*": "Alle velden"
