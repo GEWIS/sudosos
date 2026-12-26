@@ -33,9 +33,16 @@ Start a preview with `POST /v1/sync/users`. Poll the URL in the 202 response's
 ## GEWIS Web (single sign-on)
 
 - **What it does**: members sign in with their GEWIS website account.
-- **Flow**: the app sends the member to `https://gewis.nl/user/token/<GEWISWEB_PUBLIC_TOKEN>?nonce=<nonce>`. GEWIS Web returns an HS512 token, signed with `GEWISWEB_JWT_SECRET`, to the callback registered for the app. The app posts it with the same nonce to `POST /authentication/gewisweb`.
-- **Checks**: the token's `nonce` claim must equal the posted nonce, so a token cannot be replayed for another login. The member number is the `sub` claim.
+- **Flow**: the app sends the member to `https://gewis.nl/user/token/<GEWISWEB_PUBLIC_TOKEN>?nonce=<nonce>`. GEWIS Web returns a token, signed with its private key, to the callback registered for the app. The app posts it with the same nonce to `POST /authentication/gewisweb`.
+- **Signature**: the backend verifies the token with the public keys at `GEWISWEB_JWKS_URL`, and accepts only `EdDSA` and `ES512`. It caches the keys for ten minutes. A token with an unknown `kid` triggers an earlier fetch, at most once per 30 seconds, so a key rotation needs no deploy.
+- **Checks**: the token must be issued by `https://gewis.nl/` for the audience `GEWISWEB_AUDIENCE`, must not be expired, and must have a `nonce` claim equal to the posted nonce, so a token cannot be replayed for another login. The member number is the `sub` claim.
+- **Why the audience is required**: GEWIS Web signs the tokens of all its applications with the same keys. Without the check, another application could sign in to SudoSOS with a token it received. If `GEWISWEB_AUDIENCE` is not set, every GEWIS Web login fails with a `500` and startup logs `config.gewisweb_audience_missing`.
+- **Where the code lives**: `src/gewis/gewisweb-token-verifier.ts`
 - **Side effects**: a first login creates a `MEMBER` user; a later login updates the user and re-activates it.
+
+**Debugging**
+- `401 INVALID_GEWISWEB_TOKEN`: the log line `authentication.gewisweb_login.invalid_token` says which check failed.
+- `502 GEWISWEB_UNAVAILABLE`: the keys could not be loaded. Check that the backend can reach `GEWISWEB_JWKS_URL`.
 
 ## LDAP/AD (organs, groups, roles)
 

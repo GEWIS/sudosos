@@ -27,8 +27,8 @@
  * Thrown when an external service is unavailable or returns an unusable response.
  */
 export class ExternalServiceError extends Error {
-  constructor(message?: string) {
-    super(message);
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'ExternalServiceError';
   }
 }

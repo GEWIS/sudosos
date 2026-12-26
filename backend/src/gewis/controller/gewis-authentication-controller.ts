@@ -23,17 +23,18 @@
  */
 
 import { Request, Response } from 'express';
-import * as jwt from 'jsonwebtoken';
+import { errors } from 'jose';
 import log4js, { Logger } from 'log4js';
-import * as util from 'util';
 import BaseController, { BaseControllerOptions } from '../../controller/base-controller';
 import Policy from '../../controller/policy';
 import TokenHandler from '../../authentication/token-handler';
 import GewiswebToken from '../gewisweb-token';
+import GewiswebTokenVerifier from '../gewisweb-token-verifier';
 import GewiswebAuthenticationRequest from './request/gewisweb-authentication-request';
 import AuthenticationService from '../../service/authentication-service';
 import Gewis from '../gewis';
 import Config from '../../config';
+import { ExternalServiceError } from '../../errors';
 import AuthenticationLDAPRequest from '../../controller/request/authentication-ldap-request';
 import {
   AuthErrorResponse,
@@ -46,20 +47,17 @@ export default class GewisAuthenticationController extends BaseController {
 
   private tokenHandler: TokenHandler;
 
-  /**
-   * The secret key shared with gewisweb for JWT HMAC verification.
-   */
-  private gewiswebSecret: string;
+  private gewiswebTokenVerifier: GewiswebTokenVerifier;
 
   public constructor(
     options: BaseControllerOptions,
     tokenHandler: TokenHandler,
-    gewiswebSecret: string,
+    gewiswebTokenVerifier: GewiswebTokenVerifier,
   ) {
     super(options);
     this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
-    this.gewiswebSecret = gewiswebSecret;
+    this.gewiswebTokenVerifier = gewiswebTokenVerifier;
   }
 
   /**
@@ -105,8 +103,8 @@ export default class GewisAuthenticationController extends BaseController {
   /**
    * POST /authentication/gewisweb
    * @summary GEWIS login verification based on gewisweb JWT tokens.
-   * This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS
-   * token if the GEWIS token is valid.
+   * This method verifies the gewisweb JWT token with the public keys of GEWIS Web, and returns
+   * a SudoSOS token if the GEWIS token is valid.
    * @operationId gewisWebAuthentication
    * @tags authenticate - Operations of the authentication controller
    * @param {GewiswebAuthenticationRequest} request.body.required - The mock login.
@@ -114,6 +112,7 @@ export default class GewisAuthenticationController extends BaseController {
    * @return {ValidationResponse} 400 - Validation error.
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
+   * @return {AuthErrorResponse} 502 - The public keys of GEWIS Web cannot be loaded (`GEWISWEB_UNAVAILABLE`).
    */
   public async gewiswebLogin(req: Request, res: Response): Promise<void> {
     const body = req.body as GewiswebAuthenticationRequest;
@@ -121,13 +120,18 @@ export default class GewisAuthenticationController extends BaseController {
     try {
       let gewisweb: GewiswebToken;
       try {
-        gewisweb = await util.promisify(jwt.verify)
-          .bind(null, body.token, this.gewiswebSecret, {
-            algorithms: ['HS512'],
-            complete: false,
-          })();
+        gewisweb = await this.gewiswebTokenVerifier.verify(body.token);
       } catch (error) {
-        sendError<AuthErrorResponse>(res, 401, 'INVALID_GEWISWEB_TOKEN', 'Invalid JWT signature.');
+        if (error instanceof ExternalServiceError) {
+          this.logger.error('authentication.gewisweb_login.keys_unavailable', error);
+          sendError<AuthErrorResponse>(res, 502, 'GEWISWEB_UNAVAILABLE', 'GEWIS Web is unavailable.');
+          return;
+        }
+        if (!(error instanceof errors.JOSEError)) throw error;
+
+        // Not the error itself: it can hold the claims of the token, which are personal data.
+        this.logger.warn('authentication.gewisweb_login.invalid_token', { code: error.code, reason: error.message });
+        sendError<AuthErrorResponse>(res, 401, 'INVALID_GEWISWEB_TOKEN', 'Invalid GEWIS Web token.');
         return;
       }
       // GEWIS Web echoes the nonce the app sent when starting the login. A token issued for

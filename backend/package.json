@@ -61,6 +61,7 @@
     "gray-matter": "4.0.3",
     "helmet": "9.0.0",
     "ioredis": "6.2.0",
+    "jose": "6.3.1",
     "jsonwebtoken": "9.0.3",
     "ldapts": "9.3.8",
     "log4js": "6.9.1",

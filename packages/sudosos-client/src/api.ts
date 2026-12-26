@@ -383,6 +383,7 @@ export interface AuthErrorResponse {
 export const AuthErrorResponseCodeEnum = {
     InvalidCredentials: 'INVALID_CREDENTIALS',
     InvalidGewiswebToken: 'INVALID_GEWISWEB_TOKEN',
+    GewiswebUnavailable: 'GEWISWEB_UNAVAILABLE',
     LdapDisabled: 'LDAP_DISABLED',
     InvalidResetToken: 'INVALID_RESET_TOKEN',
     ResetTokenExpired: 'RESET_TOKEN_EXPIRED',
@@ -11707,7 +11708,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS token if the GEWIS token is valid.
+         * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the gewisweb JWT token with the public keys of GEWIS Web, and returns a SudoSOS token if the GEWIS token is valid.
          * @param {GewiswebAuthenticationRequest} gewiswebAuthenticationRequest The mock login.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -12301,7 +12302,7 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS token if the GEWIS token is valid.
+         * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the gewisweb JWT token with the public keys of GEWIS Web, and returns a SudoSOS token if the GEWIS token is valid.
          * @param {GewiswebAuthenticationRequest} gewiswebAuthenticationRequest The mock login.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -12588,7 +12589,7 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS token if the GEWIS token is valid.
+         * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the gewisweb JWT token with the public keys of GEWIS Web, and returns a SudoSOS token if the GEWIS token is valid.
          * @param {AuthenticateApiGewisWebAuthenticationRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -13143,7 +13144,7 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
-     * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS token if the GEWIS token is valid.
+     * @summary GEWIS login verification based on gewisweb JWT tokens. This method verifies the gewisweb JWT token with the public keys of GEWIS Web, and returns a SudoSOS token if the GEWIS token is valid.
      * @param {AuthenticateApiGewisWebAuthenticationRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

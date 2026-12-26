@@ -58,6 +58,12 @@ describe('logging', () => {
       expect((fields.error as { stack: string }).stack).to.be.a('string');
     });
 
+    it('should serialise the cause of an error', () => {
+      const cause = new Error('connection refused');
+      const { fields } = flattenLogData(['invoice.delete', new Error('database is on fire', { cause })]);
+      expect((fields.error as { cause: object }).cause).to.include({ name: 'Error', message: 'connection refused' });
+    });
+
     it('should collect values that are not objects under args', () => {
       const { fields } = flattenLogData(['invoice.delete', 4, 'extra']);
       expect(fields).to.deep.equal({ args: [4, 'extra'] });

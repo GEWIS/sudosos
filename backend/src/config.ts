@@ -165,7 +165,8 @@ export default class Config {
 
   public readonly gewis: {
     gewiswebPublicToken: string | undefined;
-    gewiswebJwtSecret: string | undefined;
+    gewiswebAudience: string | undefined;
+    gewiswebJwksUrl: string;
     gewisdbApiKey: string | undefined;
     gewisdbApiUrl: string | undefined;
   };
@@ -305,10 +306,17 @@ export default class Config {
 
     this.gewis = {
       gewiswebPublicToken: getOptionalString('GEWISWEB_PUBLIC_TOKEN'),
-      gewiswebJwtSecret: getOptionalString('GEWISWEB_JWT_SECRET'),
+      gewiswebAudience: getOptionalString('GEWISWEB_AUDIENCE'),
+      gewiswebJwksUrl: getOptionalString('GEWISWEB_JWKS_URL') ?? 'https://gewis.nl/.well-known/jwks.json',
       gewisdbApiKey: getOptionalString('GEWISDB_API_KEY'),
       gewisdbApiUrl: getOptionalString('GEWISDB_API_URL'),
     };
+
+    if (this.gewis.gewiswebPublicToken != null && this.gewis.gewiswebAudience == null) {
+      const logger = log4js.getLogger('Config');
+      logger.level = this.app.logLevel;
+      logger.warn('config.gewisweb_audience_missing');
+    }
 
     this.pagination = {
       defaultTake: getInteger('PAGINATION_DEFAULT', 25),

@@ -55,6 +55,7 @@ import TransactionController from './controller/transaction-controller';
 import BalanceController from './controller/balance-controller';
 import RbacController from './controller/rbac-controller';
 import GewisAuthenticationController from './gewis/controller/gewis-authentication-controller';
+import GewiswebTokenVerifier from './gewis/gewisweb-token-verifier';
 import AuthenticationQRController from './controller/authentication-qr-controller';
 import TillPairingController from './controller/till-pairing-controller';
 import TillPairingSecureController from './controller/till-pairing-secure-controller';
@@ -206,7 +207,10 @@ function setupAuthentication(application: Application, options: BaseControllerOp
   // Registered before the token middleware, so these routes stay public.
   application.app.use('/v1/authentication', new AuthenticationController(options, tokenHandler).getRouter());
   application.app.use('/v1/authentication', new GewisAuthenticationController(
-    options, tokenHandler, Config.get().gewis.gewiswebJwtSecret,
+    options, tokenHandler, new GewiswebTokenVerifier({
+      jwksUrl: Config.get().gewis.gewiswebJwksUrl,
+      audience: Config.get().gewis.gewiswebAudience,
+    }),
   ).getRouter());
   application.app.use('/v1/authentication/till-pairing/sessions', new TillPairingController(
     options, tokenHandler,
