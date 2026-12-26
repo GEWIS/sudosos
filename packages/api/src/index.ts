@@ -239,6 +239,7 @@ export {
   exportUserDataOptions,
   isNoCardLinked,
   pickEmailPreferences,
+  useChangeEmail,
   useChangePassword,
   useChangePin,
   useEmailPreferences,

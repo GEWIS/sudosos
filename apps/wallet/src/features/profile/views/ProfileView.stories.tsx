@@ -21,6 +21,7 @@ import {
   type ProfileSections,
 } from '../hooks/profile-sections.pure';
 import { receiptsSetting } from '../hooks/receipts.pure';
+import type { EmailChange } from '../hooks/useEmailChange';
 import type { TillNotice } from '../hooks/useTillActions';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
@@ -42,10 +43,11 @@ const consentGrant: PermissionEntry = {
   attributes: ['extensiveDataProcessing'],
 };
 const passwordGrant: PermissionEntry = { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['password'] };
+const emailGrant: PermissionEntry = { action: 'update', relation: 'own', resource: 'User', attributes: ['email'] };
 
 function permissionsFor(type: string): PermissionEntry[] {
   if (type === 'MEMBER') return [...buyer, consentGrant];
-  if (type === 'LOCAL_USER') return [...buyer, consentGrant, passwordGrant];
+  if (type === 'LOCAL_USER') return [...buyer, consentGrant, passwordGrant, emailGrant];
   return buyer;
 }
 const now = new Date('2026-12-17T12:00:00Z');
@@ -142,6 +144,12 @@ function tillFor(sections: ProfileSections, state: 'loading' | 'ready', notice: 
   ) : null;
 }
 
+function emailChangeFor(sections: ProfileSections, changedTo: string | null = null): EmailChange | null {
+  return sections.showEmailChange
+    ? { changedTo, dialog: { open: false, onOpenChange: fn(), pending: false, problem: null, onSubmit: fn() } }
+    : null;
+}
+
 function loaded(user: UserResponse): ProfilePageProps {
   const sections = profileSections(user, permissionsFor(user.type));
   return {
@@ -149,6 +157,7 @@ function loaded(user: UserResponse): ProfilePageProps {
     user,
     sections,
     notice: inactiveNotice(user, now),
+    emailChange: emailChangeFor(sections),
     onRetry,
     till: tillFor(sections, 'ready'),
     settings: settingsFor(sections, 'ready'),
@@ -161,6 +170,7 @@ function loading(user: UserResponse): ProfilePageProps {
     state: 'loading',
     sections,
     notice: null,
+    emailChange: emailChangeFor(sections),
     onRetry,
     till: tillFor(sections, 'loading'),
     settings: settingsFor(sections, 'loading'),
@@ -233,6 +243,7 @@ export const LoadedMember: Story = {
       'Email receipts Only for my own purchases',
     );
     await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Change email' })).toBeNull();
     await expect(canvasElement.innerHTML).not.toContain(String(MEMBER_ID));
     const detailsBox = card(canvasElement, 'Your details').getBoundingClientRect();
     const tillBox = card(canvasElement, 'Paying at the till').getBoundingClientRect();
@@ -279,6 +290,9 @@ export const LoadedLocal: Story = {
     const canvas = within(canvasElement);
     await expectBeforeAnyClick(canvasElement, 'Lars Lokaal', 'lars@example.test');
     await expect(canvas.getByText('Valid until January 26, 2027')).toBeVisible();
+    const change = canvas.getByRole('button', { name: 'Change email' });
+    await expect(change).toBeEnabled();
+    await expect(change.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     const till = within(card(canvasElement, 'Paying at the till'));
     await expect(till.getByRole('term')).toHaveTextContent('Number');
     await expect(till.getByRole('definition')).toHaveTextContent('E42');
@@ -368,6 +382,24 @@ export const PinChanged: Story = {
     await expect(await within(card(canvasElement, 'Paying at the till')).findByRole('status')).toHaveTextContent(
       'Your PIN has changed. Use it at the till from now on.',
     );
+  },
+};
+
+export const EmailChanged: Story = {
+  name: 'Loaded, right after the email changed (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  args: {
+    ...loaded({ ...local, email: 'a.very.long.address.of.a.local.account.holder@example.test' }),
+    emailChange: emailChangeFor(
+      profileSections(local, permissionsFor('LOCAL_USER')),
+      'a.very.long.address.of.a.local.account.holder@example.test',
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(card(canvasElement, 'Your details')).findByRole('status')).toHaveTextContent(
+      'Your email has changed. Sign in with a.very.long.address.of.a.local.account.holder@example.test from now on.',
+    );
+    await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
 

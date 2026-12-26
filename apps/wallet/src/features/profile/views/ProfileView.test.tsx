@@ -923,6 +923,88 @@ it('S5: keeps all passwords typed when the save fails, and a second try succeeds
   expect(requests('PUT', '/users/42/authenticators/local')).toHaveLength(2);
 });
 
+const changeEmailButton = () => buttonIn(host, 'Change email');
+
+async function submitEmail(email: string) {
+  typeInto(dialogInputs()[0], email);
+  await act(async () => dialog()?.querySelector('form')?.requestSubmit());
+}
+
+function openEmailDialog() {
+  act(() => changeEmailButton()?.click());
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Change email');
+}
+
+it('S12: offers the email change only to a local account that may change its email', () => {
+  loaded(local, localGrants);
+  render();
+  expect(changeEmailButton()?.disabled).toBe(false);
+  for (const [user, permissions] of [
+    [member, localGrants],
+    [{ ...local, type: 'LOCAL_ADMIN' }, localGrants],
+    [local, buyer],
+  ] as const) {
+    loaded(user, permissions);
+    render();
+    expect(text()).toContain(user.email);
+    expect(changeEmailButton()).toBeUndefined();
+  }
+});
+
+it('S12: keeps Change email in place but disabled while the profile loads', () => {
+  signIn(local, localGrants);
+  hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
+  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
+  render();
+  expect(changeEmailButton()?.disabled).toBe(true);
+  expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
+});
+
+it('S12: refuses a malformed address without sending anything, keeping what was typed', async () => {
+  loaded(local, localGrants);
+  render();
+  openEmailDialog();
+  await submitEmail('lars@example');
+  const [input] = dialogInputs();
+  expect(describedBy(input!)).toEqual([
+    'You sign in with this address and we send your receipts and reminders to it.',
+    'Enter a valid email address.',
+  ]);
+  expect(input?.value).toBe('lars@example');
+  expect(requests('PATCH', '/users/42')).toHaveLength(0);
+});
+
+it('S12: changes the email, closes the dialog, names the new address and returns focus to Change email', async () => {
+  loaded(local, localGrants);
+  render();
+  openEmailDialog();
+  await submitEmail('new@example.test');
+  const [request] = requests('PATCH', '/users/42');
+  expect(await request?.json()).toEqual({ email: 'new@example.test' });
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(changeEmailButton()?.parentElement?.parentElement?.querySelector('[role=status]')?.textContent).toBe(
+    'Your email has changed. Sign in with new@example.test from now on.',
+  );
+  await vi.waitFor(() => expect(document.activeElement).toBe(changeEmailButton()));
+});
+
+it.each([
+  [409, { code: 'EMAIL_ALREADY_IN_USE', message: 'x' }, 'This email address is already in use by another account.'],
+  [400, { code: 'INVALID_FIELD', message: 'x' }, 'Enter a valid email address.'],
+  [500, { message: 'Internal server error' }, 'That did not save. Check your connection and try again.'],
+])('S12: explains a %i, keeps the address typed, and a second try succeeds', async (status, body, message) => {
+  loaded(local, localGrants);
+  api.mockImplementationOnce(async () => respond(status, body));
+  render();
+  openEmailDialog();
+  await submitEmail('new@example.test');
+  await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe(message));
+  expect(dialogInputs()[0]?.value).toBe('new@example.test');
+  await act(async () => dialog()?.querySelector('form')?.requestSubmit());
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(requests('PATCH', '/users/42')).toHaveLength(2);
+});
+
 it('S6: A GEWIS member sees no sign-in section', () => {
   loaded(member, localGrants);
   render();

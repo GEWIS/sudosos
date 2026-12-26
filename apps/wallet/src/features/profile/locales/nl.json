@@ -28,6 +28,16 @@
     "sourceMember": "Je naam, e-mailadres en leeftijdscontrole komen uit de ledenadministratie van GEWIS. Wil je ze wijzigen? Neem contact op met de secretaris van GEWIS via <mail>{{email}}</mail>. Wijzigingen zie je hier na je volgende GEWIS-login, of binnen een dag.",
     "sourceOther": "Alleen de beheerders van SudoSOS kunnen deze gegevens wijzigen. Mail naar <mail>{{email}}</mail>."
   },
+  "email": {
+    "changeEmail": "E-mailadres wijzigen",
+    "newEmail": "Nieuw e-mailadres",
+    "help": "Je logt in met dit adres en we sturen je bonnen en herinneringen ernaartoe.",
+    "invalid": "Vul een geldig e-mailadres in.",
+    "tooLong": "Gebruik maximaal 64 tekens.",
+    "taken": "Dit e-mailadres is al in gebruik bij een ander account.",
+    "cancel": "Annuleren",
+    "changed": "Je e-mailadres is gewijzigd. Log voortaan in met {{email}}."
+  },
   "till": {
     "title": "Betalen aan de kassa",
     "memberNumber": "Lidnummer",

@@ -28,6 +28,16 @@
     "sourceMember": "Your name, email and age check come from the GEWIS member administration. To change them, contact the GEWIS secretary at <mail>{{email}}</mail>. Changes show here after your next GEWIS sign-in, or within a day.",
     "sourceOther": "Only the SudoSOS administration can change these details. Email <mail>{{email}}</mail>."
   },
+  "email": {
+    "changeEmail": "Change email",
+    "newEmail": "New email",
+    "help": "You sign in with this address and we send your receipts and reminders to it.",
+    "invalid": "Enter a valid email address.",
+    "tooLong": "Use at most 64 characters.",
+    "taken": "This email address is already in use by another account.",
+    "cancel": "Cancel",
+    "changed": "Your email has changed. Sign in with {{email}} from now on."
+  },
   "till": {
     "title": "Paying at the till",
     "memberNumber": "Member number",
