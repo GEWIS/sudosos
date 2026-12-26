@@ -38,6 +38,7 @@ it('lets an inactive account pay off a debt and nothing else', () => {
 
 it('treats a refusal for an inactive account as definite, and any other conflict as unknown', () => {
   expect(depositError(new ApiError(409, '', { code: 'USER_INACTIVE' }))).toBe('inactive');
+  expect(depositError(new ApiError(409, '', { code: 'PAYOUT_REQUEST_OPEN' }))).toBe('payoutOpen');
   expect(depositError(new ApiError(409, '', { code: 'IDEMPOTENCY_KEY_REUSED' }))).toBe('unknown');
   expect(depositError(new ApiError(409, ''))).toBe('unknown');
   expect(depositError(new ApiError(500, '', { code: 'USER_INACTIVE' }))).toBe('unknown');

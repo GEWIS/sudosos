@@ -310,7 +310,8 @@ export function Checkout({ id, balance, refresh, verification }: Pick<AmountProp
         returnUrl: url.href,
       });
     } catch (error) {
-      if (depositError(error) === 'inactive') void account.refetch();
+      const refusal = depositError(error);
+      if (refusal === 'inactive' || refusal === 'payoutOpen') void account.refetch();
       throw error;
     } finally {
       deposit.reset();

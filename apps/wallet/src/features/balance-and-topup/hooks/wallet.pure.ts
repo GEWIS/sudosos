@@ -70,6 +70,7 @@ export function depositError(error: unknown) {
     if (status === 400 && code === 'AMOUNT_TOO_LOW') return 'low';
     if (status === 400 && code === 'AMOUNT_TOO_HIGH') return 'high';
     if (status === 409 && code === 'USER_INACTIVE') return 'inactive';
+    if (status === 409 && code === 'PAYOUT_REQUEST_OPEN') return 'payoutOpen';
     if (status === 400) return 'invalid';
     if (status === 403) return 'denied';
     if (status === 503) return 'unavailable';
