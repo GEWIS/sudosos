@@ -70,12 +70,15 @@ const memberSecurity: SecurityPanelProps = {
   pin: { ...control(), onSubmit: fn() },
   unlink: { ...control(), onConfirm: fn() },
   password: null,
+  email: null,
   notice: null,
   passwordChanged: false,
+  emailChangedTo: null,
 };
 const localSecurity: SecurityPanelProps = {
   ...memberSecurity,
   password: { ...control(), onSubmit: fn() },
+  email: { ...control(), problem: null, onSubmit: fn() },
 };
 
 const memberSettings: SettingsCardProps = {
@@ -167,7 +170,7 @@ export const LocalCollapsed: Story = {
   globals: { viewport: { value: 'desktop' } },
   args: localSettings,
   play: async ({ canvasElement }) => {
-    await expect(row(canvasElement, 'Security')).toHaveAccessibleName('Security PIN, password and NFC card');
+    await expect(row(canvasElement, 'Security')).toHaveAccessibleName('Security PIN, password, email and NFC card');
     await expect(row(canvasElement, 'Security')).toHaveAttribute('aria-expanded', 'false');
     await expect(row(canvasElement, 'App version')).toHaveAccessibleName('App version Beta enabled');
   },
@@ -199,6 +202,7 @@ export const SecuritySheetOnPhone: Story = {
     const sheet = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Security' });
     await expect(within(sheet).getByRole('button', { name: 'Change PIN' })).toBeVisible();
     await expect(within(sheet).getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(within(sheet).getByRole('button', { name: 'Change email' })).toBeVisible();
     await expect(within(sheet).getByRole('button', { name: 'Unlink card' })).toBeVisible();
   },
 };
@@ -210,6 +214,7 @@ export const SecurityPanelActions: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('button', { name: 'Change PIN' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Change email' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Unlink card' })).toBeVisible();
   },
 };
@@ -509,7 +514,7 @@ export const DutchOnPhone: Story = {
       );
       await expect(row(canvasElement, 'Gegevensgebruik')).toHaveAccessibleName('Gegevensgebruik Wrapped en statistieken aan');
       await expect(row(canvasElement, 'Beveiliging')).toHaveAccessibleName(
-        'Beveiliging Pincode, wachtwoord en NFC-pas',
+        'Beveiliging Pincode, wachtwoord, e-mailadres en NFC-pas',
       );
       await expect(row(canvasElement, 'Kleurthema')).toBeVisible();
       await expect(row(canvasElement, 'App-versie')).toHaveAccessibleName('App-versie Bèta ingeschakeld');

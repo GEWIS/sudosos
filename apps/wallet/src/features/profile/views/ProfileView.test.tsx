@@ -521,7 +521,7 @@ it('never shows a local account’s number while it loads, and keeps the Securit
   render();
   expect(text()).not.toContain('E42');
   expect(tillNumber().label).toBe('Number');
-  expect(rowValue('Security')).toBe('PIN, password and NFC card');
+  expect(rowValue('Security')).toBe('PIN, password, email and NFC card');
   expect(rowButton('Password')).toBeUndefined();
   expect(rowButton('Data use')?.disabled).toBe(true);
   expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
@@ -951,7 +951,7 @@ function openPasswordDialog() {
 it('S5: gives a local account with the grant a Security row with a password action that opens a form with three fields and the rule line', () => {
   loaded(local, localGrants);
   render();
-  expect(rowValue('Security')).toBe('PIN, password and NFC card');
+  expect(rowValue('Security')).toBe('PIN, password, email and NFC card');
   openPasswordDialog();
   const [current, first, second] = dialogInputs();
   expect(dialogInputs()).toHaveLength(3);
@@ -1020,6 +1020,89 @@ it('S5: keeps all passwords typed when the save fails, and a second try succeeds
   await act(async () => dialog()?.querySelector('form')?.requestSubmit());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(requests('PUT', '/users/42/authenticators/local')).toHaveLength(2);
+});
+
+async function submitEmail(email: string, currentPassword = 'Old!Pass1') {
+  const [current, address] = dialogInputs();
+  typeInto(current, currentPassword);
+  typeInto(address, email);
+  await act(async () => dialog()?.querySelector('form')?.requestSubmit());
+}
+
+function openEmailDialog() {
+  openSecurity();
+  act(() => actionButton('Change email')?.click());
+  expect(dialog()?.querySelector('h2')?.textContent).toBe('Change email');
+}
+
+it('S12: offers the email change in Security only to a local account that may change its email', () => {
+  loaded(local, localGrants);
+  render();
+  expect(rowValue('Security')).toBe('PIN, password, email and NFC card');
+  openSecurity();
+  expect(actionButton('Change email')?.disabled).toBe(false);
+  for (const [user, permissions] of [
+    [member, localGrants],
+    [{ ...local, type: 'LOCAL_ADMIN' }, localGrants],
+    [local, buyer],
+  ] as const) {
+    loaded(user, permissions);
+    render();
+    expect(actionButton('Change email')).toBeUndefined();
+    openSecurity();
+    expect(actionButton('Change email')).toBeUndefined();
+  }
+});
+
+it('S12: keeps only one loading status in Security while the profile loads', () => {
+  signIn(local, localGrants);
+  hooks.profile.mockReturnValue({ data: undefined, isError: false, isFetching: true, isPending: true });
+  hooks.tos.mockReturnValue({ data: undefined, isPending: true, isError: false });
+  render();
+  openEmailDialog();
+  expect(host.querySelectorAll('[role=status]')).toHaveLength(1);
+});
+
+it('S12: refuses a malformed address without sending anything, keeping what was typed', async () => {
+  loaded(local, localGrants);
+  render();
+  openEmailDialog();
+  await submitEmail('lars@example');
+  const [current, address] = dialogInputs();
+  expect(current?.value).toBe('Old!Pass1');
+  expect(describedBy(address!)).toEqual(['Enter a valid email address.']);
+  expect(address?.value).toBe('lars@example');
+  expect(requests('PATCH', '/users/42')).toHaveLength(0);
+});
+
+it('S12: changes the email, closes the dialog, names the new address and returns focus to Change email', async () => {
+  loaded(local, localGrants);
+  render();
+  openEmailDialog();
+  await submitEmail('new@example.test');
+  const [request] = requests('PATCH', '/users/42');
+  expect(await request?.json()).toEqual({ currentPassword: 'Old!Pass1', email: 'new@example.test' });
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(securityStatus()?.textContent).toBe('Your email has changed. Sign in with new@example.test from now on.');
+  await vi.waitFor(() => expect(document.activeElement).toBe(actionButton('Change email')));
+});
+
+it.each([
+  [403, { code: 'INVALID_CURRENT_PASSWORD', message: 'x' }, 'Your current password is incorrect.'],
+  [409, { code: 'EMAIL_ALREADY_IN_USE', message: 'x' }, 'This email address is already in use by another account.'],
+  [400, { code: 'INVALID_FIELD', message: 'x' }, 'Enter a valid email address.'],
+  [500, { message: 'Internal server error' }, 'That did not save. Check your connection and try again.'],
+])('S12: explains a %i, keeps the fields typed, and a second try succeeds', async (status, body, message) => {
+  loaded(local, localGrants);
+  api.mockImplementationOnce(async () => respond(status, body));
+  render();
+  openEmailDialog();
+  await submitEmail('new@example.test');
+  await vi.waitFor(() => expect(dialog()?.querySelector('[role=alert]')?.textContent).toBe(message));
+  expect(dialogInputs().map((input) => input.value)).toEqual(['Old!Pass1', 'new@example.test']);
+  await act(async () => dialog()?.querySelector('form')?.requestSubmit());
+  await vi.waitFor(() => expect(dialog()).toBeNull());
+  expect(requests('PATCH', '/users/42')).toHaveLength(2);
 });
 
 it('S6: A GEWIS member sees no sign-in section', () => {
@@ -1218,7 +1301,7 @@ it('shows the security row and the consent switch in Dutch', async () => {
   loaded({ ...local, extensiveDataProcessing: true }, [...localGrants, consentGrant]);
   await i18n.changeLanguage('nl');
   render();
-  expect(rowValue('Beveiliging')).toBe('Pincode, wachtwoord en NFC-pas');
+  expect(rowValue('Beveiliging')).toBe('Pincode, wachtwoord, e-mailadres en NFC-pas');
   expect(rowValue('Gegevensgebruik')).toBe('Wrapped en statistieken aan');
   openRow('Gegevensgebruik');
   expect(text()).toContain('SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken');

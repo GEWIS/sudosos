@@ -58,6 +58,15 @@ describe('profileSections', () => {
     expect(profileSections({ id: 42, type: 'LOCAL_ADMIN' }, superAdmin).showPassword).toBe(true);
   });
 
+  it('offers a local account the email change only with the grant to change the email', () => {
+    expect(profileSections({ id: 42, type: 'LOCAL_USER' }, localUser).showEmailChange).toBe(true);
+    expect(profileSections({ id: 42, type: 'LOCAL_USER' }, consenter).showEmailChange).toBe(false);
+  });
+
+  it.each(['MEMBER', 'LOCAL_ADMIN', 'INVOICE', 'ORGAN'])('keeps the email of a %s account read-only, even with every grant', (type) => {
+    expect(profileSections({ id: 42, type }, superAdmin).showEmailChange).toBe(false);
+  });
+
   it.each(['MEMBER', 'INVOICE', 'ORGAN'])('gives a %s account no Password row, even with every grant', (type) => {
     expect(profileSections({ id: 42, type }, buyer).showPassword).toBe(false);
     expect(profileSections({ id: 42, type }, superAdmin).showPassword).toBe(false);

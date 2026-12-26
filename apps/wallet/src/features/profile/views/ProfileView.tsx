@@ -16,6 +16,7 @@ import {
 } from '../hooks/profile-sections.pure';
 import { useConsentSwitch } from '../hooks/useConsentSwitch';
 import { useDataExport } from '../hooks/useDataExport';
+import { useEmailChange } from '../hooks/useEmailChange';
 import { useEmailSwitches } from '../hooks/useEmailSwitches';
 import { usePasswordChange } from '../hooks/usePasswordChange';
 import { useThemeSetting } from '../hooks/useThemeSetting';
@@ -38,13 +39,17 @@ function Profile({ id }: { id: number }) {
   const profile = useProfile(id);
   const tos = useTosStatus(id);
   const till = useTillActions(id);
+  const emailChange = useEmailChange(id);
   const passwordChange = usePasswordChange(id);
   const pinFor = (source: 'till' | 'security') => {
     const control = till.pinFor(source);
     return {
       ...control,
       onOpenChange: (open: boolean) => {
-        if (open) passwordChange.clearChanged();
+        if (open) {
+          passwordChange.clearChanged();
+          emailChange.clearChanged();
+        }
         control.onOpenChange(open);
       },
     };
@@ -54,7 +59,10 @@ function Profile({ id }: { id: number }) {
     return {
       ...control,
       onOpenChange: (open: boolean) => {
-        if (open) passwordChange.clearChanged();
+        if (open) {
+          passwordChange.clearChanged();
+          emailChange.clearChanged();
+        }
         control.onOpenChange(open);
       },
     };
@@ -62,8 +70,21 @@ function Profile({ id }: { id: number }) {
   const password = {
     ...passwordChange.password,
     onOpenChange: (open: boolean) => {
-      if (open) till.clearNotice();
+      if (open) {
+        till.clearNotice();
+        emailChange.clearChanged();
+      }
       passwordChange.password.onOpenChange(open);
+    },
+  };
+  const email = {
+    ...emailChange.email,
+    onOpenChange: (open: boolean) => {
+      if (open) {
+        till.clearNotice();
+        passwordChange.clearChanged();
+      }
+      emailChange.email.onOpenChange(open);
     },
   };
   const theme = useThemeSetting(id);
@@ -77,7 +98,7 @@ function Profile({ id }: { id: number }) {
   const emails = useEmailSwitches(id, sections.showReceipts);
   const acceptance = acceptedTerms(tos.data);
   const known = state !== 'failed';
-  const showSecurity = known && (sections.showTill || sections.showUnlink || sections.showPassword);
+  const showSecurity = known && (sections.showTill || sections.showUnlink || sections.showPassword || sections.showEmailChange);
   const terms: TermsState | null =
     !known || !sections.showTosRow
       ? null
@@ -137,8 +158,10 @@ function Profile({ id }: { id: number }) {
               pin: sections.showTill ? pinFor('security') : null,
               unlink: sections.showUnlink ? unlinkFor('security') : null,
               password: sections.showPassword ? password : null,
+              email: sections.showEmailChange ? email : null,
               notice: till.notice,
               passwordChanged: passwordChange.changed,
+              emailChangedTo: emailChange.changedTo,
             }
           : null,
         theme,

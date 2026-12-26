@@ -130,6 +130,20 @@ export const setConsentOptions = (
   },
 });
 
+export const changeEmailOptions = (
+  client: QueryClient,
+  session: Pick<SessionContextValue, 'updateSessionClaims'>,
+  id: number,
+) => ({
+  ...updateUserMutation(),
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: async () => {
+    await client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) });
+    await refreshSessionClaims(session);
+  },
+});
+
 export const exportUserDataOptions = (id: number) => ({
   mutationFn: () => unwrap(getUserDataExport({ path: { id } })),
   retry: false,
@@ -154,6 +168,11 @@ export function useSetEmailPreference(id: number) {
 
 export function useChangePassword(id: number) {
   return useMutation(changePasswordOptions(useQueryClient(), id));
+}
+
+export function useChangeEmail(id: number) {
+  const { updateSessionClaims } = useSession();
+  return useMutation(changeEmailOptions(useQueryClient(), { updateSessionClaims }, id));
 }
 
 export function useSetConsent(id: number) {

@@ -78,6 +78,7 @@ export function SettingsCard({ receipts, dataUse, security, theme, version }: Se
     ? [
         security.pin ? t('security.parts.pin') : null,
         security.password ? t('security.parts.password') : null,
+        security.email ? t('security.parts.email') : null,
         security.unlink ? t('security.parts.card') : null,
       ].filter((part): part is string => part !== null)
     : [];

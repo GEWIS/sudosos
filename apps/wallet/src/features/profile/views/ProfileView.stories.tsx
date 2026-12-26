@@ -41,10 +41,11 @@ const consentGrant: PermissionEntry = {
   attributes: ['extensiveDataProcessing'],
 };
 const passwordGrant: PermissionEntry = { action: 'update', relation: 'own', resource: 'Authenticator', attributes: ['password'] };
+const emailGrant: PermissionEntry = { action: 'update', relation: 'own', resource: 'User', attributes: ['email'] };
 
 function permissionsFor(type: string): PermissionEntry[] {
   if (type === 'MEMBER') return [...buyer, consentGrant];
-  if (type === 'LOCAL_USER') return [...buyer, consentGrant, passwordGrant];
+  if (type === 'LOCAL_USER') return [...buyer, consentGrant, passwordGrant, emailGrant];
   return buyer;
 }
 const now = new Date('2026-12-17T12:00:00Z');
@@ -86,7 +87,7 @@ const ownReceipts = receiptsSetting([
 
 function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): SettingsCardProps {
   const control = () => ({ open: false, onOpenChange: fn(), pending: false, failed: false });
-  const hasSecurity = sections.showTill || sections.showUnlink || sections.showPassword;
+  const hasSecurity = sections.showTill || sections.showUnlink || sections.showPassword || sections.showEmailChange;
   return {
     receipts: sections.showReceipts
       ? state === 'ready'
@@ -114,8 +115,10 @@ function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): Set
           pin: sections.showTill ? { ...control(), onSubmit: fn() } : null,
           unlink: sections.showUnlink ? { ...control(), onConfirm: fn() } : null,
           password: sections.showPassword ? { ...control(), onSubmit: fn() } : null,
+          email: sections.showEmailChange ? { ...control(), problem: null, onSubmit: fn() } : null,
           notice: null,
           passwordChanged: false,
+          emailChangedTo: null,
         }
       : null,
     theme:
@@ -242,6 +245,7 @@ export const LoadedMember: Story = {
     );
     await expect(canvas.getByRole('button', { name: /^Security/ })).toHaveAccessibleName('Security PIN and NFC card');
     await expect(canvas.queryByRole('button', { name: /^Password/ })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Change email' })).toBeNull();
     await expect(canvasElement.innerHTML).not.toContain(String(MEMBER_ID));
     const detailsBox = card(canvasElement, 'Your details').getBoundingClientRect();
     const tillBox = card(canvasElement, 'Paying at the till').getBoundingClientRect();
@@ -320,12 +324,13 @@ export const LoadedLocal: Story = {
     await expect(till.getByRole('term')).toHaveTextContent('Number');
     await expect(till.getByRole('definition')).toHaveTextContent('E42');
     await expect(canvas.getByRole('button', { name: /^Security/ })).toHaveAccessibleName(
-      'Security PIN, password and NFC card',
+      'Security PIN, password, email and NFC card',
     );
     const settings = within(card(canvasElement, 'My settings'));
     await userEvent.click(settings.getByRole('button', { name: /^Security/ }));
     await waitFor(() => expect(settings.getByRole('button', { name: 'Change PIN' })).toBeVisible());
     await expect(settings.getByRole('button', { name: 'Change password' })).toBeVisible();
+    await expect(settings.getByRole('button', { name: 'Change email' })).toBeVisible();
     await expect(settings.getByRole('button', { name: 'Unlink card' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'View account details' }));
     await waitFor(() => expect(canvas.getByText('Not allowed')).toBeVisible());
@@ -430,6 +435,33 @@ export const PinChanged: Story = {
     await expect(await within(card(canvasElement, 'My settings')).findByRole('status')).toHaveTextContent(
       'Your PIN has changed. Use it at the till from now on.',
     );
+  },
+};
+
+export const EmailChanged: Story = {
+  name: 'Loaded, right after the email changed (390 px phone)',
+  globals: { viewport: { value: 'phone' } },
+  args: (() => {
+    const base = loaded({ ...local, email: 'a.very.long.address.of.a.local.account.holder@example.test' });
+    return {
+      ...base,
+      settings: {
+        ...base.settings,
+        security: {
+          ...base.settings.security!,
+          emailChangedTo: 'a.very.long.address.of.a.local.account.holder@example.test',
+        },
+      },
+    };
+  })(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: /^Security/ }));
+    const sheet = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Security' });
+    await expect(within(sheet).getByRole('status')).toHaveTextContent(
+      'Your email has changed. Sign in with a.very.long.address.of.a.local.account.holder@example.test from now on.',
+    );
+    await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
 
