@@ -60,7 +60,7 @@ export function Topbar({
   return (
     <header
       className={cn(
-        'sticky top-0 z-40 w-full bg-navbar text-navbar-foreground shadow-xs',
+        'sticky top-0 z-40 w-full shrink-0 bg-navbar text-navbar-foreground shadow-xs',
         className,
       )}
       {...props}
@@ -102,7 +102,7 @@ export function AppFooter({
   return (
     <footer
       className={cn(
-        'w-full border-t border-border bg-card/60 text-xs text-muted-foreground',
+        'w-full shrink-0 border-t border-border bg-card/60 text-xs text-muted-foreground',
         className,
       )}
       {...props}
@@ -133,6 +133,63 @@ export function AppFooter({
         )}
       </div>
     </footer>
+  );
+}
+
+export const PAGE_MAIN_SCROLL_ID = 'page-main';
+export const PAGE_MAIN_SCROLL_SELECTOR = `[data-scroll-restoration-id="${PAGE_MAIN_SCROLL_ID}"]`;
+
+export interface PageShellProps extends ComponentProps<'div'> {
+  header?: ReactNode;
+  banner?: ReactNode;
+  sidebar?: ReactNode;
+  footer?: ReactNode;
+  mainClassName?: string;
+  contentClassName?: string;
+  pageMain?: boolean;
+}
+
+export function PageShell({
+  header,
+  banner,
+  sidebar,
+  footer,
+  mainClassName,
+  contentClassName,
+  pageMain = false,
+  className,
+  children,
+  ...props
+}: PageShellProps) {
+  const main = (
+    <main
+      className={cn(
+        'flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-y-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+        mainClassName,
+      )}
+      data-scroll-restoration-id={PAGE_MAIN_SCROLL_ID}
+      data-sudosos-page-main={pageMain ? '' : undefined}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- main scrolls, so the keyboard must be able to reach it
+      tabIndex={0}
+    >
+      <div className={cn('mx-auto flex w-full flex-1 flex-col', contentClassName)}>{children}</div>
+    </main>
+  );
+
+  return (
+    <div className={cn('flex h-dvh flex-col', className)} {...props}>
+      {header}
+      {banner}
+      {sidebar ? (
+        <div className="flex min-h-0 flex-1">
+          {sidebar}
+          {main}
+        </div>
+      ) : (
+        main
+      )}
+      {footer}
+    </div>
   );
 }
 

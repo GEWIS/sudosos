@@ -7,6 +7,7 @@ import {
   BrandLockup,
   MobileBottomNav,
   MobileBottomNavItem,
+  PageShell,
   Sidebar,
   SidebarGroup,
   SidebarItem,
@@ -103,6 +104,58 @@ export const WalletShell: Story = {
       'aria-current',
       'page',
     );
+  },
+};
+
+export const PageShellScrollsMainOnly: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <PageShell
+      contentClassName="max-w-2xl gap-4 p-6"
+      footer={
+        <AppFooter
+          links={[
+            <a key="contact" className="hover:text-foreground" href="#contact">
+              Contact
+            </a>,
+          ]}
+        />
+      }
+      header={
+        <Topbar
+          brand={<BrandLockup />}
+          utilities={
+            <Button size="sm" variant="secondary">
+              Sign out
+            </Button>
+          }
+        />
+      }
+      pageMain
+    >
+      <h1 className="text-2xl font-bold tracking-tight text-foreground">Long page</h1>
+      {Array.from({ length: 30 }, (_, index) => (
+        <p key={index} className="text-sm text-muted-foreground">
+          Paragraph {index + 1} of scrolling content inside PageShell.
+        </p>
+      ))}
+    </PageShell>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const header = canvas.getByRole('banner');
+    const main = canvas.getByRole('main');
+    const footer = canvas.getByRole('contentinfo');
+    const headerBefore = header.getBoundingClientRect().top;
+    const footerBefore = footer.getBoundingClientRect().top;
+
+    await expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight);
+    await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
+    main.scrollTop = 240;
+    await expect(main.scrollTop).toBeGreaterThan(0);
+    await expect(window.scrollY).toBe(0);
+    await expect(header.getBoundingClientRect().top).toBe(headerBefore);
+    await expect(footer.getBoundingClientRect().top).toBe(footerBefore);
   },
 };
 
