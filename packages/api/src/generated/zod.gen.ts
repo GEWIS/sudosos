@@ -670,6 +670,11 @@ export const zUserInactiveErrorResponse = z.object({
     message: z.string()
 });
 
+export const zPayoutRequestOpenErrorResponse = z.object({
+    code: z.enum(['PAYOUT_REQUEST_OPEN']),
+    message: z.string()
+});
+
 export const zIdempotencyKeyErrorResponse = z.object({
     code: z.enum(['IDEMPOTENCY_KEY_REUSED']),
     message: z.string()

@@ -123,10 +123,17 @@ export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
 
 /**
  * @typedef {object} UserInactiveErrorResponse
- * @property {string} code.required - enum:USER_INACTIVE - A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+ * @property {string} code.required - enum:USER_INACTIVE - A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time
  * @property {string} message.required - Human-readable error message
  */
 export type UserInactiveErrorResponse = ErrorResponse<'USER_INACTIVE'>;
+
+/**
+ * @typedef {object} PayoutRequestOpenErrorResponse
+ * @property {string} code.required - enum:PAYOUT_REQUEST_OPEN - A payout request of the account waits for a decision, so no payment to it can start
+ * @property {string} message.required - Human-readable error message
+ */
+export type PayoutRequestOpenErrorResponse = ErrorResponse<'PAYOUT_REQUEST_OPEN'>;
 
 /**
  * @typedef {object} IdempotencyKeyErrorResponse

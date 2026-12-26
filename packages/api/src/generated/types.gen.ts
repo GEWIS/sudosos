@@ -1632,9 +1632,20 @@ export type OpenDepositsErrorResponse = {
 
 export type UserInactiveErrorResponse = {
     /**
-     * A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+     * A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time
      */
     code: 'USER_INACTIVE';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
+export type PayoutRequestOpenErrorResponse = {
+    /**
+     * A payout request of the account waits for a decision, so no payment to it can start
+     */
+    code: 'PAYOUT_REQUEST_OPEN';
     /**
      * Human-readable error message
      */
@@ -10031,9 +10042,9 @@ export type DepositErrors = {
      */
     403: PolicyErrorResponse;
     /**
-     * The Idempotency-Key was already used with another amount (`IDEMPOTENCY_KEY_REUSED`), or the account is inactive and the amount is not its exact debt or another payment is open, or a payout request waits (`USER_INACTIVE`)
+     * The Idempotency-Key was already used with another amount (`IDEMPOTENCY_KEY_REUSED`), the account is inactive and the amount is not its exact debt or another payment is open (`USER_INACTIVE`), or a payout request waits (`PAYOUT_REQUEST_OPEN`)
      */
-    409: IdempotencyKeyErrorResponse | UserInactiveErrorResponse;
+    409: IdempotencyKeyErrorResponse | UserInactiveErrorResponse | PayoutRequestOpenErrorResponse;
     /**
      * Internal server error (`INTERNAL_SERVER_ERROR`)
      */

@@ -360,6 +360,11 @@ describe('Stripe deposit contract', () => {
       expect(res.body.code).to.equal('USER_INACTIVE');
       expect(specification.validateModel('UserInactiveErrorResponse', res.body, false, true).valid).to.be.true;
     };
+    const expectPayoutOpen = (res: { status: number, body: { code: string } }) => {
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_OPEN');
+      expect(specification.validateModel('PayoutRequestOpenErrorResponse', res.body, false, true).valid).to.be.true;
+    };
     /** Makes an open intent older than the time that an unpaid checkout blocks other payments. */
     const age = (stripeId: string) => connection.query(
       'UPDATE stripe_payment_intent SET createdAt = ? WHERE stripeId = ?',
@@ -532,9 +537,9 @@ describe('Stripe deposit contract', () => {
       expect((await post(1200, 'open')).status).to.equal(201);
       const payoutRequest = await new PayoutRequestSeeder().init(localUser);
 
-      expectInactive(await post(1200));
-      expectInactive(await post(1200, 'open'));
-      expectInactive(await post(2000));
+      expectPayoutOpen(await post(1200));
+      expectPayoutOpen(await post(1200, 'open'));
+      expectPayoutOpen(await post(2000));
 
       await PayoutRequestStatus.save({ payoutRequest, state: PayoutRequestState.DENIED } as PayoutRequestStatus);
       expect((await post(1200, 'open')).status).to.equal(201);

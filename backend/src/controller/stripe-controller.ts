@@ -38,9 +38,10 @@ import {
   sendError,
   StripeDepositLimitResponse,
   StripeErrorResponse,
+  PayoutRequestOpenErrorResponse,
   UserInactiveErrorResponse,
 } from './response/error-response';
-import { UserInactiveError } from '../errors';
+import { PayoutBlocksPaymentError, UserInactiveError } from '../errors';
 import { IDEMPOTENCY_KEY_PATTERN } from '../helpers/idempotency-key';
 
 export default class StripeController extends BaseController {
@@ -125,7 +126,7 @@ export default class StripeController extends BaseController {
    * @return {ValidationResponse|StripeDepositLimitResponse} 400 - Invalid amount/currency/precision/Idempotency-Key, or below the minimum / above the balance cap (`AMOUNT_TOO_LOW`, `AMOUNT_TOO_HIGH`)
    * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
-   * @return {IdempotencyKeyErrorResponse|UserInactiveErrorResponse} 409 - The Idempotency-Key was already used with another amount (`IDEMPOTENCY_KEY_REUSED`), or the account is inactive and the amount is not its exact debt or another payment is open, or a payout request waits (`USER_INACTIVE`)
+   * @return {IdempotencyKeyErrorResponse|UserInactiveErrorResponse|PayoutRequestOpenErrorResponse} 409 - The Idempotency-Key was already used with another amount (`IDEMPOTENCY_KEY_REUSED`), the account is inactive and the amount is not its exact debt or another payment is open (`USER_INACTIVE`), or a payout request waits (`PAYOUT_REQUEST_OPEN`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`)
    * @security JWT
@@ -174,6 +175,12 @@ export default class StripeController extends BaseController {
         clientSecret,
       } satisfies StripePaymentIntentResponse);
     } catch (error) {
+      if (error instanceof PayoutBlocksPaymentError) {
+        sendError<PayoutRequestOpenErrorResponse>(
+          res, 409, 'PAYOUT_REQUEST_OPEN', 'Cannot top up while a payout request of the account is open.',
+        );
+        return;
+      }
       if (error instanceof UserInactiveError) {
         sendError<UserInactiveErrorResponse>(res, 409, 'USER_INACTIVE', error.message);
         return;

@@ -33,11 +33,12 @@ import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import { PaymentRequestSeeder } from '../../seed';
+import { PaymentRequestSeeder, PayoutRequestSeeder } from '../../seed';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import { PublicPaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import { StripeFactory } from '../../../src/service/stripe-service';
+import { UserInactiveError } from '../../../src/errors';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
@@ -233,6 +234,22 @@ describe('PaymentRequestPublicController', (): void => {
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('USER_INACTIVE');
       expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+    });
+
+    it('should not reveal that a payout request of the beneficiary blocks the payment', async () => {
+      const beneficiary = await User.save({ firstName: 'Leaver', type: UserType.MEMBER, active: true } as User);
+      await new PayoutRequestSeeder().init(beneficiary);
+      const blocked = await Object.assign(new PaymentRequest(), {
+        for: beneficiary,
+        createdBy: ctx.adminUser,
+        amount: DineroTransformer.Instance.from(900),
+        expiresAt: new Date(Date.now() + 86400000),
+      }).save();
+
+      const res = await request(ctx.app).post(`/public/payment-requests/${blocked.id}/start`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({ code: 'USER_INACTIVE', message: new UserInactiveError().message });
     });
 
     // The service rejects non-PENDING requests before any Stripe call, so these
