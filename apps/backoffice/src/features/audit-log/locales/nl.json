@@ -370,6 +370,7 @@
       "allowGewisSyncDelete": "Synchronisatie mag accounts sluiten",
       "strictPosToken": "Strikte kassa-aanmelding",
       "wrappedEnabled": "Wrapped",
+      "serviceMessage": "Servicebericht",
       "closeAccount": "Account sluiten"
     },
     "options": {

@@ -370,6 +370,7 @@
       "allowGewisSyncDelete": "Sync may close accounts",
       "strictPosToken": "Strict till sign-in",
       "wrappedEnabled": "Wrapped",
+      "serviceMessage": "Service message",
       "closeAccount": "Close the account"
     },
     "options": {

@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   refetchWrapped: vi.fn(),
   saveMaintenance: vi.fn(),
   saveWrapped: vi.fn(),
+  serviceMessage: vi.fn(),
+  saveServiceMessage: vi.fn(),
   maintenancePending: false,
   wrappedPending: false,
 }));
@@ -30,6 +32,8 @@ vi.mock('@sudosos/api', async (original) => ({
   useSession: mocks.session,
   usePing: () => mocks.ping(),
   useWrappedEnabled: () => mocks.wrapped(),
+  useServiceMessage: () => mocks.serviceMessage(),
+  useSetServiceMessage: () => ({ mutateAsync: mocks.saveServiceMessage, isPending: false }),
   useSetMaintenanceMode: () => ({
     mutateAsync: mocks.saveMaintenance,
     isPending: mocks.maintenancePending,
@@ -92,21 +96,53 @@ function wrappedQuery(data: { enabled: boolean } | undefined, patch: Record<stri
   };
 }
 
+function serviceMessageQuery(message: string) {
+  return { data: { message }, isError: false, error: null, refetch: vi.fn() };
+}
+
+function messageCard(): HTMLElement {
+  return host.querySelector<HTMLElement>('[data-testid="service-message-card"]')!;
+}
+
+function messageField(): HTMLTextAreaElement {
+  return messageCard().querySelector('textarea')!;
+}
+
+async function typeMessage(value: string) {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  await act(async () => {
+    setValue?.call(messageField(), value);
+    messageField().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function saveMessage() {
+  await act(async () => {
+    buttonByText('Save message', messageCard())?.click();
+  });
+  await flushMicrotasks();
+}
+
 function setPermissions(
   options: {
     maintenance?: boolean;
     wrapped?: boolean;
     banner?: boolean;
+    serviceMessage?: boolean;
   } = {},
 ) {
   const maintenance = options.maintenance ?? true;
   const wrapped = options.wrapped ?? true;
   const banner = options.banner ?? false;
+  const serviceMessage = options.serviceMessage ?? false;
   mocks.can.mockImplementation((action: string, _relation: unknown, resource: string, attribute?: string) => {
     if (action === 'get' && resource === 'Banner' && attribute === '*') return banner;
     if (action === 'update' && resource === 'Maintenance' && attribute === '*') return maintenance;
     if (action === 'update' && resource === 'ServerSettings' && attribute === 'wrappedEnabled') {
       return wrapped;
+    }
+    if (action === 'update' && resource === 'ServerSettings' && attribute === 'serviceMessage') {
+      return serviceMessage;
     }
     return false;
   });
@@ -126,6 +162,8 @@ beforeEach(() => {
   });
   mocks.ping.mockReturnValue(pingQuery({ maintenanceMode: false }));
   mocks.wrapped.mockReturnValue(wrappedQuery({ enabled: false }));
+  mocks.serviceMessage.mockReturnValue(serviceMessageQuery(''));
+  mocks.saveServiceMessage.mockResolvedValue(undefined);
   mocks.saveMaintenance.mockResolvedValue(undefined);
   mocks.saveWrapped.mockResolvedValue(undefined);
   host = document.createElement('div');
@@ -279,6 +317,68 @@ describe('ServerSettingsView', () => {
     expect(switchById('maintenance-mode-switch', host).disabled).toBe(true);
     expect(host.textContent).toContain('Enabling maintenance requires maintenance override.');
     expect(switchById('wrapped-enabled-switch', host).disabled).toBe(false);
+  });
+});
+
+describe('service message', () => {
+  it('saves the trimmed message, announces it and then has nothing left to save', async () => {
+    setPermissions({ maintenance: false, wrapped: false, serviceMessage: true });
+    render(<ServerSettingsView />);
+    expect(buttonByText('Save message', messageCard())?.disabled).toBe(true);
+
+    await typeMessage('  Top-ups are down ');
+    mocks.saveServiceMessage.mockImplementation(async () => {
+      mocks.serviceMessage.mockReturnValue(serviceMessageQuery('Top-ups are down'));
+    });
+    await saveMessage();
+
+    expect(mocks.saveServiceMessage.mock.calls).toEqual([['Top-ups are down']]);
+    expect(host.textContent).toContain('Service message saved.');
+    expect(messageField().value).toBe('Top-ups are down');
+    expect(buttonByText('Save message', messageCard())?.disabled).toBe(true);
+  });
+
+  it('removes the message by saving an empty text', async () => {
+    setPermissions({ serviceMessage: true });
+    mocks.serviceMessage.mockReturnValue(serviceMessageQuery('Top-ups are down'));
+    render(<ServerSettingsView />);
+
+    await typeMessage('');
+    await saveMessage();
+
+    expect(mocks.saveServiceMessage.mock.calls).toEqual([['']]);
+    expect(host.textContent).toContain('Service message removed.');
+  });
+
+  it('keeps the draft through a refetch and a failed save', async () => {
+    setPermissions({ serviceMessage: true });
+    render(<ServerSettingsView />);
+    await typeMessage('My draft');
+
+    mocks.serviceMessage.mockReturnValue(serviceMessageQuery('Changed by someone else'));
+    render(<ServerSettingsView />);
+    expect(messageField().value).toBe('My draft');
+
+    mocks.saveServiceMessage.mockRejectedValueOnce(new Error('Request failed with status 500'));
+    await saveMessage();
+    expect(messageCard().textContent).toContain('Could not save the service message.');
+    expect(messageCard().textContent).toContain('Request failed with status 500');
+    expect(messageField().value).toBe('My draft');
+    expect(buttonByText('Save message', messageCard())?.disabled).toBe(false);
+  });
+
+  it('follows a change made elsewhere while there is no draft', () => {
+    setPermissions({ serviceMessage: true });
+    render(<ServerSettingsView />);
+    mocks.serviceMessage.mockReturnValue(serviceMessageQuery('Changed by someone else'));
+    render(<ServerSettingsView />);
+    expect(messageField().value).toBe('Changed by someone else');
+  });
+
+  it('is read-only without the serviceMessage permission', () => {
+    render(<ServerSettingsView />);
+    expect(messageField().disabled).toBe(true);
+    expect(messageCard().textContent).toContain('You do not have permission to change the service message.');
   });
 });
 

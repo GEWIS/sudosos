@@ -1,3 +1,13 @@
+import { z } from 'zod';
+
+export const SERVICE_MESSAGE_MAX_LENGTH = 500;
+
+export const serviceMessageFormSchema = z.object({
+  message: z.string().trim().max(SERVICE_MESSAGE_MAX_LENGTH),
+});
+
+export type ServiceMessageFormValues = z.infer<typeof serviceMessageFormSchema>;
+
 export type SettingsReadState = 'loading' | 'error' | 'loaded';
 export type MaintenanceHint = 'permission' | 'override';
 
