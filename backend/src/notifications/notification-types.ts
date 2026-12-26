@@ -43,6 +43,7 @@ export class EmailTemplate<P extends TemplateOptions> implements TemplateObject<
 }
 
 export enum NotificationTypes {
+  ChangedEmail = 'ChangedEmail',
   ChangedPin = 'ChangedPin',
   HelloWorld = 'HelloWorld',
   InactiveAdministrativeCostNotification = 'InactiveAdministrativeCostNotification',
