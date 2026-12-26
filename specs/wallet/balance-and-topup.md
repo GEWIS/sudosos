@@ -19,6 +19,7 @@
 - [ ] The user can read their own balance and recent activity without deposit access (`S7`, `S12a`, `S12b`, `S12c`).
 - [ ] The user can return through login and terms without exposing account data (`S8a`, `S8b`, `S9`).
 - [ ] The user can tell when maintenance or missing Stripe configuration prevents top-up (`S10a`, `S10b`, `S10c`, `S11`).
+- [ ] The user reads a message from the maintainers before topping up, and never notices when it cannot be loaded (`S14`, `S15`).
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -38,6 +39,7 @@
 - **Home:** Use one column on phones and tablets. From `lg` (1024 px), put the balance and top-up card on the left and recent activity in a wider right column, so browser visits use the screen. Keep one column when activity is hidden. Greet the member by first name in `PageHeader`, with a plain welcome if the name is missing. Keep the topbar free of duplicate greetings.
 The [mobile iDEAL sandbox recording](media/ideal-mobile-topup.gif) shows a €20 top-up from a €23 balance through bank authorization, verification and settlement.
 
+- **Service message:** Show the text that maintainers set in [server settings](../backoffice/operations/server-settings.md#service-message) as a warning card between the welcome and the balance, over the full width of the page. It is only on the home page and cannot be dismissed. Show nothing when there is no message, while it loads or when loading fails. It unfolds when it arrives and folds away when it is removed, on the next visit or when the tab gets focus.
 - **Balance card:** Center the signed balance. Use the same neutral size, weight and color for the sign, euro symbol and digits. Show positive net fines (`fine - fineWaived`, treating absent values as zero) as one line below the balance. They are already included.
 - **Loading:** While the first balance read is pending, keep the card, its heading, the labels and the top-up button as they are. Replace only the amount with a placeholder of the same height, and the amount field and projected balance with placeholders. The button shows its normal label but is disabled. Never show €0 or a dash for an unknown balance. Announce "Loading balance..." once. A refresh of a balance already on screen keeps the number and shows "Updating..." instead. The top-up area keeps its height through loading, success and failure, so nothing moves when the balance arrives.
 - **Amount:** Use one labeled euro input and one primary action, without presets or a separate custom mode. Default to the exact debt, otherwise EUR 20. Offer Clear debt when the edited amount differs. Preview the resulting balance for valid input. Explain errors beside the field. Never silently submit a stale debt amount. Use server-provided bounds when available, not hardcoded fixture values (section 6).
@@ -109,6 +111,13 @@ Each story starts with the user at €0 and one €20 top-up of their own alread
 | **S12d: Preview rows open their detail and link to all activity** | The user has €3.75 after a purchase and opens the home page. They open the purchase, close it, and follow "See all activity". | The detail opens over the home page without changing the address. Closing it puts focus back on the row. The link opens `/activity` with no detail open. | Reads only. |
 | **S12e: The home page keeps every card in place while the balance and activity load** | The user at €25 signs in and the balance and activity reads are held back. Then they are released. | While held: the "Your balance" and "Recent activity" titles, the "Top-up amount" label, a disabled "Top up" button, five placeholder rows and "See all activity". No €0, no dash. Once released: €25 and one entry, with the card, label, button and first row at the same positions. | Reads only. No writes. |
 | **S13: An inactive account without a debt cannot add money** | The user is inactive with €25 (`--inactive --balance 2500`) and opens the home page. Separately, the test tries to start a €20 top-up with their session. | €25 and a line that says that the account is inactive and cannot add money. No amount field and no "Top up" button. | No POST from the UI. The direct one gets `409 USER_INACTIVE` and creates no deposit. |
+
+### Service message
+
+| Scenario | Story | What the user sees | Backend proof |
+|---|---|---|---|
+| **S14: A service message shows between the welcome and the balance, and only on the home page** | Maintainers have set a message with a bold word and a link (`set-service-message`). The user at €25 opens the sign-in page, signs in, opens their activity and returns home. Then the message is removed and the user comes back to the tab. | No message on the sign-in and activity pages. On the home page it sits between the welcome and the balance, on a desktop and on a phone. The bold text and the link work. After it is removed, it disappears without a reload. | Reads only: `GET /public/service-message`. |
+| **S15: A service message that cannot be loaded does not get in the way** | The user at €25 signs in while loading the message fails. Later the message loads, but the code that renders Markdown does not. | First €25 and top-up, without a message or an error. Then the message as plain text, with its Markdown symbols, and €25. | Reads only. |
 
 ## 5. Maintainer sign-off (2026-12-14)
 
