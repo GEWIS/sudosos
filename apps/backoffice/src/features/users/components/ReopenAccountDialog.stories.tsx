@@ -69,7 +69,10 @@ export const Pending: Story = {
   args: { pending: true },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole('button', { name: 'Reopening...' })).toBeDisabled();
+    await expect(await body.findByRole('button', { name: 'Reopening...' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   },
 };
 

@@ -8,11 +8,7 @@ import {
   CardHeader,
   CardTitle,
   cn,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
   Skeleton,
   Tabs,
   TabsContent,
@@ -343,38 +339,18 @@ export function PointOfSaleDetailContent({
       ) : null}
 
       {canDelete && onDelete ? (
-        <Dialog
-          onOpenChange={(next) => (isDeleting ? undefined : setDeleteOpen(next))}
+        <ConfirmDialog
+          busy={isDeleting}
+          cancelLabel={t('points-of-sale.actions.cancel')}
+          closeLabel={t('app.close')}
+          confirmLabel={t('points-of-sale.delete.confirmAction')}
+          description={t('points-of-sale.delete.confirmBody')}
+          onConfirm={() => void confirmDelete()}
+          onOpenChange={setDeleteOpen}
           open={deleteOpen}
-        >
-          <DialogContent closeLabel={t('app.close')}>
-            <DialogHeader>
-              <DialogTitle className="pr-8 leading-snug">
-                {t('points-of-sale.delete.confirmTitle', { name: pointOfSale.name })}
-              </DialogTitle>
-              <DialogDescription>{t('points-of-sale.delete.confirmBody')}</DialogDescription>
-            </DialogHeader>
-            <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-              <Button
-                disabled={isDeleting}
-                onClick={() => setDeleteOpen(false)}
-                variant="outline"
-              >
-                {t('points-of-sale.actions.cancel')}
-              </Button>
-              <Button
-                aria-busy={isDeleting || undefined}
-                disabled={isDeleting}
-                onClick={() => void confirmDelete()}
-                variant="destructive"
-              >
-                {isDeleting
-                  ? t('points-of-sale.actions.deleting')
-                  : t('points-of-sale.delete.confirmAction')}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+          pendingLabel={t('points-of-sale.actions.deleting')}
+          title={t('points-of-sale.delete.confirmTitle', { name: pointOfSale.name })}
+        />
       ) : null}
     </>
   );

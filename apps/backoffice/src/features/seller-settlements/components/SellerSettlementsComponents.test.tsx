@@ -233,9 +233,13 @@ describe('SellerSettlements component edge branches', () => {
       />,
     );
     const buttons = Array.from(document.body.querySelectorAll('button'));
-    expect(buttons.some((b) => b.disabled && b.textContent?.includes('Confirm reversal'))).toBe(
-      true,
-    );
+    expect(
+      buttons.some(
+        (b) =>
+          b.getAttribute('aria-disabled') === 'true' &&
+          b.textContent?.includes('Confirm reversal'),
+      ),
+    ).toBe(true);
 
     await mountNode(
       <ConfirmSettlementActionDialog

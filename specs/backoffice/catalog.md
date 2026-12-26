@@ -153,7 +153,7 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
 - **Create / Edit / Delete Category Dialog (`POST` / `PATCH` / `DELETE /v1/product-categories`):**
   - Fields: Name (`1..64` chars, trimmed, unique across all categories), Parent category (`Select`: `"None (root category)"` or any valid non-descendant category; on edit, excludes self and all descendants to prevent cycles).
   - Backed by PR #414 (`BE-product-category-patch`), which drops the unused `product_category_closure` table, keeps plain `parentId` adjacency, accepts nullable `parentCategoryId: number | null` to promote to root, prevents self/ancestor cycles, and allows keeping the same `name` when only changing parent.
-  - Soft-delete (when editing and `can('delete', 'all', 'ProductCategory', '*')`): inline `"Delete category"` action with confirmation calling `DELETE /v1/product-categories/:id` (`204`), mapping `409 PRODUCT_CATEGORY_HAS_CHILDREN` and `409 PRODUCT_CATEGORY_IN_USE` to localized messages while preserving historical product revisions.
+  - Soft-delete (when editing and `can('delete', 'all', 'ProductCategory', '*')`): `"Delete category"` action opening a confirmation dialog calling `DELETE /v1/product-categories/:id` (`204`), mapping `409 PRODUCT_CATEGORY_HAS_CHILDREN` and `409 PRODUCT_CATEGORY_IN_USE` to localized messages while preserving historical product revisions.
 
 ## 5. Acceptance Scenarios
 

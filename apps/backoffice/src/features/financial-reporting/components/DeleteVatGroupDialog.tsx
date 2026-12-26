@@ -1,13 +1,5 @@
 import { useUpdateVatGroup, useVatGroupProductCount, type VatGroupResponse } from '@sudosos/api';
-import {
-  Alert,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@sudosos/ui';
+import { Alert, Button, ConfirmDialog } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -39,50 +31,43 @@ export function DeleteVatGroupDialog({ group, canReadProducts, onClose }: Delete
   }
 
   return (
-    <Dialog onOpenChange={(open) => (open || remove.isPending ? undefined : onClose())} open>
-      <DialogContent closeLabel={t('actions.close')}>
-        <DialogHeader>
-          <DialogTitle className="break-words">
-            {t('vat.deleteDialog.title', { name: group.name })}
-          </DialogTitle>
-          <DialogDescription>
-            {t(isCounting ? 'vat.deleteDialog.checking' : 'vat.deleteDialog.description')}
-          </DialogDescription>
-        </DialogHeader>
-        {countFailed ? (
-          <Alert variant="destructive">
-            {t('vat.deleteDialog.countFailed')}
-            <Button onClick={() => void products.refetch()} size="sm" variant="outline">
-              {t('actions.retry')}
-            </Button>
-          </Alert>
-        ) : productCount ? (
-          <Alert variant="warning">
-            <span>{t('vat.deleteDialog.inUse', { count: productCount })} </span>
-            <Link
-              className="font-medium underline underline-offset-4"
-              search={{ tab: 'products', vat: String(group.id) } as never}
-              to={'/catalog' as never}
-            >
-              {t('vat.deleteDialog.showProducts')}
-            </Link>
-          </Alert>
-        ) : null}
-        {error ? <Alert variant="destructive">{t(`vat.errors.${error}`)}</Alert> : null}
-        <div className="flex justify-end gap-2">
-          <Button disabled={remove.isPending} onClick={onClose} variant="outline">
-            {t('actions.cancel')}
+    <ConfirmDialog
+      busy={remove.isPending}
+      cancelLabel={t('actions.cancel')}
+      closeLabel={t('actions.close')}
+      confirmDisabled={isCounting || countFailed || !!productCount}
+      confirmLabel={t('vat.deleteDialog.confirm')}
+      description={t(
+        isCounting ? 'vat.deleteDialog.checking' : 'vat.deleteDialog.description',
+      )}
+      onConfirm={() => void confirm()}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+      open
+      pendingLabel={t('vat.deleteDialog.deleting')}
+      title={t('vat.deleteDialog.title', { name: group.name })}
+    >
+      {countFailed ? (
+        <Alert variant="destructive">
+          {t('vat.deleteDialog.countFailed')}
+          <Button onClick={() => void products.refetch()} size="sm" variant="outline">
+            {t('actions.retry')}
           </Button>
-          <Button
-            aria-busy={remove.isPending || undefined}
-            disabled={isCounting || countFailed || !!productCount || remove.isPending}
-            onClick={() => void confirm()}
-            variant="destructive"
+        </Alert>
+      ) : productCount ? (
+        <Alert variant="warning">
+          <span>{t('vat.deleteDialog.inUse', { count: productCount })} </span>
+          <Link
+            className="font-medium underline underline-offset-4"
+            search={{ tab: 'products', vat: String(group.id) } as never}
+            to={'/catalog' as never}
           >
-            {t(remove.isPending ? 'vat.deleteDialog.deleting' : 'vat.deleteDialog.confirm')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+            {t('vat.deleteDialog.showProducts')}
+          </Link>
+        </Alert>
+      ) : null}
+      {error ? <Alert variant="destructive">{t(`vat.errors.${error}`)}</Alert> : null}
+    </ConfirmDialog>
   );
 }

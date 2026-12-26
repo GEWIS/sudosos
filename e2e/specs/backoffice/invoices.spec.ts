@@ -601,7 +601,7 @@ test.describe('backoffice/invoices', () => {
     await driver.sidebarNav().getByRole('link', { name: 'Invoices', exact: true }).click();
     const unsavedDialog = driver.dialog('Leave without saving?');
     await expect(unsavedDialog).toBeVisible();
-    await unsavedDialog.getByRole('button', { name: 'Stay', exact: true }).click();
+    await unsavedDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(unsavedDialog).toHaveCount(0);
     expect(driver.pathname()).toBe(`/backoffice/invoices/${invoice.invoiceId}`);
     await expect(driver.field('Description')).toHaveValue('Updated seminar invoice');

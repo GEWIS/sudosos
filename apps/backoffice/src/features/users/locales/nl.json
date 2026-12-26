@@ -284,7 +284,6 @@
     "clearDialog": {
       "title": "Factuurgegevens wissen?",
       "description": "Dit verwijdert het opgeslagen adres en de instelling voor automatisch factureren. Nieuwe facturen voor dit account beginnen met een leeg adres.",
-      "keep": "Gegevens behouden",
       "confirm": "Gegevens wissen"
     }
   }

@@ -1,13 +1,4 @@
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  Skeleton,
-  Switch,
-} from '@sudosos/ui';
+import { ConfirmDialog, Skeleton, Switch } from '@sudosos/ui';
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConsentControl } from '../hooks/useConsentSwitch';
@@ -52,34 +43,23 @@ export function ConsentSwitch(props: ConsentSwitchProps) {
           {t('saveFailed')}
         </p>
       ) : null}
-      <Dialog
-        open={confirming}
+      <ConfirmDialog
+        cancelLabel={t('privacy.keep')}
+        closeLabel={t('close')}
+        confirmLabel={t('privacy.stop')}
+        description={t('privacy.stopDescription')}
+        layout="sheet"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          switchRef.current?.focus();
+        }}
+        onConfirm={onStop}
         onOpenChange={(open) => {
           if (!open) onKeep();
         }}
-      >
-        <DialogContent
-          layout="sheet"
-          closeLabel={t('close')}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            switchRef.current?.focus();
-          }}
-        >
-          <DialogTitle className="pr-10 leading-snug">{t('privacy.stopTitle')}</DialogTitle>
-          <DialogDescription className="mt-3 text-base text-foreground">{t('privacy.stopDescription')}</DialogDescription>
-          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <DialogClose asChild>
-              <Button className="h-11" variant="outline">
-                {t('privacy.keep')}
-              </Button>
-            </DialogClose>
-            <Button className="h-11" onClick={onStop} variant="destructive">
-              {t('privacy.stop')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        open={confirming}
+        title={t('privacy.stopTitle')}
+      />
     </div>
   );
 }

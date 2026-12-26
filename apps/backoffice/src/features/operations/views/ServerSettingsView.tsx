@@ -10,7 +10,7 @@ import {
   useSetWrappedEnabled,
   useWrappedEnabled,
 } from '@sudosos/api';
-import { Alert, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@sudosos/ui';
+import { Alert, ConfirmDialog } from '@sudosos/ui';
 import { ServerSettingsContent, type SettingsCardModel } from '../components/ServerSettingsContent';
 import { settingsErrorMessage, settingsReadState } from '../hooks/server-settings.pure';
 
@@ -135,35 +135,23 @@ function ServerSettingsAdmin() {
         wrappedSaveError={wrappedSaveError?.message ?? null}
       />
 
-      <Dialog
-        open={confirmOpen}
-        onOpenChange={(next) => {
-          if (!next && !maintenanceMutation.isPending) setConfirmOpen(false);
+      <ConfirmDialog
+        busy={maintenanceMutation.isPending}
+        cancelLabel={t('operations.serverSettings.maintenance.cancel')}
+        closeLabel={t('app.close')}
+        confirmLabel={t('operations.serverSettings.maintenance.confirm')}
+        description={t('operations.serverSettings.maintenance.confirmDescription')}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById('maintenance-mode-switch')?.focus();
         }}
-      >
-        <DialogContent
-          closeLabel={t('app.close')}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            document.getElementById('maintenance-mode-switch')?.focus();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t('operations.serverSettings.maintenance.confirmTitle')}</DialogTitle>
-            <DialogDescription>{t('operations.serverSettings.maintenance.confirmDescription')}</DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-2">
-            <Button disabled={maintenanceMutation.isPending} onClick={() => setConfirmOpen(false)} variant="outline">
-              {t('operations.serverSettings.maintenance.cancel')}
-            </Button>
-            <Button disabled={maintenanceMutation.isPending} onClick={() => void performMaintenanceToggle(true)}>
-              {maintenanceMutation.isPending
-                ? t('operations.serverSettings.saving')
-                : t('operations.serverSettings.maintenance.confirm')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        onConfirm={() => void performMaintenanceToggle(true)}
+        onOpenChange={setConfirmOpen}
+        open={confirmOpen}
+        pendingLabel={t('operations.serverSettings.saving')}
+        title={t('operations.serverSettings.maintenance.confirmTitle')}
+        tone="primary"
+      />
     </>
   );
 }

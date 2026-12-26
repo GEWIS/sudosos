@@ -15,12 +15,7 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+  ConfirmDialog,
   FormField,
   Input,
   Label,
@@ -138,38 +133,31 @@ function ClearDetailsDialog({
   }
 
   return (
-    <Dialog onOpenChange={(next) => (pending ? undefined : setOpen(next))} open={open}>
-      {clearable ? (
-        <DialogTrigger asChild>
+    <ConfirmDialog
+      busy={pending}
+      cancelLabel={t('users.actions.cancel')}
+      closeLabel={t('users.actions.close')}
+      confirmLabel={t('users.invoicing.clearDialog.confirm')}
+      description={t('users.invoicing.clearDialog.description')}
+      onCloseAutoFocus={(event) => {
+        if (!clearedRef.current) return;
+        clearedRef.current = false;
+        event.preventDefault();
+        onCleared();
+      }}
+      onConfirm={() => void confirm()}
+      onOpenChange={setOpen}
+      open={open}
+      title={t('users.invoicing.clearDialog.title')}
+      trigger={
+        clearable ? (
           <Button className="mr-auto" disabled={disabled} size="sm" type="button" variant="outline">
             <Trash2 aria-hidden="true" className="size-4 text-destructive" />
             {t('users.invoicing.clear')}
           </Button>
-        </DialogTrigger>
-      ) : null}
-      <DialogContent
-        closeLabel={t('users.actions.close')}
-        onCloseAutoFocus={(event) => {
-          if (!clearedRef.current) return;
-          clearedRef.current = false;
-          event.preventDefault();
-          onCleared();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{t('users.invoicing.clearDialog.title')}</DialogTitle>
-          <DialogDescription>{t('users.invoicing.clearDialog.description')}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-4">
-          <Button disabled={pending} onClick={() => setOpen(false)} size="sm" variant="outline">
-            {t('users.invoicing.clearDialog.keep')}
-          </Button>
-          <Button disabled={pending} onClick={() => void confirm()} size="sm" variant="destructive">
-            {t('users.invoicing.clearDialog.confirm')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        ) : undefined
+      }
+    />
   );
 }
 

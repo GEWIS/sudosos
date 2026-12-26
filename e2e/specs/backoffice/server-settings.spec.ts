@@ -232,7 +232,10 @@ test.describe('backoffice/server-settings', () => {
       const confirmDialog = await driver.openMaintenanceConfirm();
       await confirmDialog.getByRole('button', { name: 'Enable maintenance' }).click();
       expect(await held.started).toEqual({ enabled: true });
-      await expect(confirmDialog.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+      await expect(confirmDialog.getByRole('button', { name: 'Saving...' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       await expect(page.locator('#maintenance-mode-switch')).toHaveAttribute('aria-busy', 'true');
       held.release();
       await held.finished;

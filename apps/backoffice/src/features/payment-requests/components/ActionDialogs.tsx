@@ -1,14 +1,5 @@
 import type { BasePaymentRequestResponse } from '@sudosos/api';
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  FormField,
-  Input,
-} from '@sudosos/ui';
+import { ConfirmDialog, FormField, Input } from '@sudosos/ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -42,30 +33,18 @@ export function ActionDialog({
   onClose,
   onConfirm,
 }: ActionDialogProps) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'payment-requests' });
-
+  if (action === null) return null;
   return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      open={action !== null}
-    >
-      <DialogContent closeLabel={t('actions.close')}>
-        {action ? (
-          <ActionForm
-            action={action}
-            busy={busy}
-            onClose={onClose}
-            onConfirm={onConfirm}
-            problem={problem}
-            reasonMax={reasonMax}
-            request={request}
-            uncertain={uncertain}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <ActionForm
+      action={action}
+      busy={busy}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      problem={problem}
+      reasonMax={reasonMax}
+      request={request}
+      uncertain={uncertain}
+    />
   );
 }
 
@@ -98,8 +77,9 @@ function ActionForm({
       : length > reasonMax
         ? t('markPaidDialog.reasonTooLong')
         : null;
-  const blocked =
-    busy || status !== 'PENDING' || reasonProblem !== null || (uncertain !== null && !checked);
+  const confirmDisabled =
+    status !== 'PENDING' || reasonProblem !== null || (uncertain !== null && !checked);
+  const blocked = busy || confirmDisabled;
   const prefix = action === 'cancel' ? 'cancelDialog' : 'markPaidDialog';
 
   function confirm() {
@@ -109,19 +89,26 @@ function ActionForm({
   }
 
   return (
-    <form
-      className="grid gap-4"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        confirm();
+    <ConfirmDialog
+      busy={busy}
+      cancelLabel={action === 'cancel' ? t('actions.keep') : t('actions.dialogCancel')}
+      closeLabel={t('actions.close')}
+      confirmDisabled={confirmDisabled}
+      confirmLabel={
+        action === 'cancel'
+          ? t('actions.confirmCancel')
+          : t('actions.confirmMarkPaid', { amount })
+      }
+      description={t(`${prefix}.description`, { amount, name })}
+      onConfirm={confirm}
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
+      open
+      pendingLabel={t('actions.working')}
+      title={t(`${prefix}.title`)}
+      tone={action === 'cancel' ? 'destructive' : 'primary'}
     >
-      <DialogHeader>
-        <DialogTitle>{t(`${prefix}.title`)}</DialogTitle>
-        <DialogDescription>{t(`${prefix}.description`, { amount, name })}</DialogDescription>
-      </DialogHeader>
-
       <ProblemNotice problem={problem} />
       {uncertain ? (
         <UnknownOutcomeNotice
@@ -140,36 +127,27 @@ function ActionForm({
       ) : null}
 
       {needsReason ? (
-        <FormField
-          description={t('markPaidDialog.reasonCount', { count: length, max: reasonMax })}
-          error={reasonProblem ?? undefined}
-          id={`${id}-reason`}
-          label={t('markPaidDialog.reasonLabel')}
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            confirm();
+          }}
         >
-          <Input
-            autoComplete="off"
-            onChange={(event) => setReason(event.target.value)}
-            value={reason}
-          />
-        </FormField>
+          <FormField
+            description={t('markPaidDialog.reasonCount', { count: length, max: reasonMax })}
+            error={reasonProblem ?? undefined}
+            id={`${id}-reason`}
+            label={t('markPaidDialog.reasonLabel')}
+          >
+            <Input
+              autoComplete="off"
+              onChange={(event) => setReason(event.target.value)}
+              value={reason}
+            />
+          </FormField>
+        </form>
       ) : null}
-
-      <div className="flex flex-wrap justify-end gap-2 pt-2">
-        <Button disabled={busy} onClick={onClose} type="button" variant="outline">
-          {action === 'cancel' ? t('actions.keep') : t('actions.dialogCancel')}
-        </Button>
-        <Button
-          disabled={blocked}
-          type="submit"
-          variant={action === 'cancel' ? 'destructive' : 'primary'}
-        >
-          {busy
-            ? t('actions.working')
-            : action === 'cancel'
-              ? t('actions.confirmCancel')
-              : t('actions.confirmMarkPaid', { amount })}
-        </Button>
-      </div>
-    </form>
+    </ConfirmDialog>
   );
 }

@@ -16,11 +16,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  ConfirmDialog,
   Skeleton,
   Tabs,
   TabsContent,
@@ -539,7 +535,7 @@ export function UserDetailView() {
   }
 
   async function handleConfirmConvert() {
-    if (!user || patchUserType.isPending) return;
+    if (!user) return;
     try {
       await patchUserType.mutateAsync({
         path: { id: user.id },
@@ -560,7 +556,7 @@ export function UserDetailView() {
   }
 
   async function handleConfirmDelete() {
-    if (!user || deleteUser.isPending) return;
+    if (!user) return;
     setLeavingAfterDelete(true);
     try {
       await deleteUser.mutateAsync({
@@ -575,13 +571,12 @@ export function UserDetailView() {
   }
 
   function handleReopenDialogChange(nextOpen: boolean) {
-    if (reopenUser.isPending) return;
     if (!nextOpen) reopenUser.reset();
     setReopenDialogOpen(nextOpen);
   }
 
   async function handleConfirmReopen() {
-    if (!user || reopenUser.isPending) return;
+    if (!user) return;
     try {
       await reopenUser.mutateAsync({ path: { id: user.id } });
       setReopenedUserId(user.id);
@@ -731,40 +726,27 @@ export function UserDetailView() {
       ) : null}
 
       {showConvertAction ? (
-        <Dialog
-          onOpenChange={(next) => (patchUserType.isPending ? undefined : handleConvertDialogChange(next))}
+        <ConfirmDialog
+          busy={patchUserType.isPending}
+          cancelLabel={t('users.actions.cancel')}
+          closeLabel={t('users.actions.close')}
+          confirmLabel={convertButtonLabel}
+          description={convertConfirmBody}
+          onConfirm={() => void handleConfirmConvert()}
+          onOpenChange={handleConvertDialogChange}
           open={convertDialogOpen}
+          title={convertButtonLabel}
+          tone="primary"
         >
-          <DialogContent closeLabel={t('users.actions.close')}>
-            <DialogHeader>
-              <DialogTitle>{convertButtonLabel}</DialogTitle>
-              <DialogDescription>{convertConfirmBody}</DialogDescription>
-              <p className="text-sm text-muted-foreground">{t('users.overview.convertHint')}</p>
-            </DialogHeader>
-            {patchUserType.isError ? (
-              <Alert variant="destructive">
-                {getApiErrorCode(patchUserType.error) === 'EMAIL_ALREADY_IN_USE'
-                  ? t('users.overview.emailInUseError')
-                  : t('users.overview.convertError')}
-              </Alert>
-            ) : null}
-            <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
-              <Button
-                disabled={patchUserType.isPending}
-                onClick={() => handleConvertDialogChange(false)}
-                variant="outline"
-              >
-                {t('users.actions.cancel')}
-              </Button>
-              <Button
-                disabled={patchUserType.isPending}
-                onClick={() => void handleConfirmConvert()}
-              >
-                {convertButtonLabel}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+          <p className="text-sm text-muted-foreground">{t('users.overview.convertHint')}</p>
+          {patchUserType.isError ? (
+            <Alert variant="destructive">
+              {getApiErrorCode(patchUserType.error) === 'EMAIL_ALREADY_IN_USE'
+                ? t('users.overview.emailInUseError')
+                : t('users.overview.convertError')}
+            </Alert>
+          ) : null}
+        </ConfirmDialog>
       ) : null}
 
       {user ? (
@@ -784,43 +766,27 @@ export function UserDetailView() {
       ) : null}
 
       {showDeleteAction ? (
-        <Dialog
-          onOpenChange={(next) => (deleteUser.isPending ? undefined : handleDeleteDialogChange(next))}
+        <ConfirmDialog
+          busy={deleteUser.isPending}
+          cancelLabel={t('users.actions.cancel')}
+          closeLabel={t('users.actions.close')}
+          confirmLabel={t('users.actions.deleteAccount')}
+          description={t('users.overview.deleteConfirmBody')}
+          onConfirm={() => void handleConfirmDelete()}
+          onOpenChange={handleDeleteDialogChange}
           open={deleteDialogOpen}
+          title={t('users.overview.deleteConfirmTitle', { name: fullName })}
+          tone="destructive"
         >
-          <DialogContent closeLabel={t('users.actions.close')}>
-            <DialogHeader>
-              <DialogTitle>
-                {t('users.overview.deleteConfirmTitle', { name: fullName })}
-              </DialogTitle>
-              <DialogDescription>{t('users.overview.deleteConfirmBody')}</DialogDescription>
-              <p className="text-sm text-muted-foreground">{t('users.overview.deleteHint')}</p>
-            </DialogHeader>
-            {deleteUser.isError ? (
-              <Alert variant="destructive">
-                {getApiErrorCode(deleteUser.error) === 'DEPOSIT_PENDING'
-                  ? t('users.overview.deleteDepositPendingError')
-                  : t('users.overview.deleteError')}
-              </Alert>
-            ) : null}
-            <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-4 sm:flex-row sm:justify-end">
-              <Button
-                disabled={deleteUser.isPending}
-                onClick={() => handleDeleteDialogChange(false)}
-                variant="outline"
-              >
-                {t('users.actions.cancel')}
-              </Button>
-              <Button
-                disabled={deleteUser.isPending}
-                onClick={() => void handleConfirmDelete()}
-                variant="destructive"
-              >
-                {t('users.actions.deleteAccount')}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+          <p className="text-sm text-muted-foreground">{t('users.overview.deleteHint')}</p>
+          {deleteUser.isError ? (
+            <Alert variant="destructive">
+              {getApiErrorCode(deleteUser.error) === 'DEPOSIT_PENDING'
+                ? t('users.overview.deleteDepositPendingError')
+                : t('users.overview.deleteError')}
+            </Alert>
+          ) : null}
+        </ConfirmDialog>
       ) : null}
     </>
   );

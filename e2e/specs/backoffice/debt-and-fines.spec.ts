@@ -512,7 +512,7 @@ test.describe('backoffice/debt-and-fines', () => {
       driver.dialog('Delete this fine?').getByText(/This account is closed/),
     ).toBeVisible();
     await driver.saveProofScreenshot('backoffice-debt-and-fines-s6-closed-account.png');
-    await driver.confirm('Delete this fine?', 'Go back');
+    await driver.confirm('Delete this fine?', 'Cancel');
     await expect(driver.row('fine-round-fines', 'DfJoep')).toBeVisible();
 
     const annaAfter = await scenario.inspectDebt(email('Anna'));
@@ -1428,7 +1428,7 @@ test.describe('backoffice/debt-and-fines', () => {
         .dialog('Delete this fine?')
         .getByText(/A waiver for this person is in a stored report/),
     ).toBeVisible();
-    await driver.confirm('Delete this fine?', 'Go back');
+    await driver.confirm('Delete this fine?', 'Cancel');
     await expect(driver.row('fine-round-fines', 'DfDirk')).toBeVisible();
 
     await driver.open(`${rounds}/${june.roundId}`);

@@ -7,7 +7,6 @@ import {
 } from '@sudosos/api';
 import { formatMoney } from '@sudosos/ui';
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   debtErrorKey,
@@ -16,7 +15,7 @@ import {
   type DebtErrorKey,
 } from '../../hooks/debt.pure';
 import { matchesName } from '../../hooks/table.pure';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { DebtConfirmDialog } from '../shared/DebtConfirmDialog';
 import { listState } from '../shared/list-state.pure';
 import type { DebtTabProps } from '../shared/tab-props';
 import { HandedOutCostsCard } from './HandedOutCostsCard';
@@ -61,11 +60,10 @@ export function HandedOutTab(props: DebtTabProps) {
         state={listState(fees)}
       />
       {chosen ? (
-        <ConfirmDialog
+        <DebtConfirmDialog
           busy={deletion.isPending}
           confirmDisabled={error !== null && FINAL_ERRORS.includes(error)}
           destructive
-          icon={Trash2}
           confirmLabel={t('delete.action')}
           consequences={[t('delete.balance'), t('delete.listedAgain'), t('delete.noEmail')]}
           summary={t('delete.description', describe(chosen))}

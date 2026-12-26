@@ -287,7 +287,8 @@
     "immutableNote": "Categories with subcategories or active products cannot be deleted.",
     "delete": {
       "button": "Delete category",
-      "confirmPrompt": "Delete {{name}}? Historical products keep this category.",
+      "confirmTitle": "Delete {{name}}?",
+      "confirmBody": "Historical products keep this category.",
       "confirmAction": "Delete",
       "hasChildren": "Remove or move subcategories before deleting this category.",
       "inUse": "This category is still used by active products.",

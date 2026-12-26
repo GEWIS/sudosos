@@ -46,7 +46,6 @@
   "unsavedChanges": {
     "title": "Leave without saving?",
     "description": "You have unsaved changes on this page. Leaving now will discard them.",
-    "stay": "Stay",
     "leave": "Leave without saving"
   }
 }

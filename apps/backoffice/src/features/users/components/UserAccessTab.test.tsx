@@ -997,7 +997,7 @@ describe('UserAccessTab API key dialogs', () => {
 
     mocks.revokeApiKeyState.isPending = true;
     render(<UserAccessTab relation="all" user={memberUser} />);
-    expect(findButton('Saving...', findDialog()).disabled).toBe(true);
+    expect(findButton('Saving...', findDialog()).getAttribute('aria-disabled')).toBe('true');
 
     mocks.revokeApiKeyState.isPending = false;
     mocks.revokeApiKeyState.isError = false;

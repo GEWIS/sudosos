@@ -247,7 +247,7 @@ export function CreatePayoutDialog({
               type="button"
               variant="outline"
             >
-              {t('actions.keep')}
+              {t('actions.dialogCancel')}
             </Button>
             <Button
               disabled={createMutation.isPending || nothingToPayOut}

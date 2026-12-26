@@ -384,7 +384,7 @@ describe('BannersView', () => {
     mocks.deletePending = true;
     render(<BannersView />);
     const pendingDialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(buttonByText('Delete', pendingDialog())?.disabled).toBe(true);
+    expect(buttonByText('Delete', pendingDialog())?.getAttribute('aria-disabled')).toBe('true');
     expect(
       [...pendingDialog().querySelectorAll('button')].filter(
         (button) => button.textContent?.trim() === 'Cancel',

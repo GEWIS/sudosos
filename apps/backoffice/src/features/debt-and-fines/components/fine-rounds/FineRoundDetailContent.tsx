@@ -32,7 +32,7 @@ import {
   type DebtErrorKey,
 } from '../../hooks/debt.pure';
 import { useScreenCrumb } from '../../hooks/useScreenCrumb';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { DebtConfirmDialog } from '../shared/DebtConfirmDialog';
 import { Amount } from '../shared/Amount';
 import { DebtListCard } from '../shared/DebtListCard';
 import { ReportedMark } from '../shared/ReportedMark';
@@ -356,9 +356,8 @@ function RoundPage(
       />
 
       {ready && target ? (
-        <ConfirmDialog
+        <DebtConfirmDialog
           busy={ready.deletion.busy}
-          icon={Trash2}
           confirmLabel={t(
             target.type === 'fine'
               ? 'fineRounds.detail.deleteFine'

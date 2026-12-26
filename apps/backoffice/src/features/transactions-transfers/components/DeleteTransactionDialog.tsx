@@ -1,5 +1,5 @@
 import type { TransactionResponse } from '@sudosos/api';
-import { Alert, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@sudosos/ui';
+import { Alert, ConfirmDialog } from '@sudosos/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { transactionMutationReason } from '../hooks/correction.pure';
@@ -36,56 +36,50 @@ export function DeleteTransactionDialog({
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
+      busy={deleting}
+      cancelLabel={t('actions.cancel')}
+      closeLabel={t('actions.close')}
+      confirmLabel={t('transactionDetail.delete')}
+      description={t('deleteTransaction.description')}
+      onConfirm={() => void handleDelete()}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !deleting) onClose();
+        if (!nextOpen) onClose();
       }}
       open
+      pendingLabel={t('actions.deleting')}
+      title={
+        <span data-proof-mask="fixed">
+          {t('deleteTransaction.title', { id: transaction.id })}
+        </span>
+      }
     >
-      <DialogContent closeLabel={t('actions.close')}>
-        <DialogHeader>
-          <DialogTitle>
-            <span data-proof-mask="fixed">
-              {t('deleteTransaction.title', { id: transaction.id })}
-            </span>
-          </DialogTitle>
-          <DialogDescription>{t('deleteTransaction.description')}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-2 text-sm">
-          <p>
-            {t('deleteTransaction.buyerRefund', {
-              name: userFullName(transaction.from),
-              amount: formatEurosFromCents(transaction.totalPriceInclVat.amount, i18n.language),
-            })}
-          </p>
-          <ul className="flex flex-col gap-1">
-            {transaction.subTransactions.map((sub) => (
-              <li key={sub.id}>
-                {t('deleteTransaction.sellerDebit', {
-                  name: userFullName(sub.to),
-                  amount: formatEurosFromCents(sub.totalPriceInclVat.amount, i18n.language),
-                })}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <SellerPayoutWarnings warnings={sellerPayoutWarnings} />
-        {errorKey ? (
-          <Alert variant="destructive">
-            {t(`transaction.errors.${errorKey}`, {
-              name: userFullName(transaction.from),
-            })}
-          </Alert>
-        ) : null}
-        <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
-          <Button disabled={deleting} onClick={onClose} variant="outline">
-            {t('actions.cancel')}
-          </Button>
-          <Button disabled={deleting} onClick={() => void handleDelete()} variant="destructive">
-            {deleting ? t('actions.deleting') : t('transactionDetail.delete')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      <div className="flex flex-col gap-2 text-sm">
+        <p>
+          {t('deleteTransaction.buyerRefund', {
+            name: userFullName(transaction.from),
+            amount: formatEurosFromCents(transaction.totalPriceInclVat.amount, i18n.language),
+          })}
+        </p>
+        <ul className="flex flex-col gap-1">
+          {transaction.subTransactions.map((sub) => (
+            <li key={sub.id}>
+              {t('deleteTransaction.sellerDebit', {
+                name: userFullName(sub.to),
+                amount: formatEurosFromCents(sub.totalPriceInclVat.amount, i18n.language),
+              })}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <SellerPayoutWarnings warnings={sellerPayoutWarnings} />
+      {errorKey ? (
+        <Alert variant="destructive">
+          {t(`transaction.errors.${errorKey}`, {
+            name: userFullName(transaction.from),
+          })}
+        </Alert>
+      ) : null}
+    </ConfirmDialog>
   );
 }

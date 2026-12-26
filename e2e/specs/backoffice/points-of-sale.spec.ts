@@ -229,10 +229,16 @@ test.describe('backoffice/points-of-sale', () => {
 
     await driver.containers().getByRole('link', { name: 'S3 Drinks' }).click();
     await expect(driver.dialog('Leave without saving?')).toBeVisible();
-    await driver.button('Stay').click();
+    await driver
+      .dialog('Leave without saving?')
+      .getByRole('button', { name: 'Cancel', exact: true })
+      .click();
     await driver.tab('Associates').click();
     await expect(driver.dialog('Leave without saving?')).toBeVisible();
-    await driver.button('Stay').click();
+    await driver
+      .dialog('Leave without saving?')
+      .getByRole('button', { name: 'Cancel', exact: true })
+      .click();
     await expect(driver.title('S3 Bar')).toBeVisible();
 
     await driver.field('Name').fill('S3 Bar Updated');

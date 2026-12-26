@@ -86,6 +86,10 @@ export class BackofficeCatalogDriver extends BackofficeDriver {
     return this.catalogPage.getByRole('dialog');
   }
 
+  public confirmDialog(): Locator {
+    return this.catalogPage.getByRole('dialog').last();
+  }
+
   public tableRow(name: string | RegExp): Locator {
     return this.catalogPage.getByRole('row').filter({ hasText: name });
   }

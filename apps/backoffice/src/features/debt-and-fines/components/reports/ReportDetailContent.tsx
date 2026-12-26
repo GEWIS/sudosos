@@ -33,7 +33,7 @@ import {
 } from '../../hooks/debt.pure';
 import { isAlreadyCancelled } from '../../hooks/report-form.pure';
 import type { DebtPdfControl } from '../../hooks/useDebtPdf';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { DebtConfirmDialog } from '../shared/DebtConfirmDialog';
 import { EditReferenceDialog } from './EditReferenceDialog';
 import { PdfVersionsCard, type PdfVersionsState } from './PdfVersionsCard';
 import { ReportFigures } from './ReportFigures';
@@ -221,9 +221,9 @@ function ReportPage({
             open={dialog === 'edit'}
             reference={report.reference}
           />
-          <ConfirmDialog
+          <DebtConfirmDialog
             busy={busy}
-            icon={Ban}
+            cancelLabel={t('reports.cancel.keep')}
             confirmLabel={t('reports.cancel.action')}
             consequences={[t('reports.cancel.stays'), t(`reports.cancel.released.${kind}`)]}
             summary={t('reports.cancel.summary')}

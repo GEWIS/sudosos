@@ -1,16 +1,8 @@
-import {
-  Alert,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@sudosos/ui';
+import { Alert, ConfirmDialog } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { RoleChangeError } from '../hooks/role-form.pure';
 import type { SelfLockout } from '../hooks/self-lockout.pure';
 import { useJoinNames, useSelfLockoutText } from '../hooks/useRoleText';
-import { ConfirmActions } from './ConfirmActions';
 
 export interface DeleteRoleDialogProps {
   open: boolean;
@@ -55,36 +47,24 @@ export function DeleteRoleDialog({
     .join(' ');
 
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!pending) onOpenChange(nextOpen);
-      }}
+    <ConfirmDialog
+      busy={pending}
+      cancelLabel={t('actions.cancel')}
+      closeLabel={t('close')}
+      confirmLabel={lockout ? t('selfLockout.confirm') : t('delete.submit')}
+      description={body}
+      onConfirm={onConfirm}
+      onOpenChange={onOpenChange}
       open={open}
+      title={t('delete.title', { name: roleName })}
     >
-      <DialogContent closeLabel={t('close')}>
-        <DialogHeader>
-          <DialogTitle>{t('delete.title', { name: roleName })}</DialogTitle>
-          <DialogDescription>{body}</DialogDescription>
-        </DialogHeader>
-        <div className="mt-4 flex flex-col gap-4">
-          {error === 'failed' ? (
-            <Alert variant="destructive">{t('errors.saveFailed')}</Alert>
-          ) : null}
-          {error === 'changed-concurrently' ? (
-            <Alert variant="warning">{t('errors.changedConcurrently')}</Alert>
-          ) : null}
-          {error === 'management-lockout' ? (
-            <Alert variant="destructive">{t('errors.managementLockout')}</Alert>
-          ) : null}
-          <ConfirmActions
-            cancelLabel={t('actions.cancel')}
-            confirmLabel={lockout ? t('selfLockout.confirm') : t('delete.submit')}
-            onCancel={() => onOpenChange(false)}
-            onConfirm={onConfirm}
-            pending={pending}
-          />
-        </div>
-      </DialogContent>
-    </Dialog>
+      {error === 'failed' ? <Alert variant="destructive">{t('errors.saveFailed')}</Alert> : null}
+      {error === 'changed-concurrently' ? (
+        <Alert variant="warning">{t('errors.changedConcurrently')}</Alert>
+      ) : null}
+      {error === 'management-lockout' ? (
+        <Alert variant="destructive">{t('errors.managementLockout')}</Alert>
+      ) : null}
+    </ConfirmDialog>
   );
 }

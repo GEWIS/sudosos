@@ -8,6 +8,7 @@ import {
 import {
   Alert,
   Button,
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -139,75 +140,46 @@ function CategoryDialogForm({
   }
 
   return (
-    <form
-      className="flex flex-col gap-4"
-      noValidate
-      onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}
-    >
-      <FormField
-        error={translateError(form.formState.errors.name?.message)}
-        id={`${id}-name`}
-        label={t('catalog.categories.dialog.name')}
+    <>
+      <form
+        className="flex flex-col gap-4"
+        noValidate
+        onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}
       >
-        <Input
-          className="h-9"
-          maxLength={64}
-          placeholder={t('catalog.categories.dialog.namePlaceholder')}
-          {...form.register('name')}
-        />
-      </FormField>
+        <FormField
+          error={translateError(form.formState.errors.name?.message)}
+          id={`${id}-name`}
+          label={t('catalog.categories.dialog.name')}
+        >
+          <Input
+            className="h-9"
+            maxLength={64}
+            placeholder={t('catalog.categories.dialog.namePlaceholder')}
+            {...form.register('name')}
+          />
+        </FormField>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-parent`}>{t('catalog.categories.dialog.parent')}</Label>
-        <Controller
-          control={form.control}
-          name="parentCategoryId"
-          render={({ field }) => (
-            <CategorySelect
-              ariaLabel={t('catalog.categories.dialog.parent')}
-              extraOption={{ value: ROOT_VALUE, label: t('catalog.categories.noParent') }}
-              id={`${id}-parent`}
-              nodes={parentOptions}
-              onValueChange={field.onChange}
-              triggerClassName="h-9"
-              value={field.value}
-            />
-          )}
-        />
-      </div>
-
-      {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
-
-      {confirmingDelete && editingCategory ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
-          <p className="text-xs text-muted-foreground">
-            {t('catalog.categories.delete.confirmPrompt', { name: editingCategory.name })}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              disabled={isDeleting}
-              onClick={() => setConfirmingDelete(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {t('catalog.actions.cancel')}
-            </Button>
-            <Button
-              aria-busy={isDeleting || undefined}
-              disabled={isDeleting}
-              onClick={() => void handleConfirmDelete()}
-              size="sm"
-              type="button"
-              variant="destructive"
-            >
-              {isDeleting
-                ? t('catalog.actions.deleting')
-                : t('catalog.categories.delete.confirmAction')}
-            </Button>
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-parent`}>{t('catalog.categories.dialog.parent')}</Label>
+          <Controller
+            control={form.control}
+            name="parentCategoryId"
+            render={({ field }) => (
+              <CategorySelect
+                ariaLabel={t('catalog.categories.dialog.parent')}
+                extraOption={{ value: ROOT_VALUE, label: t('catalog.categories.noParent') }}
+                id={`${id}-parent`}
+                nodes={parentOptions}
+                onValueChange={field.onChange}
+                triggerClassName="h-9"
+                value={field.value}
+              />
+            )}
+          />
         </div>
-      ) : (
+
+        {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
+
         <DialogFooter>
           {editingCategory && canDelete ? (
             <Button
@@ -239,8 +211,22 @@ function CategoryDialogForm({
                 : t('catalog.actions.create')}
           </Button>
         </DialogFooter>
-      )}
-    </form>
+      </form>
+      {editingCategory ? (
+        <ConfirmDialog
+          busy={isDeleting}
+          cancelLabel={t('catalog.actions.cancel')}
+          closeLabel={t('catalog.actions.close')}
+          confirmLabel={t('catalog.categories.delete.confirmAction')}
+          description={t('catalog.categories.delete.confirmBody')}
+          onConfirm={() => void handleConfirmDelete()}
+          onOpenChange={setConfirmingDelete}
+          open={confirmingDelete}
+          pendingLabel={t('catalog.actions.deleting')}
+          title={t('catalog.categories.delete.confirmTitle', { name: editingCategory.name })}
+        />
+      ) : null}
+    </>
   );
 }
 

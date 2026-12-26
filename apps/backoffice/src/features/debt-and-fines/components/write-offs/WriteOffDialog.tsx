@@ -3,10 +3,9 @@ import { useCreateWriteOff, type WriteOffResponse } from '@sudosos/api';
 import { Checkbox, formatMoney, Label } from '@sudosos/ui';
 import { useId } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { FileX2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { debtErrorKey, moneyLocale, type DebtErrorKey } from '../../hooks/debt.pure';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { DebtConfirmDialog } from '../shared/DebtConfirmDialog';
 import { writeOffFormSchema, type WriteOffFormValues, type WriteOffTarget } from './write-off.pure';
 
 export interface WriteOffDialogContentProps {
@@ -33,10 +32,9 @@ export function WriteOffDialogContent({
   const understood = useWatch({ control, name: 'understood' });
 
   return (
-    <ConfirmDialog
+    <DebtConfirmDialog
       busy={busy}
       confirmDisabled={!understood}
-      icon={FileX2}
       confirmLabel={t('submit')}
       consequences={[t('accountClosed'), t('noSignIn'), t('topUpsCancelled'), t('noEmail')]}
       summary={t('description', {
@@ -69,7 +67,7 @@ export function WriteOffDialogContent({
         />
         <Label htmlFor={`${id}-understood`}>{t('understood')}</Label>
       </div>
-    </ConfirmDialog>
+    </DebtConfirmDialog>
   );
 }
 

@@ -55,7 +55,7 @@ function EditReferenceForm({
       {error ? <Alert variant="destructive">{t(`errors.${error}`)}</Alert> : null}
       <DialogFooter>
         <Button disabled={busy} onClick={() => onOpenChange(false)} type="button" variant="outline">
-          {t('common.back')}
+          {t('common.cancel')}
         </Button>
         <Button disabled={busy} type="submit">
           <Save aria-hidden="true" className="size-4" />

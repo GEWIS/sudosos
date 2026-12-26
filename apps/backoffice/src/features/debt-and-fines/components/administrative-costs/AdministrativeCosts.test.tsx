@@ -480,7 +480,7 @@ describe('HandedOutTab', () => {
 
     await waitForAct(() => expect(dialog()!.textContent).toContain(message));
     expect(button(dialog()!, 'Delete costs')!.disabled).toBe(true);
-    await click(dialog()!, 'Go back');
+    await click(dialog()!, 'Cancel');
     expect(rowOf(card('handed-out'), 'Kees Kool')).toBeDefined();
   });
 
