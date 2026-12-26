@@ -123,7 +123,7 @@ export function PaymentRequestsDirectoryView() {
           })
         }
         refreshFailed={list.isError && list.data !== undefined}
-        refreshing={list.isFetching && list.data !== undefined}
+        refreshing={list.isPlaceholderData}
         requests={list.data?.records ?? []}
         search={search}
         state={state}

@@ -12,8 +12,6 @@
     "newPayout": "New payout request",
     "clearFilters": "Clear filters",
     "retry": "Try again",
-    "previous": "Previous",
-    "next": "Next",
     "backToList": "Back to member payouts",
     "approve": "Approve payout",
     "deny": "Deny payout",
@@ -55,10 +53,6 @@
     "empty": "No member payout requests yet.",
     "noMatches": "No payout requests match the current filters.",
     "loadError": "Could not load member payout requests.",
-    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} total)",
-    "pageSize": "Rows",
-    "paginationNav": "Member payouts pagination",
-    "goToPage": "Go to page {{page}}",
     "none": "-"
   },
   "detail": {

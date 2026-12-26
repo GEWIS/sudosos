@@ -1,15 +1,12 @@
 import { formatPayoutReference, type BasePayoutRequestResponse } from '@sudosos/api';
 import {
-  Alert,
   Button,
   Card,
   CardContent,
   cn,
-  DataTable,
   EmptyState,
   Money,
   PageHeader,
-  Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -19,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DayInput } from '../../../lib/DayInput';
-import { PaginationFooter } from '../../../lib/PaginationFooter';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import {
   formatDate,
   formatUserName,
@@ -48,8 +45,6 @@ export interface MemberPayoutsDirectoryContentProps {
   onNewPayout: () => void;
   onSelectPayout: (payoutId: number) => void;
 }
-
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 export function MemberPayoutsDirectoryContent({
   state,
@@ -81,7 +76,7 @@ export function MemberPayoutsDirectoryContent({
         const reference = formatPayoutReference(row.original.id);
         return (
           <Link
-            className="block whitespace-nowrap font-medium tabular-nums text-foreground underline-offset-4 group-hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className={cn('block whitespace-nowrap tabular-nums', ROW_LINK_CLASS)}
             params={{ payoutId: String(row.original.id) }}
             state={breadcrumbLinkState(trail)}
             to="/member-payouts/$payoutId"
@@ -102,11 +97,6 @@ export function MemberPayoutsDirectoryContent({
           </span>
         );
       },
-    },
-    {
-      id: 'status',
-      header: t('table.status'),
-      cell: ({ row }) => <PayoutStatusBadge state={row.original.status} />,
     },
     {
       id: 'approver',
@@ -148,25 +138,25 @@ export function MemberPayoutsDirectoryContent({
       ),
     },
     {
+      id: 'status',
+      header: t('table.status'),
+      cell: ({ row }) => <PayoutStatusBadge state={row.original.status} />,
+    },
+    {
       id: 'amount',
-      header: () => <span className="block text-right">{t('table.amount')}</span>,
+      header: t('table.amount'),
       cell: ({ row }) => (
-        <span className="block whitespace-nowrap text-right font-medium">
+        <span className="whitespace-nowrap font-medium">
           <Money cents={row.original.amount.amount} locale={locale} />
         </span>
       ),
     },
   ];
 
-  const skeletonColumns = [
-    { key: 'reference', label: t('table.reference'), width: 'w-24' },
-    { key: 'requester', label: t('table.requester'), width: 'w-36' },
-    { key: 'status', label: t('table.status'), width: 'w-20' },
-    { key: 'approver', label: t('table.approver'), width: 'w-32' },
-    { key: 'createdAt', label: t('table.createdAt'), width: 'w-24' },
-    { key: 'updatedAt', label: t('table.updatedAt'), width: 'w-24' },
-    { key: 'amount', label: t('table.amount'), width: 'ml-auto w-16' },
-  ];
+  function handleClear() {
+    setClearCount((count) => count + 1);
+    onClearFilters();
+  }
 
   if (!canList) {
     return (
@@ -264,13 +254,7 @@ export function MemberPayoutsDirectoryContent({
             />
 
             <div className="flex h-10 items-center justify-end">
-              <ClearFiltersButton
-                disabled={!showClear}
-                onClick={() => {
-                  setClearCount((count) => count + 1);
-                  onClearFilters();
-                }}
-              >
+              <ClearFiltersButton disabled={!showClear} onClick={handleClear}>
                 {t('actions.clearFilters')}
               </ClearFiltersButton>
             </div>
@@ -278,76 +262,40 @@ export function MemberPayoutsDirectoryContent({
         </CardContent>
       </Card>
 
-      <Card
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ amount: 'text-right' }}
+        columns={columns}
         data-testid="member-payouts-directory-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div className="min-h-0 overflow-auto lg:flex-1">
-            {state === 'loading' ? (
-              <div aria-busy="true" className="w-full" data-testid="member-payouts-loading-table">
-                <table className="w-full caption-bottom text-sm">
-                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr>
-                      {skeletonColumns.map((column) => (
-                        <th
-                          className={`h-9 whitespace-nowrap px-4 align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground ${column.key === 'amount' ? 'text-right' : 'text-left'}`}
-                          key={column.key}
-                        >
-                          {column.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border bg-card">
-                    {SKELETON_ROWS.map((rowIndex) => (
-                      <tr key={rowIndex}>
-                        {skeletonColumns.map((column) => (
-                          <td className="px-4 py-2.5 align-middle" key={column.key}>
-                            <Skeleton className={`h-5 ${column.width}`} />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : state === 'error' ? (
-              <div
-                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
-                data-testid="member-payouts-error-state"
-              >
-                <Alert className="w-full" role="alert" variant="destructive">
-                  {t('table.loadError')}
-                </Alert>
-                <Button onClick={onRetry} type="button" variant="outline">
-                  {t('actions.retry')}
-                </Button>
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={payouts as BasePayoutRequestResponse[]}
-                dense
-                emptyMessage={t(showClear ? 'table.noMatches' : 'table.empty')}
-                onRowClick={(payout) => onSelectPayout(payout.id)}
-                stickyHeader
-              />
-            )}
-          </div>
-
-          <PaginationFooter
-            data-testid="member-payouts-pagination"
-            onPageChange={(page) => onSearchChange({ page })}
-            onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
-            page={search.page}
-            pageSize={search.pageSize}
-            state={state}
-            totalCount={totalCount}
-          />
-        </CardContent>
-      </Card>
+        empty={{
+          title: t(showClear ? 'table.noMatches' : 'table.empty'),
+          action: showClear ? (
+            <ClearFiltersButton onClick={handleClear}>
+              {t('actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={t('table.loadError')}
+        onRetry={onRetry}
+        onRowClick={(payout) => onSelectPayout(payout.id)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        rows={payouts}
+        skeletonClassNames={{
+          reference: 'w-24',
+          requester: 'w-36',
+          approver: 'w-32',
+          createdAt: 'w-24',
+          updatedAt: 'w-24',
+          status: 'w-20',
+          amount: 'w-16',
+        }}
+        state={state}
+      />
     </div>
   );
 }
