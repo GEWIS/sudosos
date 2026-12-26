@@ -24,12 +24,13 @@ Start a preview with `POST /v1/sync/users`. Poll the URL in the 202 response's
 - **What we sync**: member identity and lifecycle (active/expired), plus fields used by SudoSOS.
 - **Where the code lives**: `src/gewis/service/gewisdb-sync-service.ts`
 - **How it runs**: through the user sync manager; in development, `src/maintenance.ts` runs the same tasks that are typically cron-triggered.
-- **Rate limits**: when GEWISDB answers HTTP 429, the sync waits for the time in `Retry-After` and tries the same member again. Without a usable `Retry-After`, or when waiting takes too long, it sends GEWISDB no more requests in that run. Members it could not check are not changed, and count as skipped unless LDAP also syncs them. The next run starts over.
+- **Rate limits**: when GEWISDB answers HTTP 429, the sync waits for the time in `Retry-After` and tries the same member again. Without a usable `Retry-After`, or when waiting takes too long, it sends GEWISDB no more requests in that run. Members it could not check are not changed, and count as skipped unless LDAP also syncs them. The next nightly run asks GEWISDB again and starts with the first member that was not checked. That starting point is stored in the `result` of the nightly task.
 
 **Debugging**
 - Check the configured API URL/key.
 - Check logs for sync decisions (users created/updated/deactivated).
 - `sync.rate_limited` in the logs means that GEWISDB limited the requests and the rest of that run skipped GEWISDB.
+- `sync.incomplete` tells how many users were not checked because of that. The `progress` of the task has the same number as `unchecked`, for the nightly sync and for a preview.
 - Verify that the synced user type matches the expected use (member vs local user, etc.).
 
 ## GEWIS Web (single sign-on)

@@ -355,9 +355,11 @@ describe('GewisDBSyncService', () => {
       }
 
       [
-        { form: 'seconds', header: '5' },
-        { form: 'an HTTP date', header: 'Thu, 01 Jan 2026 00:00:05 GMT' },
-      ].forEach(({ form, header }) => {
+        { form: 'seconds', header: '5', waitMs: 5_000 },
+        { form: 'an HTTP date', header: 'Thu, 01 Jan 2026 00:00:05 GMT', waitMs: 5_000 },
+        { form: 'zero seconds, with a short wait', header: '0', waitMs: 1_000 },
+        { form: 'a date that has passed, with a short wait', header: 'Wed, 31 Dec 2025 23:59:00 GMT', waitMs: 1_000 },
+      ].forEach(({ form, header, waitMs }) => {
         it(`should honor a Retry-After in ${form}`, async () => {
           await runForTwoMembers(async (run, members) => {
             membersApiStub.membersLidnrGet.withArgs(members[0].memberId).onFirstCall().rejects(limitedFor(header));
@@ -365,7 +367,7 @@ describe('GewisDBSyncService', () => {
 
             const results = await run();
 
-            expect(clock.now - start).to.equal(5_000);
+            expect(clock.now - start).to.equal(waitMs);
             expect(membersApiStub.membersLidnrGet.args.map(([memberId]) => memberId)).to.deep.equal(
               [members[0].memberId, members[0].memberId, members[1].memberId],
             );
