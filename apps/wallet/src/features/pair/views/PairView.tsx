@@ -1,5 +1,5 @@
 import { usePairableTills } from '@sudosos/api';
-import { Alert, Button, EmptyState, PageHeader } from '@sudosos/ui';
+import { Alert, Button, DocumentTitle, EmptyState, PageHeader } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import { createFeatureRouteApi } from '../../../route-trees';
 import { PairForm, type PairFormProps } from '../components/PairForm';
@@ -42,6 +42,7 @@ export function PairPage(props: PairPageProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'pair' });
   return (
     <div className="mx-auto grid w-full max-w-lg min-w-0 gap-5">
+      <DocumentTitle name={t('title')} />
       <PageHeader title={t('title')} />
       <PairPageContent {...props} />
     </div>

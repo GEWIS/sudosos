@@ -46,6 +46,7 @@ test('S1: A GEWIS member sees their details and learns where to change them', as
   await p.signIn(user);
   await p.openProfile();
   await p.loaded();
+  await expect(page).toHaveTitle('Profile | SudoSOS');
 
   const details = p.card('Your details');
   await expect(details.getByText('Anna Jansen', { exact: true })).toBeVisible();

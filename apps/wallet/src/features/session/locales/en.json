@@ -1,6 +1,7 @@
 {
   "login": {
     "title": "Sign in to SudoSOS",
+    "pageTitle": "Sign in",
     "description": "Use your GEWIS account or a local SudoSOS account.",
     "forgotPassword": "Forgot your password?",
     "terms": "Terms of Service",

@@ -45,6 +45,7 @@ test.describe('wallet/session', () => {
     await driver.open('/login');
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();
     await expect(driver.button('Sign in with GEWIS')).toBeVisible();
+    await expect(page).toHaveTitle('Sign in | SudoSOS');
     await new AppShellDriver(page).saveProofScreenshot('session-s1-login-splash.png');
     const response = await driver.loginLocally(arranged.credentials.email, arranged.credentials.password);
     expect(response.status()).toBe(200);
@@ -52,6 +53,7 @@ test.describe('wallet/session', () => {
     await expect(driver.heading('Your balance')).toBeVisible();
     expect(driver.pathname()).toBe('/');
     await expect(driver.signedInAs('Sam One')).toBeVisible();
+    await expect(page).toHaveTitle('SudoSOS');
     await expect(driver.accountMenu()).toBeVisible();
     expect(visited).not.toContain('/tos');
 

@@ -1,6 +1,7 @@
 {
   "login": {
     "title": "Inloggen bij SudoSOS",
+    "pageTitle": "Inloggen",
     "description": "Gebruik je GEWIS-account of een lokaal SudoSOS-account.",
     "forgotPassword": "Wachtwoord vergeten?",
     "terms": "Algemene voorwaarden",
