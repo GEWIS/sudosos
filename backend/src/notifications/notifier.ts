@@ -18,26 +18,20 @@
  *  @license
  */
 
+import dinero from 'dinero.js';
+import { EntityManager } from 'typeorm';
 import { NotificationChannel } from './channels/abstract-channel';
-import {
-  NotificationTypes,
-  NotificationType,
-  NotificationTypeRegistry,
-  TemplateObject,
-  TemplateOptions,
-} from './notification-types';
-import log4js, { Logger } from 'log4js';
+import { NotificationTypes, NotificationTypeRegistry, TemplateOptions } from './notification-types';
 import { EmailChannel } from './channels/mail-channel';
 import User from '../entity/user/user';
 import UserService from '../service/user-service';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import NotificationLog from '../entity/notifications/notification-log';
-import { applyConfiguredLogLevel } from '../helpers/logging';
 import { NoNotificationChannelError, NotFoundError } from '../errors';
-
-/**
- * @module notifications
- */
+import { getConfiguredLogger } from '../helpers/logging';
+import { AppDataSource } from '../database/app-data-source';
+import TaskService, { Completion } from '../service/task-service';
+import { TaskType } from '../entity/task';
 
 interface NotificationPayload<P> {
   type: NotificationTypes;
@@ -45,129 +39,92 @@ interface NotificationPayload<P> {
   params: P;
 }
 
+interface Delivery extends NotificationPayload<TemplateOptions> {
+  channel: NotificationChannels;
+  email: string;
+}
+
+// JSON calls toJSON before the replacer. Inspect the original so DTO money and ISO strings stay plain.
+function serialize(delivery: Delivery): string {
+  return JSON.stringify(delivery, function (key, value) {
+    const original = this[key];
+    if (original instanceof Date) return { $date: original.toISOString() };
+    if (typeof original?.getAmount === 'function') return { $dinero: original.toObject() };
+    return value;
+  });
+}
+
+function deserialize(payload: string): Delivery {
+  return JSON.parse(payload, (_, value) => {
+    if (value?.$date) return new Date(value.$date);
+    if (value?.$dinero) return dinero(value.$dinero);
+    return value;
+  });
+}
+
 export default class Notifier {
   private static instance: Notifier;
 
-  private logger: Logger = log4js.getLogger('Notifier');
-    
-  constructor(
-    private channels: NotificationChannel<any, any, any>[],
-  ) {
-    applyConfiguredLogLevel(this.logger);
-  }
+  constructor(private channels: NotificationChannel<any, any, any>[]) {}
 
   static getInstance(): Notifier {
-    if (this.instance === undefined) {
-      const emailChannel = new EmailChannel();
-
-      this.instance = new Notifier([
-        emailChannel,
-      ]);
-    }
+    this.instance ??= new Notifier([new EmailChannel()]);
     return this.instance;
   }
 
-  /**
-   * Send a notification over the user's channels.
-   * @returns Whether at least one channel accepted it. An accepted email may still be
-   *   queued, so this does not mean that it was delivered.
-   */
-  async notify<P extends TemplateOptions>(payload: NotificationPayload<P>): Promise<boolean> {
-    const notifyType = NotificationTypeRegistry.get<P>(payload.type);
+  /** True means a channel accepted durable work. Delivery happens outside the caller's transaction. */
+  async notify<P extends TemplateOptions>(
+    payload: NotificationPayload<P>, manager: EntityManager = AppDataSource.manager,
+  ): Promise<boolean> {
+    const { type, userId } = payload;
+    const notification = NotificationTypeRegistry.get(type);
+    if (!notification) return false;
 
-    if (!notifyType) {
-      this.logger.error('notifier.unknown_type', { type: payload.type });
-      return false;
-    }
+    const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
+    if (!user) throw new NotFoundError('Could not find user');
 
-    const user = await User.findOne(UserService.getOptions({ id: payload.userId, allowDeleted: true, allowPos: true }));
-
-    if (!user) {
-      throw new NotFoundError('Could not find user');
-    }
-
-    const channelPrefs = new Set<string>();
-
-    if (notifyType.isMandatory) {
-      channelPrefs.add(NotificationChannels.EMAIL);
-    }
-
-    const userPrefs = await this.getPreferences(user, notifyType.type);
-    userPrefs.forEach(pref => channelPrefs.add(pref));
-
-    const channelsToUse = this.channels.filter(ch =>
-      channelPrefs.has(ch.name),
-    );
-
-    if (channelsToUse.length === 0) {
-      await this.noChannelLog(user, payload.type);
+    const preferences = await manager.find(UserNotificationPreference, {
+      where: { userId, type, enabled: true }, select: { channel: true },
+    });
+    const enabled = new Set(preferences.map((p) => p.channel));
+    if (notification.isMandatory) enabled.add(NotificationChannels.EMAIL);
+    const channels = this.channels.filter((channel) => enabled.has(channel.name));
+    if (!channels.length) {
+      await manager.insert(NotificationLog, { user, handler: null, type });
       throw new NoNotificationChannelError('No channel found to send for.');
     }
 
-    const results = await Promise.allSettled(
-      channelsToUse.map(ch =>
-        this.sendViaChannel(ch, user, notifyType, payload.params),
-      ),
-    );
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        this.logger.error('notifier.channel_send.failed', {
-          channel: channelsToUse[index].constructor.name,
-          type: notifyType.type,
-          userId: user.id,
-        }, result.reason);
-      }
-    });
-    return results.some((result) => result.status === 'fulfilled' && result.value);
-  }
-
-  private async getPreferences(user: User, notifyType: NotificationTypes): Promise<string[]> {
-    const preferences = await UserNotificationPreference.find({
-      where: { userId: user.id, type: notifyType, enabled: true },
-      select: {
-        channel: true,
-      },
-    });
-
-    return preferences.map(p => p.channel);
-  }
-
-  private async sendViaChannel<
-    P extends TemplateOptions,
-    TTemplate extends TemplateObject<P, R>,
-    R,
-  >(
-    channel: NotificationChannel<TTemplate, P, R>,
-    user: User,
-    notifyType: NotificationType<P>,
-    params: P,
-  ): Promise<boolean> {
-    const template = channel.getTemplate(notifyType.type);
-    if (!template) {
-      this.logger.error('notifier.channel_not_implemented', { channel: channel.constructor.name, type: notifyType.type });
-      return false;
-    }
-
-    const rendered = await channel.apply(template, params);
-    await channel.send(user, rendered);
-
-    try {
-      await channel.log(user, notifyType.type);
-    } catch (error) {
-      this.logger.error('notifier.channel_log.failed', {
-        channel: channel.constructor.name,
-        type: notifyType.type,
-        userId: user.id,
-      }, error);
+    const tasks = new TaskService(manager);
+    for (const channel of channels) {
+      const reservation = type === NotificationTypes.InactiveAdministrativeCostNotification
+        ? `inactivity:${userId}` : undefined;
+      await tasks.enqueue(TaskType.SendNotification, serialize({
+        ...payload, channel: channel.name, email: user.email,
+      }), { reservation });
     }
     return true;
   }
 
-  private async noChannelLog(user: User, code: NotificationTypes): Promise<void> {
-    await NotificationLog.create({
-      user: user,
-      handler: null,
-      type: code,
-    }).save();
+  /** A retry must never forward an old reset link to a changed address. */
+  async deliver(payload: string): Promise<Completion> {
+    const { type, userId, params, channel, email } = deserialize(payload);
+    const user = await User.findOne(UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
+    if (!user || user.email !== email) throw new NotFoundError('Notification recipient unavailable.');
+    const target = this.channels.find((candidate) => candidate.name === channel);
+    const template = target?.getTemplate(type);
+    if (!template) throw new NoNotificationChannelError('Missing notification template.');
+
+    await target.send(user, await target.apply(template, params));
+    return async (manager) => {
+      try {
+        await target.log(user, type, manager);
+      } catch {
+        // A missing log must not cause another delivery of an accepted message.
+        getConfiguredLogger('Notifier').error('notifier.channel_log.failed', { userId, type, channel });
+      }
+      if (type === NotificationTypes.InactiveAdministrativeCostNotification) {
+        await manager.update(User, userId, { inactiveNotificationSentAt: new Date() });
+      }
+    };
   }
 }

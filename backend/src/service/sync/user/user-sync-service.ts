@@ -40,6 +40,9 @@ interface ClosedUser {
 
 export abstract class UserSyncService extends SyncService<User> {
 
+  // A stalled directory call would otherwise keep renewing the task lease indefinitely.
+  static readonly REQUEST_TIMEOUT_MS = 30_000;
+
   targets: UserType[];
 
   protected logger = getConfiguredLogger('UserSyncService');

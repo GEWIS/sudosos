@@ -30,6 +30,7 @@ import RoleManager from '../../../src/rbac/role-manager';
 import { UserType } from '../../../src/entity/user/user';
 import QRService from '../../../src/service/qr-service';
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
+import User from '../../../src/entity/user/user';
 import UserService from '../../../src/service/user-service';
 import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
@@ -1069,6 +1070,29 @@ describe('WebSocketService', () => {
 
   describe('authenticated subscribe', () => {
     const tokenString = 'test-token';
+
+    it('only sends task updates while the subscriber can read all tasks', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] });
+      const findUser = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as User);
+      const client = await connectClient(tokenString);
+      try {
+        roleCanStub.resolves(false);
+        expect(await subscribeWithAck(client, 'tasks:all')).to.include({ ok: false, code: 'FORBIDDEN' });
+        expect(roleCanStub.lastCall.args.slice(1)).to.deep.equal(['get', 'all', 'Task', ['*']]);
+        roleCanStub.resolves(true);
+        expect(await subscribeWithAck(client, 'tasks:all')).to.include({ ok: true });
+        const received = new Promise((resolve) => client.once('task:updated', resolve));
+        await webSocketService.emit('task:updated', { id: 42 });
+        expect(await received).to.deep.equal({ id: 42 });
+        roleCanStub.resolves(false);
+        const removed = new Promise((resolve) => client.once('room:removed', resolve));
+        await webSocketService.emit('task:updated', { id: 43 });
+        expect(await removed).to.include({ room: 'tasks:all' });
+      } finally {
+        client.disconnect();
+        findUser.restore();
+      }
+    });
 
     it('should allow authenticated client to subscribe when policy passes', async () => {
       verifyTokenStub.resolves({ user: { id: 1 }, roles: [] });

@@ -60,7 +60,7 @@ export default class LdapSyncService extends UserSyncService {
     roleManager: RoleManager,
     adService?: ADService,
     manager?: EntityManager,
-    createClient: () => Promise<Client | undefined> = getLDAPConnection,
+    createClient: () => Promise<Client | undefined> = () => getLDAPConnection(UserSyncService.REQUEST_TIMEOUT_MS),
   ) {
     if (!Config.get().ldap.enabled) throw new ConfigurationError('LDAP is not enabled');
 

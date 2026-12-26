@@ -29,8 +29,6 @@ import PayoutRequestService from '../../../src/service/payout-request-service';
 import User, { LocalUserTypes, UserType } from '../../../src/entity/user/user';
 import UserExpiryService from '../../../src/service/user-expiry-service';
 import Notifier from '../../../src/notifications';
-import { rootStubs } from '../../root-hooks';
-import Mailer from '../../../src/mailer';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
@@ -70,9 +68,6 @@ describe('UserExpiryService', () => {
   beforeEach(async () => {
     const connection = await Database.initialize();
     ctx = { connection };
-
-    rootStubs?.mail.restore();
-    Mailer.reset();
 
     sandbox = sinon.createSandbox();
     notifyFake = sandbox.spy();

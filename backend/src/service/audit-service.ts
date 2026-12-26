@@ -44,6 +44,7 @@ import QueryFilter from '../helpers/query-filter';
 export type AuditActor = User | SystemActor;
 
 const SYSTEM_ACTOR_NAMES: Record<SystemActor, string> = {
+  [SystemActor.TASK_QUEUE]: 'Background tasks',
   [SystemActor.LDAP_SYNC]: 'LDAP sync',
   [SystemActor.GEWISDB_SYNC]: 'GEWISDB sync',
   [SystemActor.USER_EXPIRY]: 'Account expiry',

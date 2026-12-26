@@ -19,7 +19,7 @@
  */
 
 /**
- * Shared Redis startup logic used by both the API server and the cron process.
+ * Redis connection for the Socket.IO adapter and readiness probe.
  *
  * @module internal/helpers
  */
@@ -31,7 +31,7 @@ import { ExternalServiceError } from '../errors';
 
 /**
  * Connects to Redis. If it is unreachable in non-production environments,
- * resolves to `undefined` so callers can fall back to direct SMTP sending.
+ * resolves to `undefined` and socket events stay local to the API process.
  * In production a missing Redis connection throws an `ExternalServiceError`.
  *
  * Waits for the connection to become ready, attaches a persistent error handler
@@ -86,8 +86,7 @@ export async function initRedisConnection(logger: Logger): Promise<Redis | undef
     }
 
     logger.warn('redis.connect.failed', {
-      fallback: 'Email queueing is disabled, emails are sent directly via SMTP. '
-        + 'Start Redis or set REDIS_HOST / REDIS_PORT to enable queued sending.',
+      fallback: 'WebSocket events stay local to this process.',
     }, err);
     return undefined;
   }

@@ -19,6 +19,7 @@
  */
 
 
+import { EntityManager } from 'typeorm';
 import { NotificationTypes, TemplateObject, TemplateOptions } from '../notification-types';
 import User from '../../entity/user/user';
 import NotificationLog from '../../entity/notifications/notification-log';
@@ -61,11 +62,7 @@ export abstract class NotificationChannel<
     return this.templates[type];
   }
 
-  async log(user: User, code: NotificationTypes): Promise<void> {
-    await NotificationLog.create({
-      user: user,
-      handler: this.name,
-      type: code,
-    }).save();
+  async log(user: User, code: NotificationTypes, manager: EntityManager): Promise<void> {
+    await manager.insert(NotificationLog, { user, handler: this.name, type: code });
   }
 }

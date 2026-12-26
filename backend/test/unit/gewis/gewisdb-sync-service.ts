@@ -20,11 +20,10 @@
 
 import sinon, { SinonSandbox } from 'sinon';
 import generateBalance, { defaultBefore, DefaultContext, finishTestDB } from '../../helpers/test-helpers';
-import Mailer from '../../../src/mailer';
 import { BasicApi, MemberAllAttributes, MembersApi } from 'gewisdb-ts-client';
 import GewisDBSyncService from '../../../src/gewis/service/gewisdb-sync-service';
 import { expect } from 'chai';
-import { rootStubs } from '../../root-hooks';
+import TaskService from '../../../src/service/task-service';
 import MemberUser from '../../../src/entity/user/member-user';
 import User from '../../../src/entity/user/user';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
@@ -32,7 +31,6 @@ import AuthenticationService from '../../../src/service/authentication-service';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import UserService from '../../../src/service/user-service';
-import Redis from 'ioredis';
 import PayoutRequestService from '../../../src/service/payout-request-service';
 import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
@@ -82,46 +80,29 @@ async function checkUpdateAgainstDB(update: MemberAllAttributes, userId: number)
 
 describe('GewisDBSyncService', () => {
   let ctx: DefaultContext & {
-    mailer: Mailer,
   };
   let membersApiStub: sinon.SinonStubbedInstance<MembersApi>;
   let basicApiStub: sinon.SinonStubbedInstance<BasicApi>;
+  let enqueue: sinon.SinonSpy;
   let sandbox: SinonSandbox;
   let serverSettingsStore: ServerSettingsStore;
-  let redis: Redis;
 
   beforeAll(async () => {
 
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
-
     ctx = {
       ...(await defaultBefore()),
-      mailer,
     } as any;
     ServerSettingsStore.deleteInstance();
     serverSettingsStore = await ServerSettingsStore.getInstance().initialize();
   });
 
   beforeEach(async () => {
-    rootStubs?.mail.restore();
     await serverSettingsStore.setSetting('allowGewisSyncDelete', false);
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
     sandbox = sinon.createSandbox();
+    enqueue = sandbox.spy(TaskService.prototype, 'enqueue');
   });
 
   afterAll(async () => {
-    Mailer.reset();
-    if (redis) await redis.quit();
     await finishTestDB(ctx.connection);
   });
 
@@ -167,7 +148,6 @@ describe('GewisDBSyncService', () => {
         );
       });
     });
-
 
     it('should abort synchronization if GEWISDB API is unhealthy', async () => {
       basicApiStub.healthGet.resolves({ data: { healthy: false, sync_paused: false } } as any);
@@ -445,7 +425,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.true;
             expect(dbUser.deleted).to.be.false;
             expect(dbUser.canGoIntoDebt).to.be.true;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
           },
         );
       });
@@ -461,7 +441,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.false;
             expect(dbUser.deleted).to.be.false;
             expect(dbUser.canGoIntoDebt).to.be.false;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+            expect(enqueue.callCount).to.be.equal(1);
 
             const entry = await AuditLogEntry.findOne({
               where: {
@@ -488,7 +468,7 @@ describe('GewisDBSyncService', () => {
 
             const dbUser = await User.findOne({ where: { id: memberUser.user.id } });
             await syncService.down(dbUser);
-            expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+            expect(enqueue.callCount).to.be.equal(1);
           },
         );
       });
@@ -507,7 +487,7 @@ describe('GewisDBSyncService', () => {
               await syncService.down(loaded);
 
               expect((await User.findOneByOrFail({ id: user.id })).active).to.be.false;
-              expect(rootStubs.queueAdd.callCount).to.equal(active ? 1 : 0);
+              expect(enqueue.callCount).to.equal(active ? 1 : 0);
             },
           );
         });
@@ -526,7 +506,7 @@ describe('GewisDBSyncService', () => {
             await syncService.down(memberUser.user);
 
             expect(errorStub.called).to.be.false;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
           },
         );
       });
@@ -541,7 +521,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.false;
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.canGoIntoDebt).to.be.false;
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
           });
       });
 
@@ -561,7 +541,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.eq(originalActive);
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.canGoIntoDebt).to.eq(originalCanGoIntoDebt);
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
             expect(await AuditLogEntry.count({
               where: { entityId: String(memberUser.user.id) },
             })).to.equal(0);
@@ -587,7 +567,7 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.eq(originalActive);
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.canGoIntoDebt).to.eq(originalCanGoIntoDebt);
-            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(enqueue.callCount).to.be.equal(0);
             expect(await AuditLogEntry.count({
               where: { entityId: String(memberUser.user.id) },
             })).to.equal(0);

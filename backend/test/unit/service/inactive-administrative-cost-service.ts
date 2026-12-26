@@ -59,7 +59,10 @@ import ContainerRevision from '../../../src/entity/container/container-revision'
 import ProductRevision from '../../../src/entity/product/product-revision';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import sinon, { SinonSandbox } from 'sinon';
-import { rootStubs } from '../../root-hooks';
+import Task from '../../../src/entity/task';
+import TaskRunner from '../../../src/workers/task-runner';
+import { sendMail } from '../../root-hooks';
+import TaskService from '../../../src/service/task-service';
 import Mailer from '../../../src/mailer';
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
@@ -71,7 +74,6 @@ import {
 } from '../../../src/errors';
 import { runInSerialTransaction } from '../../../src/database/with-manager';
 import { toMySQLString } from '../../../src/helpers/timestamps';
-import Redis from 'ioredis';
 import Notifier from '../../../src/notifications/notifier';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
 import {
@@ -154,7 +156,6 @@ async function getWarnedAt(user: User): Promise<Date | null> {
   return (await User.findOneByOrFail({ id: user.id })).inactiveNotificationSentAt;
 }
 
-
 describe('InactiveAdministrativeCostService', () => {
   let ctx: {
     connection: DataSource;
@@ -169,12 +170,11 @@ describe('InactiveAdministrativeCostService', () => {
     pointsOfSale: PointOfSaleRevision[];
     containers: ContainerRevision[];
     products: ProductRevision[];
-    mailer: Mailer;
     actor: User;
   };
 
+  let enqueue: sinon.SinonSpy;
   let sandbox: SinonSandbox;
-  let redis: Redis;
 
   beforeAll(async function test(): Promise<void> {
     const connection = await Database.initialize();
@@ -223,14 +223,6 @@ describe('InactiveAdministrativeCostService', () => {
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
-
     ctx = {
       connection,
       app,
@@ -244,28 +236,19 @@ describe('InactiveAdministrativeCostService', () => {
       transfers: transfersUpdated,
       pointsOfSale: pointOfSaleRevisions,
       inactiveAdministrativeCosts,
-      mailer,
       actor: users[0],
     };
   });
 
-  beforeEach(() => {
-    rootStubs?.mail.restore();
-
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
+  beforeEach(async () => {
+    await Task.clear();
 
     sandbox = sinon.createSandbox();
+    enqueue = sandbox.spy(TaskService.prototype, 'enqueue');
   });
 
   afterAll(async () => {
     await finishTestDB(ctx.connection);
-
-    Mailer.reset();
-    if (redis) await redis.quit();
 
     sandbox.restore();
   });
@@ -577,7 +560,7 @@ describe('InactiveAdministrativeCostService', () => {
           .handOutInactiveAdministrativeCost({ userIds: users.map((u) => u.id) }, ctx.users[0]);
 
         expect(costs.map((c) => c.fromId)).to.deep.equal([chargeable.id]);
-        expect(rootStubs.queueAdd.callCount).to.equal(1);
+        expect(enqueue.callCount).to.equal(1);
       });
     });
     it('should charge once a year until the balance is 0, after a single warning', async () => {
@@ -671,7 +654,8 @@ describe('InactiveAdministrativeCostService', () => {
         expect(params.amount.getAmount()).to.eq(administrativeCostValue);
         expect(params.currentUserBalance.getAmount()).to.eq(expectedBalance);
 
-        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        await new TaskRunner().runOne();
+        const mailOptions = sendMail.lastCall.args[0];
         expect(mailOptions.to).to.eq(user.email);
         expect(mailOptions.html).to.include(dinero({ amount: administrativeCostValue }).toFormat());
         expect(mailOptions.html).to.include(dinero({ amount: expectedBalance }).toFormat());
@@ -686,7 +670,8 @@ describe('InactiveAdministrativeCostService', () => {
         await User.update(user.id, { active: false });
         await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost({ userIds: [user.id] }, ctx.users[0]);
 
-        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        await new TaskRunner().runOne();
+        const mailOptions = sendMail.lastCall.args[0];
         expect(mailOptions.to).to.eq(user.email);
         expect(mailOptions.text).to.include('Ask the Treasurer of the BAr Committee');
       });
@@ -711,7 +696,8 @@ describe('InactiveAdministrativeCostService', () => {
         // The whole balance is deducted, so nothing is left.
         expect(params.currentUserBalance.getAmount()).to.eq(0);
 
-        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        await new TaskRunner().runOne();
+        const mailOptions = sendMail.lastCall.args[0];
         expect(mailOptions.html).to.include(dinero({ amount: lowBalance }).toFormat());
         expect(mailOptions.html).to.not.include(dinero({ amount: administrativeCostValue }).toFormat());
         // Nothing is left, so the email uses the past tense and has no "avoid further costs" line.
@@ -734,11 +720,16 @@ describe('InactiveAdministrativeCostService', () => {
         const userIds = users.map((u) => u.id);
 
         await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds });
+        expect(await getWarnedAt(eligible)).to.be.null;
+        await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds });
+        expect(await Task.count()).to.equal(2);
+        await new TaskRunner().runOne();
+        await new TaskRunner().runOne();
         const warnedAt = await getWarnedAt(eligible);
         // A second warning would delay the first charge.
         await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds });
 
-        expect(rootStubs.queueAdd.callCount).to.equal(2);
+        expect(sendMail.callCount).to.equal(2);
         // MariaDB may store the date without milliseconds.
         expect(warnedAt.getTime()).to.be.at.least(before - 1000);
         expect((await getWarnedAt(eligible)).getTime()).to.equal(warnedAt.getTime());
@@ -747,33 +738,19 @@ describe('InactiveAdministrativeCostService', () => {
         expect(await getWarnedAt(broke)).to.be.null;
       });
     });
-    it('should not count a warning that could not be sent', async () => {
-      const failing = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
-      const other = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
-
-      await inUserContext([failing, other], async () => {
-        const notify = sandbox.stub(Notifier.getInstance(), 'notify');
-        notify.callThrough();
-        notify.onFirstCall().rejects(new Error('Notification failed'));
-
-        await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds: [failing.id, other.id] });
-
-        expect(await getWarnedAt(failing)).to.be.null;
-        expect(await getWarnedAt(other)).to.not.be.null;
-      });
-    });
     it('should not count a warning when the mailer fails', async () => {
       const failing = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
       const other = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
 
       await inUserContext([failing, other], async () => {
-        // The notifier logs this error and returns false, so it does not throw.
         const send = sandbox.stub(Mailer.prototype, 'send');
         send.callThrough();
         send.onFirstCall().rejects(new Error('Mail server is down'));
 
         await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds: [failing.id, other.id] });
 
+        await new TaskRunner().runOne();
+        await new TaskRunner().runOne();
         expect(await getWarnedAt(failing)).to.be.null;
         expect(await getWarnedAt(other)).to.not.be.null;
       });
@@ -784,12 +761,10 @@ describe('InactiveAdministrativeCostService', () => {
 
       await inUserContext([failing, other], async () => {
         const notify = sandbox.stub(Notifier.getInstance(), 'notify').rejects(new Error('Notification failed'));
-        // Only the update outside a transaction fails, the one that clears the date again.
-        sandbox.stub(AppDataSource.manager, 'update').rejects(new Error('Database is down'));
-
         const sending = new InactiveAdministrativeCostService()
           .sendInactiveNotification({ userIds: [failing.id, other.id] });
-        await expect(sending).to.eventually.be.rejectedWith('Database is down');
+        await expect(sending).to.eventually.be.rejectedWith('Notification failed');
+        expect(await getWarnedAt(failing)).to.be.null;
 
         expect(notify.callCount).to.equal(1);
         expect(await getWarnedAt(other)).to.be.null;
@@ -812,7 +787,8 @@ describe('InactiveAdministrativeCostService', () => {
         expect(params.administrativeCostValue.getAmount()).to.eq(administrativeCostValue);
         expect(params.currentUserBalance.getAmount()).to.eq(startBalance);
 
-        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        await new TaskRunner().runOne();
+        const mailOptions = sendMail.lastCall.args[0];
         expect(mailOptions.to).to.eq(user.email);
         expect(mailOptions.html).to.include(dinero({ amount: administrativeCostValue }).toFormat());
         expect(mailOptions.html).to.include(dinero({ amount: startBalance }).toFormat());
@@ -827,7 +803,8 @@ describe('InactiveAdministrativeCostService', () => {
         await User.update(user.id, { active: false });
         await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds: [user.id] });
 
-        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        await new TaskRunner().runOne();
+        const mailOptions = sendMail.lastCall.args[0];
         expect(mailOptions.to).to.eq(user.email);
         expect(mailOptions.text).to.include('ask the Treasurer of the BAr Committee');
       });
@@ -850,7 +827,8 @@ describe('InactiveAdministrativeCostService', () => {
         const params = payload.params as InactiveAdministrativeCostNotificationOptions;
         expect(params.administrativeCostValue.getAmount()).to.eq(lowBalance);
 
-        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        await new TaskRunner().runOne();
+        const mailOptions = sendMail.lastCall.args[0];
         expect(mailOptions.html).to.include(dinero({ amount: lowBalance }).toFormat());
         expect(mailOptions.html).to.not.include(dinero({ amount: administrativeCostValue }).toFormat());
       });

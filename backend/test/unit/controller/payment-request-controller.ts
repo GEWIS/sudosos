@@ -34,6 +34,9 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
+import TaskService from '../../../src/service/task-service';
+import Task, { TaskStatus } from '../../../src/entity/task';
+import TaskRunner from '../../../src/workers/task-runner';
 import Mailer from '../../../src/mailer';
 import MailMessage, { Language } from '../../../src/mailer/mail-message';
 import { EmailChannel } from '../../../src/notifications/channels/mail-channel';
@@ -462,7 +465,8 @@ describe('PaymentRequestController', (): void => {
     describe('email to the beneficiary', () => {
       let send: sinon.SinonStub;
 
-      beforeEach(() => {
+      beforeEach(async () => {
+        await Task.clear();
         send = sinon.stub().resolves();
         sinon.stub(Mailer, 'getInstance').returns({ send } as unknown as Mailer);
       });
@@ -493,6 +497,8 @@ describe('PaymentRequestController', (): void => {
         const { beneficiary, res } = await createFor('alumnus@example.test');
 
         expect(res.body.emailSent).to.be.true;
+        expect(send.called).to.be.false;
+        await new TaskRunner().runOne();
         expect(send.calledOnce).to.be.true;
         const [to, message] = send.firstCall.args as [User, MailMessage<unknown>];
         expect(to.id).to.equal(beneficiary.id);
@@ -510,8 +516,8 @@ describe('PaymentRequestController', (): void => {
         }
       });
 
-      it('should create the request and report no email when sending fails', async () => {
-        send.rejects(new Error('SMTP unavailable'));
+      it('should create the request and report no email when queueing fails', async () => {
+        sinon.stub(TaskService.prototype, 'enqueue').rejects(new Error('Queue unavailable'));
         const { res } = await createFor('unreachable@example.test');
 
         expect(res.body.emailSent).to.be.false;
@@ -523,7 +529,10 @@ describe('PaymentRequestController', (): void => {
         const { res } = await createFor('logged-fail@example.test');
 
         expect(res.body.emailSent).to.be.true;
+        expect(send.called).to.be.false;
+        await new TaskRunner().runOne();
         expect(send.calledOnce).to.be.true;
+        expect(await Task.countBy({ status: TaskStatus.Completed })).to.equal(1);
       });
     });
 

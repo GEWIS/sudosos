@@ -46,7 +46,6 @@ import {
 } from '../../../src/controller/response/debtor-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { calculateBalance, calculateFine } from '../../helpers/balance';
-import Mailer from '../../../src/mailer';
 import sinon, { SinonSandbox, SinonSpy } from 'sinon';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -54,7 +53,6 @@ import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import { FineSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
-import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
@@ -170,11 +168,6 @@ describe('DebtorController', () => {
   });
 
   beforeEach(() => {
-    rootStubs?.mail.restore();
-
-    // Reset the mailer, because it was created with an old, expired stub
-    Mailer.reset();
-
     sandbox = sinon.createSandbox();
     sendNotifyFake = sandbox.spy();
     sandbox.stub(Notifier, 'getInstance').returns({

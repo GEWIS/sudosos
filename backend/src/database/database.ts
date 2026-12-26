@@ -206,6 +206,8 @@ import { LinkWriteOffTransfers1798900000017 } from '../migrations/1798900000017-
 import {
   FineHandoutCreatedByNotNull1798900000018,
 } from '../migrations/1798900000018-fine-handout-created-by-not-null';
+import Task from '../entity/task';
+import { TaskQueue1798900000020 } from '../migrations/1798900000020-task-queue';
 import { PointOfSaleThemeOverride1798900000019 } from '../migrations/1798900000019-point-of-sale-theme-override';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
@@ -307,6 +309,7 @@ function getDataSourceOptions(): DataSourceOptions {
       LinkWriteOffTransfers1798900000017,
       FineHandoutCreatedByNotNull1798900000018,
       PointOfSaleThemeOverride1798900000019,
+      TaskQueue1798900000020,
     ],
     extra: {
       authPlugins: {
@@ -390,6 +393,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PaymentRequestAttempt,
       TermsOfServiceAcceptance,
       AuditLogEntry,
+      Task,
     ],
     subscribers: [
       AfterCommitSubscriber,

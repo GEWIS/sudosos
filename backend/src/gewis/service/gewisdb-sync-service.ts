@@ -56,8 +56,11 @@ export default class GewisDBSyncService extends UserSyncService {
     const config = Config.get();
     const basePath = gewisdbApiUrl ?? config.gewis.gewisdbApiUrl;
     const token = gewisdbApiKey ?? config.gewis.gewisdbApiKey;
-    this.api = new MembersApi(new Configuration({ basePath, accessToken: () => token }));
-    this.pinger = new BasicApi(new Configuration({ basePath, accessToken: () => token }));
+    const configuration = new Configuration({
+      basePath, accessToken: () => token, baseOptions: { timeout: UserSyncService.REQUEST_TIMEOUT_MS },
+    });
+    this.api = new MembersApi(configuration);
+    this.pinger = new BasicApi(configuration);
   }
 
   async guard(entity: User): Promise<boolean> {
