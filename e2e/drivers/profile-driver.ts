@@ -42,6 +42,9 @@ export const PASSWORD_RULE =
   'At least 8 characters, with a lowercase letter, an uppercase letter, a number and a symbol.';
 export const PASSWORD_MISMATCH = 'The passwords do not match.';
 export const PASSWORD_CHANGED = 'Your password has changed.';
+export const EMAIL_HELP = 'You sign in with this address and we send your receipts and reminders to it.';
+export const EMAIL_INVALID = 'Enter a valid email address.';
+export const EMAIL_TAKEN = 'This email address is already in use by another account.';
 export const CONSENT =
   'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.';
 export const STOP_CONSENT = 'Stop using your purchase history?';
@@ -289,6 +292,40 @@ export class ProfileDriver extends WalletSessionDriver {
 
   passwordStatus() {
     return this.card('My settings').getByRole('status');
+  }
+
+  changeEmailButton() {
+    return this.card('Your details').getByRole('button', { name: 'Change email', exact: true });
+  }
+
+  emailField() {
+    return this.dialog('Change email').getByLabel('New email', { exact: true });
+  }
+
+  submitEmail() {
+    return this.dialog('Change email').getByRole('button', { name: 'Change email', exact: true }).click();
+  }
+
+  async saveEmail(email: string): Promise<Response> {
+    await this.emailField().fill(email);
+    const [response] = await Promise.all([
+      this.tab.waitForResponse(
+        (res) => res.request().method() === 'PATCH' && /\/api\/v1\/users\/\d+$/.test(new URL(res.url()).pathname),
+      ),
+      this.submitEmail(),
+    ]);
+    return response;
+  }
+
+  async patchEmail(user: ProfileUser, email: string) {
+    return this.tab.request.patch(`${getVerifyEnv().backendUrl}/users/${user.id}`, {
+      headers: { Authorization: `Bearer ${await this.storedToken()}` },
+      data: { email },
+    });
+  }
+
+  emailStatus() {
+    return this.card('Your details').getByRole('status');
   }
 
   consentSwitch() {
