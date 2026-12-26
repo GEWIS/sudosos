@@ -211,6 +211,8 @@ import Task from '../entity/task';
 import { TaskQueue1798900000020 } from '../migrations/1798900000020-task-queue';
 import { PointOfSaleThemeOverride1798900000019 } from '../migrations/1798900000019-point-of-sale-theme-override';
 import { BalancePeriods1798900000021 } from '../migrations/1798900000021-balance-periods';
+import ApiKey from '../entity/api-key';
+import { ApiKey1798900000022 } from '../migrations/1798900000022-api-key';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -313,6 +315,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PointOfSaleThemeOverride1798900000019,
       TaskQueue1798900000020,
       BalancePeriods1798900000021,
+      ApiKey1798900000022,
     ],
     extra: {
       authPlugins: {
@@ -398,6 +401,7 @@ function getDataSourceOptions(): DataSourceOptions {
       TermsOfServiceAcceptance,
       AuditLogEntry,
       Task,
+      ApiKey,
     ],
     subscribers: [
       AfterCommitSubscriber,

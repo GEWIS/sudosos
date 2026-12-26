@@ -26,7 +26,7 @@
  */
 
 import { Response } from 'express';
-import type { RbacAssignmentErrorCode, RbacErrorCode } from '../../errors';
+import type { ApiKeyErrorCode, RbacAssignmentErrorCode, RbacErrorCode } from '../../errors';
 
 /**
  * @typedef {object} ErrorResponse
@@ -47,7 +47,7 @@ export type InternalServerErrorResponse = ErrorResponse<'INTERNAL_SERVER_ERROR'>
 
 /**
  * @typedef {object} RestrictionErrorResponse
- * @property {string} code.required - enum:MAINTENANCE_MODE,LESSER_TOKEN_FORBIDDEN,LESSER_TOKEN_OWN_ONLY,TOS_NOT_ACCEPTED - Reason the request was rejected by server or token restrictions
+ * @property {string} code.required - enum:MAINTENANCE_MODE,LESSER_TOKEN_FORBIDDEN,LESSER_TOKEN_OWN_ONLY,TOS_NOT_ACCEPTED,API_KEY_FORBIDDEN - Reason the request was rejected by server or token restrictions
  * @property {string} message.required - Human-readable error message
  */
 export type RestrictionErrorResponse = ErrorResponse<
@@ -55,6 +55,7 @@ export type RestrictionErrorResponse = ErrorResponse<
 | 'LESSER_TOKEN_FORBIDDEN'
 | 'LESSER_TOKEN_OWN_ONLY'
 | 'TOS_NOT_ACCEPTED'
+| 'API_KEY_FORBIDDEN'
 >;
 
 /**
@@ -102,10 +103,10 @@ export type TillPairingErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} TokenErrorResponse
- * @property {string} code.required - enum:MISSING_TOKEN,INVALID_TOKEN - Reason the JWT authorization header was rejected
+ * @property {string} code.required - enum:MISSING_TOKEN,INVALID_TOKEN,API_KEY_EXPIRED - Reason the authorization header was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type TokenErrorResponse = ErrorResponse<'MISSING_TOKEN' | 'INVALID_TOKEN'>;
+export type TokenErrorResponse = ErrorResponse<'MISSING_TOKEN' | 'INVALID_TOKEN' | 'API_KEY_EXPIRED'>;
 
 /**
  * @typedef {object} UpdateLocalErrorResponse
@@ -621,6 +622,33 @@ const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 4
  */
 export function rbacErrorStatus(code: RbacErrorCode | RbacAssignmentErrorCode): 400 | 403 | 404 | 409 {
   return RBAC_ERROR_STATUS[code];
+}
+
+/**
+ * `VALIDATION_ERROR` comes from the request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
+ * @typedef {object} ApiKeyErrorResponse
+ * @property {string} code.required - enum:VALIDATION_ERROR,API_KEY_NOT_FOUND,INVALID_API_KEY_NAME,DUPLICATE_API_KEY_NAME,INVALID_EXPIRY,SCOPE_NOT_ALLOWED,SCOPE_ESCALATION,API_KEY_CHANGED,API_KEY_EXPIRED - Reason the API key operation was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type ApiKeyErrorResponse = ErrorResponse<ApiKeyErrorCode | 'VALIDATION_ERROR'>;
+
+const API_KEY_ERROR_STATUS: Record<ApiKeyErrorCode, 400 | 403 | 404 | 409> = {
+  API_KEY_NOT_FOUND: 404,
+  INVALID_API_KEY_NAME: 400,
+  DUPLICATE_API_KEY_NAME: 409,
+  INVALID_EXPIRY: 400,
+  SCOPE_NOT_ALLOWED: 400,
+  SCOPE_ESCALATION: 403,
+  API_KEY_CHANGED: 409,
+  API_KEY_EXPIRED: 409,
+};
+
+/**
+ * Returns the HTTP status an API key error code is answered with.
+ */
+export function apiKeyErrorStatus(code: ApiKeyErrorCode): 400 | 403 | 404 | 409 {
+  return API_KEY_ERROR_STATUS[code];
 }
 
 /**

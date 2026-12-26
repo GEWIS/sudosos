@@ -90,6 +90,8 @@ export interface UserFilterParameters {
   assignedRoleIds?: number | number[],
   pointOfSaleId?: number,
   allowPos?: boolean,
+  /** Also find the hidden accounts of API keys, which not even a filter on `type` returns otherwise. */
+  allowApiKey?: boolean,
 }
 
 /**
@@ -134,6 +136,7 @@ export default class UserService extends WithManager {
       createdAt: timestamps ? user.createdAt.toISOString() : undefined,
       updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
       pos: user.pointOfSale ? PointOfSaleService.asBasePointOfSaleInfoResponse(user.pointOfSale) : undefined,
+      apiKey: user.type === UserType.API_KEY ? { id: user.id, name: user.firstName } : undefined,
     } as BaseUserResponse;
   }
 
@@ -211,7 +214,9 @@ export default class UserService extends WithManager {
    * @param params - The filter params to apply
    */
   public static getOptions(params: UserFilterParameters = {}): FindManyOptions<User> {
-    const { id, type, email, deleted = false, allowDeleted, pointOfSaleId, allowPos } = params;
+    const {
+      id, type, email, deleted = false, allowDeleted, pointOfSaleId, allowPos, allowApiKey,
+    } = params;
     const where: FindOptionsWhere<User> = {
       ...QueryFilter.createFilterWhereClause({ active: 'active', ofAge: 'ofAge' }, params),
       ...(id !== undefined ? { id: Array.isArray(id) ? In(id) : id } : {}),
@@ -226,9 +231,12 @@ export default class UserService extends WithManager {
     // A pointOfSaleId filter must include POINT_OF_SALE users; otherwise exclude them
     // unless a type filter or allowPos asks for them.
     if (type !== undefined) {
-      where.type = Array.isArray(type) ? In(type) : type;
-    } else if (pointOfSaleId === undefined && !allowPos) {
-      where.type = Not(UserType.POINT_OF_SALE);
+      where.type = In([type].flat().filter((t) => allowApiKey || t !== UserType.API_KEY));
+    } else {
+      const hidden: UserType[] = [];
+      if (pointOfSaleId === undefined && !allowPos) hidden.push(UserType.POINT_OF_SALE);
+      if (!allowApiKey) hidden.push(UserType.API_KEY);
+      if (hidden.length > 0) where.type = Not(In(hidden));
     }
 
     return { where, order: { id: 'DESC' }, relations: UserService.getUserRelations({ pos: true }) };
@@ -267,7 +275,8 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Finds users by name, nickname, email address or member ID, except point of sale users.
+   * Finds users by name, nickname, email address or member ID, except the accounts of points of sale
+   * and API keys.
    * @param search - The text to search for.
    * @param filters - Whether to find deleted users, as in {@link getOptions}.
    */
@@ -283,7 +292,7 @@ export default class UserService extends WithManager {
     const searchBuilder = this.manager.createQueryBuilder(User, 'user')
       .leftJoin('user.memberUser', 'memberUser')
       .select('user.id', 'id')
-      .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
+      .where('user.type NOT IN (:...hidden)', { hidden: [UserType.POINT_OF_SALE, UserType.API_KEY] });
 
     if (!allowDeleted) searchBuilder.andWhere('user.deleted = :deleted', { deleted });
 

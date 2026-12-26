@@ -175,7 +175,7 @@ function balancesQuery(params: GetBalanceParameters, balance: SqlFragment): SqlF
       + 'LEFT JOIN `transaction` lt ON lt.id = b.lastTransactionId '
       + `LEFT JOIN ( ${CURRENT_FINES_SQL}) f ON f.id = u.id `
       + 'LEFT JOIN member_user mu ON mu.userId = u.id '
-      + `WHERE u.type NOT IN ('${UserType.POINT_OF_SALE}') `,
+      + `WHERE u.type NOT IN ('${UserType.POINT_OF_SALE}', '${UserType.API_KEY}') `,
     userFilters(params),
   );
   return joinSql('SELECT * FROM (', inner, ') q WHERE 1 = 1 ', balanceFilters(params));

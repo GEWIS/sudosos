@@ -103,6 +103,285 @@ export interface AddRoleRequest {
     'roleId': number;
 }
 /**
+ * `VALIDATION_ERROR` comes from the request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
+ * @export
+ * @interface ApiKeyErrorResponse
+ */
+export interface ApiKeyErrorResponse {
+    /**
+     * Reason the API key operation was rejected
+     * @type {string}
+     * @memberof ApiKeyErrorResponse
+     */
+    'code': ApiKeyErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ApiKeyErrorResponse
+     */
+    'message': string;
+}
+
+export const ApiKeyErrorResponseCodeEnum = {
+    ValidationError: 'VALIDATION_ERROR',
+    ApiKeyNotFound: 'API_KEY_NOT_FOUND',
+    InvalidApiKeyName: 'INVALID_API_KEY_NAME',
+    DuplicateApiKeyName: 'DUPLICATE_API_KEY_NAME',
+    InvalidExpiry: 'INVALID_EXPIRY',
+    ScopeNotAllowed: 'SCOPE_NOT_ALLOWED',
+    ScopeEscalation: 'SCOPE_ESCALATION',
+    ApiKeyChanged: 'API_KEY_CHANGED',
+    ApiKeyExpired: 'API_KEY_EXPIRED'
+} as const;
+
+export type ApiKeyErrorResponseCodeEnum = typeof ApiKeyErrorResponseCodeEnum[keyof typeof ApiKeyErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
+ * @interface ApiKeyResponse
+ */
+export interface ApiKeyResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ApiKeyResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof ApiKeyResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof ApiKeyResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof ApiKeyResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the key
+     * @type {string}
+     * @memberof ApiKeyResponse
+     */
+    'name': string;
+    /**
+     * The first characters of the secret
+     * @type {string}
+     * @memberof ApiKeyResponse
+     */
+    'prefix': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof ApiKeyResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * The last day the key works (`YYYY-MM-DD`, Dutch time). Null when it never expires
+     * @type {string}
+     * @memberof ApiKeyResponse
+     */
+    'expiresOn': string | null;
+    /**
+     * Whether the key stopped working because it expired
+     * @type {boolean}
+     * @memberof ApiKeyResponse
+     */
+    'expired': boolean;
+    /**
+     * When the current secret was last used, accurate to a minute. Null when it was never used
+     * @type {string}
+     * @memberof ApiKeyResponse
+     */
+    'lastUsedAt': string | null;
+    /**
+     * Send this along when changing or rolling the key
+     * @type {number}
+     * @memberof ApiKeyResponse
+     */
+    'revision': number;
+    /**
+     * What the key may do
+     * @type {Array<ApiKeyScopeResponse>}
+     * @memberof ApiKeyResponse
+     */
+    'scopes': Array<ApiKeyScopeResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface ApiKeyScopeOptionResponse
+ */
+export interface ApiKeyScopeOptionResponse {
+    /**
+     * The resource the scope is about
+     * @type {string}
+     * @memberof ApiKeyScopeOptionResponse
+     */
+    'entity': string;
+    /**
+     * What a key may do with the resource
+     * @type {string}
+     * @memberof ApiKeyScopeOptionResponse
+     */
+    'action': string;
+    /**
+     * The fields the scope always covers. Send all of them
+     * @type {Array<string>}
+     * @memberof ApiKeyScopeOptionResponse
+     */
+    'attributes': Array<string>;
+    /**
+     * The fields that can be added to the scope
+     * @type {Array<string>}
+     * @memberof ApiKeyScopeOptionResponse
+     */
+    'optionalAttributes': Array<string>;
+}
+/**
+ * 
+ * @export
+ * @interface ApiKeyScopeRequest
+ */
+export interface ApiKeyScopeRequest {
+    /**
+     * The resource the scope is about
+     * @type {string}
+     * @memberof ApiKeyScopeRequest
+     */
+    'entity': string;
+    /**
+     * What the key may do with the resource
+     * @type {string}
+     * @memberof ApiKeyScopeRequest
+     */
+    'action': string;
+    /**
+     * The fields the scope covers, as listed by `GET /api-keys/scopes`
+     * @type {Array<string>}
+     * @memberof ApiKeyScopeRequest
+     */
+    'attributes': Array<string>;
+}
+/**
+ * 
+ * @export
+ * @interface ApiKeyScopeResponse
+ */
+export interface ApiKeyScopeResponse {
+    /**
+     * The resource the scope is about
+     * @type {string}
+     * @memberof ApiKeyScopeResponse
+     */
+    'entity': string;
+    /**
+     * What the key may do with the resource
+     * @type {string}
+     * @memberof ApiKeyScopeResponse
+     */
+    'action': string;
+    /**
+     * The fields the scope covers. `*` covers all of them
+     * @type {Array<string>}
+     * @memberof ApiKeyScopeResponse
+     */
+    'attributes': Array<string>;
+}
+/**
+ * 
+ * @export
+ * @interface ApiKeyWithSecretResponse
+ */
+export interface ApiKeyWithSecretResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the key
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'name': string;
+    /**
+     * The first characters of the secret
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'prefix': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * The last day the key works (`YYYY-MM-DD`, Dutch time). Null when it never expires
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'expiresOn': string | null;
+    /**
+     * Whether the key stopped working because it expired
+     * @type {boolean}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'expired': boolean;
+    /**
+     * When the current secret was last used, accurate to a minute. Null when it was never used
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'lastUsedAt': string | null;
+    /**
+     * Send this along when changing or rolling the key
+     * @type {number}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'revision': number;
+    /**
+     * What the key may do
+     * @type {Array<ApiKeyScopeResponse>}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'scopes': Array<ApiKeyScopeResponse>;
+    /**
+     * The full key. This is the only time it is shown
+     * @type {string}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'secret': string;
+}
+/**
  * 
  * @export
  * @interface ApprovePayoutRequestRequest
@@ -189,6 +468,12 @@ export interface AuditLogEntryResponse {
      * @memberof AuditLogEntryResponse
      */
     'pointOfSale'?: BasePointOfSaleResponse;
+    /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof AuditLogEntryResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
     /**
      * The part of the system that performed the mutation, absent when a user did
      * @type {string}
@@ -325,7 +610,11 @@ export const AuditLogEntryResponseActionEnum = {
     PaymentRequestSettleRefused: 'payment_request.settle_refused',
     StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
     TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
-    PaymentRequestSettleFailed: 'payment_request.settle_failed'
+    PaymentRequestSettleFailed: 'payment_request.settle_failed',
+    ApiKeyCreate: 'api_key.create',
+    ApiKeyUpdate: 'api_key.update',
+    ApiKeyRoll: 'api_key.roll',
+    ApiKeyDelete: 'api_key.delete'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -355,7 +644,8 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     ServerSetting: 'ServerSetting',
     Banner: 'Banner',
     TerminalPayment: 'TerminalPayment',
-    StripeDeposit: 'StripeDeposit'
+    StripeDeposit: 'StripeDeposit',
+    ApiKey: 'ApiKey'
 } as const;
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
@@ -742,6 +1032,12 @@ export interface BalanceResponse {
      */
     'nickname'?: string;
     /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof BalanceResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
+    /**
      * The user\'s type
      * @type {string}
      * @memberof BalanceResponse
@@ -951,6 +1247,25 @@ export interface BannerResponse {
      * @memberof BannerResponse
      */
     'endDate': string;
+}
+/**
+ * 
+ * @export
+ * @interface BaseApiKeyResponse
+ */
+export interface BaseApiKeyResponse {
+    /**
+     * The id of the key
+     * @type {number}
+     * @memberof BaseApiKeyResponse
+     */
+    'id': number;
+    /**
+     * The name of the key
+     * @type {string}
+     * @memberof BaseApiKeyResponse
+     */
+    'name': string;
 }
 /**
  * 
@@ -1783,6 +2098,12 @@ export interface BaseUserResponse {
      * @memberof BaseUserResponse
      */
     'nickname'?: string;
+    /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof BaseUserResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
 }
 /**
  * 
@@ -2019,6 +2340,31 @@ export interface ContainerWithProductsResponse {
      * @memberof ContainerWithProductsResponse
      */
     'products': Array<ProductResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface CreateApiKeyRequest
+ */
+export interface CreateApiKeyRequest {
+    /**
+     * The unique name of the key, at most 64 characters
+     * @type {string}
+     * @memberof CreateApiKeyRequest
+     */
+    'name': string;
+    /**
+     * The last day the key works (`YYYY-MM-DD`, Dutch time). Null or left out for a key that never expires
+     * @type {string}
+     * @memberof CreateApiKeyRequest
+     */
+    'expiresOn'?: string | null;
+    /**
+     * What the key may do, at least one scope
+     * @type {Array<ApiKeyScopeRequest>}
+     * @memberof CreateApiKeyRequest
+     */
+    'scopes': Array<ApiKeyScopeRequest>;
 }
 /**
  * API Request for creating a `container` entity.
@@ -2722,6 +3068,31 @@ export interface ErrorResponse {
     'message': string;
 }
 /**
+ * 
+ * @export
+ * @interface ExportedApiKeyResponse
+ */
+export interface ExportedApiKeyResponse {
+    /**
+     * The id of the API key
+     * @type {number}
+     * @memberof ExportedApiKeyResponse
+     */
+    'id': number;
+    /**
+     * The name of the API key
+     * @type {string}
+     * @memberof ExportedApiKeyResponse
+     */
+    'name': string;
+    /**
+     * When the user created the API key (ISO 8601)
+     * @type {string}
+     * @memberof ExportedApiKeyResponse
+     */
+    'createdAt': string;
+}
+/**
  * Minimal record of an audit log entry performed by the exported user. Omits `changes` and `actor` to avoid exposing other people\'s data.
  * @export
  * @interface ExportedAuditLogEntryResponse
@@ -2846,7 +3217,11 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     PaymentRequestSettleRefused: 'payment_request.settle_refused',
     StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
     TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
-    PaymentRequestSettleFailed: 'payment_request.settle_failed'
+    PaymentRequestSettleFailed: 'payment_request.settle_failed',
+    ApiKeyCreate: 'api_key.create',
+    ApiKeyUpdate: 'api_key.update',
+    ApiKeyRoll: 'api_key.roll',
+    ApiKeyDelete: 'api_key.delete'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -2876,7 +3251,8 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     ServerSetting: 'ServerSetting',
     Banner: 'Banner',
     TerminalPayment: 'TerminalPayment',
-    StripeDeposit: 'StripeDeposit'
+    StripeDeposit: 'StripeDeposit',
+    ApiKey: 'ApiKey'
 } as const;
 
 export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
@@ -5111,6 +5487,12 @@ export interface PaymentRequestBeneficiaryResponse {
      */
     'nickname'?: string;
     /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof PaymentRequestBeneficiaryResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
+    /**
      * Whether the account is active. An inactive account can only pay off its exact debt.
      * @type {boolean}
      * @memberof PaymentRequestBeneficiaryResponse
@@ -5516,6 +5898,12 @@ export interface PointOfSaleAssociateResponse {
      * @memberof PointOfSaleAssociateResponse
      */
     'nickname'?: string;
+    /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
     /**
      * The email of the user. Only included if the caller may read the email of all users
      * @type {string}
@@ -6575,7 +6963,8 @@ export const RestrictionErrorResponseCodeEnum = {
     MaintenanceMode: 'MAINTENANCE_MODE',
     LesserTokenForbidden: 'LESSER_TOKEN_FORBIDDEN',
     LesserTokenOwnOnly: 'LESSER_TOKEN_OWN_ONLY',
-    TosNotAccepted: 'TOS_NOT_ACCEPTED'
+    TosNotAccepted: 'TOS_NOT_ACCEPTED',
+    ApiKeyForbidden: 'API_KEY_FORBIDDEN'
 } as const;
 
 export type RestrictionErrorResponseCodeEnum = typeof RestrictionErrorResponseCodeEnum[keyof typeof RestrictionErrorResponseCodeEnum];
@@ -6714,6 +7103,25 @@ export interface RoleWithPermissionsResponse {
      * @memberof RoleWithPermissionsResponse
      */
     'permissions': Array<PermissionResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface RollApiKeyRequest
+ */
+export interface RollApiKeyRequest {
+    /**
+     * The revision of the key that is rolled
+     * @type {number}
+     * @memberof RollApiKeyRequest
+     */
+    'revision': number;
+    /**
+     * The last day the new secret works (`YYYY-MM-DD`, Dutch time). Null for a key that never expires. Left out, the key keeps its expiry date, which an expired key cannot
+     * @type {string}
+     * @memberof RollApiKeyRequest
+     */
+    'expiresOn'?: string | null;
 }
 /**
  * 
@@ -8210,7 +8618,7 @@ export interface TillPairingSessionResponse {
  */
 export interface TokenErrorResponse {
     /**
-     * Reason the JWT authorization header was rejected
+     * Reason the authorization header was rejected
      * @type {string}
      * @memberof TokenErrorResponse
      */
@@ -8225,7 +8633,8 @@ export interface TokenErrorResponse {
 
 export const TokenErrorResponseCodeEnum = {
     MissingToken: 'MISSING_TOKEN',
-    InvalidToken: 'INVALID_TOKEN'
+    InvalidToken: 'INVALID_TOKEN',
+    ApiKeyExpired: 'API_KEY_EXPIRED'
 } as const;
 
 export type TokenErrorResponseCodeEnum = typeof TokenErrorResponseCodeEnum[keyof typeof TokenErrorResponseCodeEnum];
@@ -8766,6 +9175,37 @@ export interface TransferTerminalPaymentResponse {
      * @memberof TransferTerminalPaymentResponse
      */
     'transactionId'?: number | null;
+}
+/**
+ * 
+ * @export
+ * @interface UpdateApiKeyRequest
+ */
+export interface UpdateApiKeyRequest {
+    /**
+     * The revision of the key that the change is based on
+     * @type {number}
+     * @memberof UpdateApiKeyRequest
+     */
+    'revision': number;
+    /**
+     * The unique name of the key, at most 64 characters
+     * @type {string}
+     * @memberof UpdateApiKeyRequest
+     */
+    'name'?: string;
+    /**
+     * The last day the key works (`YYYY-MM-DD`, Dutch time). Null for a key that never expires
+     * @type {string}
+     * @memberof UpdateApiKeyRequest
+     */
+    'expiresOn'?: string | null;
+    /**
+     * What the key may do. Replaces all its scopes
+     * @type {Array<ApiKeyScopeRequest>}
+     * @memberof UpdateApiKeyRequest
+     */
+    'scopes'?: Array<ApiKeyScopeRequest>;
 }
 /**
  * API Request for updating a `container` entity.
@@ -9402,6 +9842,12 @@ export interface UserDataExportResponse {
      * @memberof UserDataExportResponse
      */
     'notifications': Array<ExportedNotificationLogResponse>;
+    /**
+     * API keys created by the user that are not revoked, newest first
+     * @type {Array<ExportedApiKeyResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'apiKeys': Array<ExportedApiKeyResponse>;
 }
 /**
  * `VALIDATION_ERROR` comes from request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
@@ -9627,6 +10073,12 @@ export interface UserResponse {
      */
     'nickname'?: string;
     /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof UserResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
+    /**
      * Whether the user activated
      * @type {boolean}
      * @memberof UserResponse
@@ -9774,6 +10226,12 @@ export interface UserSearchResponse {
      * @memberof UserSearchResponse
      */
     'nickname'?: string;
+    /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof UserSearchResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
     /**
      * The external id of the user (e.g., GEWIS member ID)
      * @type {number}
@@ -10034,6 +10492,12 @@ export interface UserToInactiveAdministrativeCostResponse {
     'nickname'?: string;
     /**
      * 
+     * @type {BaseApiKeyResponse}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'apiKey'?: BaseApiKeyResponse;
+    /**
+     * 
      * @type {DineroObject}
      * @memberof UserToInactiveAdministrativeCostResponse
      */
@@ -10189,6 +10653,12 @@ export interface UserWithIndex {
      * @memberof UserWithIndex
      */
     'nickname'?: string;
+    /**
+     * 
+     * @type {BaseApiKeyResponse}
+     * @memberof UserWithIndex
+     */
+    'apiKey'?: BaseApiKeyResponse;
     /**
      * The email of the user. Only included if the caller may read the email of all users
      * @type {string}
@@ -10818,6 +11288,555 @@ export interface WriteOffResponse {
 }
 
 /**
+ * ApiKeysApi - axios parameter creator
+ * @export
+ */
+export const ApiKeysApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Create an API key. The response is the only one that holds its secret
+         * @param {CreateApiKeyRequest} createApiKeyRequest The API key to create
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createApiKey: async (createApiKeyRequest: CreateApiKeyRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'createApiKeyRequest' is not null or undefined
+            assertParamExists('createApiKey', 'createApiKeyRequest', createApiKeyRequest)
+            const localVarPath = `/api-keys`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createApiKeyRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get every API key that is not revoked, including expired ones
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAllApiKeys: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api-keys`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get every scope an API key may have. Creating a key also needs the scope yourself
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getApiKeyScopes: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api-keys/scopes`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Revoke an API key. It stops working at once
+         * @param {number} id The id of the API key
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        revokeApiKey: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('revokeApiKey', 'id', id)
+            const localVarPath = `/api-keys/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Replace the secret of an API key, also when it expired. The old secret stops working at once
+         * @param {number} id The id of the API key
+         * @param {RollApiKeyRequest} rollApiKeyRequest The new expiry date
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        rollApiKey: async (id: number, rollApiKeyRequest: RollApiKeyRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('rollApiKey', 'id', id)
+            // verify required parameter 'rollApiKeyRequest' is not null or undefined
+            assertParamExists('rollApiKey', 'rollApiKeyRequest', rollApiKeyRequest)
+            const localVarPath = `/api-keys/{id}/roll`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(rollApiKeyRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Change the name, expiry date or scopes of an API key. Applies to its next request
+         * @param {number} id The id of the API key
+         * @param {UpdateApiKeyRequest} updateApiKeyRequest The fields to change
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateApiKey: async (id: number, updateApiKeyRequest: UpdateApiKeyRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('updateApiKey', 'id', id)
+            // verify required parameter 'updateApiKeyRequest' is not null or undefined
+            assertParamExists('updateApiKey', 'updateApiKeyRequest', updateApiKeyRequest)
+            const localVarPath = `/api-keys/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateApiKeyRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * ApiKeysApi - functional programming interface
+ * @export
+ */
+export const ApiKeysApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = ApiKeysApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Create an API key. The response is the only one that holds its secret
+         * @param {CreateApiKeyRequest} createApiKeyRequest The API key to create
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createApiKey(createApiKeyRequest: CreateApiKeyRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiKeyWithSecretResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createApiKey(createApiKeyRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ApiKeysApi.createApiKey']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get every API key that is not revoked, including expired ones
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAllApiKeys(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ApiKeyResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllApiKeys(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ApiKeysApi.getAllApiKeys']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get every scope an API key may have. Creating a key also needs the scope yourself
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getApiKeyScopes(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ApiKeyScopeOptionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getApiKeyScopes(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ApiKeysApi.getApiKeyScopes']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Revoke an API key. It stops working at once
+         * @param {number} id The id of the API key
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async revokeApiKey(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.revokeApiKey(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ApiKeysApi.revokeApiKey']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Replace the secret of an API key, also when it expired. The old secret stops working at once
+         * @param {number} id The id of the API key
+         * @param {RollApiKeyRequest} rollApiKeyRequest The new expiry date
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async rollApiKey(id: number, rollApiKeyRequest: RollApiKeyRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiKeyWithSecretResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.rollApiKey(id, rollApiKeyRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ApiKeysApi.rollApiKey']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Change the name, expiry date or scopes of an API key. Applies to its next request
+         * @param {number} id The id of the API key
+         * @param {UpdateApiKeyRequest} updateApiKeyRequest The fields to change
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateApiKey(id: number, updateApiKeyRequest: UpdateApiKeyRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiKeyResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateApiKey(id, updateApiKeyRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ApiKeysApi.updateApiKey']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * ApiKeysApi - factory interface
+ * @export
+ */
+export const ApiKeysApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = ApiKeysApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Create an API key. The response is the only one that holds its secret
+         * @param {ApiKeysApiCreateApiKeyRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createApiKey(requestParameters: ApiKeysApiCreateApiKeyRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiKeyWithSecretResponse> {
+            return localVarFp.createApiKey(requestParameters.createApiKeyRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get every API key that is not revoked, including expired ones
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAllApiKeys(options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiKeyResponse>> {
+            return localVarFp.getAllApiKeys(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get every scope an API key may have. Creating a key also needs the scope yourself
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getApiKeyScopes(options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiKeyScopeOptionResponse>> {
+            return localVarFp.getApiKeyScopes(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Revoke an API key. It stops working at once
+         * @param {ApiKeysApiRevokeApiKeyRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        revokeApiKey(requestParameters: ApiKeysApiRevokeApiKeyRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.revokeApiKey(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Replace the secret of an API key, also when it expired. The old secret stops working at once
+         * @param {ApiKeysApiRollApiKeyRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        rollApiKey(requestParameters: ApiKeysApiRollApiKeyRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiKeyWithSecretResponse> {
+            return localVarFp.rollApiKey(requestParameters.id, requestParameters.rollApiKeyRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Change the name, expiry date or scopes of an API key. Applies to its next request
+         * @param {ApiKeysApiUpdateApiKeyRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateApiKey(requestParameters: ApiKeysApiUpdateApiKeyRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiKeyResponse> {
+            return localVarFp.updateApiKey(requestParameters.id, requestParameters.updateApiKeyRequest, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * Request parameters for createApiKey operation in ApiKeysApi.
+ * @export
+ * @interface ApiKeysApiCreateApiKeyRequest
+ */
+export interface ApiKeysApiCreateApiKeyRequest {
+    /**
+     * The API key to create
+     * @type {CreateApiKeyRequest}
+     * @memberof ApiKeysApiCreateApiKey
+     */
+    readonly createApiKeyRequest: CreateApiKeyRequest
+}
+
+/**
+ * Request parameters for revokeApiKey operation in ApiKeysApi.
+ * @export
+ * @interface ApiKeysApiRevokeApiKeyRequest
+ */
+export interface ApiKeysApiRevokeApiKeyRequest {
+    /**
+     * The id of the API key
+     * @type {number}
+     * @memberof ApiKeysApiRevokeApiKey
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for rollApiKey operation in ApiKeysApi.
+ * @export
+ * @interface ApiKeysApiRollApiKeyRequest
+ */
+export interface ApiKeysApiRollApiKeyRequest {
+    /**
+     * The id of the API key
+     * @type {number}
+     * @memberof ApiKeysApiRollApiKey
+     */
+    readonly id: number
+
+    /**
+     * The new expiry date
+     * @type {RollApiKeyRequest}
+     * @memberof ApiKeysApiRollApiKey
+     */
+    readonly rollApiKeyRequest: RollApiKeyRequest
+}
+
+/**
+ * Request parameters for updateApiKey operation in ApiKeysApi.
+ * @export
+ * @interface ApiKeysApiUpdateApiKeyRequest
+ */
+export interface ApiKeysApiUpdateApiKeyRequest {
+    /**
+     * The id of the API key
+     * @type {number}
+     * @memberof ApiKeysApiUpdateApiKey
+     */
+    readonly id: number
+
+    /**
+     * The fields to change
+     * @type {UpdateApiKeyRequest}
+     * @memberof ApiKeysApiUpdateApiKey
+     */
+    readonly updateApiKeyRequest: UpdateApiKeyRequest
+}
+
+/**
+ * ApiKeysApi - object-oriented interface
+ * @export
+ * @class ApiKeysApi
+ * @extends {BaseAPI}
+ */
+export class ApiKeysApi extends BaseAPI {
+    /**
+     * 
+     * @summary Create an API key. The response is the only one that holds its secret
+     * @param {ApiKeysApiCreateApiKeyRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ApiKeysApi
+     */
+    public createApiKey(requestParameters: ApiKeysApiCreateApiKeyRequest, options?: RawAxiosRequestConfig) {
+        return ApiKeysApiFp(this.configuration).createApiKey(requestParameters.createApiKeyRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get every API key that is not revoked, including expired ones
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ApiKeysApi
+     */
+    public getAllApiKeys(options?: RawAxiosRequestConfig) {
+        return ApiKeysApiFp(this.configuration).getAllApiKeys(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get every scope an API key may have. Creating a key also needs the scope yourself
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ApiKeysApi
+     */
+    public getApiKeyScopes(options?: RawAxiosRequestConfig) {
+        return ApiKeysApiFp(this.configuration).getApiKeyScopes(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Revoke an API key. It stops working at once
+     * @param {ApiKeysApiRevokeApiKeyRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ApiKeysApi
+     */
+    public revokeApiKey(requestParameters: ApiKeysApiRevokeApiKeyRequest, options?: RawAxiosRequestConfig) {
+        return ApiKeysApiFp(this.configuration).revokeApiKey(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Replace the secret of an API key, also when it expired. The old secret stops working at once
+     * @param {ApiKeysApiRollApiKeyRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ApiKeysApi
+     */
+    public rollApiKey(requestParameters: ApiKeysApiRollApiKeyRequest, options?: RawAxiosRequestConfig) {
+        return ApiKeysApiFp(this.configuration).rollApiKey(requestParameters.id, requestParameters.rollApiKeyRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Change the name, expiry date or scopes of an API key. Applies to its next request
+     * @param {ApiKeysApiUpdateApiKeyRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ApiKeysApi
+     */
+    public updateApiKey(requestParameters: ApiKeysApiUpdateApiKeyRequest, options?: RawAxiosRequestConfig) {
+        return ApiKeysApiFp(this.configuration).updateApiKey(requestParameters.id, requestParameters.updateApiKeyRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
  * AuditLogsApi - axios parameter creator
  * @export
  */
@@ -10977,14 +11996,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation (OR relation; repeat the parameter for several)
-     * @type {Array<'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
+     * @type {Array<'task.expire' | 'task.enqueue' | 'task.claim' | 'task.renew' | 'task.complete' | 'task.fail' | 'task.retry' | 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed' | 'api_key.create' | 'api_key.update' | 'api_key.roll' | 'api_key.delete'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: Array<GetAllAuditLogEntriesActionEnum>
 
     /**
      * Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
-     * @type {Array<'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>}
+     * @type {Array<'Task' | 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit' | 'ApiKey'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: Array<GetAllAuditLogEntriesEntityTypeEnum>
@@ -11155,7 +12174,11 @@ export const GetAllAuditLogEntriesActionEnum = {
     PaymentRequestSettleRefused: 'payment_request.settle_refused',
     StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
     TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
-    PaymentRequestSettleFailed: 'payment_request.settle_failed'
+    PaymentRequestSettleFailed: 'payment_request.settle_failed',
+    ApiKeyCreate: 'api_key.create',
+    ApiKeyUpdate: 'api_key.update',
+    ApiKeyRoll: 'api_key.roll',
+    ApiKeyDelete: 'api_key.delete'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -11187,7 +12210,8 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     ServerSetting: 'ServerSetting',
     Banner: 'Banner',
     TerminalPayment: 'TerminalPayment',
-    StripeDeposit: 'StripeDeposit'
+    StripeDeposit: 'StripeDeposit',
+    ApiKey: 'ApiKey'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
 /**

@@ -210,8 +210,10 @@ Two resources look alike but guard different things:
 
 Editing the permissions of a role is guarded by the separate `Permission` resource.
 
+An API key has its own permissions, called scopes. They do not come from the roles of the person who made it. See “API keys” in [System Architecture](/general/3-system-architecture).
+
 Role writes are guarded on the server (`RBACService` in `src/service/rbac-service.ts`):
-- Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role.
+- Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role or start with `api-key:`, which marks the private role of an API key.
 - A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
 - `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
 - A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to a user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`). Deleted users and inactive local admins do not count, because their tokens are refused; other inactive users keep their roles and do count. The LDAP role sync does not fail on this; it keeps the current users of the role and logs a warning.

@@ -53,6 +53,10 @@ export interface PermissionVocabularyEntry {
  * a helper or request changes.
  */
 export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
+  { entity: 'ApiKey', action: 'create', relations: ['all'], attributes: [] },
+  { entity: 'ApiKey', action: 'delete', relations: ['all'], attributes: [] },
+  { entity: 'ApiKey', action: 'get', relations: ['all'], attributes: [] },
+  { entity: 'ApiKey', action: 'update', relations: ['all'], attributes: [] },
   { entity: 'AuditLog', action: 'get', relations: ['all'], attributes: [] },
   { entity: 'Authenticator', action: 'delete', relations: ['own', 'organ', 'all'], attributes: ['nfcCode'] },
   { entity: 'Authenticator', action: 'get', relations: ['own', 'organ', 'all'], attributes: [] },
