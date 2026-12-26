@@ -23,6 +23,8 @@
 - [ ] A failed read or save keeps the last known value, offers a retry, and never leaves the switch showing an unconfirmed state (`S7`)
 - [ ] Pre-ToS, deleted, inactive `LOCAL_ADMIN` and lesser-token callers are rejected according to the backend's per-endpoint rules (`S8`)
 - [ ] During maintenance, non-override sessions are blocked while an override administrator can still manage both settings and turn maintenance off (`S9`)
+- [ ] An administrator writes a service message in Markdown, sees it exactly as the wallet will show it, publishes it and removes it again (`S10`)
+- [ ] A role that may only change the service message can change nothing else, and a role without that permission sees the message read-only (`S11`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -46,6 +48,12 @@
 - `PUT /server-settings/maintenance-mode` saves the setting *before* emitting the WebSocket event, inside one `try` that returns `500` on either failure (`backend/src/controller/server-settings-controller.ts:106-119`). `ServerSettingsStore.setSetting` updates its in-memory cache before `repo.save` completes (`backend/src/server-settings/server-settings-store.ts:155-164`); no production consumer reads the cached `maintenanceMode` or `wrappedEnabled` (all reads hit the database), so this cache order is a consistency smell for other settings rather than an observable staleness bug for these two keys. Swagger documents only `204` and `500` for these writes although middleware can answer `400`, `401`, `403` and `503` (`backend/src/controller/server-settings-controller.ts:99-101,152-155`). See Section 5 N4 and Section 8.
 - `wrappedEnabled` is server-wide display configuration, not user consent or eligibility. Wrapped rows are only computed for active, non-deleted users with `extensiveDataProcessing: true` (`backend/src/service/wrapped-service.ts:123`); toggling the server flag does not touch those rows and does not block the Wrapped endpoints (`backend/src/entity/wrapped.ts:60-66`; `backend/src/controller/user-controller.ts:2143-2196`).
 
+### Service message
+
+- `serviceMessage` is one string for the whole instance, empty when there is nothing to show. `GET /public/service-message` returns `{ message }` to everyone, without a token and also during maintenance (`backend/src/controller/root-controller.ts`). There is one text for both languages.
+- `PUT /server-settings/service-message` requires `update:all:ServerSettings:serviceMessage`, trims the text and answers `400 INVALID_SERVICE_MESSAGE` above 500 characters (`backend/src/controller/server-settings-controller.ts`). An empty text removes the message. Accepted terms are required, and during maintenance only an `overrideMaintenance` token can change it.
+- The backend stores the text as typed. The frontend renders it as Markdown with `ServiceMessageAlert` (`packages/ui`), the same component in the preview and in the wallet, so they cannot differ. Headings show as bold text, images are left out and HTML shows as text.
+
 ## 3. Scope & Non-Goals
 
 - **In scope:**
@@ -53,6 +61,7 @@
   - A single Server settings view with two independent cards/rows:
     - **Maintenance mode** reads `GET /ping` through the shared `usePing`/`pingQueryOptions` cache (no second maintenance endpoint or store). It explains what maintenance mode does, shows the current state, and only enables changing it with `update:all:Maintenance:*` (Section 5 N2). Enabling opens a confirmation dialog explaining that most of SudoSOS becomes unavailable, only maintenance-override administrators keep access, existing sessions are refused with 503 rather than signed out, and POS clients receive a maintenance update over WebSocket. Confirming sends `PUT /server-settings/maintenance-mode { enabled: true }`; disabling sends `{ enabled: false }` and applies without a confirmation because it restores service. On success the ping query invalidates so the shell banner and switch update in place without reload.
     - **Wrapped** reads `GET /server-settings/wrapped-enabled` and writes `PUT /server-settings/wrapped-enabled` with strict `{ enabled: boolean }` bodies. Copy states that this controls whether frontends show Wrapped and does not compute, hide from the API, or delete Wrapped data. Turning it on or off applies immediately after the server confirms; no confirmation dialog is required because no data is deleted (Section 5 N3).
+  - **Service message**: a text field with a live preview, the number of characters used and one **Save message** button. Nothing is published while typing. Clearing the text and saving removes the message. Leaving with an unsaved text asks first (`UnsavedChangesGuard`). A refetch or a failed save keeps the draft. Without the permission the field is read-only, with the reason.
   - Independent per-setting loading, stale/refetching, failed-with-retry and loaded states that keep the card geometry stable; queries with no data yet show a skeleton, refetches keep the last value visible and mark the card checking, and a failed read shows a retry inside that card without blanking the other setting.
   - Pending saves prevented from repeating; switches keep focus while pending (`@sudosos/ui` `Switch` `pending` contract); an inline `role="status"` result or a destructive-style alert with retry communicates the outcome. After any save failure the affected query refetches so the control reflects the server's real state even if the request failed after writing.
   - Exact permission gating: `canOpenServerSettings` for the nav/route, `canManageMaintenance` for the maintenance switch, `canManageWrapped` for the Wrapped switch. A page visitor with only one update permission sees the other value read-only with a clear explanation instead of a control that fails with 403.
@@ -60,6 +69,7 @@
   - Scenario CLI fixtures for arranging and inspecting both settings, Playwright coverage for the scenarios below, unit tests for pure logic and API hooks, view Storybook states, and EN/NL locale parity.
 - **Out of scope:**
   - Rendering or consuming the Wrapped flag inside `apps/wallet` (`wallet/wrapped`) or any future dashboard; this slice only owns the stored flag and the backoffice control.
+  - Showing the service message in the wallet (`wallet/balance-and-topup`).
   - User consent `extensiveDataProcessing` and Wrapped computation/deletion (`wallet/profile`, `backoffice/users`, backend cron).
   - POS handling of the `maintenance-mode` WebSocket event and maintenance overlays (`pos/operator-unlock`).
   - User sync preview (`GET /sync/user`), owned by [`specs/backoffice/operations/user-sync.md`](./user-sync.md).
@@ -130,6 +140,20 @@
 - **Action:** Non-override session opens `/backoffice/operations/server-settings` and probes `GET /server-settings/wrapped-enabled`; override admin signs in, opens the page, toggles Wrapped and turns Maintenance mode off.
 - **Visible outcome:** The non-override session sees the maintenance notice instead of the settings page and keeps its token; its probe gets 503. The override admin sees the maintenance banner plus the loaded settings and can change both settings, with changes reflected in place; teardown leaves both settings off.
 - **Backend side effect:** Non-override `GET /server-settings/wrapped-enabled` returns `503 MAINTENANCE_MODE`; override `PUT /server-settings/wrapped-enabled` and `PUT /server-settings/maintenance-mode` return `204` and persist; `GET /ping` reflects the final state.
+
+### S10: An administrator previews and publishes a service message, and removes it again
+- **Actor:** `LOCAL_ADMIN` (`Super admin`).
+- **Precondition (Scenario CLI):** `set-service-message --message ""`.
+- **Action:** Types a message with bold text and a link, tries to leave the page and stays, saves, reloads, clears the text and saves again.
+- **Visible outcome:** The preview follows the typing and shows the bold text and the link. Leaving asks "Leave without saving?". After saving, a status says the message is saved and the save button is disabled until the text changes. After the reload the stored text is still there. After clearing it, a status says the message is removed and the preview is gone.
+- **Backend side effect:** Nothing is stored while typing. `GET /public/service-message` without a token returns the trimmed text after the first save and an empty text after the second.
+
+### S11: A role that may only change the service message can change nothing else
+- **Actor:** Two `LOCAL_USER`s with a custom role each: one with only `update:all:ServerSettings:serviceMessage`, one with only `update:all:ServerSettings:wrappedEnabled`.
+- **Precondition (Scenario CLI):** `arrange-user` and `arrange-custom-role` for both; `set-service-message --message ""`.
+- **Action:** The first opens Server settings and saves a message. The second opens the same page.
+- **Visible outcome:** The first can save the message, and both switches are disabled. The second sees the message in a disabled field.
+- **Backend side effect:** `PUT /server-settings/wrapped-enabled` by the first and `PUT /server-settings/service-message` by the second return `403`, and the stored values do not change.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 
