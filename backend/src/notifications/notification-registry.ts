@@ -21,6 +21,7 @@
 import { NotificationTypes, NotificationTypeRegistry } from './notification-types';
 
 import {
+  ChangedEmailOptions,
   ChangedPinOptions,
   HelloWorldOptions,
   InactiveAdministrativeCostNotificationOptions,
@@ -41,6 +42,12 @@ import {
   UserNearExpirationOptions,
   UserAccountExpiredOptions,
 } from './notification-options';
+
+NotificationTypeRegistry.register<ChangedEmailOptions>({
+  type: NotificationTypes.ChangedEmail,
+  paramClass: ChangedEmailOptions,
+  isMandatory: true,
+});
 
 NotificationTypeRegistry.register<ChangedPinOptions>({
   type: NotificationTypes.ChangedPin,

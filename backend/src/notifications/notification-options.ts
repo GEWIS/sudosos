@@ -32,6 +32,9 @@ export class UserWillGetFinedOptions extends TemplateOptions {
   }
 }
 
+export class ChangedEmailOptions extends TemplateOptions {
+}
+
 export class ChangedPinOptions extends TemplateOptions {
 }
 

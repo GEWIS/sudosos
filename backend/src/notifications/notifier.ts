@@ -37,6 +37,8 @@ interface NotificationPayload<P> {
   type: NotificationTypes;
   userId: number;
   params: P;
+  /** Mail this address instead of the current one of the user, such as the address they just replaced. */
+  recipient?: string;
 }
 
 interface Delivery extends NotificationPayload<TemplateOptions> {
@@ -76,7 +78,7 @@ export default class Notifier {
   async notify<P extends TemplateOptions>(
     payload: NotificationPayload<P>, manager: EntityManager = AppDataSource.manager,
   ): Promise<boolean> {
-    const { type, userId } = payload;
+    const { type, userId, recipient } = payload;
     const notification = NotificationTypeRegistry.get(type);
     if (!notification) return false;
 
@@ -99,22 +101,27 @@ export default class Notifier {
       const reservation = type === NotificationTypes.InactiveAdministrativeCostNotification
         ? `inactivity:${userId}` : undefined;
       await tasks.enqueue(TaskType.SendNotification, serialize({
-        ...payload, channel: channel.name, email: user.email,
+        ...payload, channel: channel.name, email: recipient ?? user.email,
       }), { reservation });
     }
     return true;
   }
 
-  /** A retry must never forward an old reset link to a changed address. */
+  /**
+   * A retry must never forward an old reset link to a changed address. Only a notification with an
+   * explicit recipient may go to an address that the user does not have.
+   */
   async deliver(payload: string): Promise<Completion> {
-    const { type, userId, params, channel, email } = deserialize(payload);
+    const { type, userId, params, channel, email, recipient } = deserialize(payload);
     const user = await User.findOne(UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
-    if (!user || user.email !== email) throw new NotFoundError('Notification recipient unavailable.');
+    if (!user || (!recipient && user.email !== email)) throw new NotFoundError('Notification recipient unavailable.');
     const target = this.channels.find((candidate) => candidate.name === channel);
     const template = target?.getTemplate(type);
     if (!template) throw new NoNotificationChannelError('Missing notification template.');
 
-    await target.send(user, await target.apply(template, params));
+    // Channels send to the address of the user they get. The copy keeps the entity itself unchanged.
+    const addressee = recipient ? Object.assign(new User(), user, { email }) : user;
+    await target.send(addressee, await target.apply(template, params));
     return async (manager) => {
       try {
         await target.log(user, type, manager);

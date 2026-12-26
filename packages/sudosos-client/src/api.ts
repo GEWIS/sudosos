@@ -8957,7 +8957,7 @@ export interface UpdateKeyResponse {
  */
 export interface UpdateLocalErrorResponse {
     /**
-     * Reason the local password change was rejected
+     * Reason the change of the local password or email address was rejected
      * @type {string}
      * @memberof UpdateLocalErrorResponse
      */
@@ -9201,6 +9201,12 @@ export interface UpdateUserRequest {
      * @memberof UpdateUserRequest
      */
     'email'?: string;
+    /**
+     * The current password, required when changing the email address of your own    local account if it has a password
+     * @type {string}
+     * @memberof UpdateUserRequest
+     */
+    'currentPassword'?: string;
     /**
      * 
      * @type {boolean}
@@ -32969,7 +32975,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Update a user
+         * @summary Update a user. A local account whose email address changes gets a mail about it on the old address.
          * @param {number} id The id of the user
          * @param {UpdateUserRequest} updateUserRequest The user which should be updated
          * @param {*} [options] Override http request option.
@@ -33852,7 +33858,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Update a user
+         * @summary Update a user. A local account whose email address changes gets a mail about it on the old address.
          * @param {number} id The id of the user
          * @param {UpdateUserRequest} updateUserRequest The user which should be updated
          * @param {*} [options] Override http request option.
@@ -34338,7 +34344,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Update a user
+         * @summary Update a user. A local account whose email address changes gets a mail about it on the old address.
          * @param {UsersApiUpdateUserRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -36134,7 +36140,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Update a user
+     * @summary Update a user. A local account whose email address changes gets a mail about it on the old address.
      * @param {UsersApiUpdateUserRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
