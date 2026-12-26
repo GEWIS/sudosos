@@ -4,6 +4,7 @@ export interface MarkdownProps {
   source: string;
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   className?: string;
+  compact?: boolean;
   loadingLabel?: string;
 }
 
