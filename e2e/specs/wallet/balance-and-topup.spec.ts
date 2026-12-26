@@ -1,5 +1,5 @@
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
-import { expect, type Route } from '@playwright/test';
+import { expect, type Locator, type Route } from '@playwright/test';
 import { signed } from '../../drivers/activity-drivers';
 import { AppShellDriver } from '../../drivers/app-drivers';
 import {
@@ -517,6 +517,71 @@ test('S13: an inactive account without a debt cannot add money', async ({ wallet
   expect(await refused.json()).toMatchObject({ code: 'USER_INACTIVE' });
   await w.balance(2500);
   await ledger(id, 2500);
+});
+
+test('S14: a service message shows between the welcome and the balance, and only on the home page', async ({
+  wallet: w,
+  page,
+}) => {
+  const message = page.getByRole('status').filter({ hasText: 'Top-ups are down until 18:00.' });
+  const above = async (upper: Locator, lower: Locator) => {
+    const [first, second] = [await upper.boundingBox(), await lower.boundingBox()];
+    expect((first?.y ?? 0) + (first?.height ?? 0)).toBeLessThanOrEqual(second?.y ?? 0);
+  };
+  try {
+    await scenario.setServiceMessage('Top-ups are **down** until 18:00. Read more on [gewis.nl](https://gewis.nl).');
+    await w.open('/login');
+    await expect(w.button('Sign in with GEWIS')).toBeVisible();
+    await expect(message).toHaveCount(0);
+
+    await w.login(2500);
+    await expect(message).toHaveText('Top-ups are down until 18:00. Read more on gewis.nl.');
+    await expect(message.getByRole('link', { name: 'gewis.nl' })).toHaveAttribute('href', 'https://gewis.nl');
+    const settled = message.locator('xpath=ancestor::*[@data-collapse="open"]');
+    await expect.poll(() => settled.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+    await above(page.getByRole('heading', { level: 1 }), message);
+    await above(message, page.getByRole('heading', { name: 'Your balance' }));
+    await new AppShellDriver(page).saveProofScreenshot('wallet-s14-service-message.png');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await above(message, page.getByRole('heading', { name: 'Your balance' }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await new AppShellDriver(page).saveProofScreenshot('wallet-s14-service-message-phone.png');
+
+    await w.open('/activity');
+    await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible();
+    await expect(message).toHaveCount(0);
+
+    await w.open('/');
+    await expect(message).toBeVisible();
+    await scenario.setServiceMessage('');
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await expect(message).toHaveCount(0);
+    await w.balance(2500);
+  } finally {
+    await scenario.setServiceMessage('');
+  }
+});
+
+test('S15: a service message that cannot be loaded does not get in the way', async ({ wallet: w, page }) => {
+  await page.route('**/api/v1/public/service-message', (route) =>
+    route.fulfill({ status: 500, json: { code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error.' } }),
+  );
+  await w.login(2500);
+  await w.balance(2500);
+  await expect(w.button('Top up')).toBeEnabled();
+  await expect(w.errorAlert()).toHaveCount(0);
+  await expect(page.getByText('Internal server error.')).toHaveCount(0);
+
+  await page.unroute('**/api/v1/public/service-message');
+  await page.route('**/*MarkdownContent*', (route) => route.abort());
+  try {
+    await scenario.setServiceMessage('Top-ups are **down**');
+    await w.open('/');
+    await expect(page.getByRole('status').filter({ hasText: 'Top-ups are **down**' })).toBeVisible();
+    await w.balance(2500);
+  } finally {
+    await scenario.setServiceMessage('');
+  }
 });
 
 test('Read failures keep the last confirmed balance and an interrupted POST is never replayed', async ({
