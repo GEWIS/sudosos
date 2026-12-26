@@ -27,6 +27,8 @@ import {
 
 describe('createInactiveAdministrativeCostReportPdf', () => {
   const params: IInactiveAdministrativeCostReportPdf = {
+    number: 'SDS-IC-0007',
+    reference: 'Q1 costs',
     fromDate: '01-01-2026',
     toDate: '31-01-2026',
     totalAmountInclVat: '€121,00',
@@ -39,6 +41,8 @@ describe('createInactiveAdministrativeCostReportPdf', () => {
   it('returns an HTML document containing the report period and totals', () => {
     const html = createInactiveAdministrativeCostReportPdf(params);
     expect(html).to.be.a('string');
+    expect(html).to.include(params.number);
+    expect(html).to.include(params.reference);
     expect(html).to.include(params.fromDate);
     expect(html).to.include(params.toDate);
     expect(html).to.include(params.totalAmountInclVat);
@@ -52,12 +56,24 @@ describe('createInactiveAdministrativeCostReportPdf', () => {
     expect(html).to.include(`${params.vatPercentage}%`);
   });
 
+  it('does not ask to recreate the report', () => {
+    const html = createInactiveAdministrativeCostReportPdf(params);
+    expect(html).to.not.include('Please recreate the report');
+  });
+
   it('renders the BAC letterhead footer', () => {
     const html = createInactiveAdministrativeCostReportPdf(params);
     expect(html).to.include(BAC.email);
     expect(html).to.include(BAC.iban);
     expect(html).to.include(BAC.kvk);
     expect(html).to.not.include('Service:');
+  });
+
+  it('stamps the watermark only when given', () => {
+    const cancelled = createInactiveAdministrativeCostReportPdf({ ...params, watermark: 'CANCELLED' });
+    expect(cancelled).to.include('class="watermark"');
+    expect(cancelled).to.include('>CANCELLED<');
+    expect(createInactiveAdministrativeCostReportPdf(params)).to.not.include('class="watermark"');
   });
 
   it('handles a zero-count empty report without throwing', () => {

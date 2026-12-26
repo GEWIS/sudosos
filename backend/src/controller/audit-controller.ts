@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the audit controller.
- *
  * @module audit-logs
  */
 
@@ -29,19 +27,14 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import AuditService, { parseAuditLogFilterParameters } from '../service/audit-service';
+import AuditService from '../service/audit-service';
+import { parseAuditLogFilterParameters } from './request/filters/audit-filters';
+import { AuditErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
-/**
- * The audit log controller.
- */
 export default class AuditController extends BaseController {
   private logger: Logger = log4js.getLogger('AuditController');
 
-  /**
-   * Creates a new audit controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -50,7 +43,7 @@ export default class AuditController extends BaseController {
   /**
    * @inheritDoc
    */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -63,21 +56,23 @@ export default class AuditController extends BaseController {
 
   /**
    * GET /audit-logs
-   * @summary Returns the recorded financial mutations, newest first.
+   * @summary Returns the recorded mutations, newest first.
    * @operationId getAllAuditLogEntries
-   * @tags audit-logs - Operations of the audit log controller
+   * @tags auditLogs - Operations of the audit log controller
    * @security JWT
    * @param {integer} actorId.query - Filter on the user that performed the mutation
-   * @param {string} action.query - enum:invoice.create,invoice.update,invoice.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,voucher_group.create,voucher_group.update - Filter on the recorded mutation
-   * @param {string} entityType.query - enum:Invoice,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,VoucherGroup - Filter on the kind of object that was mutated
-   * @param {string} entityId.query - Filter on the id of the object that was mutated
+   * @param {Array<string>} action.query - enum:task.expire,task.enqueue,task.claim,task.renew,task.complete,task.fail,task.retry,invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.unpair,point_of_sale.delete,point_of_sale.pair,fine.handout,fine.delete,fine.delete_handout,fine.waive,fine_report.create,fine_report.update,fine_report.delete,inactive_administrative_cost_report.create,inactive_administrative_cost_report.update,inactive_administrative_cost_report.delete,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign,user.create,user.update,user.update_type,user.delete,user.reopen,user.set_authenticator,user.delete_authenticator,user.request_password_reset,user.reset_password,user.accept_tos,user.update_settings,user.update_notification_preference,user.compute_wrapped,organ.update_settings,organ.update_members,server_setting.update,banner.create,banner.update,banner.delete,terminal_payment.create,terminal_payment.start,terminal_payment.decline,terminal_payment.cancel,terminal_payment.settle,stripe_deposit.create,stripe_deposit.cancel,stripe_deposit.settle,payment_request.start,payment_request.settle,payment_request.settle_refused,stripe_deposit.settle_failed,terminal_payment.settle_failed,payment_request.settle_failed - Filter on the recorded mutation (OR relation; repeat the parameter for several)
+   * @param {Array<string>} entityType.query - enum:Task,Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineReport,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,InactiveAdministrativeCostReport,Role,User,ServerSetting,Banner,TerminalPayment,StripeDeposit - Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
+   * @param {string} entityId.query - Filter on the id of the object that was mutated. Needs exactly one entityType
+   * @param {string} systemActor.query - enum:TASK_QUEUE,LDAP_SYNC,GEWISDB_SYNC,USER_EXPIRY,STRIPE,PAYMENT_LINK,PASSWORD_RESET_REQUEST - Filter on the part of the system that performed the mutation
+   * @param {boolean} automated.query - Only mutations by the system (true), or leave them out (false)
    * @param {string} fromDate.query - Filter on mutations recorded on or after this ISO date (inclusive)
    * @param {string} tillDate.query - Filter on mutations recorded strictly before this ISO date (exclusive)
    * @param {integer} take.query - Number of entries to return
    * @param {integer} skip.query - Number of entries to skip
    * @return {PaginatedAuditLogEntryResponse} 200 - The recorded mutations
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {AuditErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllAuditLogEntries(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('audit_log.list', { query: req.query });
@@ -91,18 +86,20 @@ export default class AuditController extends BaseController {
       skip = pagination.skip;
       filters = parseAuditLogFilterParameters(req);
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<AuditErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const [entries, count] = await new AuditService().getAuditLogEntries(filters, { take, skip });
+      const service = new AuditService();
+      const [entries, count] = await service.getAuditLogEntries(filters, { take, skip });
+      const pointsOfSale = await service.getActorPointsOfSale(entries);
       res.json(toResponse(
-        entries.map(AuditService.asAuditLogEntryResponse), count, { take, skip },
+        entries.map((e) => AuditService.asAuditLogEntryResponse(e, pointsOfSale.get(e.actor?.id))), count, { take, skip },
       ));
     } catch (error) {
-      this.logger.error('Could not return audit log entries:', error);
-      res.status(500).json('Internal server error.');
+      this.logger.error('audit_log.list.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

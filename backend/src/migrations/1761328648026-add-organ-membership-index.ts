@@ -35,7 +35,6 @@ export class AddOrganMembershipIndex1761328648026 implements MigrationInterface 
     );
 
     if (existingMemberships.length > 0) {
-      // Group by organId and assign indices
       const organIndices: { [organId: number]: number } = {};
       
       for (const membership of existingMemberships) {
@@ -55,7 +54,6 @@ export class AddOrganMembershipIndex1761328648026 implements MigrationInterface 
       }
     }
 
-    // Now make the column non-nullable with default 0
     await queryRunner.changeColumn('organ_membership', 'index', new TableColumn({
       name: 'index',
       type: 'int',

@@ -8,6 +8,7 @@
       },
       "profile": {
         "title": "Profile",
+        "passwordCurrent": "Current password",
         "passwordNew": "New password",
         "passwordConfirm": "Confirm password",
         "nfcNew": "New NFC Code",

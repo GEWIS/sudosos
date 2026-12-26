@@ -26,6 +26,7 @@ import MemberUser from '../../src/entity/user/member-user';
 import InvoiceUser from '../../src/entity/user/invoice-user';
 import bcrypt from 'bcrypt';
 import HashBasedAuthenticationMethod from '../../src/entity/authenticator/hash-based-authentication-method';
+import OrganSettingsStore from '../../src/organ-settings/organ-settings-store';
 import OrganMembership from '../../src/entity/organ/organ-membership';
 import LocalAuthenticator from '../../src/entity/authenticator/local-authenticator';
 import PinAuthenticator from '../../src/entity/authenticator/pin-authenticator';
@@ -49,14 +50,7 @@ export interface DevUsers {
   invoice: User;
 }
 
-/**
- * Seeder for users and their login methods
- */
 export default class UserSeeder extends WithManager {
-  /**
-   * Defines InvoiceUsers objects for the given Users
-   * @param users - List of Invoice User type
-   */
   private defineInvoiceUsers(users: User[]): InvoiceUser[] {
     const invoiceUsers: InvoiceUser[] = [];
     for (let nr = 0; nr < users.length; nr += 1) {
@@ -72,14 +66,6 @@ export default class UserSeeder extends WithManager {
     return invoiceUsers;
   }
 
-  /**
-   * Defines user objects with the given parameters.
-   *
-   * @param start - The number of users that already exist.
-   * @param count - The number of objects to define.
-   * @param type - The type of users to define.
-   * @param active - Active state of the defined users.
-   */
   public defineUsers(
     start: number,
     count: number,
@@ -96,7 +82,6 @@ export default class UserSeeder extends WithManager {
         type,
         active,
         tosRequired: true,
-        inactiveNotificationSend: nr % 3 === 0,
         extensiveDataProcessing: true,
         email: type === UserType.LOCAL_USER || type === UserType.LOCAL_ADMIN ? `user${start + nr}@example.com` : '',
         expiryDate: LocalUserTypes.includes(type) ? defaultExpiry() : null,
@@ -105,9 +90,6 @@ export default class UserSeeder extends WithManager {
     return users;
   }
 
-  /**
-   * Seeds a default dataset of users, and stores them in the database.
-   */
   public async seed(): Promise<User[]> {
     const types: UserType[] = [
       UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.MEMBER, UserType.ORGAN, UserType.INVOICE,
@@ -166,7 +148,7 @@ export default class UserSeeder extends WithManager {
   }
 
   /**
-   * Seeds a default set of pass users and stores them in the database.
+   * Seeds hash authenticators for the first `count` users, using each user id as the password.
    */
   public async seedHashAuthenticator<T extends HashBasedAuthenticationMethod>(
     users: User[],
@@ -176,8 +158,7 @@ export default class UserSeeder extends WithManager {
     const authUsers: T[] = [];
 
     const promises: Promise<any>[] = [];
-    const toMap: User[] = count >= users.length ? users : users.slice(count);
-    await Promise.all(toMap.map((user) => this.hashPassword(user.id.toString(), (encrypted: any) => {
+    await Promise.all(users.slice(0, count).map((user) => this.hashPassword(user.id.toString(), (encrypted: any) => {
       const authUser = Object.assign(new Type(), {
         user,
         hash: encrypted,
@@ -201,7 +182,9 @@ export default class UserSeeder extends WithManager {
         firstName: 'Admin',
         lastName: 'SudoSOS',
         email: 'admin@sudosos.nl',
-        type: UserType.LOCAL_ADMIN,
+        // Members cannot log in with a local password. A local user can, and has the same
+        // buyer roles as a member.
+        type: UserType.LOCAL_USER,
         active: true,
         ofAge: true,
         tosRequired: true,
@@ -259,7 +242,7 @@ export default class UserSeeder extends WithManager {
 
     await this.acceptCurrentTos([admin, user, alice, bob]);
 
-    // Hash-based auth for local users (4 bcrypt rounds for fast dev seeding)
+    // Local and PIN authenticators; 4 bcrypt rounds keep dev seeding fast.
     await Promise.all([
       this.manager.save(LocalAuthenticator, Object.assign(new LocalAuthenticator(), {
         user: admin,
@@ -287,13 +270,14 @@ export default class UserSeeder extends WithManager {
       })),
     ]);
 
-    // Organ memberships: alice and bob are members of organ
     await this.manager.save(OrganMembership, [
       Object.assign(new OrganMembership(), { userId: alice.id, organId: organ.id, index: 0 }),
       Object.assign(new OrganMembership(), { userId: bob.id, organId: organ.id, index: 1 }),
     ]);
 
-    // Invoice billing address for invoice user
+    // Give the organ a theme, so alice and bob see an organ theme in the frontends
+    await new OrganSettingsStore(this.manager).setSettings(organ.id, { theme: 'grolsch-green', themeTier: 'committee' }, organ);
+
     await this.manager.save(InvoiceUser, Object.assign(new InvoiceUser(), {
       user: invoice,
       automatic: false,
@@ -327,11 +311,6 @@ export default class UserSeeder extends WithManager {
   }
 }
 
-/**
- * Seeds a default dataset of Member Users, and stores them in the database.
- * @param users - Array of users to create member user entries for
- * @returns Array of created member users
- */
 export async function seedMemberUsers(users: User[]): Promise<MemberUser[]> {
   const promises: Promise<MemberUser>[] = users.map((user, i) => {
     const memberUser = Object.assign(new MemberUser(), {

@@ -25,16 +25,16 @@ src/
 When money moves, you will most often end up in:
 - `src/service/transaction-service.ts` (purchases)
 - `src/service/invoice-service.ts` (invoicing)
-- `src/service/balance-service.ts` (balance cache and reporting)
+- `src/service/balance-service.ts` (balances and reporting; `balance-period-service.ts` maintains the `balance_period` table)
 - `src/service/stripe-service.ts` (deposit flow and webhook handling)
 - `src/service/payout-request-service.ts` (payout requests)
 
 Controllers show the public API surface:
 - `src/controller/transaction-controller.ts` (`/transactions`)
 - `src/controller/invoice-controller.ts` (`/invoices`)
-- `src/controller/stripe-controller.ts` (`/stripe/deposit`)
+- `src/controller/stripe-controller.ts` (`/stripe/deposits`)
 - `src/controller/stripe-webhook-controller.ts` (`/stripe/webhook`)
-- `src/controller/payout-request-controller.ts` (`/payoutrequests`)
+- `src/controller/payout-request-controller.ts` (`/payout-requests`)
 
 ## Where RBAC lives
 
@@ -58,7 +58,7 @@ In development, `src/maintenance.ts` runs maintenance tasks that are normally cr
 
 - **Controller**: add/adjust a route and its policy in `getPolicy()`.
 - **Service**: implement domain behaviour (keep controllers thin).
-- **DTOs**: if request/response shapes change, update request/response types.
+- **DTOs**: if request/response shapes change, update request/response types and the service's `as<Entity>Response` mapper.
 - **Docs**: add or update Swagger JSDoc on the controller method.
 - **Tests**: add controller/service tests as appropriate.
 

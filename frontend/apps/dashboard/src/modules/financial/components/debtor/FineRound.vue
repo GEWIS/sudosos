@@ -92,7 +92,8 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import type { AxiosError } from 'axios';
-import type { DineroObjectResponse, UserToFineResponse } from '@gewis/sudosos-client';
+import type { DineroObject, UserToFineResponse } from '@gewis/sudosos-client';
+import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
 import ApiService from '@/services/ApiService';
 import { FINEABLE_USER_TYPES, useDebtorStore } from '@/stores/debtor.store';
 import { formatPrice, toDineroResponse } from '@/utils/formatterUtils';
@@ -145,7 +146,7 @@ onMounted(async () => {
   }
 });
 
-function sumAmounts(amounts: DineroObjectResponse[]) {
+function sumAmounts(amounts: DineroObject[]) {
   return toDineroResponse(amounts.reduce((sum, a) => sum + a.amount, 0));
 }
 
@@ -167,16 +168,17 @@ function next() {
 async function fetchCandidates(measurementDate: Date, previousMeasurementDate: Date) {
   const measurement = measurementDate.toISOString();
   const previous = previousMeasurementDate.toISOString();
-  const [inDebtNow, inDebtOnBoth] = await Promise.all([
-    ApiService.debtor.calculateFines({ referenceDates: [measurement], userTypes: FINEABLE_USER_TYPES }),
-    ApiService.debtor.calculateFines({ referenceDates: [previous, measurement], userTypes: FINEABLE_USER_TYPES }),
-  ]);
+  const inDebtOn = (referenceDates: string[]) =>
+    fetchAllPages<UserToFineResponse>((take, skip) =>
+      ApiService.debtor.calculateFines({ referenceDates, userTypes: FINEABLE_USER_TYPES, take, skip }),
+    );
+  const [inDebtNow, inDebtOnBoth] = await Promise.all([inDebtOn([measurement]), inDebtOn([previous, measurement])]);
 
   // The backend only returns users in debt on all given dates, so the warn-only users are the difference
-  const finedIds = new Set(inDebtOnBoth.data.map((f) => f.id));
+  const finedIds = new Set(inDebtOnBoth.map((f) => f.id));
   return {
-    toFine: inDebtOnBoth.data,
-    toWarn: inDebtNow.data.filter((f) => !finedIds.has(f.id)),
+    toFine: inDebtOnBoth,
+    toWarn: inDebtNow.filter((f) => !finedIds.has(f.id)),
   };
 }
 

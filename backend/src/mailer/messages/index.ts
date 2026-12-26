@@ -19,11 +19,10 @@
  */
 
 /**
- * This is the module page of the mailer messages.
- *
  * @module internal/mailer
  */
 
+export * from './changed-email';
 export * from './changed-pin';
 export * from './hello-world';
 export * from './membership-expiry-notification';

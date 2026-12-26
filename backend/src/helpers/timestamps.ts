@@ -19,26 +19,13 @@
  */
 
 /**
- * This is the module page of the timestamps.
- *
  * @module helpers
  */
 
 import Config from '../config';
 
 /**
- * Change the timezone of the given date to UTC
- * @param date
- */
-export function dateToUTC(date: Date): Date {
-  const utc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
-    date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds());
-
-  return new Date(utc);
-}
-
-/**
- * UTC to date
+ * Parses a UTC date string, with or without the trailing `Z`. A `Date` is returned as is.
  */
 export function utcToDate(date: string | Date): Date {
   if (date instanceof Date) return date;
@@ -50,17 +37,14 @@ export function utcToDate(date: string | Date): Date {
 }
 
 /**
- * Pad a string of the given integer
- * @param i
- * @param pad
+ * Pads the integer to the given number of digits with leading zeroes.
  */
 function ts(i: number, pad = 2): string {
   return i.toString().padStart(pad, '0');
 }
 
 /**
- * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss), but convert it to UTC
- * @param date
+ * Formats the date as a MySQL datetime in UTC (`YYYY-MM-DD HH:mm:ss.SSS`).
  */
 export function toUTCMySQLString(date: Date): string {
   return date.toJSON().slice(0, 19)
@@ -68,18 +52,33 @@ export function toUTCMySQLString(date: Date): string {
 }
 
 /**
- * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss), but keep it in
- * the local timezone
- * @param date
+ * Formats the date as a MySQL datetime in the local timezone
+ * (`YYYY-MM-DD HH:mm:ss.SSS`).
  */
 export function toLocalMySQLString(date: Date): string {
   return `${date.getFullYear()}-${ts(date.getMonth() + 1)}-${ts(date.getDate())} ${ts(date.getHours())}:${ts(date.getMinutes())}:${ts(date.getSeconds())}.${ts(date.getMilliseconds(), 3)}`;
 }
 
 /**
- * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss)
- * @param date
+ * Formats the date as a MySQL datetime: UTC when the database is SQLite, local
+ * time otherwise.
  */
 export function toMySQLString(date: Date): string {
   return Config.get().database.isSqlite ? toUTCMySQLString(date) : toLocalMySQLString(date);
+}
+
+/**
+ * Formats the day of the date in Dutch notation (`31-3-2026`) and Dutch time,
+ * whatever timezone the server runs in.
+ */
+export function formatDutchDate(date: Date): string {
+  return date.toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' });
+}
+
+/**
+ * Formats the last day that falls in a period with the given exclusive end, like
+ * `formatDutchDate`. A period that ends at midnight does not include the day that starts then.
+ */
+export function formatLastIncludedDutchDate(exclusiveEnd: Date): string {
+  return formatDutchDate(new Date(exclusiveEnd.getTime() - 1));
 }

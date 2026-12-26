@@ -19,7 +19,9 @@
  */
 
 /**
- * This is the module page of the mailer.
+ * Builds emails from the templates in `src/mailer/messages/` and sends them over SMTP.
+ *
+ * To notify a user, use the `Notifier` in `src/notifications/`. It applies the preferences of the user.
  *
  * @module internal/mailer
  * @mergeTarget

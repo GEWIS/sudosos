@@ -19,16 +19,14 @@
  */
 
 /**
- * This is the module page of the debtor-request.
- *
  * @module debtors
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} HandoutFinesRequest
- * @property {Array<integer>} userIds.required - Users to fine. If a user is not eligible for a fine, a fine of 0,00 will be handed out.
+ * @property {Array<integer>} userIds.required - Users to fine or to warn. Users who are not eligible are skipped.
  * @property {string} referenceDate.required - Reference date to calculate the balance and thus the height of the fine for.
  */
 export interface HandoutFinesRequest {
@@ -52,13 +50,33 @@ export interface NotifyDebtRequest {
  * this new object. See https://github.com/GEWIS/sudosos-backend/pull/344
  *
  * @typedef {object} WaiveFinesRequest
- * @property {DineroObjectRequest} amount - The amount of fines that have to be
+ * @property {DineroObject} amount - The amount of fines that have to be
  * waived. Cannot be negative or more than the total amount of unpaid fines.
  */
 export interface WaiveFinesRequest {
   /**
-   * The amount of fines that have to be waived. Cannot be
-   * negative or more than the total amount of unpaid fines.
+   * The amount of fines to waive. Must be positive and at most the total unpaid fines;
+   * defaults to the total when omitted.
    */
-  amount?: DineroObjectRequest;
+  amount?: DineroObject;
+}
+
+/**
+ * @typedef {object} CreateFineReportRequest
+ * @property {string} fromDate.required - Start date of the report, inclusive
+ * @property {string} toDate.required - End date of the report, exclusive
+ * @property {string} reference.required - Reference text printed on the report
+ */
+export interface CreateFineReportRequest {
+  fromDate: string;
+  toDate: string;
+  reference: string;
+}
+
+/**
+ * @typedef {object} UpdateFineReportRequest
+ * @property {string} reference.required - New reference text printed on the report
+ */
+export interface UpdateFineReportRequest {
+  reference: string;
 }

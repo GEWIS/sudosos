@@ -33,3 +33,22 @@ export interface CreateInactiveAdministrativeCostRequest {
 export interface HandoutInactiveAdministrativeCostsRequest {
   userIds: number[];
 }
+/**
+ * @typedef {object} CreateInactiveAdministrativeCostReportRequest
+ * @property {string} fromDate.required - Start date of the report, inclusive
+ * @property {string} toDate.required - End date of the report, exclusive
+ * @property {string} reference.required - Reference text printed on the report
+ */
+export interface CreateInactiveAdministrativeCostReportRequest {
+  fromDate: string;
+  toDate: string;
+  reference: string;
+}
+
+/**
+ * @typedef {object} UpdateInactiveAdministrativeCostReportRequest
+ * @property {string} reference.required - New reference text printed on the report
+ */
+export interface UpdateInactiveAdministrativeCostReportRequest {
+  reference: string;
+}

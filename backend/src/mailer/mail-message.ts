@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the mail-message.
- *
  * @module internal/mailer
  */
 
@@ -29,6 +27,7 @@ import MailContentBuilder from './messages/mail-content-builder';
 import MailBodyGenerator from './mail-body-generator';
 import User from '../entity/user/user';
 import Config from '../config';
+import { InvalidInputError } from '../errors';
 
 export enum Language {
   DUTCH = 'nl-NL',
@@ -54,10 +53,11 @@ export default class MailMessage<T> {
   }
 
   /**
-   * Get the base options
+   * Builds the send options with the rendered body for the given user and language.
+   * @throws InvalidInputError when no mail content exists for the language.
    */
   getOptions(to: User, language: Language): SendMailOptions {
-    if (this.mailContents[language] === undefined) throw new Error(`Unknown language: ${language}`);
+    if (this.mailContents[language] === undefined) throw new InvalidInputError(`Unknown language: ${language}`);
 
     const { text, html, subject } = new MailBodyGenerator(language)
       .getContents(this.mailContents, this.contentOptions, to);

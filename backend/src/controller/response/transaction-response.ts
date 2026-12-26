@@ -19,42 +19,45 @@
  */
 
 /**
- * This is the module page of the transaction-response.
- *
  * @module transactions
  */
 
-import { DineroObject } from 'dinero.js';
+import { DineroObject } from './dinero-object';
 import BaseResponse from './base-response';
 import { BasePointOfSaleResponse } from './point-of-sale-response';
 import { BaseContainerResponse } from './container-response';
 import { BaseProductResponse } from './product-response';
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
 import { PaginationResult } from '../../helpers/pagination';
 
 /**
  * @typedef {allOf|BaseResponse} BaseTransactionResponse
+ * @property {integer} version.required - The stored version, incremented on every correction.
  * @property {BaseUserResponse} from.required - The account from which the transaction
  * is subtracted.
  * @property {BaseUserResponse} createdBy - The user that created the transaction, if not
  * same as 'from'..
  * @property {BasePointOfSaleResponse} pointOfSale.required - The POS at which this transaction
  * has been created
- * @property {Dinero} value.required - Total sum of subtransactions
+ * @property {DineroObject} value.required - Total sum of subtransactions
  * @property {boolean} paidByTerminal.required - Whether this transaction was paid with a
  * card terminal. Such transactions cannot be edited or deleted.
+ * @property {Array<SubTransactionResponse>} subTransactions - The subtransactions belonging
+ * to this transaction. Only present when `includeProducts` is true.
  */
 export interface BaseTransactionResponse extends BaseResponse {
+  version: number,
   from: BaseUserResponse,
   createdBy?: BaseUserResponse,
   pointOfSale: BasePointOfSaleResponse,
   value: DineroObject,
   paidByTerminal: boolean,
+  subTransactions?: SubTransactionResponse[],
 }
 
 /**
  * @typedef {allOf|BaseResponse} TransactionResponse
+ * @property {integer} version.required - The stored version, incremented on every correction.
  * @property {BaseUserResponse} from.required - The account from which the transaction
  * is subtracted.
  * @property {BaseUserResponse} createdBy - The user that created the transaction, if not
@@ -63,18 +66,40 @@ export interface BaseTransactionResponse extends BaseResponse {
  * belonging to this transaction.
  * @property {BasePointOfSaleResponse} pointOfSale.required - The POS at which this transaction
  * has been created
- * @property {DineroObjectResponse} totalPriceInclVat.required - The total cost of the
+ * @property {DineroObject} totalPriceInclVat.required - The total cost of the
  * transaction
  * @property {boolean} paidByTerminal.required - Whether this transaction was paid with a
  * card terminal. Such transactions cannot be edited or deleted.
  */
 export interface TransactionResponse extends BaseResponse {
+  version: number,
   from: BaseUserResponse,
   createdBy?: BaseUserResponse,
   subTransactions: SubTransactionResponse[],
   pointOfSale: BasePointOfSaleResponse,
-  totalPriceInclVat: DineroObjectResponse,
+  totalPriceInclVat: DineroObject,
   paidByTerminal: boolean,
+}
+
+/**
+ * Payload of the `transaction:deleted` WebSocket event. Its version is one higher than
+ * the last stored version of the deleted transaction.
+ */
+export interface TransactionDeletedResponse {
+  id: number,
+  version: number,
+  pointOfSale: { id: number },
+  from: { id: number },
+}
+
+/**
+ * Payload of the `transaction:reassigned` WebSocket event, sent only to the previous
+ * buyer's room when a correction moves the transaction to another buyer.
+ */
+export interface TransactionReassignedResponse {
+  id: number,
+  version: number,
+  from: { id: number },
 }
 
 /**
@@ -84,27 +109,29 @@ export interface TransactionResponse extends BaseResponse {
  * products in the SubTransactionRows are bought
  * @property {Array<SubTransactionRowResponse>} subTransactionRows.required - The rows of this
  *     SubTransaction
- * @property {DineroObjectResponse} totalPriceInclVat.required - The total cost of the sub
+ * @property {DineroObject} totalPriceInclVat.required - The total cost of the sub
  *     transaction
  */
 export interface SubTransactionResponse extends BaseResponse {
   to: BaseUserResponse,
   container: BaseContainerResponse,
   subTransactionRows: SubTransactionRowResponse[],
-  totalPriceInclVat: DineroObjectResponse,
+  totalPriceInclVat: DineroObject,
 }
 
 /**
  * @typedef {allOf|BaseResponse} SubTransactionRowResponse
  * @property {BaseProductResponse} product.required - The product that has been bought
  * @property {number} amount.required - The amount that has been bought
- * @property {DineroObjectResponse} totalPriceInclVat.required - The cost of the
+ * @property {DineroObject} totalPriceInclVat.required - The cost of the
  *     sub transaction row
+ * @property {integer} invoiceId.required - The invoice this row is on, or null - json:{"nullable":true}
  */
 export interface SubTransactionRowResponse extends BaseResponse {
   product: BaseProductResponse,
   amount: number,
-  totalPriceInclVat: DineroObjectResponse,
+  totalPriceInclVat: DineroObject,
+  invoiceId: number | null,
 }
 
 /**
@@ -115,4 +142,14 @@ export interface SubTransactionRowResponse extends BaseResponse {
 export interface PaginatedBaseTransactionResponse {
   _pagination: PaginationResult,
   records: BaseTransactionResponse[],
+}
+
+/**
+ * @typedef {object} PaginatedTransactionResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<TransactionResponse>} records.required - Returned transactions
+ */
+export interface PaginatedTransactionResponse {
+  _pagination: PaginationResult,
+  records: TransactionResponse[],
 }

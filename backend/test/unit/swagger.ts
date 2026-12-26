@@ -18,13 +18,12 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../helpers/request';
 
 import express from 'express';
 import createApp, { Application } from '../../src';
 import Swagger from '../../src/start/swagger';
-
-const { expect, request } = chai;
 
 describe('Swagger', (): void => {
   let ctx: {
@@ -40,7 +39,6 @@ describe('Swagger', (): void => {
 
   afterAll(async () => {
     await ctx.app.stop();
-    // Verify webSocketService was closed
     expect(ctx.app.webSocketService).to.not.be.undefined;
     expect(ctx.app.webSocketService.server.listening).to.be.false;
   });

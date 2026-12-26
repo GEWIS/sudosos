@@ -26,7 +26,11 @@
  * whenever the organ asks for a settlement, a treasurer creates a seller-payout that
  * sweeps the accumulated credit back out to the real-world bank account.
  *
- * ### Snapshot at creation, not a live link
+ * ### Paid out sales
+ * The paid out sales point at the payout through `SubTransaction.sellerPayoutId`, and
+ * cannot be updated or deleted until the payout is reversed.
+ *
+ * ### Snapshot at creation
  * Each {@link SellerPayout} covers a `[startDate, endDate]` window of revenue. At creation
  * time {@link SellerPayoutService.createSellerPayout | createSellerPayout} asks
  * {@link internal/reports!SalesReportService | SalesReportService} for a report over that
@@ -34,17 +38,23 @@
  * frozen on both the payout and its linked {@link transfers!Transfer | Transfer}; the
  * payout does not re-query the report.
  *
- * That snapshot can drift from reality. If a sub-transaction inside the window is changed
- * or deleted after the payout exists (a refund, an admin correction), the snapshot and a
- * fresh report for the same window no longer agree. Detecting this is what
- * `GET /seller-payouts/{id}/report` is for: it re-runs the sales report with the payout's
- * stored window and `requestedBy`, so the treasurer can compare the live total against
+ * That snapshot can drift from reality. `GET /seller-payouts/{id}/report` is the live
+ * report over the window, so it can still differ from the payout, for example for a payout
+ * from before the link existed or a sale that was later moved to this seller. Detecting
+ * this is what the endpoint is for: it re-runs the sales report with the payout's stored
+ * window and `requestedBy`, so the treasurer can compare the live total against
  * `payout.amount`. `PATCH /seller-payouts/{id}` is the lever for reconciling once drift
  * is found.
  *
  * Overlapping windows for the same seller are still refused, so the same revenue cannot
  * be paid out twice. The refusal only checks date ranges though, not whether the prior
  * payout still matches its window.
+ *
+ * ### Previewing a window
+ * `GET /seller-payouts/preview` returns the sales report that a new payout over a window would
+ * settle, without creating anything. It also lists the days with sales in Dutch time, split
+ * into sales that a payout already paid out and sales that are not paid out yet, so the
+ * treasurer can pick the days of an activity.
  *
  * ### One transfer, no approval step
  * Unlike a {@link payout-requests!PayoutRequest | PayoutRequest}, a seller-payout has no
@@ -55,26 +65,31 @@
  * is the seller being paid out, despite the name carried over from payout-requests.
  *
  * ### Editing and deleting
- * `PATCH /seller-payouts/{id}` lets the treasurer adjust `amount` and `reference` after
- * creation, typically used to reconcile drift surfaced by the `/report` endpoint. The
- * linked transfer's `amountInclVat` is updated in lockstep.
- * `DELETE /seller-payouts/{id}` removes both the payout row and its transfer; this is an
- * admin escape hatch, not a regular user action.
+ * `PATCH /seller-payouts/{id}` reconciles drift surfaced by the `/report` endpoint, and can
+ * change the `reference`. Sales in the window that were not paid out yet are linked to the
+ * payout, and the amount becomes the total of the linked sales. The amount cannot be set by
+ * hand, so the payout, its transfer and its PDF always agree.
+ * `DELETE /seller-payouts/{id}` keeps the payout and reverses its transfer, dated now; this is
+ * an admin escape hatch, not a regular user action. Its sales are unlinked, so they can be
+ * corrected and paid out again. A reversed payout no longer blocks its window, and cannot be
+ * changed or reversed again. It keeps the PDFs it had, but never gets a new one.
  *
  * ### Inspecting the window
  * `GET /seller-payouts/{id}/report` returns the live sales report for the stored window
- * (see the drift note above). `GET /seller-payouts/{id}/report/pdf` stores the printable
- * version using `SellerPayoutPdfService`, with the period and the `reference` printed on
- * it. Its totals come from the sales report at the time it is first stored, not the
- * snapshotted `amount`. The stored PDF is frozen after that, like every issued PDF;
- * use `?force=true` to re-render it from the live report.
+ * (see the drift note above), with the totals of the linked sales in `linkedSales`. A reversed
+ * payout has no report, because its sales are unlinked and its window can hold the sales of the
+ * payout that replaced it. `GET /seller-payouts/{id}/report/pdf/download` returns the
+ * printable version that `SellerPayoutPdfService` stores, with the first and last day of the
+ * period in Dutch time and the `reference` printed on it. It prints the linked sales. A
+ * `PATCH` that links more sales adds a new version, and earlier versions are kept
+ * (`GET /seller-payouts/{id}/report/pdfs`).
  *
  * @module seller-payouts
  * @mergeTarget
  */
 
 import BasePayout from './base-payout';
-import { Column, Entity, JoinColumn, OneToOne } from 'typeorm';
+import { Column, Entity, OneToMany } from 'typeorm';
 import SellerPayoutPdf from '../../file/seller-payout-pdf';
 
 @Entity()
@@ -88,10 +103,7 @@ export default class SellerPayout extends BasePayout {
   @Column({ nullable: false })
   public reference: string;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => SellerPayoutPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: SellerPayoutPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => SellerPayoutPdf, (pdf) => pdf.sellerPayout)
+  public pdfs?: SellerPayoutPdf[];
 }

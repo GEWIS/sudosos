@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the sync-service-factory.
- *
  * @module internal/sync-service-factory
  */
 
@@ -41,27 +39,16 @@ export interface SyncServiceFactoryOptions {
 }
 
 /**
- * Abstract factory class for creating and initializing sync services.
- * Centralizes the logic for determining which sync services to create
- * based on environment variables and configuration.
+ * Base class for factories that create sync services.
  * 
  * @template T The entity type that the sync services operate on
  * @template S The specific sync service type that extends SyncService
  */
 export default abstract class SyncServiceFactory<T, S extends SyncService<T>> {
-  
-  /**
-   * Creates and returns an array of configured sync services.
-   * 
-   * @param options - Configuration options for the factory
-   * @returns Array of initialized sync services
-   */
   public abstract createSyncServices(options: SyncServiceFactoryOptions): S[];
 
   /**
-   * Gets information about which sync services are available based on environment configuration.
-   * 
-   * @returns Object describing available services
+   * Returns which sync services are enabled by the current environment configuration.
    */
   public abstract getAvailableServices(): Record<string, boolean>;
 }

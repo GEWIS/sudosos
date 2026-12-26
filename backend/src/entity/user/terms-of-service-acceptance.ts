@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the terms-of-service-acceptance.
- *
  * @module terms-of-service
  */
 

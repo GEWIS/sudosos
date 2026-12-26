@@ -19,13 +19,11 @@
  */
 
 /**
- * This is the module page of the write-off-response.
- *
  * @module write-offs
  */
 
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { TransferResponse } from './transfer-response';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
@@ -33,25 +31,25 @@ import { PaginationResult } from '../../helpers/pagination';
 /**
  * @typedef {allOf|BaseResponse} BaseWriteOffResponse
  * @property {BaseUserResponse} to.required - The person who has write-off
- * @property {DineroObjectResponse} amount.required - The amount of the write-off
+ * @property {DineroObject} amount.required - The amount of the write-off
  */
 export interface BaseWriteOffResponse extends BaseResponse {
   to: BaseUserResponse
-  amount: DineroObjectResponse
+  amount: DineroObject
 }
 
 /**
  * @typedef {allOf|BaseWriteOffResponse} WriteOffResponse
- * @property {TransferResponse} transfer.required - The transfer linked to the write-off
+ * @property {TransferResponse} transfer - The transfer that credits the debt, or null for an old write-off that failed halfway - json:{"nullable":true}
  */
 export interface WriteOffResponse extends BaseWriteOffResponse {
-  transfer: TransferResponse
+  transfer: TransferResponse | null
 }
 
 /**
  * @typedef {object} PaginatedWriteOffResponse
  * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array.<WriteOffResponse>} records.required - Returned write-offs
+ * @property {Array<WriteOffResponse>} records.required - Returned write-offs
  */
 export interface PaginatedWriteOffResponse {
   _pagination: PaginationResult,

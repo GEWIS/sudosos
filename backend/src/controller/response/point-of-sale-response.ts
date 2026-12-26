@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the point-of-sale-response.
- *
  * @module catalogue/point-of-sale
  */
 
@@ -55,18 +53,29 @@ export interface BasePointOfSaleResponse extends BaseResponse {
 /**
  * API Response for the `point of sale` entity.
  * @typedef {allOf|BasePointOfSaleResponse} PointOfSaleResponse
- * @property {BaseUserResponse} owner - The owner of the point-of-sale.
+ * @property {BaseUserResponse} owner.required - The owner of the point-of-sale.
+ * @property {BaseUserResponse} user.required - The dedicated user account this POS authenticates as.
  * @property {number} revision.required - Revision of the POS
  * @property {boolean} useAuthentication.required - Whether this POS requires users to
  * authenticate themselves before making a transaction
- * @property {Array.<RoleResponse>} cashierRoles.required - The roles that are
+ * @property {Array<RoleResponse>} cashierRoles.required - The roles that are
  * cashiers of this POS
+ * @property {string} theme.required - Key of the theme this POS shows, like grolsch-green: themeOverride if
+ * set, otherwise the theme of its owner organ for a POS without authentication. Null means the default
+ * theme. - json:{"nullable":true}
+ * @property {string} themeOverride.required - Key of the theme picked for this POS, or null when its theme is
+ * picked automatically - json:{"nullable":true}
+ * @property {integer} containerCount.required - The number of containers in this POS
  */
 export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   owner: BaseUserResponse,
+  user: BaseUserResponse,
   revision: number,
   useAuthentication: boolean;
   cashierRoles: RoleResponse[]
+  theme: string | null;
+  themeOverride: string | null;
+  containerCount: number;
 }
 
 /**
@@ -91,26 +100,39 @@ export interface PointOfSaleWithContainersResponse extends PointOfSaleResponse {
 }
 
 /**
- * A `BaseUserResponse` augmented with a stable position index, used to keep ordered user lists
- * (e.g. POS owner members) rendering in a consistent order across requests.
- * @typedef {object} UserWithIndex
+ * A user associated with a `point of sale`. Everyone who may read the POS sees these users,
+ * so it only identifies them.
+ * @typedef {allOf|BaseUserResponse} PointOfSaleAssociateResponse
+ * @property {string} email - The email of the user. Only included if the caller may read the email of all users
+ */
+export interface PointOfSaleAssociateResponse extends BaseUserResponse {
+  email?: string;
+}
+
+/**
+ * A `PointOfSaleAssociateResponse` augmented with a stable position index, used to keep the
+ * POS owner members rendering in a consistent order across requests.
+ * @typedef {allOf|PointOfSaleAssociateResponse} UserWithIndex
  * @property {number} index.required - Stable position index for sorting
  */
-export interface UserWithIndex extends BaseUserResponse {
+export interface UserWithIndex extends PointOfSaleAssociateResponse {
   index: number;
 }
 
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ * API Response describing who is associated with a `point of sale`: the organ that owns it
+ * and the users who may ring up a sale for someone else on it.
  * @typedef {object} PointOfSaleAssociateUsersResponse
- * @property {BaseUserResponse} owner.required - Owner of the POS
- * @property {Array.<UserWithIndex>} ownerMembers.required - Members that belong to the owner with stable indices
- * @property {Array.<BaseUserResponse>} cashiers.required - Users that belong to at least one
- * cashier role of this point of sale
+ * @property {PointOfSaleAssociateResponse} owner.required - The organ that owns the POS, always
+ * included; it identifies the owner and is not itself a seller
+ * @property {Array<UserWithIndex>} ownerMembers.required - Active, non-deleted members of the
+ * owning organ who accepted the current terms of service when required, with stable indices
+ * @property {Array<PointOfSaleAssociateResponse>} cashiers.required - Active, non-deleted users
+ * authorised to sell through the POS's cashier roles who accepted the current terms of service
+ * when required
  */
 export interface PointOfSaleAssociateUsersResponse {
-  owner: BaseUserResponse,
+  owner: PointOfSaleAssociateResponse,
   ownerMembers: UserWithIndex[],
-  cashiers: BaseUserResponse[],
+  cashiers: PointOfSaleAssociateResponse[],
 }

@@ -98,8 +98,8 @@ export default class Product extends BaseEntity {
   @ManyToOne(() => User, { nullable: false, eager: true })
   public owner: User;
 
-  // onDelete: 'CASCADE' is not possible here, because removing the
-  // image from the database will not remove it form storage
+  // Deleting the image row does not delete the file from storage, so
+  // `onDelete: 'CASCADE'` is not possible here.
   @OneToOne(() => ProductImage, { nullable: true, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn()
   public image?: ProductImage;

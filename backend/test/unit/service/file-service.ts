@@ -18,16 +18,17 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { expect, assert } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import bodyParser from 'body-parser';
 import { UploadedFile } from 'express-fileupload';
 import sinon from 'sinon';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import BaseFile from '../../../src/entity/file/base-file';
 import User from '../../../src/entity/user/user';
@@ -36,9 +37,12 @@ import FileService, { StorageMethod } from '../../../src/service/file-service';
 import { DiskStorage } from '../../../src/files/storage';
 import Product from '../../../src/entity/product/product';
 import ProductImage from '../../../src/entity/file/product-image';
+import Banner from '../../../src/entity/banner';
+import BannerImage from '../../../src/entity/file/banner-image';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { ProductSeeder, UserSeeder } from '../../seed';
+import BannerSeeder from '../../seed/banner-seeder';
 
 describe('FileService', async (): Promise<void> => {
   let ctx: {
@@ -49,12 +53,13 @@ describe('FileService', async (): Promise<void> => {
     files: BaseFile[],
     products: Product[],
     productImages: ProductImage[],
+    banners: Banner[],
     fileService: FileService,
   };
 
   const uploadedFile: UploadedFile = {
     name: 'file.txt',
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- UploadedFile requires mv; fixture ignores the path.
     mv: (filePath: string) => (Promise.resolve()),
     encoding: '',
     mimetype: 'text/plain',
@@ -68,7 +73,7 @@ describe('FileService', async (): Promise<void> => {
   const imageBuffer = fs.readFileSync(path.join(__dirname, '../../static/product.png'));
   const uploadedImageFile: UploadedFile = {
     name: 'product.png',
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- UploadedFile requires mv; fixture ignores the path.
     mv: (filePath: string) => (Promise.resolve()),
     encoding: '',
     mimetype: 'image/png',
@@ -87,6 +92,7 @@ describe('FileService', async (): Promise<void> => {
 
     const users = await new UserSeeder().seed();
     const { products, productImages } = await new ProductSeeder().seed(users);
+    const { banners } = await new BannerSeeder().seed(users);
 
     const files = [
       Object.assign(new BaseFile(), {
@@ -115,7 +121,7 @@ describe('FileService', async (): Promise<void> => {
     const fileService: FileService = new FileService('./data/simple', 'disk');
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     ctx = {
       connection,
@@ -125,6 +131,7 @@ describe('FileService', async (): Promise<void> => {
       files,
       products,
       productImages,
+      banners,
       fileService,
     };
   });
@@ -174,7 +181,7 @@ describe('FileService', async (): Promise<void> => {
         await ctx.fileService.uploadSimpleFile(ctx.users[0], uploadedFile, simpleFileParams);
         assert(false, 'Expected FileService.uploadSimpleFile to have thrown an error');
       } catch (e) {
-        expect(e.message).to.equal(`Error: ${error.message}`);
+        expect(e).to.equal(error);
       }
 
       expect(await BaseFile.count()).to.equal(filesBefore);
@@ -192,19 +199,19 @@ describe('FileService', async (): Promise<void> => {
       stubs.push(saveFileStub);
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
       stubs.push(deleteFileStub);
-      const saveFileObjStub = sinon.stub(BaseFile.prototype, 'save')
-        .onFirstCall()
+      const saveFileObjStub = sinon.stub(AppDataSource.manager, 'save')
+        .onFirstCall().resolvesArg(1)
         .onSecondCall().throwsException(error);
       stubs.push(saveFileObjStub);
-      // Because BaseFile.save() is overwritten, the file is not saved to the database.
-      const deleteBaseFileStub = sinon.stub(BaseFile, 'delete').resolves();
+      // The second save is stubbed to fail, so createFile deletes the base file row.
+      const deleteBaseFileStub = sinon.stub(AppDataSource.manager, 'delete').resolves();
       stubs.push(deleteBaseFileStub);
 
       try {
         await ctx.fileService.uploadSimpleFile(ctx.users[0], uploadedFile, simpleFileParams);
         assert(false, 'Expected FileService.uploadSimpleFile to have thrown an error');
       } catch (e) {
-        expect(e.message).to.equal(`Error: ${error.message}`);
+        expect(e).to.equal(error);
       }
 
       expect(await BaseFile.count()).to.equal(filesBefore);
@@ -315,7 +322,7 @@ describe('FileService', async (): Promise<void> => {
 
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(false);
       stubs.push(deleteFileStub);
-      const deleteFileObjStub = sinon.stub(BaseFile, 'delete').rejects(error);
+      const deleteFileObjStub = sinon.stub(AppDataSource.manager, 'delete').rejects(error);
       stubs.push(deleteFileObjStub);
       const getFileStub = sinon.stub(DiskStorage.prototype, 'getFile').resolves(buffer);
       stubs.push(getFileStub);
@@ -332,51 +339,286 @@ describe('FileService', async (): Promise<void> => {
     });
   });
 
-  describe('uploadProductImage', () => {
-    it('should correctly upload file to product that has no image', async () => {
-      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('fileLocation');
+  describe('uploadEntityImage', () => {
+    it('should write to product_image and zero rows to base_file on first product image upload', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('/data/products/new-product.png');
       stubs.push(saveFileStub);
 
-      expect(ctx.products[3].image).to.be.undefined;
+      const baseFilesBefore = await BaseFile.count();
+      const productImagesBefore = await ProductImage.count();
+      const bannerImagesBefore = await BannerImage.count();
+
+      const product = ctx.products.find((p) => p.image == null);
+      expect(product).to.exist;
+
       const res: ProductImage = await ctx.fileService.uploadEntityImage(
-        ctx.products[3], uploadedImageFile, ctx.users[0],
+        product, uploadedImageFile, ctx.users[0],
       );
 
-      expect(res).to.exist;
-      expect(saveFileStub).to.have.been.calledWith(
+      expect(res).to.be.instanceOf(ProductImage);
+      expect(saveFileStub).to.have.been.calledOnceWith(
         'product.png',
         uploadedImageFile.data,
       );
-      expect(res.location).to.equal('fileLocation');
-      expect(ctx.products[3].image).to.not.be.undefined;
-      expect(ctx.products[3].image.id).to.equal(res.id);
+      expect(res.location).to.equal('/data/products/new-product.png');
+      expect(res.downloadName).to.equal('new-product.png');
+      expect(product.image).to.not.be.undefined;
+      expect(product.image.id).to.equal(res.id);
+
+      expect(await BaseFile.count()).to.equal(baseFilesBefore);
+      expect(await ProductImage.count()).to.equal(productImagesBefore + 1);
+      expect(await BannerImage.count()).to.equal(bannerImagesBefore);
+
+      const persisted = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+      expect(persisted.image.id).to.equal(res.id);
+      expect(persisted.image.downloadName).to.equal('new-product.png');
     });
 
-    it('should correctly upload file to product that already has image', async () => {
-      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('fileLocation');
+    it('should write to banner_image and zero rows to product_image or base_file on first banner image upload', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('/data/banners/new-banner.png');
+      stubs.push(saveFileStub);
+
+      const baseFilesBefore = await BaseFile.count();
+      const productImagesBefore = await ProductImage.count();
+      const bannerImagesBefore = await BannerImage.count();
+
+      const banner = ctx.banners.find((b) => b.image == null);
+      expect(banner).to.exist;
+
+      const res: BannerImage = await ctx.fileService.uploadEntityImage(
+        banner, uploadedImageFile, ctx.users[0],
+      );
+
+      expect(res).to.be.instanceOf(BannerImage);
+      expect(saveFileStub).to.have.been.calledOnceWith(
+        'product.png',
+        uploadedImageFile.data,
+      );
+      expect(res.location).to.equal('/data/banners/new-banner.png');
+      expect(res.downloadName).to.equal('new-banner.png');
+      expect(banner.image).to.not.be.undefined;
+      expect(banner.image.id).to.equal(res.id);
+
+      expect(await BaseFile.count()).to.equal(baseFilesBefore);
+      expect(await ProductImage.count()).to.equal(productImagesBefore);
+      expect(await BannerImage.count()).to.equal(bannerImagesBefore + 1);
+
+      const persisted = await Banner.findOne({ where: { id: banner.id }, relations: { image: true } });
+      expect(persisted.image.id).to.equal(res.id);
+      expect(persisted.image.downloadName).to.equal('new-banner.png');
+    });
+
+    it('should remove the old disk file only after persisting a replacement product image', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+
+        const firstImage = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        expect(fs.existsSync(firstImage.location)).to.be.true;
+
+        const baseFilesBefore = await BaseFile.count();
+        const productImagesBefore = await ProductImage.count();
+
+        const replacementImage = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+
+        expect(replacementImage.id).to.equal(firstImage.id);
+        expect(replacementImage.location).to.not.equal(firstImage.location);
+        expect(fs.existsSync(firstImage.location)).to.be.false;
+        expect(fs.existsSync(replacementImage.location)).to.be.true;
+        expect(product.image.id).to.equal(firstImage.id);
+        expect(product.image.location).to.equal(replacementImage.location);
+        expect(await BaseFile.count()).to.equal(baseFilesBefore);
+        expect(await ProductImage.count()).to.equal(productImagesBefore);
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should keep the old image when saving the replacement file fails', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').rejects(new Error('Disk full'));
       stubs.push(saveFileStub);
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
       stubs.push(deleteFileStub);
 
-      expect(ctx.products[0].image).to.not.be.undefined;
-      const oldImage = ctx.products[0].image;
+      const product = await Product.findOne({ where: { id: ctx.products[0].id }, relations: { image: true } });
+      const oldLocation = product.image.location;
 
-      const res: ProductImage = await ctx.fileService.uploadEntityImage(
-        ctx.products[0], uploadedImageFile, ctx.users[0],
-      );
+      try {
+        await ctx.fileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        assert(false, 'Expected uploadEntityImage to throw');
+      } catch (e) {
+        expect(e.message).to.equal('Disk full');
+      }
 
-      expect(res).to.exist;
-      expect(saveFileStub).to.have.been.calledWith(
-        'product.png',
-        uploadedImageFile.data,
-      );
-      expect(deleteFileStub).to.have.been.calledWith(
-        oldImage,
-      );
-      expect(res.location).to.equal('fileLocation');
-      expect(ctx.products[0].image).to.not.be.undefined;
-      expect(ctx.products[0].image.id).to.equal(res.id);
-      expect(ctx.products[0].image.id).to.equal(oldImage.id);
+      expect(deleteFileStub).to.not.have.been.called;
+      const reloaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+      expect(reloaded.image.location).to.equal(oldLocation);
+      expect(product.image.location).to.equal(oldLocation);
+    });
+
+    it('should clean up the new file and keep the old image when the database save fails', async () => {
+      const newLocation = '/tmp/new-image.png';
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves(newLocation);
+      stubs.push(saveFileStub);
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+      stubs.push(deleteFileStub);
+      const saveStub = sinon.stub(EntityManager.prototype, 'save').rejects(new Error('DB write failed'));
+      stubs.push(saveStub);
+
+      const product = await Product.findOne({ where: { id: ctx.products[0].id }, relations: { image: true } });
+      const oldImage = product.image;
+
+      try {
+        await ctx.fileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        assert(false, 'Expected uploadEntityImage to throw');
+      } catch (e) {
+        expect(e.message).to.equal('DB write failed');
+      }
+
+      expect(deleteFileStub).to.have.been.calledOnce;
+      expect(deleteFileStub.firstCall.args[0].location).to.equal(newLocation);
+      expect(product.image).to.equal(oldImage);
+      const reloaded = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+      expect(reloaded.image.location).to.equal(oldImage.location);
+    });
+
+    it('should keep the old file intact on disk and in DB when replacing fails to persist', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-fail-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+
+        const firstImage = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        expect(fs.existsSync(firstImage.location)).to.be.true;
+        const filesBeforeFailure = fs.readdirSync(tempDir);
+
+        const dbError = new Error('DB persistence failed');
+        const txStub = sinon.stub(AppDataSource.manager, 'transaction').rejects(dbError);
+        stubs.push(txStub);
+
+        try {
+          await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+          assert(false, 'Expected uploadEntityImage to throw when DB persistence fails');
+        } catch (e) {
+          expect(e).to.equal(dbError);
+        }
+
+        // Only the old file should remain on disk; the newly written file must be cleaned up.
+        expect(fs.existsSync(firstImage.location)).to.be.true;
+        expect(fs.readdirSync(tempDir)).to.deep.equal(filesBeforeFailure);
+
+        // In-memory and DB state must still point to the original image.
+        expect(product.image.location).to.equal(firstImage.location);
+        const persisted = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(persisted.image.id).to.equal(firstImage.id);
+        expect(persisted.image.location).to.equal(firstImage.location);
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should keep the old file when an outer transaction rolls back the replacement', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-outer-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+        const firstImage = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        const firstLocation = firstImage.location;
+
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0], manager);
+          throw new Error('Outer rollback');
+        })).to.be.rejectedWith('Outer rollback');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        const persisted = await Product.findOne({ where: { id: product.id }, relations: { image: true } });
+        expect(persisted.image.location).to.equal(firstLocation);
+        expect(fs.existsSync(firstLocation)).to.be.true;
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should reject unsupported entities without writing to disk', async () => {
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile');
+      stubs.push(saveFileStub);
+
+      try {
+        await ctx.fileService.uploadEntityImage(
+          ctx.users[0] as unknown as Product, uploadedImageFile, ctx.users[0],
+        );
+        assert(false, 'Expected uploadEntityImage to throw for unsupported entity');
+      } catch (e) {
+        expect(e.message).to.equal('Given entity is not a Product or a Banner');
+      }
+      expect(saveFileStub).to.not.have.been.called;
+    });
+  });
+
+  describe('deleteEntityFile', () => {
+    it('should remove the DB row before deleting from storage', async () => {
+      const image = await ProductImage.save(Object.assign(new ProductImage(), {
+        location: 'fake/storage/delete-order.png',
+        downloadName: 'delete-order.png',
+        createdBy: ctx.users[0],
+      }));
+      const imageId = image.id;
+      let rowExistedDuringDelete: boolean;
+      const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').callsFake(async () => {
+        rowExistedDuringDelete = (await ProductImage.findOne({ where: { id: imageId } })) !== null;
+        return true;
+      });
+      stubs.push(deleteFileStub);
+
+      await ctx.fileService.deleteEntityFile(image);
+
+      expect(rowExistedDuringDelete).to.be.false;
+      expect(deleteFileStub).to.have.been.calledOnce;
+      expect(deleteFileStub.firstCall.args[0].location).to.equal('fake/storage/delete-order.png');
+    });
+
+    it('should remove both the ProductImage DB row and disk file after clearing the FK', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-del-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+        const uploaded = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        const uploadedId = uploaded.id;
+        expect(fs.existsSync(uploaded.location)).to.be.true;
+
+        product.image = null;
+        await product.save();
+        await diskFileService.deleteEntityFile(uploaded);
+
+        expect(fs.existsSync(uploaded.location)).to.be.false;
+        expect(await ProductImage.findOne({ where: { id: uploadedId } })).to.be.null;
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should keep the row and disk file when an outer transaction rolls back the deletion', async () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-file-service-del-outer-'));
+      try {
+        const diskFileService = new FileService(tempDir, 'disk');
+        const product = await Product.save(Object.assign(new Product(), { owner: ctx.users[0] }));
+        const uploaded = await diskFileService.uploadEntityImage(product, uploadedImageFile, ctx.users[0]);
+        const uploadedId = uploaded.id;
+
+        await expect(AppDataSource.manager.transaction(async (manager) => {
+          product.image = null;
+          await manager.save(product);
+          await diskFileService.deleteEntityFile(uploaded, manager);
+          throw new Error('Outer rollback');
+        })).to.be.rejectedWith('Outer rollback');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(fs.existsSync(uploaded.location)).to.be.true;
+        expect(await ProductImage.findOne({ where: { id: uploadedId } })).to.not.be.null;
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     });
   });
 });

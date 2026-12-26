@@ -27,7 +27,6 @@ import { useAuthStore } from '@sudosos/sudosos-frontend-common';
 import { useToast } from 'openvue/usetoast';
 import type { AxiosResponse } from 'axios';
 import { useRouter } from 'vue-router';
-import { useInvoiceStore } from '@/stores/invoice.store';
 import { handleError } from '@/utils/errorUtils';
 import apiService from '@/services/ApiService';
 import ActionButton from '@/components/ActionButton.vue';
@@ -38,7 +37,6 @@ import CardComponent from '@/components/CardComponent.vue';
 const { t } = useI18n();
 const toast = useToast();
 const authStore = useAuthStore();
-const invoiceStore = useInvoiceStore();
 const router = useRouter();
 
 const props = defineProps({
@@ -79,7 +77,7 @@ setSubmit(
 
     apiService.invoices
       .createInvoice({ createInvoiceRequest: request })
-      .then(async (invoiceResult: AxiosResponse<InvoiceResponse>) => {
+      .then((invoiceResult: AxiosResponse<InvoiceResponse>) => {
         toast.add({
           severity: 'success',
           summary: t('common.toast.success.success'),
@@ -88,11 +86,9 @@ setSubmit(
         });
 
         const invoice = invoiceResult.data;
-        await invoiceStore.fetchInvoicePdf(invoice.id).finally(() => {
-          setSuccess(props.form, true);
-          props.form.context.resetForm();
-          void router.push({ name: 'invoiceInfo', params: { id: invoice.id } });
-        });
+        setSuccess(props.form, true);
+        props.form.context.resetForm();
+        void router.push({ name: 'invoiceInfo', params: { id: invoice.id } });
       })
       .catch((error) => {
         setSuccess(props.form, false);

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the policy-middleware.
- *
  * @module internal/middleware
  */
 
@@ -29,46 +27,37 @@ import log4js, { Logger } from 'log4js';
 import { PolicyImplementation } from '../controller/policy';
 import { RequestWithToken } from './token-middleware';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import {
+  InternalServerErrorResponse,
+  PolicyErrorResponse,
+  sendError,
+} from '../controller/response/error-response';
 
-/**
- * This class is responsible for:
- * - enforcing a given policy implementation as middleware.
- */
 export default class PolicyMiddleware {
-  /**
-   * A reference to the policy to be used by this middleware instance.
-   */
   private readonly policy: PolicyImplementation;
 
   private readonly logger: Logger;
 
-  /**
-   * Creates a new policy middleware instance.
-   * @param policy - the policy to be used by this middleware.
-   */
   public constructor(policy: PolicyImplementation) {
     this.policy = policy;
     this.logger = log4js.getLogger('PolicyMiddleware');
     applyConfiguredLogLevel(this.logger);
   }
 
-  /**
-   * Middleware handler for enforcing the policy.
-   * @param req - the express request to handle.
-   * @param res - the express response object.
-   * @param next - the express next function to continue processing of the request.
-   */
   public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
     try {
       if (await this.policy(req)) {
         next();
         return;
       }
-      res.status(403).end('You have insufficient permissions for the requested action.');
+      sendError<PolicyErrorResponse>(
+        res, 403, 'INSUFFICIENT_PERMISSIONS',
+        'You have insufficient permissions for the requested action.',
+      );
       return;
     } catch (e) {
       this.logger.error('policy.evaluate.failed', e);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

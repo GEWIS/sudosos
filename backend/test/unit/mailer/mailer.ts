@@ -19,7 +19,6 @@
  */
 
 import { expect } from 'chai';
-import sinon, { SinonSandbox } from 'sinon';
 import { DataSource } from 'typeorm';
 import Mailer from '../../../src/mailer';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -29,20 +28,14 @@ import { Language } from '../../../src/mailer/mail-message';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import fs from 'fs';
-import { rootStubs } from '../../root-hooks';
-import Redis from 'ioredis';
-import nodemailer from 'nodemailer';
+import { sendMail } from '../../root-hooks';
 
 describe('Mailer', () => {
   let ctx: {
     connection: DataSource,
     user: User,
     htmlMailTemplate: string,
-    mailer: Mailer,
   };
-
-  let sandbox: SinonSandbox;
-  let redis: Redis;
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -57,43 +50,11 @@ describe('Mailer', () => {
 
     const htmlMailTemplate = fs.readFileSync('./static/mailer/template.html').toString();
 
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
-
-    ctx = {
-      connection,
-      user,
-      htmlMailTemplate,
-      mailer,
-    };
-  });
-
-  beforeEach(async () => {
-    // Restore the default stub
-    rootStubs?.mail.restore();
-
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
-
-    sandbox = sinon.createSandbox();
+    ctx = { connection, user, htmlMailTemplate };
   });
 
   afterAll(async () => {
-    Mailer.reset();
-    if (redis) await redis.quit();
     await finishTestDB(ctx.connection);
-  });
-
-  afterEach(() => {
-    sandbox.restore();
   });
 
   it('should be a singleton', () => {
@@ -108,16 +69,14 @@ describe('Mailer', () => {
     });
   };
 
-  // eslint-disable-next-line func-names
-  it('should correctly queue mail in English by default', async function () {
+  it('should correctly render mail in English by default', async function () {
     const mailer = Mailer.getInstance();
     const template = new HelloWorld({ name: ctx.user.firstName });
     await mailer.send(ctx.user, template);
 
-    expect(rootStubs.queueAdd.calledOnce).to.be.true;
-    const [jobName, jobData] = rootStubs.queueAdd.firstCall.args;
-
-    expect(jobName).to.equal('send-email');
+    expect(sendMail).to.have.been.calledOnce;
+    const [jobData] = sendMail.firstCall.args;
+    expect(jobData.to).to.equal(ctx.user.email);
     assertIncludesAll(jobData.html, [
       'Hello world!',         // <--- Check 'e' vs 'a'
       'Dear Admin,',
@@ -125,17 +84,13 @@ describe('Mailer', () => {
     ]);
   });
 
-
-
-  // eslint-disable-next-line func-names
-  it('should correctly queue mail in Dutch', async function () {
+  it('should correctly render mail in Dutch', async function () {
     const mailer = Mailer.getInstance();
     await mailer.send(ctx.user, new HelloWorld({ name: ctx.user.firstName }), Language.DUTCH);
 
-    expect(rootStubs.queueAdd.calledOnce).to.be.true;
-    const [jobName, jobData] = rootStubs.queueAdd.firstCall.args;
-
-    expect(jobName).to.equal('send-email');
+    expect(sendMail).to.have.been.calledOnce;
+    const [jobData] = sendMail.firstCall.args;
+    expect(jobData.to).to.equal(ctx.user.email);
     assertIncludesAll(jobData.html, [
       'Hallo wereld!',
       'Beste Admin,',
@@ -143,7 +98,6 @@ describe('Mailer', () => {
     ]);
   });
 
-  // eslint-disable-next-line func-names
   it('should reject when invalid language is provided', async function () {
     const mailer = Mailer.getInstance();
 
@@ -152,27 +106,9 @@ describe('Mailer', () => {
     await expect(promise).to.eventually.be.rejected;
   });
 
-  // eslint-disable-next-line func-names
-  it('should send mail directly via SMTP when initialised without Redis', async function () {
-    // The test's beforeEach restores the global nodemailer stub, so we
-    // create our own for this test via the sandbox.
-    const sendMailStub = sandbox.stub().resolves({ messageId: 'direct-test-id' });
-    sandbox.stub(nodemailer, 'createTransport').returns({ sendMail: sendMailStub } as any);
-
-    Mailer.reset();
-    const noRedisMailer = new Mailer(/* no redis connection */);
-
-    await noRedisMailer.send(ctx.user, new HelloWorld({ name: ctx.user.firstName }));
-
-    // sendMail should have been called once with the correct recipient.
-    expect(sendMailStub.calledOnce).to.be.true;
-    expect(sendMailStub.firstCall.args[0]).to.have.property('to', ctx.user.email);
-
-    // The BullMQ queue should not have been touched.
-    expect(rootStubs.queueAdd.called).to.be.false;
-
-    // Restore the singleton to the Redis-backed instance for subsequent tests.
-    Mailer.reset();
-    new Mailer(redis);
+  it('propagates SMTP rejection to the worker', async () => {
+    sendMail.rejects(new Error('SMTP failed'));
+    await expect(Mailer.getInstance().send(ctx.user, new HelloWorld({ name: ctx.user.firstName })))
+      .to.eventually.be.rejectedWith('SMTP failed');
   });
 });

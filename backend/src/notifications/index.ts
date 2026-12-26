@@ -19,7 +19,11 @@
  */
 
 /**
- * This is the module page of the mailer.
+ * Sends notifications to users. The `Notifier` picks the channels from the preferences of the user,
+ * and always adds email for a mandatory notification type.
+ *
+ * A new type needs an entry in `NotificationTypes`, a registration in `notification-registry.ts`, and
+ * a template in every channel that supports it.
  *
  * @module internal/notifications
  * @mergeTarget
@@ -30,6 +34,7 @@ import './notification-registry';
 
 export { default } from './notifier';
 export { UserWillGetFinedOptions } from './notification-options';
+export { ChangedEmailOptions } from './notification-options';
 export { ChangedPinOptions } from './notification-options';
 export { HelloWorldOptions } from './notification-options';
 export { MembershipExpiryNotificationOptions } from './notification-options';

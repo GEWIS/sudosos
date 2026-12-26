@@ -18,8 +18,8 @@
  *  @license
  */
 
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
@@ -27,39 +27,38 @@ import sinon from 'sinon';
 import Stripe from 'stripe';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TerminalPaymentController from '../../../src/controller/terminal-payment-controller';
-import { STRIPE_API_VERSION, StripePaymentTerminal } from '../../../src/service/stripe-service';
+import { StripePaymentTerminal } from '../../../src/service/stripe-service';
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
+import OrganMembership from '../../../src/entity/organ/organ-membership';
 import Database from '../../../src/database/database';
 import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/transactions/terminal/terminal-payment';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import TerminalReaderClaim from '../../../src/entity/transactions/terminal/terminal-reader-claim';
 import User, { UserType } from '../../../src/entity/user/user';
+import { getTerminalPaymentRelation } from '../../../src/service/websocket/terminal-payment-relation-helper';
 import Config from '../../../src/config';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
-
-const { expect, request } = chai;
+import { InvalidStateTransitionError, NotFoundError } from '../../../src/errors';
 
 const FAKE_PAYMENT_INTENT = 'fake_payment_intent_for_testing_do_not_use';
 const FAKE_READER_ID = 'fake_reader_id_do_not_use';
 const FAKE_UNAVAILABLE_READER_ID = 'fake_unavailable_reader_id_do_not_use';
 
 // Fake Stripe terminal readers backing the stubbed `terminal.readers.list` call.
-// One reader is idle (available) and one is mid-action (unavailable), so both the
-// success and the "terminal unavailable" (HTTP 422) branches can be exercised.
+// They include an available reader and one mid-action, so both the success and
+// the "terminal unavailable" (HTTP 409) branches can be exercised.
 const FAKE_READERS: Stripe.Terminal.Reader[] = [
-  {
-    id: FAKE_READER_ID,
-    label: 'Available test terminal',
-    last_seen_at: new Date().getTime() - 1000 * 60 * 15,
-    action: null,
-  } as any,
   {
     id: FAKE_READER_ID,
     label: 'Available test terminal',
@@ -86,6 +85,11 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     adminToken: String,
     token: String,
     posToken: String,
+    barPosToken: String,
+    selfServiceToken: String,
+    tokenHandler: TokenHandler,
+    owner: User,
+    selfServicePos: { id: number, revision: number, userId: number },
     terminalPayments: TerminalPayment[],
     posTerminalPayment: TerminalPayment,
     terminals: StripePaymentTerminal[],
@@ -97,8 +101,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
   let paymentIntentsCreateStub: sinon.SinonStub;
   let paymentIntentsCancelStub: sinon.SinonStub;
   let readersProcessIntentStub: sinon.SinonStub;
-  let readersCancelActionStub: sinon.SinonStub;
-  let readersListStub: sinon.SinonStub;
 
   beforeAll(async () => {
     originalStripeKey = process.env.STRIPE_PRIVATE_KEY;
@@ -124,8 +126,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       tosRequired: false,
     } as User;
 
-    // The POS user owns the catalogue (acts as the seller) and is the account
-    // that creates terminal payments on behalf of buyers.
     const posUser = {
       id: 3,
       firstName: 'Bar',
@@ -149,14 +149,33 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     const { terminalPayment: posTerminalPayment } = await new TerminalPaymentSeeder()
       .init(posUser, pointOfSale.barRevision, localUser);
 
+    // Terminal payments are the guest card-reader exception for staffed tills,
+    // booked on the POS's own dedicated account. Make the bar staffed and add a
+    // self-service POS so both modes can be exercised.
+    const staffedRevision = await new PointOfSaleService().updatePointOfSale({
+      id: pointOfSale.bar.id,
+      name: pointOfSale.barRevision.name,
+      containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
+      useAuthentication: false,
+      revision: pointOfSale.bar.currentRevision,
+    }, adminUser);
+    const selfServiceRevision = await new PointOfSaleService().createPointOfSale({
+      ownerId: catalogue!.owner.id,
+      name: 'Self-service POS',
+      containers: [containers.alcoholic.id],
+      useAuthentication: true,
+    }, adminUser);
+    const selfServicePos = await new PointOfSaleService()
+      .getSinglePointOfSaleWithUser(selfServiceRevision.pointOfSaleId);
+
     const product = products.grimbergenRevision;
     const productPrice = product.priceInclVat.toObject();
     const validTransactionRequest: TransactionRequest = {
-      from: localUser.id,
-      createdBy: localUser.id,
+      from: pointOfSale.barPosUser.id,
+      createdBy: pointOfSale.barPosUser.id,
       pointOfSale: {
         id: pointOfSale.bar.id,
-        revision: pointOfSale.barRevision.revision,
+        revision: staffedRevision.revision,
       },
       subTransactions: [
         {
@@ -193,9 +212,11 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
     const posToken = await signTokenFor(posUser, tokenHandler);
+    const barPosToken = await signTokenFor(pointOfSale.barPosUser, tokenHandler);
+    const selfServiceToken = await signTokenFor(selfServicePos!.user, tokenHandler);
 
     const controller = new TerminalPaymentController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/terminal-payments', controller.getRouter());
 
@@ -219,6 +240,15 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       adminToken,
       token,
       posToken,
+      barPosToken,
+      selfServiceToken,
+      tokenHandler,
+      owner: catalogue!.owner,
+      selfServicePos: {
+        id: selfServicePos!.id,
+        revision: selfServicePos!.currentRevision,
+        userId: selfServicePos!.user.id,
+      },
       terminalPayments,
       posTerminalPayment,
       terminals,
@@ -241,42 +271,34 @@ describe('TerminalPaymentController', async (): Promise<void> => {
   });
 
   beforeEach(() => {
-    // Stub the underlying Stripe API methods at the resource prototype level
-    // so that no real HTTP calls are made by the StripeService. A throwaway
-    // Stripe instance is used purely to reach the resource prototypes; the
-    // stubs apply to every Stripe instance (including the one inside the
-    // StripeService that TerminalPaymentService owns).
-    const sampleStripe = new Stripe('sk_test_dummy', {
-      apiVersion: STRIPE_API_VERSION,
-    });
-    paymentIntentsCreateStub = sinon
-      .stub(Object.getPrototypeOf(sampleStripe.paymentIntents), 'create')
+    const stripe = stubStripeClient();
+    paymentIntentsCreateStub = stripe.paymentIntentsCreate
       .resolves({ id: FAKE_PAYMENT_INTENT, client_secret: 'cs_fake' } as any);
-    paymentIntentsCancelStub = sinon
-      .stub(Object.getPrototypeOf(sampleStripe.paymentIntents), 'cancel')
+    paymentIntentsCancelStub = stripe.paymentIntentsCancel
       .resolves({ id: FAKE_PAYMENT_INTENT, status: 'canceled' } as any);
-    readersProcessIntentStub = sinon
-      .stub(
-        Object.getPrototypeOf(sampleStripe.terminal.readers),
-        'processPaymentIntent',
-      )
+    readersProcessIntentStub = stripe.readersProcessPaymentIntent
       .resolves({ id: FAKE_READER_ID } as any);
-    readersCancelActionStub = sinon
-      .stub(
-        Object.getPrototypeOf(sampleStripe.terminal.readers),
-        'cancelAction',
-      )
+    stripe.readersCancelAction
       .resolves({ id: FAKE_READER_ID } as any);
-    readersListStub = sinon
-      .stub(Object.getPrototypeOf(sampleStripe.terminal.readers), 'list')
+    stripe.readersList
       .resolves({ data: FAKE_READERS } as any);
-    stubs.push(paymentIntentsCreateStub, paymentIntentsCancelStub, readersProcessIntentStub, readersCancelActionStub, readersListStub);
+    stubs.push(stripe.factory);
   });
 
   afterEach(() => {
     stubs.forEach((stub) => stub.restore());
     stubs.splice(0, stubs.length);
   });
+
+  async function cleanupTerminalPayment(id: number): Promise<void> {
+    const created = await ctx.connection.getRepository(TerminalPayment).findOne({
+      where: { id },
+      relations: { temporaryTransaction: true, stripePaymentIntent: true },
+    });
+    await ctx.connection.getRepository(TerminalPayment).remove(created);
+    await ctx.connection.getRepository(TmpTransaction).remove(created.temporaryTransaction);
+    await ctx.connection.getRepository(StripePaymentIntent).remove(created.stripePaymentIntent);
+  }
 
   describe('POST /terminal-payments', () => {
     it('should create a new terminal payment and return HTTP 200 if admin', async () => {
@@ -287,24 +309,46 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ transaction: ctx.validTransactionRequest });
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
       expect(validation.valid).to.be.true;
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
 
-      // A new terminal payment (with its Stripe payment intent) was created
       expect(await TerminalPayment.count()).to.equal(countBefore + 1);
       expect(paymentIntentsCreateStub).to.be.calledOnce;
 
-      // Cleanup: remove the created terminal payment and its dependent records,
-      // so the system is back to its initial state.
-      const created = await ctx.connection.getRepository(TerminalPayment).findOne({
-        where: { id: res.body.id },
-        relations: { temporaryTransaction: true, stripePaymentIntent: true },
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CREATE, entityId: String(res.body.id) },
+        order: { id: 'DESC' },
       });
-      await ctx.connection.getRepository(TerminalPayment).remove(created);
-      await ctx.connection.getRepository(TmpTransaction).remove(created.temporaryTransaction);
-      await ctx.connection.getRepository(StripePaymentIntent).remove(created.stripePaymentIntent);
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(res.body.id));
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        fromId: ctx.validTransactionRequest.from,
+        pointOfSaleId: ctx.validTransactionRequest.pointOfSale.id,
+        amount: res.body.amount,
+      });
+
+      await cleanupTerminalPayment(res.body.id);
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should create a new terminal payment for the POS account at a staffed till', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.barPosToken}`)
+        .send({ transaction: ctx.validTransactionRequest });
+
+      expect(res.status).to.equal(201);
+      expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
+      expect(paymentIntentsCreateStub).to.be.calledOnce;
+
+      await cleanupTerminalPayment(res.body.id);
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
@@ -317,7 +361,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ foo: 'bar' });
 
       expect(res.status).to.equal(400);
-      // No terminal payment should have been created
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
@@ -337,19 +380,22 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send(invalidRequest);
 
       expect(res.status).to.equal(400);
-      expect(res.text).to.equal('Could not validate terminalPayment.');
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TERMINAL_PAYMENT',
+        message: 'Could not validate terminalPayment.',
+      });
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
     it('should return HTTP 400 if transaction fromUser is of wrong type', async () => {
-      const allowedTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.MEMBER, UserType.POINT_OF_SALE];
+      // Terminal payments are guest payments and may only use a POINT_OF_SALE account.
+      const allowedTypes = [UserType.POINT_OF_SALE];
       const allTypes: UserType[] = Object.keys(UserType) as UserType[];
       const typesToTest = allTypes.filter((t) => !allowedTypes.includes(t));
       expect(typesToTest.length).to.be.greaterThan(0);
 
       const countBefore = await TerminalPayment.count();
 
-      // Test for each user type that is not allowed to make a terminal payment
       for (const type of typesToTest) {
         let u = {
           firstName: `userType-${type}`,
@@ -369,15 +415,222 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
         expect(res.status).to.equal(400);
         // Already blocked by transaction validator.
-        if (type === UserType.ORGAN) {
-          expect(res.text).to.equal('Could not validate terminalPayment.');
+        if (type === UserType.ORGAN || type === UserType.INTEGRATION) {
+          expect(res.body).to.deep.equal({
+            code: 'INVALID_TERMINAL_PAYMENT',
+            message: 'Could not validate terminalPayment.',
+          });
         } else {
-          expect(res.text).to.equal(`Could not create terminalPayment for user "${u.firstName} (SudoSOS ID: ${u.id})", because their account type is "${u.type}"`);
+          expect(res.body).to.deep.equal({
+            code: 'UNSUPPORTED_USER_TYPE',
+            message: `Could not create terminalPayment for user "${u.firstName} (SudoSOS ID: ${u.id})", because their account type is "${u.type}"`,
+          });
         }
+        expect(paymentIntentsCreateStub).to.not.be.called;
         expect(await TerminalPayment.count()).to.equal(countBefore);
 
         await User.delete(u.id);
       }
+    });
+
+    it('should return HTTP 400 if the payer is another point of sale\'s POINT_OF_SALE account', async () => {
+      const countBefore = await TerminalPayment.count();
+      const req = {
+        transaction: {
+          ...ctx.validTransactionRequest,
+          from: ctx.selfServicePos.userId,
+          createdBy: ctx.selfServicePos.userId,
+        },
+      };
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.barPosToken}`)
+        .send(req);
+
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_TERMINAL_PAYMENT',
+        message: 'Terminal payments must be booked on the point of sale\'s own POINT_OF_SALE account.',
+      });
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 for a self-service point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+      const req = {
+        transaction: {
+          ...ctx.validTransactionRequest,
+          from: ctx.selfServicePos.userId,
+          createdBy: ctx.selfServicePos.userId,
+          pointOfSale: {
+            id: ctx.selfServicePos.id,
+            revision: ctx.selfServicePos.revision,
+          },
+        },
+      };
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.selfServiceToken}`)
+        .send(req);
+
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'POS_REQUIRES_AUTHENTICATION',
+        message: 'This point of sale requires authentication at the point of sale.',
+      });
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 if the caller is not an authorised cashier for the point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+      const stranger = await User.save({
+        firstName: 'Stranger',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User);
+      const strangerToken = await ctx.tokenHandler.signToken(
+        { user: stranger, roles: ['Point of Sale'] }, 'not-cashier',
+      );
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .send({ transaction: ctx.validTransactionRequest });
+
+      expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POS_CASHIER',
+        message: 'Not authorized to create transactions for other users on this point of sale.',
+      });
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+
+      await User.delete(stranger.id);
+    });
+
+    it('should allow an authorised cashier on a staffed point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+      const cashier = await User.save({
+        firstName: 'Cashier',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User);
+      const membership = await OrganMembership.save({
+        user: cashier,
+        organ: ctx.owner,
+        index: 0,
+      } as OrganMembership);
+      const cashierToken = await ctx.tokenHandler.signToken(
+        { user: cashier, roles: ['Point of Sale'] }, 'cashier',
+      );
+
+      try {
+        const res = await request(ctx.app)
+          .post('/terminal-payments')
+          .set('Authorization', `Bearer ${cashierToken}`)
+          .send({
+            transaction: {
+              ...ctx.validTransactionRequest,
+              createdBy: cashier.id,
+            },
+          });
+
+        expect(res.status).to.equal(201);
+        expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
+        await cleanupTerminalPayment(res.body.id);
+        expect(await TerminalPayment.count()).to.equal(countBefore);
+      } finally {
+        await OrganMembership.remove(membership);
+        await User.delete(cashier.id);
+      }
+    });
+
+    it('should allow a LOCAL_ADMIN as createdBy on a staffed point of sale', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            createdBy: ctx.adminUser.id,
+          },
+        });
+
+      expect(res.status).to.equal(201);
+      expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
+      await cleanupTerminalPayment(res.body.id);
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 400 UNSUPPORTED_USER_TYPE even when createdBy is a LOCAL_ADMIN', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            from: ctx.localUser.id,
+            createdBy: ctx.adminUser.id,
+          },
+        });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('UNSUPPORTED_USER_TYPE');
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 NOT_POS_CASHIER when createdBy is not authorised for the POS', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            createdBy: ctx.localUser.id,
+          },
+        });
+
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('NOT_POS_CASHIER');
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
+    });
+
+    it('should return HTTP 403 POS_REQUIRES_AUTHENTICATION even for an admin on a self-service POS', async () => {
+      const countBefore = await TerminalPayment.count();
+
+      const res = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          transaction: {
+            ...ctx.validTransactionRequest,
+            from: ctx.selfServicePos.userId,
+            createdBy: ctx.selfServicePos.userId,
+            pointOfSale: {
+              id: ctx.selfServicePos.id,
+              revision: ctx.selfServicePos.revision,
+            },
+          },
+        });
+
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('POS_REQUIRES_AUTHENTICATION');
+      expect(paymentIntentsCreateStub).to.not.be.called;
+      expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
     it('should return HTTP 403 if the user is not allowed to create a terminal payment', async () => {
@@ -405,7 +658,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ transaction: ctx.validTransactionRequest });
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
       // Transaction should have rolled back, leaving no new terminal payment
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
@@ -449,7 +705,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal(`Terminal Payment with ID "${id}" not found.`);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${id}" not found.`,
+      });
     });
 
     it('should return HTTP 403 if the user is not allowed to view the terminal payment', async () => {
@@ -475,7 +734,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
       const responseStub = sinon
         .stub(TerminalPaymentService, 'asTerminalPaymentResponse')
-        .rejects(new Error('Something went wrong'));
+        .throws(new Error('Something went wrong'));
       stubs.push(responseStub);
 
       const res = await request(ctx.app)
@@ -483,11 +742,14 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 
-  describe('POST /terminal-payments/:id/process', () => {
+  describe('POST /terminal-payments/:id/start', () => {
     it('should start the terminal payment and return HTTP 204 if admin', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
@@ -495,7 +757,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -504,13 +766,23 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
         payment_intent: terminalPayment!.stripePaymentIntent.stripeId,
       });
-      // Starting the payment changes the state to PROCESSING
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
       expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
         .to.equal(TerminalPaymentState.PROCESSING);
 
-      // Cleanup: revert to CREATED so the other tests that rely on this shared
-      // seeded payment being CREATED (in particular the cancel test, whose stub
-      // set does not include `terminal.readers.cancelAction`) are not affected.
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_START, entityId: String(terminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(terminalPayment!.id));
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({ stripeTerminalId: FAKE_READER_ID });
+
+      // Clear the reader so this shared seeded payment is CREATED again for
+      // the tests below.
       await ctx.connection.getRepository(TerminalPayment)
         .update(terminalPayment!.id, { processedByTerminal: null });
     });
@@ -522,7 +794,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({});
 
@@ -534,12 +806,15 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       const id = ctx.terminalPayments.length + 1000;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${id}/process`)
+        .post(`/terminal-payments/${id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal(`Terminal Payment with ID "${id}" not found.`);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${id}" not found.`,
+      });
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
@@ -550,45 +825,132 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: 'non-existing-terminal' });
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal('Stripe terminal with ID "non-existing-terminal" not found.');
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_NOT_FOUND',
+        message: 'Stripe terminal with ID "non-existing-terminal" not found.',
+      });
       expect(readersProcessIntentStub).to.not.be.called;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: 'non-existing-terminal' })).to.equal(0);
     });
 
-    it('should return HTTP 422 if the TerminalPayment is already paid', async () => {
+    it('should return HTTP 409 if the TerminalPayment is already paid', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
-      expect(res.status).to.equal(422);
-      expect(res.text).to.equal('TerminalPayment already paid.');
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_ALREADY_PAID',
+        message: 'TerminalPayment already paid.',
+      });
       expect(readersProcessIntentStub).to.not.be.called;
     });
 
-    it('should return HTTP 422 if the Stripe terminal is unavailable', async () => {
+    it('should return HTTP 409 if the TerminalPayment is cancelled', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CANCELLED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ stripeTerminalId: FAKE_READER_ID });
+
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_CANCELLED',
+        message: 'TerminalPayment is cancelled.',
+      });
+      expect(readersProcessIntentStub).to.not.be.called;
+    });
+
+    it('should send a declined terminal payment to the reader again with the same intent', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ stripeTerminalId: FAKE_READER_ID });
+
+      expect(res.status).to.equal(204);
+      expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
+        payment_intent: terminalPayment!.stripePaymentIntent.stripeId,
+      });
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
+      expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
+        .to.equal(TerminalPaymentState.PROCESSING);
+
+      // Cleanup: revert to DECLINED
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(terminalPayment!.id, { processedByTerminal: null });
+    });
+
+    it('should return HTTP 409 if the Stripe terminal is unavailable', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID });
 
-      expect(res.status).to.equal(422);
-      expect(res.text).to.equal('Terminal unavailable (is it in use?)');
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_UNAVAILABLE',
+        message: 'Terminal unavailable (is it in use?)',
+      });
       expect(readersProcessIntentStub).to.not.be.called;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID })).to.equal(0);
+    });
+
+    it('should return HTTP 409 if another start holds the reader claim', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      await ctx.connection.getRepository(TerminalReaderClaim).save(Object.assign(
+        new TerminalReaderClaim(),
+        {
+          stripeTerminalId: FAKE_READER_ID,
+          token: 'held-claim-token',
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      ));
+      try {
+        const res = await request(ctx.app)
+          .post(`/terminal-payments/${terminalPayment!.id}/start`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ stripeTerminalId: FAKE_READER_ID });
+
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'TERMINAL_UNAVAILABLE',
+          message: 'Terminal unavailable (is it in use?)',
+        });
+        expect(readersProcessIntentStub).to.not.be.called;
+        expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(1);
+      } finally {
+        await ctx.connection.getRepository(TerminalReaderClaim)
+          .delete({ stripeTerminalId: FAKE_READER_ID });
+      }
     });
 
     it('should return HTTP 403 if the user is not allowed to start the terminal payment', async () => {
@@ -598,7 +960,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
@@ -618,42 +980,49 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       stubs.push(startStub);
 
       const res = await request(ctx.app)
-        .post(`/terminal-payments/${terminalPayment!.id}/process`)
+        .post(`/terminal-payments/${terminalPayment!.id}/start`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ stripeTerminalId: FAKE_READER_ID });
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 
-  describe('DELETE /terminal-payments/:id', () => {
+  describe('POST /terminal-payments/:id/cancel', () => {
     it('should return HTTP 404 if the terminal payment does not exist', async () => {
       const id = ctx.terminalPayments.length + 1000;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${id}`)
+        .post(`/terminal-payments/${id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.text).to.equal(`Terminal Payment with ID "${id}" not found.`);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${id}" not found.`,
+      });
       expect(paymentIntentsCancelStub).to.not.be.called;
     });
 
-    it('should return HTTP 422 if the terminal payment is not created/processing', async () => {
+    it('should return HTTP 409 if the terminal payment is not created/processing/declined', async () => {
       const terminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(res.status).to.equal(422);
-      expect(res.text).to.equal(
-        `Terminal Payment cannot be cancelled, because it has state "${TerminalPaymentState.PAID}"`,
-      );
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+        message: `Terminal Payment cannot be cancelled, because it has state "${TerminalPaymentState.PAID}"`,
+      });
       expect(paymentIntentsCancelStub).to.not.be.called;
     });
 
@@ -666,7 +1035,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
@@ -685,11 +1054,59 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       stubs.push(cancelStub);
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.text).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
+    });
+
+    it('should return HTTP 404 if the terminal payment vanished before cancellation', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const cancelStub = sinon
+        .stub(TerminalPaymentService.prototype, 'cancelTerminalPayment')
+        .rejects(new NotFoundError(`TerminalPayment with ID "${terminalPayment!.id}" not found`));
+      stubs.push(cancelStub);
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${terminalPayment!.id}" not found.`,
+      });
+    });
+
+    it('should return HTTP 409 if cancellation is refused with InvalidStateTransitionError', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const error = new InvalidStateTransitionError('Terminal Payment cannot be cancelled, because its payment intent at Stripe has status "succeeded".');
+      const cancelStub = sinon
+        .stub(TerminalPaymentService.prototype, 'cancelTerminalPayment')
+        .rejects(error);
+      stubs.push(cancelStub);
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+        message: error.message,
+      });
     });
 
     // Destructive tests: run last so the cancelled state does not affect the
@@ -701,7 +1118,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(terminalPayment, 'Precondition failed: no CREATED terminal payment seeded').to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${terminalPayment!.id}`)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -710,21 +1127,81 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(res.body.id).to.equal(terminalPayment!.id);
       expect(res.body.state).to.equal(TerminalPaymentState.CANCELLED);
 
-      // The Stripe payment intent was cancelled
       expect(paymentIntentsCancelStub).to.be.calledOnceWith(
         terminalPayment!.stripePaymentIntent.stripeId,
       );
 
-      // The change is persisted: the terminal payment is now cancelled
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(terminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(terminalPayment!.id));
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.systemActor).to.be.null;
+    });
+
+    it('should cancel a declined terminal payment and return HTTP 200', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(terminalPayment, 'Precondition failed: no DECLINED terminal payment seeded').to.not.be.undefined;
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.state).to.equal(TerminalPaymentState.CANCELLED);
+      // The declined intent is still open at Stripe, so it is cancelled there too
+      expect(paymentIntentsCancelStub).to.be.calledOnceWith(
+        terminalPayment!.stripePaymentIntent.stripeId,
+      );
+    });
+
+    it('should keep the till related to a payment of a cashier after it is cancelled', async () => {
+      const tillUserId = ctx.validTransactionRequest.from;
+      const createRes = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.barPosToken}`)
+        .send({ transaction: { ...ctx.validTransactionRequest, createdBy: ctx.adminUser.id } });
+      expect(createRes.status).to.equal(201);
+      const { id } = createRes.body;
+      expect(createRes.body.createdBy.id).to.equal(ctx.adminUser.id);
+
+      const cancelRes = await request(ctx.app)
+        .post(`/terminal-payments/${id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.barPosToken}`);
+      expect(cancelRes.status).to.equal(200);
+
+      const getRes = await request(ctx.app)
+        .get(`/terminal-payments/${id}`)
+        .set('Authorization', `Bearer ${ctx.barPosToken}`);
+      expect(getRes.status).to.equal(200);
+      expect(getRes.body.state).to.equal(TerminalPaymentState.CANCELLED);
+      // The WebSocket room checks the relation again before it delivers the cancelled event.
+      expect(await getTerminalPaymentRelation(tillUserId, id)).to.equal('own');
+
+      const otherTillRes = await request(ctx.app)
+        .get(`/terminal-payments/${id}`)
+        .set('Authorization', `Bearer ${ctx.selfServiceToken}`);
+      expect(otherTillRes.status).to.equal(403);
+      expect(await getTerminalPaymentRelation(ctx.selfServicePos.userId, id)).to.equal('all');
+
+      const { stripePaymentIntent } = await TerminalPayment.findOneByOrFail({ id });
+      await TerminalPayment.delete(id);
+      await StripePaymentIntent.delete(stripePaymentIntent.id);
     });
 
     it('should return HTTP 200 if the POS user cancels their own terminal payment', async () => {
       // The POS user is the creator of this terminal payment and has the
       // cancel-own permission on TerminalPayment.
       const res = await request(ctx.app)
-        .delete(`/terminal-payments/${ctx.posTerminalPayment.id}`)
+        .post(`/terminal-payments/${ctx.posTerminalPayment.id}/cancel`)
         .set('Authorization', `Bearer ${ctx.posToken}`);
 
       expect(res.status).to.equal(200);
@@ -738,6 +1215,16 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(ctx.posTerminalPayment.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctx.posTerminalPayment.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(ctx.posTerminalPayment.id));
+      expect(entry.actor.id).to.equal(ctx.posUser.id);
+      expect(entry.systemActor).to.be.null;
     });
   });
 });

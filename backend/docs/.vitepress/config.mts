@@ -29,7 +29,7 @@ export default withMermaid({
       },
       {
         text: 'Internals',
-        items: [{text: "TypeDoc", link: '/typedoc'}, ...internalsItems],
+        items: [{text: "TypeDoc", link: '/typedoc'}, {text: "Code comments", link: '/comment-writing'}, ...internalsItems],
       }
     ],
     socialLinks: [

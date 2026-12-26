@@ -25,17 +25,17 @@
 
 import BaseEntity from '../../base-entity';
 import { Column, JoinColumn, ManyToOne, OneToOne } from 'typeorm';
-import User from '../../user/user';
-import Transfer from '../transfer';
+import type User from '../../user/user';
+import type Transfer from '../transfer';
 import DineroTransformer from '../../transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
 
 export default class BasePayout extends BaseEntity {
-  @ManyToOne(() => User, { nullable: false })
+  @ManyToOne('User', { nullable: false })
   @JoinColumn()
   public requestedBy: User;
 
-  @OneToOne(() => Transfer, { nullable: true })
+  @OneToOne('Transfer', { nullable: true })
   @JoinColumn()
   public transfer?: Transfer;
 

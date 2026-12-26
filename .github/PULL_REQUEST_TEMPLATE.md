@@ -7,6 +7,17 @@ Describe your changes in detail and, if relevant, explain which choices you have
 When making changes to the UI, make sure to include comparison screenshots!
 -->
 
+<details>
+<summary>AI summary (optional)</summary>
+
+<!--
+Optional, clearly labeled space where an LLM may fill in a concise factual summary of the changes
+(what changed, key files, verification run) without speaking for the contributor. This supplements,
+and never replaces, the human-written Description above. Remove this block if unused.
+-->
+
+</details>
+
 ## Related issues/external references
 <!--
 Format issues on GitHub as `#XXX`. Tickets from support.gewis.nl can also be auto-linked by using

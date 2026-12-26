@@ -29,7 +29,7 @@ describe('InactiveAdministrativeCostNotificationTemplate', () => {
   const user = { firstName: 'Samuel', email: 'samuel@example.test' } as User;
   const administrativeCostValue = dinero({ amount: 1000 });
   const currentUserBalance = dinero({ amount: 2500 });
-  const opts = new InactiveAdministrativeCostNotificationOptions(administrativeCostValue, currentUserBalance);
+  const opts = new InactiveAdministrativeCostNotificationOptions(administrativeCostValue, currentUserBalance, true);
 
   it('builds an English email with the formatted amount exactly once and no misleading currency word', () => {
     const options = new InactiveAdministrativeCostNotification(opts).getOptions(user, Language.ENGLISH);
@@ -37,6 +37,29 @@ describe('InactiveAdministrativeCostNotificationTemplate', () => {
     expect(options.text).to.include(administrativeCostValue.toFormat());
     expect(options.html).to.not.include('euros');
     expect(options.text).to.not.include('euros');
+  });
+
+  [
+    {
+      language: Language.ENGLISH,
+      topUp: 'Make a transaction or top up your balance in SudoSOS within the next year.',
+      payout: 'ask the Treasurer of the BAr Committee',
+    },
+    {
+      language: Language.DUTCH,
+      topUp: 'Doe dan binnen een jaar een transactie of waardeer je saldo op in SudoSOS.',
+      payout: 'aan de penningmeester van de BAr Commissie',
+    },
+  ].forEach(({ language, topUp, payout }) => {
+    it(`tells only an inactive account to ask for a payout in the ${language} email`, () => {
+      const inactiveOpts = new InactiveAdministrativeCostNotificationOptions(administrativeCostValue, currentUserBalance, false);
+      const active = new InactiveAdministrativeCostNotification(opts).getOptions(user, language);
+      const inactive = new InactiveAdministrativeCostNotification(inactiveOpts).getOptions(user, language);
+      for (const format of ['html', 'text'] as const) {
+        expect(active[format]).to.include(topUp).and.not.include(payout);
+        expect(inactive[format]).to.include(payout).and.not.include(topUp);
+      }
+    });
   });
 
   it('builds a Dutch email with the formatted amount exactly once and no misleading currency word', () => {

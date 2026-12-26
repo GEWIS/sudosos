@@ -73,7 +73,7 @@ import type {
   ProductResponse,
   TransactionResponse,
   ContainerResponse,
-  DineroObjectResponse,
+  DineroObject,
 } from '@gewis/sudosos-client';
 import * as yup from 'yup';
 import type { Form } from '@/utils/formUtils';
@@ -134,7 +134,7 @@ const products = computed(() => {
     subTransactionIndex: number;
     rowIndex: number;
     amount: number;
-    totalPriceInclVat: DineroObjectResponse;
+    totalPriceInclVat: DineroObject;
     product: BaseProductResponse;
     isNewProduct?: boolean;
   }[] = [];

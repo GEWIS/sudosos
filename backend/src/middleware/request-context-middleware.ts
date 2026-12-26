@@ -19,20 +19,18 @@
  */
 
 /**
- * This is the module page of the request-context-middleware.
- *
  * @module internal/middleware
  */
 
 import { Request, RequestHandler, Response } from 'express';
-import { v4 as uuid4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { runWithRequestContext } from '../helpers/request-context';
 
 /**
- * This class is responsible for binding a {@link RequestContext} to every request,
- * so that log lines can be correlated per request. It should be registered before
- * any router, as requests that are rejected by other middleware are the ones that
- * benefit the most from being correlatable.
+ * Binds a {@link internal/helpers!RequestContext | RequestContext} to every request, so that log lines can be
+ * correlated per request. It should be registered before any router, as requests
+ * that are rejected by other middleware are the ones that benefit the most from
+ * being correlatable.
  */
 export default class RequestContextMiddleware {
   /**
@@ -42,7 +40,7 @@ export default class RequestContextMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public handle(req: Request, res: Response, next: Function): void {
-    const requestId = uuid4();
+    const requestId = randomUUID();
     res.header('X-Request-Id', requestId);
 
     runWithRequestContext({
