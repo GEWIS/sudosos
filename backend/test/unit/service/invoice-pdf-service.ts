@@ -24,10 +24,10 @@ import sinon, { SinonStub } from 'sinon';
 import { DataSource, IsNull } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import Swagger from '../../../src/start/swagger';
 import InvoicePdfService from '../../../src/service/pdf/invoice-pdf-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
@@ -44,6 +44,8 @@ import { createInvoiceWithTransfers } from '../../helpers/invoice-helpers';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import { BAC } from '../../../src/files/templates/bac-letterhead';
+import Transfer from '../../../src/entity/transactions/transfer';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -72,7 +74,7 @@ describe('InvoicePdfService', async (): Promise<void> => {
 
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(json());
+    app.use(express.json());
 
     const pdfParams = {
       hash: 'default hash',
@@ -182,6 +184,29 @@ describe('InvoicePdfService', async (): Promise<void> => {
       expect(params.lineItems).to.have.length(invoice.subTransactionRows.length);
     });
 
+    it('should round the VAT per unit', async () => {
+      const row = (id: number, cents: number, percentage: number, amount: number) => ({
+        id, amount, product: { name: 'Product', priceInclVat: DineroTransformer.Instance.from(cents), vat: { percentage } },
+      });
+      const invoice = Object.assign(new Invoice(), ctx.invoices[0], {
+        invoiceStatus: [{ id: 1, state: InvoiceState.SENT, createdAt: new Date() }],
+        subTransactionRows: [row(1, 100, 21, 24), row(2, 75, 9, 24), row(3, 150, 0, 2)],
+        transfer: { amountInclVat: DineroTransformer.Instance.from(4500) },
+      });
+
+      const params = await pdfService.getParameters(invoice);
+
+      // Rounding per line would give EUR 4.17 and EUR 1.49 VAT.
+      expect(params.vatBreakdown).to.deep.equal([
+        { rate: 0, excl: 3, vat: 0, incl: 3 },
+        { rate: 9, excl: 16.56, vat: 1.44, incl: 18 },
+        { rate: 21, excl: 19.92, vat: 4.08, incl: 24 },
+      ]);
+      expect(params.subtotalExcl).to.equal(39.48);
+      expect(params.totalVat).to.equal(5.52);
+      expect(params.totalIncl).to.equal(45);
+    });
+
     it('should sort line items by sub_transaction_row id ascending', async () => {
       const invoice = ctx.invoices[0];
       const params = await pdfService.getParameters(invoice);
@@ -189,6 +214,20 @@ describe('InvoicePdfService', async (): Promise<void> => {
       const ids = params.lineItems.map((it) => it.id);
       const sorted = [...ids].sort((a, b) => a - b);
       expect(ids).to.deep.equal(sorted);
+    });
+
+    it('should take total incl. VAT from the transfer on a drifted invoice', async () => {
+      const original = ctx.invoices[0];
+      const driftedCents = original.transfer.amountInclVat.getAmount() + 250;
+      const invoice = Object.assign(new Invoice(), original, {
+        transfer: Object.assign(new Transfer(), original.transfer, {
+          amountInclVat: DineroTransformer.Instance.from(driftedCents),
+        }),
+      });
+
+      const params = await pdfService.getParameters(invoice);
+
+      expect(params.totalIncl).to.be.closeTo(driftedCents / 100, 0.001);
     });
   });
 
@@ -270,22 +309,23 @@ describe('InvoicePdfService', async (): Promise<void> => {
   });
 
   describe('PDF of deleted invoice', () => {
-    it('should produce the same parameters and hash before and after deletion', async () => {
+    it('should add a CANCELLED watermark and change its hash when deleted', async () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
         const params = await pdfService.getParameters(invoice);
+        expect(params.watermark).to.be.undefined;
 
         const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
-          return new InvoiceService(manager).updateInvoice({
-            byId: invoice.to.id,
-            invoiceId: invoice.id,
-            state: InvoiceState.DELETED,
-          });
+          return new InvoiceService(manager).deleteInvoice(invoice.id, ctx.users[0]);
         });
 
         const newParams = await pdfService.getParameters(updatedInvoice);
-        expect(hashJSON(newParams)).to.equal(hashJSON(params));
-        expect(newParams).to.deep.equal(params);
+        expect(newParams.watermark).to.equal('CANCELLED');
+        expect(newParams.totalIncl).to.equal(params.totalIncl);
+        expect(hashJSON(newParams)).to.not.equal(hashJSON(params));
+
+        const html = (await pdfService.html(updatedInvoice)).toString('utf-8');
+        expect(html).to.contain('CANCELLED');
       });
     });
   });

@@ -31,10 +31,11 @@ export interface UserNotificationPreferenceUpdateParams {
 
 /**
  * @typedef {object} UserNotificationPreferenceUpdateRequest
- * @property {integer} userNotificationPreferenceId.required - The user notification preference id
+ * @property {integer} userNotificationPreferenceId - Optional for older clients. Must match the id in the path.
  * @property {boolean} enabled.required - Whether the preference should be enabled or not
  */
 export interface UserNotificationPreferenceUpdateRequest {
+  userNotificationPreferenceId?: number;
   enabled: boolean;
 }
 

@@ -113,19 +113,8 @@ export class QrAuthenticator1743601882766 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Drop indexes
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_userId');
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_cancelled');
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_expiresAt');
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_createdAt');
-
-    // Drop foreign key
-    const qrAuthenticatorTable = await queryRunner.getTable('qr_authenticator');
-    const userForeignKey = qrAuthenticatorTable.foreignKeys.find(fk => fk.columnNames.indexOf('userId') !== -1);
-    await queryRunner.dropForeignKey('qr_authenticator', userForeignKey);
-
-    // Drop table
-    await queryRunner.dropTable('qr_authenticator');
+    // Drops the foreign key first: MariaDB refuses to drop an index that still backs one.
+    await queryRunner.dropTable('qr_authenticator', true, true);
   }
 
 }

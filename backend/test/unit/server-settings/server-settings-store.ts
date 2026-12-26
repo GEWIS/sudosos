@@ -24,6 +24,7 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import ServerSetting, { ISettings } from '../../../src/entity/server-setting';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import settingDefaults from '../../../src/server-settings/setting-defaults';
 
 describe('ServerSettingsStore', () => {
@@ -198,6 +199,25 @@ describe('ServerSettingsStore', () => {
       const value: ISettings[keyof ISettings] = 39;
 
       await expect(store.setSetting(key, value)).to.eventually.be.rejectedWith('ServerSettingsStore has not been initialized.');
+    });
+    it('should not update the in-memory cache if saving fails', async () => {
+      const store = await new ServerSettingsStore().initialize();
+
+      const key: keyof ISettings = 'highVatGroupId';
+      const original = store.getSetting(key);
+      const value: ISettings[keyof ISettings] = 39;
+      // Sanity check
+      expect(value).to.not.deep.equal(original);
+
+      const saveStub = sinon.stub(ServerSetting.getRepository(), 'save').rejects(new Error('Mock database error'));
+      try {
+        await expect(store.setSetting(key, value)).to.eventually.be.rejectedWith('Mock database error');
+        expect(store.getSetting(key)).to.deep.equal(original);
+        const dbSetting = await ServerSetting.findOne({ where: { key } });
+        expect(dbSetting.value).to.deep.equal(original);
+      } finally {
+        saveStub.restore();
+      }
     });
   });
   describe('#getInstance', () => {

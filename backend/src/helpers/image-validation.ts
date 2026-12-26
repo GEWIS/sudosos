@@ -24,8 +24,8 @@
  * @module helpers
  */
 
-import { UploadedFile } from 'express-fileupload';
 import Sharp, { Metadata } from 'sharp';
+import type { FileUpload } from '../files/storage';
 import { INVALID_IMAGE_FILE } from '../controller/request/validators/validation-errors';
 import { toFail, toPass, ValidationError, Either } from './specification-validation';
 
@@ -82,14 +82,14 @@ function formatPercent(value: number): string {
  * uploaded file name or mimetype. Dimensions are taken after applying the EXIF orientation,
  * so they match how the image is displayed.
  *
- * On success, returns a copy of the upload whose name is `<imageType><extension>`, where the
- * extension is derived from the detected format. Pass that copy to storage so the stored file
+ * On success, returns the upload with the name `<imageType><extension>`, where the
+ * extension is derived from the detected format. Pass that result to storage so the stored file
  * never inherits the extension of the client-supplied file name.
  */
 export async function validateImageUpload(
-  uploadedFile: UploadedFile,
+  uploadedFile: FileUpload,
   imageType: ImageType,
-): Promise<Either<ValidationError, UploadedFile>> {
+): Promise<Either<ValidationError, FileUpload>> {
 
   const requirements = IMAGE_REQUIREMENTS[imageType];
 
@@ -128,7 +128,7 @@ export async function validateImageUpload(
   }
 
   return toPass({
-    ...uploadedFile,
     name: `${imageType}${IMAGE_FORMAT_EXTENSIONS[metadata.format]}`,
+    data: uploadedFile.data,
   });
 }

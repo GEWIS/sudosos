@@ -44,7 +44,9 @@ declare module 'log4js' {
 export const AUDIT_LEVEL_VALUE = 25000;
 
 // Registered on import rather than as part of the appender configuration, so that
-// logger.audit exists even in processes that never call getAppLogger.
+// logger.audit exists even in processes that never call getAppLogger. log4js only adds
+// level methods when it is configured, which the first getLogger call does implicitly:
+// this module must be loaded before anything calls log4js.getLogger.
 log4js.levels.addLevels({ AUDIT: { value: AUDIT_LEVEL_VALUE, colour: 'yellow' } });
 
 /**
@@ -144,20 +146,6 @@ export function toPrettyLogLine(event: LoggingEvent): string {
   return `[${event.startTime.toISOString()}] [${event.level.levelStr}] ${event.categoryName} - ${prefix}${msg}${rest}`;
 }
 
-let configured = false;
-
-/**
- * Register the log4js layouts used by this application. Safe to call more than once.
- */
-function configureLog4js(): void {
-  if (configured) return;
-
-  log4js.addLayout('json', () => (event: LoggingEvent) => JSON.stringify(toStructuredLogEvent(event)));
-  log4js.addLayout('pretty', () => (event: LoggingEvent) => toPrettyLogLine(event));
-
-  configured = true;
-}
-
 export function getConfiguredLogLevel(): string {
   return Config.get().app.logLevel;
 }
@@ -166,16 +154,35 @@ export function applyConfiguredLogLevel(logger: log4js.Logger): void {
   logger.level = getConfiguredLogLevel();
 }
 
-export default function getAppLogger(category: string = 'Application'): log4js.Logger {
-  configureLog4js();
+export function getConfiguredLogger(category: string): log4js.Logger {
+  const logger = log4js.getLogger(category);
+  applyConfiguredLogLevel(logger);
+  return logger;
+}
+
+let configured = false;
+
+/**
+ * Configure log4js for this application. Safe to call more than once: reconfiguring
+ * log4js would drop the levels that loggers have already been given.
+ */
+function configureLog4js(): void {
+  if (configured) return;
+
+  log4js.addLayout('json', () => (event: LoggingEvent) => JSON.stringify(toStructuredLogEvent(event)));
+  log4js.addLayout('pretty', () => (event: LoggingEvent) => toPrettyLogLine(event));
   log4js.configure({
     appenders: {
       out: { type: 'stdout', layout: { type: Config.get().app.logFormat } },
     },
     disableClustering: true,
-    categories: { default: { appenders: ['out'], level: 'all' } },
+    categories: { default: { appenders: ['out'], level: getConfiguredLogLevel() } },
   });
-  const logger = log4js.getLogger(category);
-  applyConfiguredLogLevel(logger);
-  return logger;
+
+  configured = true;
+}
+
+export default function getAppLogger(category: string = 'Application'): log4js.Logger {
+  configureLog4js();
+  return getConfiguredLogger(category);
 }

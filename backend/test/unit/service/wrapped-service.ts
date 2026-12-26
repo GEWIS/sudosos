@@ -90,18 +90,18 @@ describe('WrappedService', (): void => {
   }));
 
   const createShop = async (organ: User, products: ProductRevision[], useAuthentication = false): Promise<Shop> => {
-    const container = await ContainerService.createContainer({
+    const container = await new ContainerService().createContainer({
       ownerId: organ.id,
       name: `Fridge of ${organ.firstName}`,
       public: true,
       products: products.map((p) => p.productId),
-    });
-    const pointOfSale = await PointOfSaleService.createPointOfSale({
+    }, organ);
+    const pointOfSale = await new PointOfSaleService().createPointOfSale({
       ownerId: organ.id,
       name: `Bar of ${organ.firstName}`,
       containers: [container.containerId],
       useAuthentication,
-    });
+    }, organ);
     return { organ, container, pointOfSale };
   };
 
@@ -154,14 +154,14 @@ describe('WrappedService', (): void => {
     )));
     const createProduct = (
       name: string, amount: number, category = drinks, alcoholPercentage = 0,
-    ) => ProductService.createProduct({
+    ) => new ProductService().createProduct({
       ownerId: organ.id,
       name,
       priceInclVat: { amount, currency: dinero.defaultCurrency, precision: dinero.defaultPrecision },
       vat: vat.id,
       category: category.id,
       alcoholPercentage,
-    });
+    }, organ);
     const beer = await createProduct('Beer', 100, drinks, 5);
     const snack = await createProduct('Snack', 250, food);
     const sodas: ProductRevision[] = [];
@@ -213,7 +213,7 @@ describe('WrappedService', (): void => {
 
       try {
         await update();
-        expect(await wrappedOf(ctx.carol)).to.be.null;
+        expect(await wrappedOf(ctx.carol)).to.be.undefined;
       } finally {
         await User.update(ctx.carol.id, { extensiveDataProcessing: true });
       }
@@ -392,6 +392,20 @@ describe('WrappedService', (): void => {
       expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250], ['Drinks', 150]]);
     });
 
+    it('should keep the name of a deleted product category', async () => {
+      await buy(ctx.alice, new Date(YEAR, 5, 1, 12), [[ctx.snack, 1]]);
+      await ProductCategory.getRepository().softDelete(ctx.snack.category.id);
+
+      try {
+        await update();
+
+        const { categories } = await wrappedOf(ctx.alice);
+        expect(categories.map((c) => [c.name, c.totalInclVat])).to.deep.equal([['Food', 250]]);
+      } finally {
+        await ProductCategory.getRepository().restore(ctx.snack.category.id);
+      }
+    });
+
     it('should count the transactions per hour of the day', async () => {
       await buy(ctx.alice, new Date(YEAR, 5, 1, 14, 0), [[ctx.beer, 1]]);
       await buy(ctx.alice, new Date(YEAR, 5, 1, 14, 30), [[ctx.beer, 1]]);
@@ -549,14 +563,14 @@ describe('WrappedService', (): void => {
       await update({ year: YEAR - 1 });
       await update();
 
-      await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: false });
+      await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: false });
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect(await WrappedOrganMember.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
       } finally {
-        await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true });
       }
     });
 
@@ -564,21 +578,21 @@ describe('WrappedService', (): void => {
       await update();
       await TermsOfServiceAcceptance.delete({ userId: ctx.bob.id });
 
-      await UserService.acceptToS(ctx.bob.id, {
+      await new UserService().acceptToS(ctx.bob.id, {
         extensiveDataProcessing: false, version: await TermsOfServiceService.getCurrentVersion(),
       });
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
-        await UserService.updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true });
       }
     });
 
     it('should keep the Wrapped when other properties of the user change', async () => {
       await update();
 
-      await UserService.updateUser(ctx.bob.id, { nickname: 'Bobby' });
+      await new UserService().updateUser(ctx.bob.id, { nickname: 'Bobby' });
 
       expect(await wrappedOf(ctx.bob)).to.not.be.null;
     });
@@ -591,7 +605,7 @@ describe('WrappedService', (): void => {
 
       expect((await ctx.service.getWrappedForUser(ctx.alice.id)).year).to.equal(YEAR);
       expect((await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 1)).year).to.equal(YEAR - 1);
-      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.null;
+      expect(await ctx.service.getWrappedForUser(ctx.alice.id, YEAR - 2)).to.be.undefined;
     });
   });
 

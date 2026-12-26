@@ -25,11 +25,10 @@
 import {
   Column, Entity, JoinColumn, ManyToOne, PrimaryColumn,
 } from 'typeorm';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import User from '../user/user';
 import PointOfSale from '../point-of-sale/point-of-sale';
-import { QRCodeResponse } from '../../controller/response/authentication-qr-response';
 import Config from '../../config';
 
 export enum QRAuthenticatorStatus {
@@ -125,18 +124,9 @@ export default class QRAuthenticator extends BaseEntityWithoutId {
     return QRAuthenticatorStatus.PENDING;
   }
 
-  response(): QRCodeResponse {
-    const config = Config.get();
-    return {
-      sessionId: this.sessionId,
-      qrCodeUrl: `${config.app.frontendUrl}/auth/qr/confirm?sessionId=${this.sessionId}`,
-      expiresAt: this.expiresAt.toISOString(),
-    };
-  }
-  
   constructor() {
     super();
-    this.sessionId = uuidv4();
+    this.sessionId = randomUUID();
     this.user = null;
     this.cancelled = false;
     this.expiresAt = new Date(Date.now() + Config.get().auth.qrAuthenticatorExpiresInMs);

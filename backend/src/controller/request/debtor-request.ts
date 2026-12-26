@@ -24,7 +24,7 @@
  * @module debtors
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} HandoutFinesRequest
@@ -52,7 +52,7 @@ export interface NotifyDebtRequest {
  * this new object. See https://github.com/GEWIS/sudosos-backend/pull/344
  *
  * @typedef {object} WaiveFinesRequest
- * @property {DineroObjectRequest} amount - The amount of fines that have to be
+ * @property {DineroObject} amount - The amount of fines that have to be
  * waived. Cannot be negative or more than the total amount of unpaid fines.
  */
 export interface WaiveFinesRequest {
@@ -60,5 +60,5 @@ export interface WaiveFinesRequest {
    * The amount of fines that have to be waived. Cannot be
    * negative or more than the total amount of unpaid fines.
    */
-  amount?: DineroObjectRequest;
+  amount?: DineroObject;
 }

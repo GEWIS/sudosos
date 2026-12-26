@@ -429,66 +429,10 @@ export class TerminalPayment1782294145719 implements MigrationInterface {
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.dropColumn('stripe_payment_intent', 'cancelledWithAPI');
 
-    // terminal_payment
-    await queryRunner.dropIndex('terminal_payment', 'IDX_terminal_payment_createdAt');
-    await queryRunner.dropIndex('terminal_payment', 'IDX_terminal_payment_temporaryTransactionId');
-    await queryRunner.dropIndex('terminal_payment', 'IDX_terminal_payment_finalTransactionId');
-    await queryRunner.dropIndex('terminal_payment', 'IDX_terminal_payment_transferId');
-    await queryRunner.dropIndex('terminal_payment', 'IDX_terminal_payment_stripePaymentIntentId');
-
-    const terminalPayment = await queryRunner.getTable('terminal_payment');
-    if (terminalPayment) {
-      const createdByFk = terminalPayment.foreignKeys.find(f => f.columnNames.indexOf('createdById') !== -1);
-      if (createdByFk) await queryRunner.dropForeignKey('terminal_payment', createdByFk);
-      const temporaryTransactionFk = terminalPayment.foreignKeys.find(f => f.columnNames.indexOf('temporaryTransactionId') !== -1);
-      if (temporaryTransactionFk) await queryRunner.dropForeignKey('terminal_payment', temporaryTransactionFk);
-      const finalTransactionFk = terminalPayment.foreignKeys.find(f => f.columnNames.indexOf('finalTransactionId') !== -1);
-      if (finalTransactionFk) await queryRunner.dropForeignKey('terminal_payment', finalTransactionFk);
-      const transferFk = terminalPayment.foreignKeys.find(f => f.columnNames.indexOf('transferId') !== -1);
-      if (transferFk) await queryRunner.dropForeignKey('terminal_payment', transferFk);
-      const stripePaymentIntentFk = terminalPayment.foreignKeys.find(f => f.columnNames.indexOf('stripePaymentIntentId') !== -1);
-      if (stripePaymentIntentFk) await queryRunner.dropForeignKey('terminal_payment', stripePaymentIntentFk);
+    // Drops the foreign keys first: MariaDB refuses to drop an index that still backs one.
+    for (const table of ['terminal_payment', 'tmp_sub_transaction_row', 'tmp_sub_transaction', 'tmp_transaction']) {
+      await queryRunner.dropTable(table, true, true);
     }
-    await queryRunner.dropTable('terminal_payment');
-
-    // tmp_sub_transaction_row
-    await queryRunner.dropIndex('tmp_sub_transaction_row', 'IDX_tmp_sub_transaction_row_createdAt');
-    const tmpSubTransactionRow = await queryRunner.getTable('tmp_sub_transaction_row');
-    if (tmpSubTransactionRow) {
-      const subTransactionFk = tmpSubTransactionRow.foreignKeys.find(f => f.columnNames.indexOf('subTransactionId') !== -1);
-      if (subTransactionFk) await queryRunner.dropForeignKey('tmp_sub_transaction_row', subTransactionFk);
-      const invoiceFk = tmpSubTransactionRow.foreignKeys.find(f => f.columnNames.indexOf('invoiceId') !== -1);
-      if (invoiceFk) await queryRunner.dropForeignKey('tmp_sub_transaction_row', invoiceFk);
-      const productFk = tmpSubTransactionRow.foreignKeys.find(f => f.columnNames.indexOf('productProductId') !== -1);
-      if (productFk) await queryRunner.dropForeignKey('tmp_sub_transaction_row', productFk);
-    }
-    await queryRunner.dropTable('tmp_sub_transaction_row');
-
-    // tmp_sub_transaction
-    await queryRunner.dropIndex('tmp_sub_transaction', 'IDX_tmp_sub_transaction_createdAt');
-    const tmpSubTransaction = await queryRunner.getTable('tmp_sub_transaction');
-    if (tmpSubTransaction) {
-      const transactionFk = tmpSubTransaction.foreignKeys.find(f => f.columnNames.indexOf('transactionId') !== -1);
-      if (transactionFk) await queryRunner.dropForeignKey('tmp_sub_transaction', transactionFk);
-      const containerFk = tmpSubTransaction.foreignKeys.find(f => f.columnNames.indexOf('containerContainerId') !== -1);
-      if (containerFk) await queryRunner.dropForeignKey('tmp_sub_transaction', containerFk);
-      const toFk = tmpSubTransaction.foreignKeys.find(f => f.columnNames.indexOf('toId') !== -1);
-      if (toFk) await queryRunner.dropForeignKey('tmp_sub_transaction', toFk);
-    }
-    await queryRunner.dropTable('tmp_sub_transaction');
-
-    // tmp_transaction
-    await queryRunner.dropIndex('tmp_transaction', 'IDX_tmp_transaction_createdAt');
-    const tmpTransaction = await queryRunner.getTable('tmp_transaction');
-    if (tmpTransaction) {
-      const pointOfSaleFk = tmpTransaction.foreignKeys.find(f => f.columnNames.indexOf('pointOfSalePointOfSaleId') !== -1);
-      if (pointOfSaleFk) await queryRunner.dropForeignKey('tmp_transaction', pointOfSaleFk);
-      const createdByFk = tmpTransaction.foreignKeys.find(f => f.columnNames.indexOf('createdById') !== -1);
-      if (createdByFk) await queryRunner.dropForeignKey('tmp_transaction', createdByFk);
-      const fromFk = tmpTransaction.foreignKeys.find(f => f.columnNames.indexOf('fromId') !== -1);
-      if (fromFk) await queryRunner.dropForeignKey('tmp_transaction', fromFk);
-    }
-    await queryRunner.dropTable('tmp_transaction');
   }
 
 }

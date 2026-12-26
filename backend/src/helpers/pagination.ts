@@ -26,6 +26,7 @@
 
 import { Request } from 'express';
 import Config from '../config';
+import { InvalidInputError } from '../errors';
 
 export const PAGINATION_DEFAULT = 25;
 export const PAGINATION_MAX = 500;
@@ -78,10 +79,10 @@ export function validateRequestPagination(req: Request): boolean {
  * variables. If one of them (or all of them) is not defined, default values are set.
  *
  * @param req
- * @throws {Error} pagination query parameters are not positive integers or undefined
+ * @throws {InvalidInputError} pagination query parameters are not positive integers or undefined
  */
 export function parseRequestPagination(req: Request): { take: number, skip: number } {
-  if (!validateRequestPagination(req)) throw Error('Invalid pagination parameters');
+  if (!validateRequestPagination(req)) throw new InvalidInputError('Invalid pagination parameters');
 
   const maxTake = maxPagination();
 
@@ -100,7 +101,7 @@ export function parseRequestPagination(req: Request): { take: number, skip: numb
     if (!Number.isNaN(parsedTake) && parsedTake >= 0) take = Math.min(parsedTake, maxTake);
   }
 
-  // Parse and validate the take URL parameter
+  // Parse and validate the skip URL parameter
   if (urlParams.skip != null && typeof urlParams.skip !== 'object') {
     const parsedSkip = parseInt(urlParams.skip, 10);
     if (!Number.isNaN(parsedSkip) && parsedSkip >= 0) skip = parsedSkip;
@@ -124,4 +125,19 @@ export function toResponse<R>(
     _pagination: { take: pagination.take, skip: pagination.skip, count },
     records,
   };
+}
+
+/**
+ * Build a paginated response that also carries the cursor of the next page.
+ *
+ * @param records - The records to include in the response
+ * @param count - The total number of matching records (before pagination)
+ * @param pagination - The pagination parameters used for the query
+ * @param nextCursor - The cursor to fetch the next page with, or null on the last page
+ */
+export function toCursorResponse<R>(
+  records: R[], count: number, pagination: PaginationParameters, nextCursor: string | null,
+): { _pagination: PaginationResult & { nextCursor: string | null }; records: R[] } {
+  const response = toResponse(records, count, pagination);
+  return { _pagination: { ...response._pagination, nextCursor }, records };
 }

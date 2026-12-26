@@ -32,6 +32,7 @@ import { ConnectionOptions, Queue } from 'bullmq';
 import Redis from 'ioredis';
 import createSMTPTransporter from './transporter';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { ConfigurationError } from '../errors';
 
 enum MailQueues {
   SendEmail = 'send-email',
@@ -76,7 +77,7 @@ export default class Mailer {
 
   static getInstance(): Mailer {
     if (this.instance === undefined) {
-      throw new Error('Mailer has not been initialized. Create an instance first using: new Mailer(redisConnection)');
+      throw new ConfigurationError('Mailer has not been initialized. Create an instance first using: new Mailer(redisConnection)');
     }
     return this.instance;
   }
@@ -130,6 +131,12 @@ export default class Mailer {
 
         throw error;
       }
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.mailQueue) {
+      await this.mailQueue.close();
     }
   }
 

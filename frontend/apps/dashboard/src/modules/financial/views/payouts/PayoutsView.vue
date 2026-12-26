@@ -126,7 +126,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { type BasePayoutRequestResponse, PayoutRequestStatusRequestStateEnum } from '@gewis/sudosos-client';
+import { type BasePayoutRequestResponse, BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import { addListenerOnDialogueOverlay } from '@sudosos/sudosos-frontend-common';
 import { usePayoutStore } from '@/stores/payout.store';
 import { useEntityTable } from '@/composables/useEntityTable';
@@ -152,10 +152,10 @@ const payoutId = ref(0);
 const downloadingPdf = ref(false);
 
 const states = ref([
-  { name: PayoutRequestStatusRequestStateEnum.Created, value: PayoutRequestStatusRequestStateEnum.Created },
-  { name: PayoutRequestStatusRequestStateEnum.Approved, value: PayoutRequestStatusRequestStateEnum.Approved },
-  { name: PayoutRequestStatusRequestStateEnum.Denied, value: PayoutRequestStatusRequestStateEnum.Denied },
-  { name: PayoutRequestStatusRequestStateEnum.Cancelled, value: PayoutRequestStatusRequestStateEnum.Cancelled },
+  { name: BasePayoutRequestResponseStatusEnum.Created, value: BasePayoutRequestResponseStatusEnum.Created },
+  { name: BasePayoutRequestResponseStatusEnum.Approved, value: BasePayoutRequestResponseStatusEnum.Approved },
+  { name: BasePayoutRequestResponseStatusEnum.Denied, value: BasePayoutRequestResponseStatusEnum.Denied },
+  { name: BasePayoutRequestResponseStatusEnum.Cancelled, value: BasePayoutRequestResponseStatusEnum.Cancelled },
   { name: 'ALL', value: null },
 ]);
 
@@ -181,7 +181,7 @@ async function fetchPayouts({
   year: number;
   page: number;
   rows: number;
-  filters: { state?: PayoutRequestStatusRequestStateEnum };
+  filters: { state?: BasePayoutRequestResponseStatusEnum };
   fiscalStart: string;
   fiscalEnd: string;
 }) {
@@ -209,7 +209,7 @@ const {
   reload,
   searchById,
   filters: entityFilters,
-} = useEntityTable<BasePayoutRequestResponse, { state?: PayoutRequestStatusRequestStateEnum }>(
+} = useEntityTable<BasePayoutRequestResponse, { state?: BasePayoutRequestResponseStatusEnum }>(
   fetchPayouts,
   fetchSinglePayout,
   {
@@ -218,7 +218,7 @@ const {
     syncQueryParams: {
       serializeFilters: (f) => ({ state: f.state }),
       deserializeFilters: (q) => ({
-        state: typeof q.state === 'string' ? (q.state as PayoutRequestStatusRequestStateEnum) : undefined,
+        state: typeof q.state === 'string' ? (q.state as BasePayoutRequestResponseStatusEnum) : undefined,
       }),
     },
   },

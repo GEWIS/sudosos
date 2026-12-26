@@ -18,6 +18,7 @@
  *  @license
  */
 
+import { escapeHtml } from './escape';
 import { createBasePdf } from './base.html';
 
 export interface IInactiveAdministrativeCostReportPdf {
@@ -34,7 +35,7 @@ export function createInactiveAdministrativeCostReportPdf(options: IInactiveAdmi
   const meta = `
     <div class="card">
       <h3>Report Period</h3>
-      <p>From ${options.fromDate} till ${options.toDate}</p>
+      <p>From ${escapeHtml(options.fromDate)} till ${escapeHtml(options.toDate)}</p>
     </div>
     <div class="card">
       <h3>Total</h3>
@@ -109,7 +110,7 @@ export function createInactiveAdministrativeCostReportPdf(options: IInactiveAdmi
     pageTitle: 'Inactive Administrative Cost Report PDF',
     headerTitle: 'Inactive Administrative Cost Report',
     headerRightTitle: 'Report Period',
-    headerRightSub: `${options.fromDate} - ${options.toDate}`,
+    headerRightSub: `${escapeHtml(options.fromDate)} - ${escapeHtml(options.toDate)}`,
     meta,
     details,
   });

@@ -30,6 +30,7 @@ import LdapSyncService from './ldap-sync-service';
 import GewisDBSyncService from '../../../gewis/service/gewisdb-sync-service';
 import User from '../../../entity/user/user';
 import Config from '../../../config';
+import { ConfigurationError } from '../../../errors';
 
 /**
  * User-specific sync service types.
@@ -66,7 +67,7 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
     // Create LDAP sync service if enabled and requested
     if (servicesToCreate.includes(UserSyncServiceType.LDAP) && availableServices.ldap) {
       if (!roleManager) {
-        throw new Error('RoleManager is required for LDAP sync service');
+        throw new ConfigurationError('RoleManager is required for LDAP sync service');
       }
       const ldapSyncService = new LdapSyncService(roleManager, undefined, manager);
       syncServices.push(ldapSyncService);
@@ -102,20 +103,22 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
    * @returns Array of service types to create
    */
   private determineServicesToCreate(serviceFilter?: UserSyncServiceType | UserSyncServiceType[]): UserSyncServiceType[] {
-    if (!serviceFilter) {
+    // Convert single service to array for consistent handling
+    const filterArray = serviceFilter == null
+      ? []
+      : Array.isArray(serviceFilter) ? serviceFilter : [serviceFilter];
+
+    if (filterArray.length === 0) {
       // No filter provided, include all available services
       return [UserSyncServiceType.LDAP, UserSyncServiceType.GEWISDB];
     }
-
-    // Convert single service to array for consistent handling
-    const filterArray = Array.isArray(serviceFilter) ? serviceFilter : [serviceFilter];
     
     // Validate that all requested services are supported
     const supportedServices: UserSyncServiceType[] = [UserSyncServiceType.LDAP, UserSyncServiceType.GEWISDB];
     const invalidServices = filterArray.filter(service => !supportedServices.includes(service));
     
     if (invalidServices.length > 0) {
-      throw new Error(`Unsupported sync service types: ${invalidServices.join(', ')}. Supported types: ${supportedServices.join(', ')}`);
+      throw new ConfigurationError(`Unsupported sync service types: ${invalidServices.join(', ')}. Supported types: ${supportedServices.join(', ')}`);
     }
 
     return filterArray;

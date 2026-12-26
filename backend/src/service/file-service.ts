@@ -24,9 +24,8 @@
  * @module internal/files
  */
 
-import { UploadedFile } from 'express-fileupload';
 import path from 'path';
-import { DiskStorage, FileStorage, SIMPLE_FILE_LOCATION } from '../files/storage';
+import { DiskStorage, FileStorage, FileUpload, SIMPLE_FILE_LOCATION } from '../files/storage';
 import BaseFile from '../entity/file/base-file';
 import SimpleFileRequest from '../controller/request/simple-file-request';
 import User from '../entity/user/user';
@@ -35,9 +34,13 @@ import ProductImage from '../entity/file/product-image';
 import Banner from '../entity/banner';
 import BannerImage from '../entity/file/banner-image';
 import Pdf from '../entity/file/pdf-file';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
+import { runInTransaction } from '../database/with-manager';
 import { EntityManager } from 'typeorm';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
+import { getConfiguredLogger } from '../helpers/logging';
 import Config from '../config';
+import { ConfigurationError, InvalidInputError } from '../errors';
 
 /**
  *  Possible storage methods that can be used
@@ -60,7 +63,7 @@ export default class FileService {
         this.fileStorage = new DiskStorage(workdir ?? SIMPLE_FILE_LOCATION);
         break;
       default:
-        throw new TypeError(`Unknown file storage method: ${configuredStorageMethod}`);
+        throw new ConfigurationError(`Unknown file storage method: ${configuredStorageMethod}`);
     }
   }
 
@@ -72,19 +75,18 @@ export default class FileService {
     try {
       location = await this.fileStorage.saveFile(file.downloadName, fileData);
     } catch (error) {
-      await BaseFile.delete(file.id);
-      throw new Error(error);
+      await AppDataSource.manager.delete(BaseFile, file.id);
+      throw error;
     }
 
-    // eslint-disable-next-line no-param-reassign
     file.location = location;
 
     try {
-      await file.save();
+      await AppDataSource.manager.save(BaseFile, file);
     } catch (error) {
       await this.fileStorage.deleteFile(file);
-      await BaseFile.delete(file.id);
-      throw new Error(error);
+      await AppDataSource.manager.delete(BaseFile, file.id);
+      throw error;
     }
 
     return file;
@@ -93,14 +95,14 @@ export default class FileService {
   /**
    * Read and return the given file from storage
    */
-  private async readFile(file: BaseFile): Promise<Buffer> {
+  public async getFile(file: BaseFile): Promise<Buffer> {
     return this.fileStorage.getFile(file);
   }
 
   /**
    * Remove the given file from storage
    */
-  private async removeFile(file: BaseFile) {
+  public async removeFile(file: BaseFile): Promise<void> {
     await this.fileStorage.deleteFile(file);
   }
 
@@ -108,7 +110,7 @@ export default class FileService {
    * Upload a simple file to the database and put in storage
    */
   public async uploadSimpleFile(
-    createdBy: User, uploadedFile: UploadedFile, fileEntity: SimpleFileRequest,
+    createdBy: User, uploadedFile: FileUpload, fileEntity: SimpleFileRequest,
   ) {
     const fileExtension = path.extname(uploadedFile.name);
 
@@ -117,7 +119,7 @@ export default class FileService {
       createdBy,
       location: '',
     });
-    await file.save();
+    await AppDataSource.manager.save(BaseFile, file);
 
     return this.createFile(file, uploadedFile.data);
   }
@@ -126,13 +128,13 @@ export default class FileService {
    * Get the given simple file object and data from storage
    */
   public async getSimpleFile(id: number): Promise<DownloadFileResponse | undefined> {
-    const file = await BaseFile.findOne({ where: { id } });
+    const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
     if (!file) {
       return undefined;
     }
 
-    const data = await this.readFile(file);
+    const data = await this.getFile(file);
     return { file, data };
   }
 
@@ -140,12 +142,12 @@ export default class FileService {
    * Delete the simple file with given ID from storage and database
    */
   public async deleteSimpleFile(id: number): Promise<void> {
-    const file = await BaseFile.findOne({ where: { id } });
+    const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
     if (!file) return;
 
     await this.removeFile(file);
-    await BaseFile.delete(file.id);
+    await AppDataSource.manager.delete(BaseFile, file.id);
   }
 
 
@@ -172,7 +174,7 @@ export default class FileService {
     });
 
     try {
-      await manager.transaction(async (m) => {
+      await runInTransaction(manager, async (m) => {
         await m.save(PdfType, pdf);
         if (!old) await m.save(entity.constructor as new () => T, Object.assign(entity, { pdf }));
       });
@@ -182,57 +184,104 @@ export default class FileService {
       throw error;
     }
 
-    // Removed right away: an outer transaction that rolls back after this would point at a deleted file.
-    if (old) await this.removeFile(old);
-    // eslint-disable-next-line no-param-reassign
+    // Removed only once the caller's transaction commits: a rollback keeps pointing at the old file.
+    if (old) await afterCommit(manager, () => this.removeFile(old));
     entity.pdf = pdf;
     return pdf;
   }
 
   /**
-   * Upload an entity image to the given entity and replace the old one, if it exists
+   * Upload an entity image to the given entity and replace the old one, if it exists.
+   * The new file is written before the database is updated, and the old file is only removed after commit,
+   * so a storage or database failure keeps the existing image intact.
+   * @param manager - The entity manager to save with, so the image follows the caller's transaction
    */
   public async uploadEntityImage(
-    entity: Product | Banner, uploadedFile: UploadedFile, createdBy: User,
-  ): Promise<ProductImage> {
-    let entityImage = entity.image;
-
-    if (entityImage == null) {
-      entityImage = Object.assign(new BaseFile(), {
-        downloadName: uploadedFile.name,
-        createdBy,
-        location: '',
-      });
-      await ProductImage.save(entityImage);
-    } else {
-      // If the file does exist, we first have to remove it from storage
-      await this.removeFile(entityImage);
-      // Storage derives the extension from the download name, so it must match the new file.
-      entityImage.downloadName = uploadedFile.name;
-    }
-    // Store the new file in storage.
-    entityImage = await this.createFile(entityImage, uploadedFile.data);
-
-    // Save the file name as the download name.
-    entityImage.downloadName = path.parse(entityImage.location).base;
-    // eslint-disable-next-line no-param-reassign
-    entity.image = entityImage;
+    entity: Product, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
+  ): Promise<ProductImage>;
+  public async uploadEntityImage(
+    entity: Banner, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
+  ): Promise<BannerImage>;
+  public async uploadEntityImage(
+    entity: Product | Banner, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,
+  ): Promise<ProductImage | BannerImage>;
+  public async uploadEntityImage(
+    entity: Product | Banner, uploadedFile: FileUpload, createdBy: User,
+    manager: EntityManager = AppDataSource.manager,
+  ): Promise<ProductImage | BannerImage> {
+    let ImageType: typeof ProductImage | typeof BannerImage;
     if (entity instanceof Product) {
-      await ProductImage.save(entityImage);
+      ImageType = ProductImage;
     } else if (entity instanceof Banner) {
-      await BannerImage.save(entityImage);
+      ImageType = BannerImage;
     } else {
-      throw new Error('Given entity is not a Product or a Banner');
+      throw new InvalidInputError('Given entity is not a Product or a Banner');
     }
-    await entity.save();
-    return entityImage;
+
+    const old = entity.image;
+    // Storage derives the extension from the uploaded file name.
+    const location = await this.fileStorage.saveFile(uploadedFile.name, uploadedFile.data);
+    const nextImage = Object.assign(new ImageType(), { createdBy }, old, {
+      location,
+      downloadName: path.parse(location).base,
+    });
+
+    try {
+      await runInTransaction(manager, async (m) => {
+        await m.save(ImageType, nextImage);
+        if (!old) {
+          entity.image = nextImage;
+          await m.save(entity.constructor as new () => Product | Banner, entity);
+        }
+      });
+    } catch (error) {
+      entity.image = old;
+      try {
+        await this.fileStorage.deleteFile(nextImage);
+      } catch (cleanupError) {
+        getConfiguredLogger('FileService').warn('file.upload_entity_image.cleanup_failed', {
+          location: nextImage.location,
+        }, cleanupError);
+      }
+      throw error;
+    }
+
+    entity.image = nextImage;
+
+    if (old && old.location && old.location !== nextImage.location) {
+      await afterCommit(manager, async () => {
+        try {
+          await this.removeFile(old);
+        } catch (cleanupError) {
+          getConfiguredLogger('FileService').warn('file.upload_entity_image.remove_old_failed', {
+            location: old.location,
+          }, cleanupError);
+        }
+      });
+    }
+
+    return nextImage;
   }
 
   /**
-   * Delete entity file from database
+   * Delete entity file from database and storage.
+   * Removes the database row first, and the stored file only once that removal commits,
+   * so neither a database failure nor a rollback can leave a dangling reference.
+   * @param entityFile - The file to delete
+   * @param manager - The entity manager to delete with, so the deletion follows the caller's transaction
    */
-  public async deleteEntityFile(entityFile: ProductImage | BannerImage) {
-    await this.removeFile(entityFile);
-    await entityFile.remove();
+  public async deleteEntityFile(
+    entityFile: ProductImage | BannerImage, manager: EntityManager = AppDataSource.manager,
+  ) {
+    await manager.remove(entityFile);
+    await afterCommit(manager, async () => {
+      try {
+        await this.removeFile(entityFile);
+      } catch (cleanupError) {
+        getConfiguredLogger('FileService').warn('file.delete_entity_file.remove_failed', {
+          location: entityFile.location,
+        }, cleanupError);
+      }
+    });
   }
 }

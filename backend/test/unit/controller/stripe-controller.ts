@@ -21,7 +21,6 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import StripeController from '../../../src/controller/stripe-controller';
@@ -94,7 +93,8 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       tosRequired: true,
     });
 
-    const { stripeDeposits } = await new DepositSeeder().seed([localUser, adminUser]);
+    // Only for the admin: open deposits of the local user would count against its balance cap.
+    const { stripeDeposits } = await new DepositSeeder().seed([adminUser]);
 
     // start app
     const app = express();
@@ -111,7 +111,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new StripeController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
 
@@ -156,17 +156,17 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     await finishTestDB(ctx.connection);
   });
 
-  describe('POST /deposit', () => {
+  describe('POST /deposits', () => {
     it('should return an HTTP 200, create a stripeDeposit and store it in the database', async () => {
       const stripeDepositCount = await StripeDeposit.count();
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validStripeRequest);
 
       const paymentIntent = res.body as StripePaymentIntentResponse;
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'StripePaymentIntentResponse',
         res.body,
@@ -192,31 +192,33 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
         userId: ctx.localUser.id.toString(),
       });
     });
-    it('should return an HTTP 422 if deposit request amount is too low', async () => {
+    it('should return an HTTP 400 if deposit request amount is too low', async () => {
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.minimumStripeRequest);
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        error: 'Top-up amount is too low',
+        code: 'AMOUNT_TOO_LOW',
+        message: 'Top-up amount is too low.',
       });
     });
-    it('should return an HTTP 422 if deposit request amount is too high', async () => {
+    it('should return an HTTP 400 if deposit request amount is too high', async () => {
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.maximumStripeRequest);
 
-      expect(res.status).to.equal(422);
+      expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        error: 'Top-up amount is too high',
+        code: 'AMOUNT_TOO_HIGH',
+        message: 'Top-up amount is too high.',
       });
     });
     it('should return an HTTP 401 if no Bearer token provided', async () => {
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .send(ctx.validStripeRequest);
 
       expect(res.status).to.equal(401);

@@ -23,7 +23,6 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import TransactionController from '../../src/controller/transaction-controller';
 import Database from '../../src/database/database';
 import Swagger from '../../src/start/swagger';
@@ -222,7 +221,7 @@ describe('POS Token Flow Integration Tests', (): void => {
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     // Register authentication controller first (no token required)
     ctx.app.use('/authentication', authController.getRouter());
     // Register token middleware for JWT-protected endpoints and other routes
@@ -267,7 +266,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${authRes.body.token}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should allow NFC authentication with posId and create transaction', async () => {
@@ -298,7 +297,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${authRes.body.token}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should reject transaction when PIN posId does not match', async () => {
@@ -322,7 +321,10 @@ describe('POS Token Flow Integration Tests', (): void => {
         });
 
       expect(authRes.status).to.equal(403);
-      expect(authRes.body).to.equal('POS user ID does not match the requested posId.');
+      expect(authRes.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should allow transaction in non-strict mode with PIN matching posId', async () => {
@@ -354,7 +356,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${authRes.body.token}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should reject PIN authentication when posId does not match in non-strict mode', async () => {
@@ -378,7 +380,10 @@ describe('POS Token Flow Integration Tests', (): void => {
         });
 
       expect(authRes.status).to.equal(403);
-      expect(authRes.body).to.equal('POS user ID does not match the requested posId.');
+      expect(authRes.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
     it('should bypass POS verification for non-lesser tokens', async () => {
@@ -391,7 +396,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
     it('should allow transaction with organ member token (non-lesser token)', async () => {
@@ -404,7 +409,7 @@ describe('POS Token Flow Integration Tests', (): void => {
         .set('Authorization', `Bearer ${ctx.organMemberToken}`)
         .send(ctx.validTransReq);
 
-      expect(transRes.status).to.equal(200);
+      expect(transRes.status).to.equal(201);
     });
 
   });

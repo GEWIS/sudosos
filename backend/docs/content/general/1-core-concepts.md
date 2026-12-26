@@ -19,7 +19,7 @@ Amounts are handled as integers via Dinero (no floating-point money). When you s
 
 VAT is explicit. A `ProductRevision` carries a VAT group, and transaction rows reference the product revision that was current when the purchase was made.
 
-For reporting, VAT is calculated **per product (revision)**, not “per transaction” (see `ReportService.addSelectTotals`).
+VAT is rounded to whole cents **per unit** and then multiplied by the quantity, not “per transaction” (see `splitVat` in `src/helpers/vat.ts` and `ReportService.addSelectTotals`). Invoices, seller payouts, sales reports and transaction PDFs all use this, so their amounts agree. The fine report and the inactive administrative cost report split the total of the period instead. Do not change either rule: it would change the amounts of documents that are already issued.
 
 ## Transactions (purchases)
 
@@ -81,6 +81,10 @@ Some catalogue configuration is immutable and versioned:
 
 Revisions are immutable (updates are rejected). When configuration changes, a new revision is created. Transactions and their rows keep referencing the revision numbers that were current at the time.
 
+A new revision propagates upwards. A new product revision gives every container that holds the product a new revision, and each of those gives every point of sale that holds the container a new revision. Deleting a product or container does the same, without the deleted item. `ProductService` and `ContainerService` run the change and all its propagation in one database transaction, so a failure leaves no half-updated catalogue.
+
+A new point of sale must be owned by an organ. A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale. Making a public container private removes it from the points of sale of other owners: each of those gets a new revision without the container.
+
 ## Invoices
 
 An **invoice** is best understood as a **top-up with a paper trail**.
@@ -125,6 +129,46 @@ Authorisation checks are expressed as permission strings of the form:
 - **attributes**: which fields may be accessed
 
 Relation is computed per request (for example: “is this payout request requested by the current user?”). These checks live in controller policies.
+
+Two resources look alike but guard different things:
+- **`Role`** is the role definition itself: creating, renaming and deleting roles under `/rbac/roles` (`RbacController`). Its only relation is `all`.
+- **`Roles`** is the roles assigned to a user: `GET`/`POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` (`UserController`). The relation is about that user, so `own` lets a user see their own roles.
+
+Editing the permissions of a role is guarded by the separate `Permission` resource.
+
+Role writes are guarded on the server (`RBACService` in `src/service/rbac-service.ts`):
+- Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role.
+- A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
+- `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
+- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to an active user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`).
+- Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
+
+Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
+
+### How a user gets a role
+
+`RoleManager.getRoles` combines four sources:
+
+| Source | Stored in | Changed by |
+|---|---|---|
+| Given directly | `AssignedRole` | `POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` |
+| AD group with the same name as a custom role | `AssignedRole` | The LDAP role sync, see [External Integrations](/general/4-external-integrations) |
+| User type | `RoleUserType` | Code only (`src/rbac/default-roles.ts`) |
+| Organ membership | Not stored; gives `Seller` | The organ's members |
+
+### When a role change takes effect
+
+`RoleManager.can` reads the permissions of a role from the database. Which roles a user has comes from the token. A request refreshes the token when at most half of `jwtExpiryDefault` is left before it expires (see [System Architecture](/general/3-system-architecture)). With the default of one hour, a normal login is refreshed after 30 minutes. A point of sale token lives two weeks by default (`jwtExpiryPointOfSale`), so there it can take that long.
+
+| Change | Takes effect |
+|---|---|
+| Add or remove a permission | On the next request of everyone with the role |
+| Rename a role | On the next request; users keep the role |
+| Delete a role | On the next request of everyone who had it |
+| Assign or unassign a role | When the token is refreshed, or at once after `GET /authentication/refresh-token` or a new login |
+| Assign or unassign a cashier role of a point of sale | At once for selling at that point of sale, because `TransactionService` reads `AssignedRole` |
+
+`override:all:Maintenance` is an exception. Its result is stored in the token as `overrideMaintenance`, so adding it, removing it, or deleting a role that grants it takes effect when the token is refreshed.
 
 ## Deletion and audit trail
 

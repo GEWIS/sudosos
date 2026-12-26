@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { json } from 'body-parser';
+import express from 'express';
 import chai from 'chai';
 
 import sinon from 'sinon';
@@ -29,6 +29,7 @@ import { TermsOfServiceResponse } from '../../../src/controller/response/terms-o
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
+import { NotFoundError } from '../../../src/errors';
 
 const { expect, request } = chai;
 
@@ -54,7 +55,7 @@ describe('TermsOfServiceController', () => {
     const userToken = await signTokenFor(regularUser, c.tokenHandler, 'nonce user');
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new TermsOfServiceController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/terms-of-service', controller.getRouter());
@@ -114,12 +115,15 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.have.property('error').that.includes('version');
+      expect(res.body).to.deep.equal({
+        code: 'MISSING_VERSION',
+        message: 'The version query parameter is required.',
+      });
     });
 
     it('should return 404 when the requested version does not exist', async () => {
       const stub = sinon.stub(TermsOfServiceService, 'getTermsOfService')
-        .rejects(new Error("Terms of service version v'99.9' not found"));
+        .rejects(new NotFoundError("Terms of service version v'99.9' not found"));
       stubs.push(stub);
 
       const res = await request(ctx.app)
@@ -128,7 +132,10 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
-      expect(res.body).to.have.property('error');
+      expect(res.body).to.deep.equal({
+        code: 'TOS_NOT_FOUND',
+        message: "Terms of service version v'99.9' not found",
+      });
     });
 
     it('should return 403 when a user without permissions requests a TOS version', async () => {
@@ -165,7 +172,10 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
 
     it('should return 200 for a regular user with own TOS permissions', async () => {

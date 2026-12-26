@@ -45,7 +45,7 @@
   <BannerDialog v-model:visible="dialogVisible" :banner="banner" />
 </template>
 <script setup lang="ts">
-import type { BannerResponse } from '@gewis/sudosos-client';
+import type { BannerResponse, GetAllBannersOrderDirectionEnum } from '@gewis/sudosos-client';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BannerItem from '@/modules/admin/components/banners/BannerItem.vue';
@@ -63,12 +63,12 @@ const props = defineProps<{
   skip: number;
   activeFilter?: boolean;
   expiredFilter?: boolean;
-  order: string;
+  order: GetAllBannersOrderDirectionEnum;
 }>();
 
 const emit = defineEmits<{
   (e: 'page', event: unknown): void;
-  (e: 'sort', order: string): void;
+  (e: 'sort', order: GetAllBannersOrderDirectionEnum): void;
   (e: 'update:activeFilter', value: boolean | undefined): void;
   (e: 'update:expiredFilter', value: boolean | undefined): void;
 }>();

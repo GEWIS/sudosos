@@ -122,9 +122,9 @@ export class PaymentRequestAttempt1784877357000 implements MigrationInterface {
     }));
 
     await queryRunner.query(
-      'UPDATE `stripe_payment_intent` `spi` '
-      + 'JOIN `payment_request_attempt` `pra` ON `pra`.`paymentIntentId` = `spi`.`id` '
-      + 'SET `spi`.`paymentRequestId` = `pra`.`paymentRequestUuid`',
+      'UPDATE `stripe_payment_intent` SET `paymentRequestId` = ('
+      + 'SELECT `paymentRequestUuid` FROM `payment_request_attempt` '
+      + 'WHERE `payment_request_attempt`.`paymentIntentId` = `stripe_payment_intent`.`id`)',
     );
 
     await queryRunner.createForeignKey('stripe_payment_intent', new TableForeignKey({
@@ -140,18 +140,8 @@ export class PaymentRequestAttempt1784877357000 implements MigrationInterface {
       columnNames: ['paymentRequestId'],
     }));
 
-    // Drop the join table.
-    await queryRunner.dropIndex('payment_request_attempt', 'IDX_payment_request_attempt_paymentIntentId');
-
-    const table = await queryRunner.getTable('payment_request_attempt');
-    if (table) {
-      const paymentIntentFk = table.foreignKeys.find(f => f.columnNames.indexOf('paymentIntentId') !== -1);
-      if (paymentIntentFk) await queryRunner.dropForeignKey('payment_request_attempt', paymentIntentFk);
-      const paymentRequestFk = table.foreignKeys.find(f => f.columnNames.indexOf('paymentRequestUuid') !== -1);
-      if (paymentRequestFk) await queryRunner.dropForeignKey('payment_request_attempt', paymentRequestFk);
-    }
-
-    await queryRunner.dropTable('payment_request_attempt');
+    // Drops the foreign keys first: MariaDB refuses to drop an index that still backs one.
+    await queryRunner.dropTable('payment_request_attempt', true, true);
   }
 
 }

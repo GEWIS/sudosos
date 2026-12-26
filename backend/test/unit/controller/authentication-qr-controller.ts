@@ -25,7 +25,7 @@ import chai from 'chai';
 
 import { QRCodeResponse, QRStatusResponse } from '../../../src/controller/response/authentication-qr-response';
 import AuthenticationQRController from '../../../src/controller/authentication-qr-controller';
-import { json } from 'body-parser';
+import express from 'express';
 import { PointOfSaleSeeder, QRAuthenticatorSeeder, UserSeeder } from '../../seed';
 import QRService from '../../../src/service/qr-service';
 import sinon from 'sinon';
@@ -57,7 +57,7 @@ describe('AuthenticationQRController', () => {
     await ServerSettingsStore.getInstance().initialize();
     await ensureProductionRoles();
 
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     const controller = new AuthenticationQRController({ specification: c.specification, roleManager: c.roleManager }, c.tokenHandler);
     c.app.use('/authentication/qr', controller.getRouter());
@@ -95,7 +95,7 @@ describe('AuthenticationQRController', () => {
       const res = await request(ctx.app)
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validator = ctx.specification.validateModel(
         'QRCodeResponse',
         res.body,
@@ -109,7 +109,7 @@ describe('AuthenticationQRController', () => {
       const res = await request(ctx.app)
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const qrResponse = res.body as QRCodeResponse;
       expect(qrResponse.sessionId.length).to.equal(36);
@@ -124,7 +124,7 @@ describe('AuthenticationQRController', () => {
       const res = await request(ctx.app)
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const qrResponse = res.body as QRCodeResponse;
       const expectedUrlPattern = /^https?:\/\/.*\/auth\/qr\/confirm\?sessionId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -144,7 +144,10 @@ describe('AuthenticationQRController', () => {
         .post('/authentication/qr/generate')
         .set(auth(ctx.userToken));
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only a point of sale can start a QR session.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only a point of sale can start a QR session.',
+      });
       expect(await QRAuthenticator.count()).to.equal(count);
     });
 
@@ -162,7 +165,10 @@ describe('AuthenticationQRController', () => {
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 
@@ -234,7 +240,10 @@ describe('AuthenticationQRController', () => {
         .get('/authentication/qr/00000000-0000-0000-0000-000000000000/status')
         .set(auth(ctx.userToken));
       expect(res.status).to.equal(404);
-      expect(res.body).to.equal('Session not found.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_NOT_FOUND',
+        message: 'Session not found.',
+      });
     });
 
     it('should return 500 on service error', async () => {
@@ -245,7 +254,10 @@ describe('AuthenticationQRController', () => {
         .get(`/authentication/qr/${pendingQr.sessionId}/status`)
         .set(auth(ctx.userToken));
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 
@@ -273,7 +285,10 @@ describe('AuthenticationQRController', () => {
         .post(`/authentication/qr/${qr.sessionId}/cancel`)
         .set(auth(ctx.otherPosToken));
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only the point of sale that started this session can cancel it.');
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_OWNER_MISMATCH',
+        message: 'Only the point of sale that started this session can cancel it.',
+      });
 
       const updatedQr = await new QRService().get(qr.sessionId);
       expect(updatedQr.status).to.equal(QRAuthenticatorStatus.PENDING);
@@ -286,6 +301,10 @@ describe('AuthenticationQRController', () => {
         .post(`/authentication/qr/${qr.sessionId}/cancel`)
         .set(auth(ctx.userToken));
       expect(res.status).to.equal(403);
+      expect(res.body).to.deep.equal({
+        code: 'SESSION_OWNER_MISMATCH',
+        message: 'Only the point of sale that started this session can cancel it.',
+      });
 
       const updatedQr = await new QRService().get(qr.sessionId);
       expect(updatedQr.status).to.equal(QRAuthenticatorStatus.PENDING);
@@ -324,7 +343,10 @@ describe('AuthenticationQRController', () => {
         .post('/authentication/qr/00000000-0000-0000-0000-000000000000/cancel')
         .set(auth(ctx.posToken));
       expect(res.status).to.equal(500);
-      expect(res.body).to.equal('Internal server error.');
+      expect(res.body).to.deep.equal({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Internal server error.',
+      });
     });
   });
 });

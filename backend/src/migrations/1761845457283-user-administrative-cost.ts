@@ -124,16 +124,7 @@ export class UserAdministrativeCost1761845457283 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.dropColumn('user', 'inactiveNotificationSend');
-    await queryRunner.dropForeignKey('transfer', 'FK_transfer_inactiveAdministrativeCostId');
-    await queryRunner.dropColumn('transfer', 'inactiveAdministrativeCostId');
-
-    // Drop the foreign keys in reverse order
-    await queryRunner.dropForeignKey('InactiveAdministrativeCost', 'FK_InactiveAdministrativeCost_creditTransfer');
-    await queryRunner.dropForeignKey('InactiveAdministrativeCost', 'FK_InactiveAdministrativeCost_transfer');
-    await queryRunner.dropForeignKey('InactiveAdministrativeCost', 'FK_InactiveAdministrativeCost_from');
-
-    // Drop the InactiveAdministrativeCost table
-    await queryRunner.dropTable('InactiveAdministrativeCost');
+    await queryRunner.dropTable(this.INACTIVE_ADMINISTRATIVE_COST_TABLE, true, true);
   }
 
 }

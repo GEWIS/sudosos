@@ -30,7 +30,7 @@ import { usersMustExist } from './general-validators';
 import { validDate } from './duration-spec';
 
 /**
- * Specification for a HandoutFinesRequest (used by both POST /fines/handout and POST /fines/notify).
+ * Specification for a HandoutFinesRequest (used by both POST /fines/handouts and POST /fines/notify).
  * Validates that all userIds belong to existing users and that referenceDate is a valid date string.
  */
 export function handoutFinesRequestSpec(): Specification<HandoutFinesRequest, ValidationError> {

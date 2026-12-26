@@ -33,13 +33,13 @@ import { PaginationResult } from '../../helpers/pagination';
  * Base API Response for the `container` entity.
  * @typedef {allOf|BaseResponse} BaseContainerResponse
  * @property {string} name.required - The name of the container.
- * @property {boolean} public - Public status of the container.
- * @property {integer} revision - The container revision.
+ * @property {boolean} public.required - Public status of the container.
+ * @property {integer} revision.required - The container revision.
  */
 export interface BaseContainerResponse extends BaseResponse {
   name: string,
-  public?: boolean,
-  revision?: number,
+  public: boolean,
+  revision: number,
 }
 
 /**

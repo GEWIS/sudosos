@@ -313,20 +313,22 @@ describe('UserSettingsStore', () => {
     });
   });
 
-  describe('#toResponse', () => {
+  describe('#asUserSettingsResponse', () => {
     it('should convert IUserSettings to UserSettingsResponse', () => {
       const settings: IUserSettings = {
         betaEnabled: true,
         dashboardTheme: { organId: 1, organName: 'Test' },
         language: 'nl-NL',
+        themeChoice: { mode: 'organ', organId: 1 },
       };
 
-      const response = UserSettingsStore.toResponse(settings);
+      const response = UserSettingsStore.asUserSettingsResponse(settings);
 
       expect(response).to.deep.equal({
         betaEnabled: true,
         dashboardTheme: { organId: 1, organName: 'Test' },
         language: 'nl-NL',
+        themeChoice: { mode: 'organ', organId: 1 },
       });
     });
 
@@ -335,14 +337,16 @@ describe('UserSettingsStore', () => {
         betaEnabled: false,
         dashboardTheme: null,
         language: undefined,
+        themeChoice: { mode: 'auto' },
       };
 
-      const response = UserSettingsStore.toResponse(settings);
+      const response = UserSettingsStore.asUserSettingsResponse(settings);
 
       expect(response).to.deep.equal({
         betaEnabled: false,
         dashboardTheme: null,
         language: undefined,
+        themeChoice: { mode: 'auto' },
       });
     });
 
@@ -351,9 +355,10 @@ describe('UserSettingsStore', () => {
         betaEnabled: true,
         dashboardTheme: null,
         language: undefined,
+        themeChoice: { mode: 'auto' },
       };
 
-      const response = UserSettingsStore.toResponse(settings);
+      const response = UserSettingsStore.asUserSettingsResponse(settings);
 
       expect(response.language).to.equal(undefined);
     });

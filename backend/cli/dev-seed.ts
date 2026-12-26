@@ -25,7 +25,7 @@
  * Covers every major entity type so the frontend and POS can be used immediately.
  *
  * Default credentials after running this seed:
- *   - Admin:  admin@sudosos.nl  / admin  / PIN 0000  (LOCAL_ADMIN)
+ *   - Admin:  admin@sudosos.nl  / admin  / PIN 0000  (MEMBER with the Super admin role)
  *   - User:   user@sudosos.nl   / user   / PIN 1111  (LOCAL_USER)
  *   - Alice:  alice@gewis.nl    / PIN 1234 (MEMBER, member of GEWIS organ)
  *   - Bob:    bob@gewis.nl      / PIN 5678 (MEMBER, member of GEWIS organ)
@@ -37,6 +37,7 @@ import Database from '../src/database/database';
 import { Application } from '../src';
 import initializeDiskStorage from '../src/files/initialize';
 import DefaultRoles from '../src/rbac/default-roles';
+import AssignedRole from '../src/entity/rbac/assigned-role';
 import UserSeeder from '../test/seed/user-seeder';
 import VatGroupSeeder from '../test/seed/catalogue/vat-group-seeder';
 import ProductCategorySeeder from '../test/seed/catalogue/product-category-seeder';
@@ -61,9 +62,12 @@ export default async function devSeed() {
   const logger = log4js.getLogger('DevSeed');
   logger.info('Users created: admin, user, alice, bob, organ, invoice');
 
-  // 2. Roles (assigns Super Admin to admin automatically)
-  await DefaultRoles.synchronize();
-  logger.info('Default roles synchronized');
+  // 2. Roles. GEWIS admins are members with extra roles, so admin keeps the member roles
+  // and gets Super admin by assignment.
+  const roles = await DefaultRoles.synchronize();
+  const superAdmin = roles.find((r) => r.name === 'Super admin');
+  await AssignedRole.save(Object.assign(new AssignedRole(), { userId: admin.id, roleId: superAdmin.id }));
+  logger.info('Default roles synchronized, Super admin assigned to admin');
 
   // 3. Catalogue
   const vatGroups = await new VatGroupSeeder().init();

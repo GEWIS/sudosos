@@ -26,7 +26,14 @@
 
 import BaseFile from '../../entity/file/base-file';
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/**
+ * The part of an uploaded file that is needed to store it.
+ */
+export interface FileUpload {
+  name: string;
+  data: Buffer;
+}
+
 export default abstract class FileStorage {
   /**
    * Save a file with the given name to storage

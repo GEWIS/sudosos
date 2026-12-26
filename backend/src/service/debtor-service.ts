@@ -66,7 +66,7 @@
  * {@link fines!Fine | Fine} per eligible user, one debit
  * {@link transfers!Transfer | Transfer} per fine, and one `UserGotFined` notification per
  * fined user. The amount per fine caps at 5 EUR via the local `calculateFine` helper. The
- * endpoint is `POST /fines/handout`.
+ * endpoint is `POST /fines/handouts`.
  *
  * ### Waive
  * {@link DebtorService.waiveFines | waiveFines} creates a credit transfer on the user's
@@ -81,7 +81,7 @@
  * {@link DebtorService.deleteFineHandout | deleteFineHandout} remove a fine (or a whole
  * batch) and its debit transfer outright. Fines are the rare exception to the rule that
  * nothing on the ledger gets deleted; everywhere else, a compensating row is preferred.
- * Endpoints: `DELETE /fines/single/{id}`, `DELETE /fines/handout/{id}`.
+ * Endpoints: `DELETE /fines/{id}`, `DELETE /fines/handouts/{id}`.
  *
  * ### Report
  * {@link DebtorService.getFineReport | getFineReport} aggregates handed-out and waived
@@ -93,12 +93,14 @@
  */
 
 import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import BalanceService from './balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import dinero, { Dinero, DineroObject } from 'dinero.js';
+import dinero, { Dinero } from 'dinero.js';
 import {
   BaseFineHandoutEventResponse,
   FineHandoutEventResponse,
+  FineReportResponse,
   FineResponse,
   UserFineGroupResponse,
   UserToFineResponse,
@@ -106,17 +108,18 @@ import {
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import Fine from '../entity/fine/fine';
 import TransferService from './transfer-service';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
+import { DineroObject } from '../controller/response/dinero-object';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import Transfer from '../entity/transactions/transfer';
 import { FineReport } from '../entity/report/fine-report';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
+import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
@@ -134,14 +137,14 @@ export interface SendDebtNotificationsParams {
 }
 
 export interface WaiveFinesParams {
-  amount: DineroObjectRequest;
+  amount: DineroObject;
 }
 
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
  * @param balance
  */
-function calculateFine(balance: DineroObject | DineroObjectResponse | DineroObjectRequest): Dinero {
+function calculateFine(balance: DineroObject): Dinero {
   return DineroTransformer.Instance.from(
     Math.max(
       Math.min(
@@ -155,13 +158,30 @@ function calculateFine(balance: DineroObject | DineroObjectResponse | DineroObje
 }
 
 export default class DebtorService extends WithManager {
-  static asFineResponse(fine: Fine): FineResponse {
+  static asFineResponse(fine: Fine, handoutEvent?: FineHandoutEvent): FineResponse {
+    const event = fine.fineHandoutEvent ?? handoutEvent;
     return {
       id: fine.id,
       createdAt: fine.createdAt.toISOString(),
       updatedAt: fine.updatedAt.toISOString(),
-      user: parseUserToBaseResponse(fine.userFineGroup.user, false),
+      user: UserService.asBaseUserResponse(fine.userFineGroup.user, false),
       amount: fine.amount.toObject(),
+      ...(event ? {
+        fineHandoutEventId: event.id,
+        referenceDate: event.referenceDate.toISOString(),
+      } : {}),
+      ...(fine.referenceBalance ? { referenceBalance: fine.referenceBalance.toObject() } : {}),
+    };
+  }
+
+  static asFineReportResponse(report: FineReport): FineReportResponse {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      count: report.count,
+      handedOut: report.handedOut.toObject(),
+      waivedCount: report.waivedCount,
+      waived: report.waivedAmount.toObject(),
     };
   }
 
@@ -171,7 +191,7 @@ export default class DebtorService extends WithManager {
       createdAt: e.createdAt.toISOString(),
       updatedAt: e.updatedAt.toISOString(),
       referenceDate: e.referenceDate.toISOString(),
-      createdBy: parseUserToBaseResponse(e.createdBy, false),
+      createdBy: UserService.asBaseUserResponse(e.createdBy, false),
       count: e.fines ? e.fines.length : 0,
     };
   }
@@ -179,7 +199,7 @@ export default class DebtorService extends WithManager {
   static asFineHandoutEventResponse(e: FineHandoutEvent): FineHandoutEventResponse {
     return {
       ...this.asBaseFineHandoutEventResponse(e),
-      fines: e.fines.map((fine) => this.asFineResponse(fine)),
+      fines: e.fines.map((fine) => this.asFineResponse(fine, e)),
     };
   }
 
@@ -196,7 +216,7 @@ export default class DebtorService extends WithManager {
     const { take, skip } = pagination;
 
     const events = await this.manager.find(FineHandoutEvent, { take, skip,
-      relations: { fines: true },
+      relations: { createdBy: true, fines: true },
       order: { createdAt: 'DESC' },
     });
     const count = await this.manager.count(FineHandoutEvent);
@@ -208,11 +228,12 @@ export default class DebtorService extends WithManager {
    * Return the fine handout event with the given id. Includes all its fines with the corresponding user
    */
   public async getSingleFineHandoutEvent(id: number): Promise<FineHandoutEvent | undefined> {
-    return this.manager.findOne(FineHandoutEvent, {
+    const event = await this.manager.findOne(FineHandoutEvent, {
       where: { id },
-      relations: { fines: { userFineGroup: { user: true } } },
+      relations: { createdBy: true, fines: { userFineGroup: { user: true } } },
       order: { createdAt: 'DESC' },
     });
+    return event ?? undefined;
   }
 
   /**
@@ -223,7 +244,7 @@ export default class DebtorService extends WithManager {
    * have a negative balance (the first date determines the size of the fine).
    */
   public async calculateFinesOnDate({ userTypes, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
-    if (referenceDates.length === 0) throw new Error('No reference dates given.');
+    if (referenceDates.length === 0) throw new InvalidInputError('No reference dates given.');
 
     const balances = await Promise.all(referenceDates.map((date) => new BalanceService().getBalances({
       maxBalance: DineroTransformer.Instance.from(-500),
@@ -235,7 +256,8 @@ export default class DebtorService extends WithManager {
     const [debtorsOnReferenceDate, ...debtors] = balances;
     const userBalancesToFine = debtorsOnReferenceDate[0]
       .filter((d1) => debtors.every((b) => b[0]
-        .some((d2) => d1.id === d2.id)));
+        .some((d2) => d1.id === d2.id)))
+      .sort((a, b) => a.id - b.id);
 
     return userBalancesToFine.map((u) => {
       const fine = calculateFine(u.amount);
@@ -248,10 +270,11 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Write fines in a single database transaction to database for all given user ids.
+   * Write fines in a single database transaction to database for all given user ids,
+   * together with the audit entry for the handout.
    * @param params - see {@link HandOutFinesParams}: `referenceDate` is the date the fines are
    * based on; `userIds` are the users to fine.
-   * @param createdBy - user handing out the fines.
+   * @param createdBy - user handing out the fines, recorded in the audit log.
    */
   public async handOutFines({
     referenceDate, userIds,
@@ -272,7 +295,7 @@ export default class DebtorService extends WithManager {
     });
 
     // NOTE: executed in single transaction
-    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await this.manager.transaction(async (manager) => {
+    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransaction(this.manager, async (manager) => {
       // Create a new fine group to "connect" all these fines
       const fineHandoutEvent = Object.assign(new FineHandoutEvent(), {
         referenceDate,
@@ -282,16 +305,19 @@ export default class DebtorService extends WithManager {
 
       const notifications: { user: User, notificationOption: UserGotFinedOptions }[] = [];
 
-      // Create and save the fine information
-      let fines: Fine[] = await Promise.all(balanceRecords.map(async (b) => {
+      // Create and save the fine information. Sequential: the transaction's manager runs one query at a time.
+      const fines: Fine[] = [];
+      for (const b of balanceRecords) {
+        const amount = calculateFine(b.amount);
+        // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
+        if (amount.isZero()) continue;
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
-        const user = await manager.findOne(User, { where: { id: b.id }, relations: {
+        const user = await manager.findOne(User, { ...UserService.getOptions({ id: b.id, allowDeleted: true }), relations: {
           currentFines: {
             user: true,
             fines: true,
           },
         } });
-        const amount = calculateFine(b.amount);
 
         let userFineGroup = user.currentFines;
         if (userFineGroup == undefined) {
@@ -301,10 +327,8 @@ export default class DebtorService extends WithManager {
             fines: [],
           });
           userFineGroup = await manager.save(UserFineGroup, userFineGroup);
-          if (amount.getAmount() > 0) {
-            user.currentFines = userFineGroup;
-            await manager.save(User, user);
-          }
+          user.currentFines = userFineGroup;
+          await manager.save(User, user);
         }
 
         const transfer = await (new TransferService(manager)).createTransfer({
@@ -321,15 +345,23 @@ export default class DebtorService extends WithManager {
           DineroTransformer.Instance.from(b.amount.amount),
         ) });
 
-        return Object.assign(new Fine(), {
+        fines.push(Object.assign(new Fine(), {
           fineHandoutEvent,
           userFineGroup,
-          amount: calculateFine(b.amount),
+          amount,
+          referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
           previousFine,
           transfer,
-        });
-      }));
-      return { fines: await manager.save(fines), fineHandoutEvent, notifications: notifications };
+        }));
+      }
+      const savedFines = await manager.save(fines);
+      await new AuditService(manager).log(createdBy, {
+        action: AuditAction.FINE_HANDOUT,
+        entityType: AuditEntityType.FINE_HANDOUT_EVENT,
+        entityId: fineHandoutEvent.id,
+        changes: { userIds, referenceDate: referenceDate.toISOString() },
+      });
+      return { fines: savedFines, fineHandoutEvent, notifications: notifications };
     });
 
     await Promise.all(
@@ -347,32 +379,62 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Deletes a fine handout event, all its associated fines, and the transfers linked to those fines.
-   * Throws an Error if the 'fines' relation is not loaded on the provided fine handout event.
-   * @param fineHandoutEvent - The fine handout event to delete
-   * @returns the fines that were deleted.
-   * @throws Error if the 'fines' relation is not loaded
+   * Deletes a fine handout event, all its associated fines, and the transfers linked to those fines,
+   * together with the audit entry for it.
+   * @param id - The id of the fine handout event to delete
+   * @param actor - The user deleting the handout, recorded in the audit log
+   * @returns the fines that were deleted, or undefined when the handout does not exist.
    */
-  public async deleteFineHandout(fineHandoutEvent: FineHandoutEvent): Promise<Fine[]> {
-    if (!Array.isArray(fineHandoutEvent.fines)) throw new Error('fine relation not loaded');
+  public async deleteFineHandout(id: number, actor: User): Promise<Fine[] | undefined> {
+    return runInTransaction(this.manager, async (manager) => {
+      const fineHandoutEvent = await manager.findOne(FineHandoutEvent, { where: { id }, relations: { fines: true } });
+      if (fineHandoutEvent == null) return undefined;
 
-    const deleted: Fine[] = [];
-    for (const fine of fineHandoutEvent.fines) {
-      const removed = await this.deleteFine(fine.id);
-      if (removed) deleted.push(removed);
-    }
-    await this.manager.remove(FineHandoutEvent, fineHandoutEvent);
-    return deleted;
+      const service = new DebtorService(manager);
+      const deleted: Fine[] = [];
+      for (const fine of fineHandoutEvent.fines) {
+        const removed = await service.removeFine(fine.id);
+        if (removed) deleted.push(removed);
+      }
+      await manager.remove(FineHandoutEvent, fineHandoutEvent);
+      // The handout and its fines are gone after this, so keep who was fined for how much.
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.FINE_HANDOUT_DELETE,
+        entityType: AuditEntityType.FINE_HANDOUT_EVENT,
+        entityId: id,
+        changes: {
+          referenceDate: fineHandoutEvent.referenceDate.toISOString(),
+          fines: deleted.map((f) => ({ fineId: f.id, userId: f.userFineGroup.userId, amount: f.amount.toObject() })),
+        },
+      });
+      return deleted;
+    });
   }
 
   /**
-   * Delete a fine with its transfer, but keep the FineHandoutEvent (they can be empty)
-   * @param id
+   * Delete a fine with its transfer, but keep the FineHandoutEvent (they can be empty),
+   * together with the audit entry for it.
+   * @param id - The id of the fine to delete
+   * @param actor - The user deleting the fine, recorded in the audit log
    * @returns the deleted fine, or undefined when it did not exist.
    */
-  public async deleteFine(id: number): Promise<Fine | undefined> {
+  public async deleteFine(id: number, actor: User): Promise<Fine | undefined> {
+    return runInTransaction(this.manager, async (manager) => {
+      const deleted = await new DebtorService(manager).removeFine(id);
+      if (!deleted) return undefined;
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.FINE_DELETE,
+        entityType: AuditEntityType.FINE,
+        entityId: id,
+        changes: { userId: deleted.userFineGroup.userId, amount: deleted.amount.toObject() },
+      });
+      return deleted;
+    });
+  }
+
+  private async removeFine(id: number): Promise<Fine | undefined> {
     const fine = await this.manager.findOne(Fine, { where: { id }, relations: {
-      transfer: true,
+      transfer: { from: true, to: true },
 
       userFineGroup: {
         fines: true,
@@ -386,43 +448,71 @@ export default class DebtorService extends WithManager {
     // remove() clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
+    // Clear before the balance check below, which would otherwise still count the fine.
+    await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
     }
     if (userFineGroup.fines.length > 1) {
-      // If user does not have a debt anymore, remove the UserFineGroup reference
-      const newBalance = await new BalanceService(this.manager).getBalance(userFineGroup.userId);
-      if (newBalance.amount.amount >= 0) {
-        await this.manager.update(User, userFineGroup.userId, { currentFines: null });
-      }
+      await this.clearSettledFines([userFineGroup.userId]);
     }
     return fine;
+  }
+
+  /**
+   * Clears {@link users!User | User.currentFines} for each of the given users whose
+   * balance is at or above zero, whatever moved the balance there. Call it after
+   * the balance caches of these users have been invalidated, so the check sees
+   * the new balance.
+   * @param userIds - users whose balance may have gone up
+   */
+  public async clearSettledFines(userIds: number[]): Promise<void> {
+    if (userIds.length === 0) return;
+    const users = await this.manager.find(User, {
+      ...UserService.getOptions({ id: userIds, allowDeleted: true, allowPos: true }),
+      relations: { currentFines: true },
+    });
+    const balanceService = new BalanceService(this.manager);
+    for (const user of users.filter((u) => u.currentFines != null)) {
+      const balance = await balanceService.getBalance(user.id);
+      // Users excluded from balance reporting (e.g. point of sale users) have no balance.
+      if (balance?.amount && balance.amount.amount >= 0) {
+        await this.manager.update(User, user.id, { currentFines: null });
+      }
+    }
   }
 
   /**
    * Waive a user's unpaid fines (partially) by creating a transfer which puts some money
    * back into the user's account. If the user's fines were already (partially) waived, the
    * existing transfer waiving the fines will be replaced by a new transfer.
+   * Runs in one database transaction, together with the audit entry for it.
    * @param userId User to waive fines for
    * @param params
+   * @param actor - The user waiving the fines, recorded in the audit log
    */
-  public async waiveFines(userId: number, params: WaiveFinesParams): Promise<UserFineGroup> {
+  public async waiveFines(userId: number, params: WaiveFinesParams, actor: User): Promise<UserFineGroup> {
+    return runInTransaction(this.manager, (manager) => new DebtorService(manager).waiveFinesInTransaction(userId, params, actor));
+  }
+
+  private async waiveFinesInTransaction(userId: number, params: WaiveFinesParams, actor: User): Promise<UserFineGroup> {
     const user: User = await this.manager.findOne(User, {
-      where: { id: userId },
-      relations: { currentFines: { fines: true, waivedTransfer: true } },
+      ...UserService.getOptions({ id: userId, allowDeleted: true }),
+      relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
     });
-    if (user == null) throw new Error(`User with ID ${userId} does not exist`);
+    if (user == null) throw new NotFoundError(`User with ID ${userId} does not exist`);
     if (user.currentFines == null) return;
 
     const userFineGroup = user.currentFines;
     const amount = userFineGroup.fines.reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
 
-    if (params.amount.amount <= 0) throw new Error('Amount to waive cannot be zero or negative.');
-    if (params.amount.amount > amount.getAmount()) throw new Error('Amount to waive cannot be greater than the total amount of fines.');
+    if (params.amount.amount <= 0) throw new InvalidInputError('Amount to waive cannot be zero or negative.');
+    if (params.amount.amount > amount.getAmount()) throw new InvalidInputError('Amount to waive cannot be greater than the total amount of fines.');
 
     // If the fine is already partially waived, delete the old transfer
     if (userFineGroup.waivedTransfer) {
       await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
+      await new TransferService(this.manager).invalidateBalanceCaches(userFineGroup.waivedTransfer);
     }
 
     // Create the transfer for the waived amount
@@ -441,6 +531,12 @@ export default class DebtorService extends WithManager {
       await this.manager.update(User, { id: user.id }, { currentFines: null });
     }
 
+    await new AuditService(this.manager).log(actor, {
+      action: AuditAction.FINE_WAIVE,
+      entityType: AuditEntityType.USER_FINE_GROUP,
+      entityId: userFineGroup.id,
+      changes: { userId, amount: params.amount },
+    });
     return userFineGroup;
   }
 
@@ -457,9 +553,9 @@ export default class DebtorService extends WithManager {
     const fines = await this.calculateFinesOnDate({ userIds, referenceDates: [referenceDate] });
 
     await Promise.all(fines.map(async (f) => {
-      const user = await this.manager.findOne(User, { where: { id: f.id } });
+      const user = await this.manager.findOne(User, UserService.getOptions({ id: f.id, allowDeleted: true }));
       const balance = f.balances[0];
-      if (balance == null) throw new Error('Missing balance');
+      if (balance == null) throw new InvariantViolationError('Missing balance');
 
       return Notifier.getInstance().notify({
         type: NotificationTypes.UserWillGetFined,
@@ -516,7 +612,7 @@ export default class DebtorService extends WithManager {
     });
 
     transfers.forEach((transfer) => {
-      if (transfer.fine != null && transfer.waivedFines != null) throw new Error('Transfer has both fine and waived fine');
+      if (transfer.fine != null && transfer.waivedFines != null) throw new InvariantViolationError('Transfer has both fine and waived fine');
       if (transfer.fine != null) {
         handedOut = handedOut.add(transfer.fine.amount);
         count.count++;

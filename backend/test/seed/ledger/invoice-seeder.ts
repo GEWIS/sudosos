@@ -105,9 +105,9 @@ export default class InvoiceSeeder extends WithManager {
     users: User[],
     transactions: Transaction[],
   ): Promise<{
-      invoices: Invoice[],
-      invoiceTransfers: Transfer[],
-    }> {
+    invoices: Invoice[],
+    invoiceTransfers: Transfer[],
+  }> {
     let invoices: Invoice[] = [];
 
     const invoiceUsers = users.filter((u) => u.type === UserType.INVOICE);

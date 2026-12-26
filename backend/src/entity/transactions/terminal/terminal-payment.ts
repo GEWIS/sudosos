@@ -28,9 +28,11 @@
  *
  * ### Basic flow
  * A TerminalPayment is created like a transaction. The same validation is
- * done, but the major difference is that TerminalPayments can also be
- * "anonymous". In this case, the transaction's `fromUser` is the
- * point-of-sale user (a {@link users!User | User} of type `POINT_OF_SALE`).
+ * done, but TerminalPayments are the guest card-reader exception on a staffed
+ * point of sale (`useAuthentication: false`). The transaction's payer
+ * (`fromUser`) must be the point of sale's own dedicated account (a
+ * {@link users!User | User} of type `POINT_OF_SALE`), and the transaction
+ * creator and authenticated caller must be authorised for that point of sale.
  * Then, the created TerminalPayment is sent
  * to a Stripe Terminal, also called a Reader within Stripe. The reader
  * can then execute a card payment and handshake this with SudoSOS. When the
@@ -56,8 +58,11 @@
  * Each `TerminalPayment` has a state:
  * - `CREATED` - The payment is created, but is yet to be paid.
  * - `PROCESSING` - The payment is currently being handled by a reader.
+ * - `DECLINED` - The card was declined on the reader. The payment is still
+ *   open: the cashier sends it to a reader again, or cancels it.
  * - `PAID` - The payment is done.
- * - `CANCELLED` - The payment has been aborted.
+ * - `CANCELLED` - The payment has been aborted, even if the card was declined
+ *   first.
  * Status is *derived*, not stored - see {@link TerminalPayment.getState}.
  *
  * ### Terminal Reader behaviour
@@ -72,6 +77,7 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToOne } from 'typeorm';
 import BaseEntity from '../../base-entity';
 import StripePaymentIntent from '../../stripe/stripe-payment-intent';
+import { StripePaymentIntentState } from '../../stripe/stripe-payment-intent-status';
 import Transfer from '../transfer';
 import Transaction from '../transaction';
 import TmpTransaction from './tmp-transaction';
@@ -97,6 +103,12 @@ export enum TerminalPaymentState {
    * Transaction has been aborted
    */
   CANCELLED = 'cancelled',
+
+  /**
+   * Card was declined on the reader. The transaction can still be paid by
+   * sending it to a reader again
+   */
+  DECLINED = 'declined',
 }
 
 /**
@@ -120,7 +132,7 @@ export default class TerminalPayment extends BaseEntity {
   @JoinColumn()
   public stripePaymentIntent: StripePaymentIntent;
 
-  @OneToOne(() => Transfer, { nullable: true, onDelete: 'CASCADE', eager: true })
+  @OneToOne(() => Transfer, (t) => t.terminalPayment, { nullable: true, onDelete: 'CASCADE', eager: true })
   @JoinColumn()
   public transfer?: Transfer | null;
 
@@ -148,8 +160,8 @@ export default class TerminalPayment extends BaseEntity {
   /**
    * The terminal ID that is processing this payment
    */
-  @Column({ nullable: true })
-  public processedByTerminal?: string;
+  @Column({ type: 'varchar', nullable: true })
+  public processedByTerminal?: string | null;
 
   /**
    * Whether the given user is connected to this TerminalPayment, either as its
@@ -169,16 +181,31 @@ export default class TerminalPayment extends BaseEntity {
   }
 
   /**
+   * Whether this payment can still be paid, and so can still be cancelled:
+   * CREATED, PROCESSING or DECLINED.
+   */
+  public isOpen(): boolean {
+    return [TerminalPaymentState.CREATED, TerminalPaymentState.PROCESSING, TerminalPaymentState.DECLINED]
+      .includes(this.getState());
+  }
+
+  /**
    * Determine the terminal payment's state based on the entity's properties
    */
   public getState(): TerminalPaymentState {
     if (this.finalTransaction) return TerminalPaymentState.PAID;
 
-    // No transaction attached to this TerminalPayment.
+    // No transaction attached to this TerminalPayment, so it was aborted
     if (!this.temporaryTransaction) return TerminalPaymentState.CANCELLED;
 
-    // Terminal assigned, so processing
+    // Terminal assigned, so processing. A soft decline (PIN required) also
+    // fails the intent while the reader carries on, so this goes first.
     if (this.processedByTerminal) return TerminalPaymentState.PROCESSING;
+
+    // A reader stopped after a decline. Requires the intent's statuses to be loaded.
+    const declined = this.stripePaymentIntent?.paymentIntentStatuses
+      ?.some((s) => s.state === StripePaymentIntentState.FAILED);
+    if (declined) return TerminalPaymentState.DECLINED;
 
     return TerminalPaymentState.CREATED;
   }

@@ -226,10 +226,10 @@ export default class ProductSeeder extends WithManager {
     vatGroups?: VatGroup[],
     priceMultiplier: number = 1,
   ): Promise<{
-      products: Product[],
-      productImages: ProductImage[],
-      productRevisions: ProductRevision[],
-    }> {
+    products: Product[],
+    productImages: ProductImage[],
+    productRevisions: ProductRevision[],
+  }> {
     const categories1 = categories ?? await new ProductCategorySeeder(this.manager).seed();
     const vatGroups1 = vatGroups ?? await new VatGroupSeeder(this.manager).seed();
 

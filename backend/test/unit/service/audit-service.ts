@@ -20,14 +20,13 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import sinon from 'sinon';
 import { defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserFactory } from '../../helpers/user-factory';
 import User from '../../../src/entity/user/user';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-import { AppDataSource } from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 
 describe('AuditService', () => {
   let ctx: {
@@ -149,34 +148,37 @@ describe('AuditService', () => {
     it('should return undefined when nothing changed', () => {
       expect(AuditService.diff({ amount: { amount: 5 } }, { amount: { amount: 5 } })).to.be.undefined;
     });
-  });
 
-  describe('logCommitted', () => {
-    afterEach(() => {
-      sinon.restore();
+    it('should report a field that only the before snapshot has', () => {
+      expect(AuditService.diff({ name: 'Beer', image: 'a.png' }, { name: 'Beer' })).to.deep.equal({
+        image: { before: 'a.png', after: null },
+      });
     });
 
-    it('should record the mutation', async () => {
-      const entry = await new AuditService().logCommitted(ctx.actor, {
-        action: AuditAction.PRODUCT_DELETE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: 3,
-      });
-
-      expect(entry).to.not.be.undefined;
-      expect(await AuditLogEntry.count()).to.equal(1);
+    it('should treat undefined, null and a missing field as the same value', () => {
+      expect(AuditService.diff({ city: undefined, street: null }, { city: null, street: undefined })).to.be.undefined;
+      expect(AuditService.diff({ city: undefined }, {})).to.be.undefined;
+      expect(AuditService.diff({}, { city: null })).to.be.undefined;
     });
 
-    it('should swallow a failed insert instead of throwing', async () => {
-      sinon.stub(AuditService.prototype, 'log').rejects(new Error('insert failed'));
+    it('should ignore the key order of nested objects', () => {
+      expect(AuditService.diff(
+        { amount: { amount: 100, currency: 'EUR', precision: 2 } },
+        { amount: { precision: 2, currency: 'EUR', amount: 100 } },
+      )).to.be.undefined;
+    });
 
-      const entry = await new AuditService().logCommitted(ctx.actor, {
-        action: AuditAction.PRODUCT_DELETE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: 3,
+    it('should compare and record dates by their JSON form', () => {
+      expect(AuditService.diff(
+        { date: new Date('2026-01-01T00:00:00.000Z') },
+        { date: new Date('2026-01-01T00:00:00.000Z') },
+      )).to.be.undefined;
+      expect(AuditService.diff(
+        { date: new Date('2026-01-01T00:00:00.000Z') },
+        { date: new Date('2026-01-02T00:00:00.000Z') },
+      )).to.deep.equal({
+        date: { before: '2026-01-01T00:00:00.000Z', after: '2026-01-02T00:00:00.000Z' },
       });
-
-      expect(entry).to.be.undefined;
     });
   });
 

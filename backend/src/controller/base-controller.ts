@@ -34,6 +34,7 @@ import AsyncValidatorMiddleware from '../middleware/async-validator-middleware';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import RoleManager from '../rbac/role-manager';
 import RestrictionMiddleware from '../middleware/restriction-middleware';
+import { MethodNotAllowedErrorResponse, sendError } from './response/error-response';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
 /**
@@ -80,12 +81,15 @@ export default abstract class BaseController {
     callback: (route: string, ...handler: RequestHandler[]) => void,
   ) {
     const handlers: RequestHandler[] = [];
+    // Restrictions only read the token and path params, so they run first: callers that are
+    // restricted (or hit maintenance mode) get a 403/503 instead of a body validation error.
+    handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
+    // Policies may read the body, so they run after the structural body validation.
     if (methodPolicy.body) {
       const validator = new RequestValidatorMiddleware(spec, methodPolicy.body);
       handlers.push(validator.getMiddleware());
     }
     handlers.push(new PolicyMiddleware(methodPolicy.policy).getMiddleware());
-    handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
     if (methodPolicy.body) {
       handlers.push(new AsyncValidatorMiddleware(globalAsyncValidatorRegistry, methodPolicy.body).getMiddleware());
     }
@@ -131,7 +135,7 @@ export default abstract class BaseController {
 
     // If the request is not handled by the above handlers, the method is not supported.
     Object.keys(policy).forEach((route: string) => {
-      this.router.use(route, (_req, res) => res.status(405).end('Method not allowed.'));
+      this.router.use(route, (_req, res) => sendError<MethodNotAllowedErrorResponse>(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     });
   }
 

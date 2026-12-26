@@ -23,7 +23,6 @@ import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import { json } from 'body-parser';
 import log4js from 'log4js';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -114,7 +113,7 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     logger.level = process.env.LOG_LEVEL;
     console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/authentication', controller.getRouter());
 
@@ -185,7 +184,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('Only POS users can use member PIN authentication.');
+      expect(res.body).to.deep.equal({
+        code: 'NOT_POINT_OF_SALE',
+        message: 'Only POS users can use member PIN authentication.',
+      });
     });
 
     it('should return HTTP 403 when POS user ID does not match requested posId', async () => {
@@ -200,10 +202,13 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.equal('POS user ID does not match the requested posId.');
+      expect(res.body).to.deep.equal({
+        code: 'POS_MISMATCH',
+        message: 'POS user ID does not match the requested posId.',
+      });
     });
 
-    it('should return HTTP 403 when member user does not exist', async () => {
+    it('should return HTTP 401 when member user does not exist', async () => {
       const requestBody = {
         ...validPinRequest,
         memberId: 99999, // Non-existent member ID
@@ -215,11 +220,14 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('User 99999 not registered');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'USER_NOT_FOUND',
+        message: 'User 99999 not registered',
+      });
     });
 
-    it('should return HTTP 403 when PIN is incorrect', async () => {
+    it('should return HTTP 401 when PIN is incorrect', async () => {
       const requestBody = {
         ...validPinRequest,
         pin: '9999', // Wrong PIN
@@ -231,11 +239,14 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
 
-    it('should return HTTP 403 when user does not have a PIN authenticator', async () => {
+    it('should return HTTP 401 when user does not have a PIN authenticator', async () => {
       // Create a user without PIN
       const userWithoutPin = await User.save({
         firstName: 'No',
@@ -260,8 +271,11 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send(requestBody);
 
-      expect(res.status).to.equal(403);
-      expect(res.body.message).to.equal('Invalid credentials.');
+      expect(res.status).to.equal(401);
+      expect(res.body).to.deep.equal({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
+      });
     });
   });
 });

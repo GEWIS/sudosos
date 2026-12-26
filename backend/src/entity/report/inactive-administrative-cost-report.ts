@@ -25,7 +25,6 @@
  */
 
 import { Dinero } from 'dinero.js';
-import { InactiveAdministrativeCostReportResponse } from '../../controller/response/inactive-administrative-cost-response';
 
 class IInactiveAdministrativeCostReport {
   fromDate: Date;
@@ -48,16 +47,4 @@ class IInactiveAdministrativeCostReport {
 }
 
 export class InactiveAdministrativeCostReport extends IInactiveAdministrativeCostReport {
-
-  toResponse(): InactiveAdministrativeCostReportResponse {
-    return {
-      fromDate: this.fromDate.toISOString(),
-      toDate: this.toDate.toISOString(),
-      totalAmountInclVat: this.totalAmountInclVat.toObject(),
-      totalAmountExclVat: this.totalAmountExclVat.toObject(),
-      vatAmount: this.vatAmount.toObject(),
-      vatPercentage: this.vatPercentage,
-      count: this.count,
-    };
-  }
 }

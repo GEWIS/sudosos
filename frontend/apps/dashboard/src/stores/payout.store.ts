@@ -5,7 +5,7 @@ import {
   type PayoutRequestResponse,
 } from '@gewis/sudosos-client';
 import { defineStore } from 'pinia';
-import { PayoutRequestStatusRequestStateEnum } from '@gewis/sudosos-client';
+import { BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import apiService from '@/services/ApiService';
 
 export type PayoutResponse = PayoutRequestResponse | BasePayoutRequestResponse;
@@ -19,7 +19,7 @@ export const usePayoutStore = defineStore('payout', {
   getters: {
     getStatePayout:
       (state) =>
-      (payoutState: PayoutRequestStatusRequestStateEnum): PayoutResponse[] => {
+      (payoutState: BasePayoutRequestResponseStatusEnum): PayoutResponse[] => {
         return Object.values(state.payouts).filter((payout) => {
           return payout.status === payoutState;
         });
@@ -43,12 +43,14 @@ export const usePayoutStore = defineStore('payout', {
       q: { status?: string; fromDate?: string; tillDate?: string },
     ): Promise<PaginatedBasePayoutRequestResponse> {
       const { status, fromDate, tillDate } = q;
-      return apiService.payouts.getAllPayoutRequests({ status, fromDate, tillDate, take, skip }).then((res) => {
-        res.data.records.forEach((payout: BasePayoutRequestResponse) => {
-          this.payouts[payout.id] = payout;
+      return apiService.payouts
+        .getAllPayoutRequests({ status: status ? [status] : undefined, fromDate, tillDate, take, skip })
+        .then((res) => {
+          res.data.records.forEach((payout: BasePayoutRequestResponse) => {
+            this.payouts[payout.id] = payout;
+          });
+          return res.data;
         });
-        return res.data;
-      });
     },
     async fetchPayout(id: number): Promise<PayoutRequestResponse> {
       return apiService.payouts.getSinglePayoutRequest({ id }).then((res) => {
@@ -57,24 +59,20 @@ export const usePayoutStore = defineStore('payout', {
       });
     },
     async denyPayout(id: number): Promise<PayoutRequestResponse> {
-      return apiService.payouts
-        .setPayoutRequestStatus({ id, payoutRequestStatusRequest: { state: 'DENIED' } })
-        .then((res) => {
-          this.payouts[id] = res.data;
-          this.pending--;
-          this.updatedAt = Date.now();
-          return res.data;
-        });
+      return apiService.payouts.denyPayoutRequest({ id }).then((res) => {
+        this.payouts[id] = res.data;
+        this.pending--;
+        this.updatedAt = Date.now();
+        return res.data;
+      });
     },
     async approvePayout(id: number): Promise<PayoutRequestResponse> {
-      return apiService.payouts
-        .setPayoutRequestStatus({ id, payoutRequestStatusRequest: { state: 'APPROVED' } })
-        .then((res) => {
-          this.payouts[id] = res.data;
-          this.pending--;
-          this.updatedAt = Date.now();
-          return res.data;
-        });
+      return apiService.payouts.approvePayoutRequest({ id }).then((res) => {
+        this.payouts[id] = res.data;
+        this.pending--;
+        this.updatedAt = Date.now();
+        return res.data;
+      });
     },
     async fetchPdf(id: number): Promise<string> {
       return apiService.payouts.getPayoutRequestPdf({ id }).then((res) => {
@@ -94,7 +92,7 @@ export const usePayoutStore = defineStore('payout', {
       });
     },
     async fetchPending(): Promise<number> {
-      return apiService.payouts.getAllPayoutRequests({ status: 'CREATED', take: 0, skip: 0 }).then((res) => {
+      return apiService.payouts.getAllPayoutRequests({ status: ['CREATED'], take: 0, skip: 0 }).then((res) => {
         this.pending = res.data._pagination.count;
         return this.pending;
       });

@@ -30,11 +30,12 @@ import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import Validator, { SwaggerSpecification } from 'swagger-model-validator';
 import expressJSDocSwagger from 'express-jsdoc-swagger';
-import log4js, { Logger } from 'log4js';
+import { Logger } from 'log4js';
 import Config from '../config';
+import { getConfiguredLogger } from '../helpers/logging';
 
 export default class Swagger {
-  private static logger: Logger = log4js.getLogger('SwaggerGenerator');
+  private static logger: Logger;
 
   /**
    * Generate Swagger specification on-demand and serve it.
@@ -44,6 +45,7 @@ export default class Swagger {
    */
   public static generateSpecification(app: express.Application, filesPattern: string[]): Promise<SwaggerSpecification> {
     const config = Config.get();
+    Swagger.logger ??= getConfiguredLogger('SwaggerGenerator');
     return new Promise((resolve, reject) => {
       const options = {
         info: {

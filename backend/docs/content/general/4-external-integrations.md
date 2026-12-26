@@ -30,9 +30,11 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 ## LDAP/AD (organs, groups, roles)
 
 - **Source of truth**: GEWIS LDAP / Active Directory groups.
-- **What we sync**: organ accounts and role assignments based on group membership.
+- **What we sync**: organ accounts and role assignments based on group membership. A group maps to the custom role with the same name; system default roles are never synced, and deleted users are never assigned. Only the difference with the current assignments is written, in one transaction.
 - **Where the code lives**: `src/service/sync/user/ldap-sync-service.ts`
 - **How it runs**: enabled via environment config (`ENABLE_LDAP=true`) and run by the sync manager (see `src/maintenance.ts` for development).
+- **How often roles sync**: every 15 minutes (`src/cron.ts`), for the AD groups under the base DN in `LDAP_ROLE_FILTER`. The sync overwrites who has the role, so a manual assignment or removal is undone by the next sync. It does not change the permissions of the role.
+- **Which roles are synced**: `RoleResponse.ldapGroup` names the AD group. The names must match exactly, including case, so renaming a role stops its sync.
 
 **Debugging**
 - Confirm LDAP connectivity and bind credentials.
@@ -43,7 +45,7 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 Stripe is used for top-ups. The backend owns the rules around allowed amounts and the effect on the ledger.
 
 - **Source of truth**: Stripe for payment state; SudoSOS for the resulting transfers/balance.
-- **Deposit entry point**: `POST /stripe/deposit` (`src/controller/stripe-controller.ts`)
+- **Deposit entry point**: `POST /stripe/deposits` (`src/controller/stripe-controller.ts`)
 - **Webhook receiver**: `POST /stripe/webhook` (`src/controller/stripe-webhook-controller.ts`)
 - **Public key**: `GET /stripe/public`
 

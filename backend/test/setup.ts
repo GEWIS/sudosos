@@ -31,19 +31,20 @@ import { generateKeyPairSync } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { use } from 'chai';
+import http from 'http';
+import chai, { use } from 'chai';
 import chaiSwag from 'chai-swag';
 import chaiHttp from 'chai-http';
 import chaiAsPromised from 'chai-as-promised';
 import chaiSorted from 'chai-sorted';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import dinero from 'dinero.js';
-import log4js from 'log4js';
 import sinonChai from 'sinon-chai';
 import { config } from 'dotenv';
-import '../src/database/database';
 import Config from '../src/config';
+import { getConfiguredLogger } from '../src/helpers/logging';
 import initializeDiskStorage from '../src/files/initialize';
+import { loopbackHost } from './helpers/network-helpers';
 
 // Root hooks (registers Vitest beforeAll/beforeEach/afterEach/afterAll globally)
 import './root-hooks';
@@ -55,7 +56,29 @@ use(sinonChai);
 use(chaiSorted);
 use(deepEqualInAnyOrder);
 
-config();
+// chai-http starts a server for each request(app) and agent(app), and sends requests to 127.0.0.1.
+// With test files running in parallel, that can reach another worker's server (see loopbackHost).
+// Report the loopback address the server is bound to, so chai-http sends the request there instead.
+// chai is shared by all test files in a worker and this file runs for each, so wrap only once.
+const listenOnLoopback = (app: unknown) => {
+  if (typeof app !== 'function') return app;
+  const server = http.createServer(app as http.RequestListener).listen(0);
+  const address = server.address.bind(server);
+  server.address = () => {
+    const bound = address();
+    return bound && typeof bound === 'object' ? { ...bound, address: loopbackHost(bound) } : bound;
+  };
+  return server;
+};
+
+const chaiHttpRequest = chai.request;
+if (!('usesLoopbackHost' in chaiHttpRequest)) {
+  const request = (app: unknown) => chaiHttpRequest(listenOnLoopback(app) as string);
+  const agent = (app: unknown) => chaiHttpRequest.agent(listenOnLoopback(app) as string);
+  chai.request = Object.assign(request, chaiHttpRequest, { agent, usesLoopbackHost: true });
+}
+
+config({ quiet: true });
 process.env.NODE_ENV = 'test';
 if (!process.env.LOG_LEVEL) {
   process.env.LOG_LEVEL = 'OFF';
@@ -112,6 +135,25 @@ if (!process.env.TYPEORM_CONNECTION || (process.env.TYPEORM_CONNECTION === 'bett
   process.env.TYPEORM_SYNCHRONIZE = 'true';
 }
 
+// With TYPEORM_TEST_WORKERS > 1 on MariaDB, give each Vitest fork slot its own database
+// (`<base>-w<poolId>`, created and migrated by test/helpers/prepare-worker-databases.ts).
+// Remember the base name on globalThis so re-running setup.ts across files under
+// `isolate: false` does not append `-w<poolId>` repeatedly.
+const TEST_DB_BASE_KEY = Symbol.for('sudosos.testDbBase');
+const globalState = globalThis as typeof globalThis & { [TEST_DB_BASE_KEY]?: string };
+const workerCount = Number(process.env.TYPEORM_TEST_WORKERS);
+if (
+  process.env.TYPEORM_CONNECTION === 'mariadb'
+  && Number.isInteger(workerCount) && workerCount > 1
+  && process.env.VITEST_POOL_ID
+  && process.env.TYPEORM_DATABASE
+) {
+  if (!globalState[TEST_DB_BASE_KEY]) {
+    globalState[TEST_DB_BASE_KEY] = process.env.TYPEORM_DATABASE;
+  }
+  process.env.TYPEORM_DATABASE = `${globalState[TEST_DB_BASE_KEY]}-w${process.env.VITEST_POOL_ID}`;
+}
+
 const originalEnv = process.env;
 process.env = new Proxy(originalEnv, {
   set(target, property, value) {
@@ -137,6 +179,6 @@ dinero.defaultCurrency = 'EUR';
 dinero.defaultPrecision = 2;
 
 // Silent in-dependency logs, unless really wanted by the environment.
-const logger = log4js.getLogger('Console');
+const logger = getConfiguredLogger('Console');
 logger.level = process.env.LOG_LEVEL;
 console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);

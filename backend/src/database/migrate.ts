@@ -26,28 +26,24 @@
  */
 
 import { Application } from '../index';
-import log4js from 'log4js';
 import Database from './database';
-import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import getAppLogger from '../helpers/logging';
 
 export default async function migrate() {
   const application = new Application();
-  application.logger = log4js.getLogger('Migration');
-  applyConfiguredLogLevel(application.logger);
+  application.logger = getAppLogger('Migration');
   application.logger.info('database.migrator_starting');
 
   application.connection = await Database.initialize();
 
   // Silent in-dependency logs unless really wanted by the environment.
-  const logger = log4js.getLogger('Console');
-  applyConfiguredLogLevel(logger);
+  const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
   try {
-    application.logger.log('database.migrations.started');
+    application.logger.info('database.migrations.started');
     await application.connection.runMigrations({ transaction: 'all' });
-    application.logger.log('database.migrations.finished');
+    application.logger.info('database.migrations.finished');
   } finally {
     await application.connection.destroy();
   }
@@ -55,11 +51,7 @@ export default async function migrate() {
 
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
-  const logger = log4js.getLogger('Migration');
-  applyConfiguredLogLevel(logger);
-  if (Config.get().database.isSqlite) {
-    logger.warn('database.migrations_sqlite_no_effect');
-  }
+  const logger = getAppLogger('Migration');
   migrate().catch((e) => {
     logger.error('database.migrations.failed', e);
     // Non-zero exit so callers (CI, `init:migrate`) stop instead of continuing on a half-migrated schema.

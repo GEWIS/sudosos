@@ -23,7 +23,6 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
@@ -93,7 +92,7 @@ describe('BalanceController', (): void => {
       roleManager,
     });
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/balances', controller.getRouter());
 
@@ -150,6 +149,31 @@ describe('BalanceController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+
+    it('should return 200 when admin requests balance of a soft-deleted user', async () => {
+      const targetUser = ctx.users[1];
+      targetUser.deleted = true;
+      await targetUser.save();
+      try {
+        const res = await request(ctx.app)
+          .get(`/balances/${targetUser.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+
+        const validation = ctx.specification
+          .validateModel('BalanceResponse', res.body, false, true);
+        expect(validation.valid).to.be.true;
+        expect(res.body.id).to.equal(targetUser.id);
+
+        const nonAdminRes = await request(ctx.app)
+          .get(`/balances/${targetUser.id}`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(nonAdminRes.status).to.equal(403);
+      } finally {
+        targetUser.deleted = false;
+        await targetUser.save();
+      }
+    });
   });
 
   describe('GET /balance/all', () => {
@@ -192,11 +216,11 @@ describe('BalanceController', (): void => {
         expect(balanceResponse.amount.amount).to.equal(actualBalance.amount.getAmount());
       });
     });
-    it('should adhere to allowDeleted parameter', async () => {
+    it('should adhere to includeDeleted parameter', async () => {
       const res = await request(ctx.app)
         .get('/balances/all')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ allowDeleted: true, take: 10000 });
+        .query({ includeDeleted: true, take: 10000 });
       expect(res.status).to.equal(200);
       const body = res.body as PaginatedBalanceResponse;
       expect(body.records.length).to.equal(ctx.users.length);
@@ -204,7 +228,7 @@ describe('BalanceController', (): void => {
       const res2 = await request(ctx.app)
         .get('/balances/all')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ allowDeleted: false, take: 10000 });
+        .query({ includeDeleted: false, take: 10000 });
       expect(res2.status).to.equal(200);
       const body2 = res2.body as PaginatedBalanceResponse;
       expect(body2.records.length).to.equal(ctx.users.filter((u) => !u.deleted).length);
@@ -326,7 +350,7 @@ describe('BalanceController', (): void => {
       expect(body.records.map((b) => b.id)).to.deep.equalInAnyOrder(users.map((u) => u.id));
     });
     it('should correctly order balance results on id', async () => {
-      await Promise.all(Object.values(OrderingDirection).map(async (orderDirection: OrderingDirection) => {
+      await Promise.all(['ASC', 'DESC'].map(async (orderDirection) => {
         const res = await request(ctx.app)
           .get('/balances/all')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -334,11 +358,11 @@ describe('BalanceController', (): void => {
         expect(res.status).to.equal(200);
 
         const body = res.body as PaginatedBalanceResponse;
-        expect(body.records).to.be.sortedBy('id', { descending: ['desc', 'DESC'].includes(orderDirection) });
+        expect(body.records).to.be.sortedBy('id', { descending: orderDirection === 'DESC' });
       }));
     });
     it('should correctly order balance results on amount', async () => {
-      await Promise.all(Object.values(OrderingDirection).map(async (orderDirection: OrderingDirection) => {
+      await Promise.all(['ASC', 'DESC'].map(async (orderDirection) => {
         const res = await request(ctx.app)
           .get('/balances/all')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -346,8 +370,19 @@ describe('BalanceController', (): void => {
         expect(res.status).to.equal(200);
 
         const body = res.body as PaginatedBalanceResponse;
-        expect(body.records.map((b) => b.amount)).to.be.sortedBy('amount', { descending: ['desc', 'DESC'].includes(orderDirection) });
+        expect(body.records.map((b) => b.amount)).to.be.sortedBy('amount', { descending: orderDirection === 'DESC' });
       }));
+    });
+    it('should reject a lowercase or invalid order direction', async () => {
+      for (const orderDirection of ['asc', 'desc', 'INVALID']) {
+        const res = await request(ctx.app)
+          .get('/balances/all')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query({ orderBy: 'id', orderDirection });
+        expect(res.status, orderDirection).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+        expect(res.body.message).to.equal(`Input '${orderDirection}' is not a valid OrderingDirection`);
+      }
     });
     it('should correctly return wall of shame', async () => {
       const res = await request(ctx.app)
@@ -427,8 +462,10 @@ describe('BalanceController', (): void => {
 
       const res = await request(ctx.app)
         .get('/balances/summary')
-        .query({ date: date, allowDeleted: true })
+        .query({ date: date, includeDeleted: true })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
+      deletedUser.deleted = false;
+      await deletedUser.save();
 
       expect(res.status).to.equal(200);
 
@@ -454,6 +491,23 @@ describe('BalanceController', (): void => {
         .get('/balances/summary')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
+    });
+    it('should return 400 when date is missing', async () => {
+      const res = await request(ctx.app)
+        .get('/balances/summary')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('MISSING_DATE');
+      expect(res.body.message).to.be.a('string');
+    });
+    it('should return 400 when date is malformed', async () => {
+      const res = await request(ctx.app)
+        .get('/balances/summary')
+        .query({ date: 'not-a-date' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_DATE');
+      expect(res.body.message).to.be.a('string');
     });
   });
 });

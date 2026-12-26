@@ -20,17 +20,22 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import User from '../../../src/entity/user/user';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
-import Database, { AppDataSource } from '../../../src/database/database';
+import Database from '../../../src/database/database';
+import { AppDataSource } from '../../../src/database/app-data-source';
 import PayoutRequestService from '../../../src/service/payout-request-service';
 import PayoutRequestStatus, { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from '../../../src/controller/request/payout-request-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
+import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
+import { InsufficientBalanceError } from '../../../src/errors';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
 describe('PayoutRequestService', () => {
   let ctx: {
@@ -81,7 +86,7 @@ describe('PayoutRequestService', () => {
 
   describe('getPayoutRequests', () => {
     it('should return all payout requests', async () => {
-      const [records, count] = await PayoutRequestService.getPayoutRequests({});
+      const [records, count] = await new PayoutRequestService().getPayoutRequests({});
 
       expect(records.length).to.equal(ctx.payoutRequests.length);
 
@@ -95,7 +100,7 @@ describe('PayoutRequestService', () => {
 
     it('should return payout request with specific ID', async () => {
       const { id } = ctx.payoutRequests[0];
-      const [records] = await PayoutRequestService.getPayoutRequests({ id });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ id });
 
       expect(records.length).to.equal(1);
       expect(records[0].id).to.equal(id);
@@ -107,7 +112,7 @@ describe('PayoutRequestService', () => {
         .filter((req) => req.requestedBy.id === requestedById);
       const ids = actualPayoutRequests.map((req) => req.id);
 
-      const [records] = await PayoutRequestService.getPayoutRequests({ requestedById });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ requestedById });
 
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
@@ -122,7 +127,7 @@ describe('PayoutRequestService', () => {
         .filter((req) => req.approvedBy !== undefined && req.approvedBy.id === approvedById);
       const ids = actualPayoutRequests.map((req) => req.id);
 
-      const [records] = await PayoutRequestService.getPayoutRequests({ approvedById });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ approvedById });
 
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
@@ -140,7 +145,7 @@ describe('PayoutRequestService', () => {
         });
       const ids = actualPayoutRequests.map((req) => req.id);
 
-      const [records] = await PayoutRequestService.getPayoutRequests({ status });
+      const [records] = await new PayoutRequestService().getPayoutRequests({ status });
 
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
@@ -173,7 +178,7 @@ describe('PayoutRequestService', () => {
     });
 
     it('should filter on one latest status when two statuses share a timestamp', async () => {
-      const request = await PayoutRequestService.createPayoutRequest(
+      const request = await new PayoutRequestService().createPayoutRequest(
         { ...ctx.validPayoutRequestRequest, forId: ctx.users[1].id }, ctx.users[1]);
       await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
         payoutRequest: request, state: PayoutRequestState.CANCELLED,
@@ -184,10 +189,43 @@ describe('PayoutRequestService', () => {
         'SELECT MIN(createdAt) AS createdAt FROM payout_request_status WHERE payoutRequestId = ?', [request.id]);
       await AppDataSource.query('UPDATE payout_request_status SET createdAt = ? WHERE payoutRequestId = ?', [createdAt, request.id]);
 
-      const ids = async (status: PayoutRequestState) => (await PayoutRequestService
+      const ids = async (status: PayoutRequestState) => (await new PayoutRequestService()
         .getPayoutRequests({ id: request.id, status: [status] }))[0].map((r) => r.id);
       expect(await ids(PayoutRequestState.CANCELLED)).to.deep.equal([request.id]);
       expect(await ids(PayoutRequestState.CREATED)).to.deep.equal([]);
+    });
+
+    it('should return the latest status in asBasePayoutRequestResponse regardless of order', () => {
+      const baseDate = new Date('2026-01-01T12:00:00Z');
+      const newerDate = new Date('2026-01-01T12:00:01Z');
+      const statuses = [
+        { id: 3, createdAt: newerDate, state: PayoutRequestState.APPROVED },
+        { id: 1, createdAt: baseDate, state: PayoutRequestState.CREATED },
+        { id: 2, createdAt: baseDate, state: PayoutRequestState.DENIED },
+      ] as PayoutRequestStatus[];
+      const payoutRequest = {
+        id: 1,
+        createdAt: baseDate,
+        updatedAt: newerDate,
+        amount: ctx.dineroTransformer.from(100),
+        requestedBy: ctx.users[0],
+        approvedBy: undefined,
+        payoutRequestStatus: statuses,
+        pdf: undefined,
+      } as unknown as PayoutRequest;
+
+      expect(PayoutRequestService.asBasePayoutRequestResponse(payoutRequest).status)
+        .to.equal(PayoutRequestState.APPROVED);
+      expect(statuses.map((s) => s.id)).to.deep.equal([3, 1, 2]);
+
+      const tiedStatuses = [
+        { id: 10, createdAt: baseDate, state: PayoutRequestState.CANCELLED },
+        { id: 5, createdAt: baseDate, state: PayoutRequestState.CREATED },
+      ] as PayoutRequestStatus[];
+      expect(PayoutRequestService.asBasePayoutRequestResponse({
+        ...payoutRequest,
+        payoutRequestStatus: tiedStatuses,
+      } as unknown as PayoutRequest).status).to.equal(PayoutRequestState.CANCELLED);
     });
   });
 
@@ -195,7 +233,7 @@ describe('PayoutRequestService', () => {
     it('should return a single payout request', async () => {
       const { id } = ctx.payoutRequests[0];
 
-      const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id);
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
       expect(payoutRequest).to.not.be.undefined;
       expect(payoutRequest.id).to.equal(id);
     });
@@ -203,7 +241,7 @@ describe('PayoutRequestService', () => {
     it('should return undefined if payout request does not exist', async () => {
       const { id } = ctx.payoutRequests[ctx.payoutRequests.length - 1];
 
-      const payoutRequest = await PayoutRequestService.getSinglePayoutRequest(id + 1000);
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id + 1000);
       expect(payoutRequest).to.be.undefined;
     });
   });
@@ -212,7 +250,7 @@ describe('PayoutRequestService', () => {
     it('should correctly create payout request for user', async () => {
       const lengthBefore = await PayoutRequest.count();
       const user = ctx.users[0];
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .createPayoutRequest(ctx.validPayoutRequestRequest, user);
 
       expect(payoutRequest).to.not.be.undefined;
@@ -229,14 +267,14 @@ describe('PayoutRequestService', () => {
 
   describe('canUpdateStatus', () => {
     const testShouldSucceed = async (id: number, state: PayoutRequestState) => {
-      await expect(PayoutRequestService.canUpdateStatus(id, state))
+      await expect(new PayoutRequestService().canUpdateStatus(id, state))
         .to.eventually.be.fulfilled;
     };
 
     const testShouldFail = async (
       id: number, state: PayoutRequestState, reason: PayoutRequestState,
     ) => {
-      await expect(PayoutRequestService.canUpdateStatus(id, state))
+      await expect(new PayoutRequestService().canUpdateStatus(id, state))
         .to.eventually.be.rejectedWith(`status ${reason} already exists.`);
     };
 
@@ -319,7 +357,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 0)[3];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.CREATED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(1);
       expect(payoutRequest.payoutRequestStatus[0].state).to.equal(PayoutRequestState.CREATED);
@@ -330,7 +368,7 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[3];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.CANCELLED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(2);
       expect(payoutRequest.payoutRequestStatus[1].state).to.equal(PayoutRequestState.CANCELLED);
@@ -341,18 +379,35 @@ describe('PayoutRequestService', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[4];
       const user = ctx.users[1];
 
-      const payoutRequest = await PayoutRequestService
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.DENIED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(2);
       expect(payoutRequest.payoutRequestStatus[1].state).to.equal(PayoutRequestState.DENIED);
       expect(payoutRequest.approvedBy).to.be.null;
     });
 
-    it('should correctly update status to APPROVED', async () => {
-      const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
-      const user = ctx.users[1];
+    /**
+     * Give the requester of the payout request enough balance to approve it.
+     */
+    async function fund(request: PayoutRequest): Promise<void> {
+      const balance = await new BalanceService().getBalance(request.requestedBy.id);
+      const shortage = request.amount.getAmount() - balance.amount.amount;
+      if (shortage <= 0) return;
+      await new TransferService().createTransfer({
+        amount: { amount: shortage, currency: 'EUR', precision: 2 },
+        toId: request.requestedBy.id,
+        fromId: undefined,
+        description: 'Funding',
+      });
+    }
 
-      const payoutRequest = await PayoutRequestService
+    it('should correctly update status to APPROVED', async () => {
+      const request = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
+      const { id } = request;
+      const user = ctx.users[1];
+      await fund(request);
+
+      const payoutRequest = await new PayoutRequestService()
         .updateStatus(id, PayoutRequestState.APPROVED, user);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(2);
       expect(payoutRequest.payoutRequestStatus[1].state).to.equal(PayoutRequestState.APPROVED);
@@ -368,11 +423,54 @@ describe('PayoutRequestService', () => {
       expect(payoutRequestRaw.transfer).to.not.be.undefined;
     });
 
+    it('should save no APPROVED status when the payout transfer cannot be created', async () => {
+      const request = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[6];
+      const { id } = request;
+      const user = ctx.users[1];
+      await fund(request);
+      const stub = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('Transfer failed'));
+
+      try {
+        await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.APPROVED, user))
+          .to.eventually.be.rejectedWith('Transfer failed');
+      } finally {
+        stub.restore();
+      }
+
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
+      expect(payoutRequest.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
+      expect(payoutRequest.approvedBy).to.be.null;
+    });
+
+    it('should not approve more than the requester\'s balance', async () => {
+      const request = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[7];
+      const balance = await new BalanceService().getBalance(request.requestedBy.id);
+      expect(balance.amount.amount).to.be.lessThan(request.amount.getAmount());
+
+      await expect(new PayoutRequestService().updateStatus(request.id, PayoutRequestState.APPROVED, ctx.users[1]))
+        .to.eventually.be.rejectedWith(InsufficientBalanceError);
+      const after = await new PayoutRequestService().getSinglePayoutRequest(request.id);
+      expect(after.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
+    });
+
+    it('should record the status change in the audit log', async () => {
+      const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[8];
+      await new PayoutRequestService().updateStatus(id, PayoutRequestState.DENIED, ctx.users[1]);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+      });
+      expect(entry.actor.id).to.equal(ctx.users[1].id);
+      expect(entry.changes).to.deep.equal({
+        state: { before: PayoutRequestState.CREATED, after: PayoutRequestState.DENIED },
+      });
+    });
+
     it('should throw error if cannot update to status', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 1)[5];
       const user = ctx.users[1];
 
-      await expect(PayoutRequestService.updateStatus(id, PayoutRequestState.CREATED, user))
+      await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.CREATED, user))
         .to.eventually.be.rejectedWith(`status ${PayoutRequestState.CREATED} already exists`);
     });
 
@@ -381,7 +479,7 @@ describe('PayoutRequestService', () => {
       id += 3900;
       const user = ctx.users[1];
 
-      await expect(PayoutRequestService.updateStatus(id, PayoutRequestState.CREATED, user))
+      await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.CREATED, user))
         .to.eventually.be.rejectedWith(`PayoutRequest with ID ${id} does not exist`);
     });
   });

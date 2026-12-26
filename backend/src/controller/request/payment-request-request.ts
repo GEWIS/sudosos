@@ -24,18 +24,18 @@
  * @module stripe/payment-request
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} CreatePaymentRequestRequest
  * @property {integer} forId.required - The ID of the user whose balance will be credited on payment.
- * @property {DineroObjectRequest} amount.required - Fixed, immutable amount to be paid.
+ * @property {DineroObject} amount.required - Fixed, immutable amount to be paid.
  * @property {string} expiresAt.required - ISO-8601 timestamp after which the request stops accepting payments.
  * @property {string} description - Optional human-readable description (e.g. invoice reference).
  */
 export interface CreatePaymentRequestRequest {
   forId: number;
-  amount: DineroObjectRequest;
+  amount: DineroObject;
   expiresAt: string;
   description?: string;
 }

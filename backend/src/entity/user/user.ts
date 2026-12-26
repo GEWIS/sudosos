@@ -31,7 +31,6 @@
  *   `expiryDate`. See {@link LocalUserTypes}.
  * - `ORGAN`: a shared account for a committee, fraternity or board, created by the LDAP sync. See
  *   {@link organ!OrganMembership | OrganMembership}.
- * - `VOUCHER`: a pre-paid account from a {@link vouchers!VoucherGroup | VoucherGroup}.
  * - `INVOICE`: an account that pays by invoice. See {@link invoicing!InvoiceUser | InvoiceUser}.
  * - `POINT_OF_SALE`: the account a {@link catalogue/point-of-sale!PointOfSale | PointOfSale} logs
  *   in as. Hidden from user lists.
@@ -49,15 +48,18 @@
  *
  * ### Closing an account
  * Users are never removed, so past transactions keep their buyer.
- * - `DELETE /users/{id}` soft-deletes the user.
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
- *   balance is zero. The GEWISDB sync and write-offs use it.
- * - The LDAP sync deactivates and soft-deletes organs and other AD-only accounts, such as
- *   integration accounts, once they are removed from AD.
+ *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
+ *   cancelled first. `DELETE /users/{id}`, the GEWISDB sync and write-offs use it.
+ * - `PointOfSaleService.deletePointOfSale` soft-deletes the `POINT_OF_SALE` account together with
+ *   its point of sale.
+ * - The LDAP sync deactivates organs and other AD-only accounts, such as integration accounts,
+ *   once they are removed from AD, and soft-deletes them once their balance is zero and no Stripe
+ *   deposit to them can still be paid.
  *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
- * (`POST /users/acceptTos`) before they can use most endpoints.
+ * (`POST /users/accept-tos`) before they can use most endpoints.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/users).
  *
@@ -83,7 +85,6 @@ export enum TermsOfServiceStatus {
 export enum UserType {
   MEMBER = 'MEMBER',
   ORGAN = 'ORGAN',
-  VOUCHER = 'VOUCHER',
   LOCAL_USER = 'LOCAL_USER',
   LOCAL_ADMIN = 'LOCAL_ADMIN',
   INVOICE = 'INVOICE',
@@ -110,6 +111,15 @@ export const TOSRequired = [
  */
 export const NotifyDebtUserTypes: UserType[] = [
   UserType.LOCAL_ADMIN, UserType.LOCAL_USER, UserType.MEMBER,
+];
+
+/**
+ * User types that can export their personal data: the natural persons with an account
+ * they log in to. Organs, points of sale and integrations are not natural persons. Invoice
+ * users never log in, and their data is handled by the treasurer.
+ */
+export const DataExportUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
 ];
 
 /**

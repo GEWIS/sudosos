@@ -25,17 +25,17 @@
  */
 
 import dinero, { Dinero } from 'dinero.js';
-import { EntityManager, FindManyOptions, FindOptionsWhere, Raw, SelectQueryBuilder } from 'typeorm';
+import {
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
+} from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import Transfer from '../entity/transactions/transfer';
+import Transfer, { TransferCategory } from '../entity/transactions/transfer';
 import { TransferResponse } from '../controller/response/transfer-response';
 import TransferRequest from '../controller/request/transfer-request';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
+import UserService from './user-service';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
-import { parseUserToBaseResponse, parseVatGroupToResponse } from '../helpers/revision-to-response';
 import InvoiceService from './invoice-service';
 import StripeService from './stripe-service';
 import PayoutRequestService from './payout-request-service';
@@ -44,8 +44,36 @@ import VatGroup from '../entity/vat-group';
 import { toMySQLString } from '../helpers/timestamps';
 import WriteOffService from './write-off-service';
 import SellerPayoutService from './seller-payout-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import BalanceService from './balance-service';
+import PaymentRequestService from './payment-request-service';
+import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
+import PaymentRequest from '../entity/payment-request/payment-request';
+import {
+  FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
+} from '../helpers/financial-mutation-cursor';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+
+/**
+ * The longest description a transfer can store: the length of the `transfer.description` column.
+ */
+export const TRANSFER_DESCRIPTION_MAX_LENGTH = 255;
+
+/**
+ * Why {@link TransferService.verifyTransferRequest} rejected a transfer request.
+ */
+export type TransferVerificationFailureReason =
+  | 'MISSING_PARTY'
+  | 'SAME_PARTY'
+  | 'INVALID_AMOUNT'
+  | 'USER_NOT_FOUND'
+  | 'USER_TYPE_NOT_ALLOWED'
+  | 'DESCRIPTION_REQUIRED'
+  | 'DESCRIPTION_TOO_LONG'
+  | 'VAT_GROUP_NOT_FOUND'
+  | 'INVALID_CREATED_AT';
 
 export interface TransferFilterParameters {
   id?: number;
@@ -53,29 +81,7 @@ export interface TransferFilterParameters {
   toId?: number
   fromDate?: Date,
   tillDate?: Date,
-  category?: TransferCategory,
-}
-
-export enum TransferCategory {
-  DEPOSIT = 'deposit',
-  PAYOUT_REQUEST = 'payoutRequest',
-  SELLER_PAYOUT = 'sellerPayout',
-  INVOICE = 'invoice',
-  CREDIT_INVOICE = 'creditInvoice',
-  FINE = 'fine',
-  WAIVED_FINES = 'waivedFines',
-  WRITE_OFF = 'writeOff',
-  INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
-  /**
-   * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
-   * without a linked deposit, invoice, etc.
-   */
-  MANUAL_CREATION = 'manualCreation',
-  /**
-   * Orphaned transfer with no entity attached where toId IS NULL — money leaving the system
-   * without a linked payout request, invoice, etc.
-   */
-  MANUAL_DELETION = 'manualDeletion',
+  category?: TransferCategory | TransferCategory[],
 }
 
 export interface TransferAggregateResult {
@@ -94,6 +100,8 @@ export interface TransferSummaryResult {
   waivedFines: TransferAggregateResult;
   writeOffs: TransferAggregateResult;
   inactiveAdministrativeCosts: TransferAggregateResult;
+  terminalPayments: TransferAggregateResult;
+  paymentRequests: TransferAggregateResult;
   manualCreations: TransferAggregateResult;
   manualDeletions: TransferAggregateResult;
 }
@@ -106,51 +114,12 @@ export interface TransferAggregateFilterParameters {
   category?: TransferCategory,
 }
 
-export function parseGetTransferFilters(req: RequestWithToken): TransferFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new Error(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
-  return {
-    id: asNumber(req.query.id),
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
-}
-
-export function parseGetTransferSummaryFilters(req: RequestWithToken): Omit<TransferAggregateFilterParameters, 'category'> {
-  return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
-}
-
-export function parseGetTransferAggregateFilters(req: RequestWithToken): TransferAggregateFilterParameters {
-  const { category } = req.query;
-  if (category !== undefined && !Object.values(TransferCategory).includes(category as TransferCategory)) {
-    throw new Error(`Invalid category '${category}'. Must be one of: ${Object.values(TransferCategory).join(', ')}`);
-  }
-  return {
-    fromId: asNumber(req.query.fromId),
-    toId: asNumber(req.query.toId),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    category: category as TransferCategory | undefined,
-  };
-}
-
 export default class TransferService extends WithManager {
   public static asTransferResponse(transfer: Transfer) : TransferResponse {
     return {
       amountInclVat: transfer.amountInclVat.toObject(),
-      amount: transfer.amountInclVat.toObject(),
-      from: parseUserToBaseResponse(transfer.from, false),
-      to: parseUserToBaseResponse(transfer.to, false),
+      from: UserService.asBaseUserResponse(transfer.from, false),
+      to: UserService.asBaseUserResponse(transfer.to, false),
       id: transfer.id,
       description: transfer.description,
       createdAt: transfer.createdAt.toISOString(),
@@ -161,9 +130,20 @@ export default class TransferService extends WithManager {
       fine: transfer.fine ? DebtorService.asFineResponse(transfer.fine) : null,
       waivedFines: transfer.waivedFines ? DebtorService.asUserFineGroupResponse(transfer.waivedFines) : null,
       writeOff: transfer.writeOff ? WriteOffService.asBaseWriteOffResponse(transfer.writeOff) : null,
-      inactiveAdministrativeCost: transfer.inactiveAdministrativeCost ? transfer.inactiveAdministrativeCost.toBaseResponse() : null,
+      inactiveAdministrativeCost: transfer.inactiveAdministrativeCost
+        ? InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(transfer.inactiveAdministrativeCost) : null,
       sellerPayout: transfer.sellerPayout ? SellerPayoutService.asSellerPayoutResponse(transfer.sellerPayout) : null,
-      vat: transfer.vat ? parseVatGroupToResponse(transfer.vat) : null,
+      vat: transfer.vat ? {
+        id: transfer.vat.id,
+        percentage: transfer.vat.percentage,
+        hidden: transfer.vat.hidden,
+      } : null,
+      creditInvoice: transfer.creditInvoice ? InvoiceService.asBaseInvoiceResponse(transfer.creditInvoice) : null,
+      terminalPayment: transfer.terminalPayment ? {
+        id: transfer.terminalPayment.id,
+        transactionId: transfer.terminalPayment.finalTransaction?.id ?? null,
+      } : null,
+      paymentRequest: transfer.paymentRequest ? PaymentRequestService.asBasePaymentRequestResponse(transfer.paymentRequest) : null,
     };
   }
 
@@ -178,23 +158,41 @@ export default class TransferService extends WithManager {
     await this.manager.update(User, user.id, { inactiveNotificationSend: false });
   }
 
-  public async createTransfer(request: TransferRequest): Promise<Transfer> {
-    const fromUser = request.fromId ? await this.manager.findOne(User, { where: { id: request.fromId } }) : undefined;
-    const toUser = request.toId ? await this.manager.findOne(User, { where: { id: request.toId } }) : undefined;
+  public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
+    const fromUser = request.fromId
+      ? await this.manager.findOne(User, UserService.getOptions({ id: request.fromId, allowDeleted: true, allowPos: true }))
+      : undefined;
+    const toUser = request.toId
+      ? await this.manager.findOne(User, UserService.getOptions({ id: request.toId, allowDeleted: true, allowPos: true }))
+      : undefined;
 
     // The handout transfer itself also resets the flag. That's fine: handout transfers don't count as activity,
     // so the user stays in the 3y+ window and never falls back into the notification window.
     await this.resetInactiveNotification(fromUser);
     await this.resetInactiveNotification(toUser);
 
+    // The balance cache only adds transfers newer than its last transfer, so it would miss a
+    // backdated one until the nightly recompute.
+    const userIds = [fromUser?.id, toUser?.id].filter((id) => id !== undefined);
+    if (request.createdAt && userIds.length > 0) {
+      await new BalanceService(this.manager).clearBalanceCache(userIds);
+    }
+
     return this.manager.getRepository(Transfer).save({
       createdAt: request.createdAt ? new Date(request.createdAt) : undefined,
       description: request.description,
+      paymentRequest,
       amountInclVat: dinero(request.amount),
       from: fromUser,
       to: toUser,
-      vat: request.vatId ? await this.manager.findOne(VatGroup, { where: { id: request.vatId } }) : undefined,
+      vat: request.vatId ? await this.getActiveVatGroup(request.vatId) : undefined,
     });
+  }
+
+  private async getActiveVatGroup(id: number): Promise<VatGroup> {
+    const vat = await this.manager.findOne(VatGroup, { where: { id, deleted: false } });
+    if (!vat) throw new Error(`VAT group ${id} does not exist or is deleted.`);
+    return vat;
   }
 
   /**
@@ -202,10 +200,11 @@ export default class TransferService extends WithManager {
    * @param filters - Parameters to query the transfers with
    * @param pagination
    * @param user
+   * @param after - Only return transfers that sort after this cursor; the count ignores it
    */
   public async getTransfers(filters: TransferFilterParameters = {},
-    pagination: PaginationParameters = {}, user?: User)
-    : Promise<[Transfer[], number]> {
+    pagination: PaginationParameters = {}, user?: User, after?: FinancialMutationCursor)
+  : Promise<[Transfer[], number]> {
     const { take, skip } = pagination;
 
     const filterMapping: FilterMapping = {
@@ -244,8 +243,14 @@ export default class TransferService extends WithManager {
       };
     }
     if (filters.category !== undefined) {
-      const subQuery = this.buildCategorySubQuery(filters.category).getQuery();
-      whereClause = { ...whereClause, id: Raw(alias => `${alias} IN (${subQuery})`) };
+      const categories = Array.isArray(filters.category) ? filters.category : [filters.category];
+      const subQueries = categories.map((c) => this.buildCategorySubQuery(c).getQuery());
+      whereClause = {
+        ...whereClause,
+        id: Raw(alias => (subQueries.length === 0
+          ? '1 = 0'
+          : `(${subQueries.map((q) => `${alias} IN (${q})`).join(' OR ')})`)),
+      };
     }
 
     let whereOptions: any = [];
@@ -264,26 +269,65 @@ export default class TransferService extends WithManager {
     }
 
     const options: FindManyOptions<Transfer> = {
-      where: whereOptions,
+      where: after
+        ? TransferService.applyKeyset(whereOptions, financialMutationKeyset(this.manager, 'transfer', after))
+        : whereOptions,
       relations: {
         from: true, to: true, vat: true, writeOff: true,
-        invoice: { invoiceStatus: true, transfer: true },
+        invoice: {
+          to: true,
+          invoiceStatus: true,
+          transfer: { to: true, from: true },
+          creditTransfer: { to: true, from: true },
+          pdf: true,
+        },
         deposit: { stripePaymentIntent: { paymentIntentStatuses: true } },
         payoutRequest: { payoutRequestStatus: true, requestedBy: true },
         sellerPayout: { requestedBy: true },
-        fine: { userFineGroup: { user: true } },
-        waivedFines: { fines: { userFineGroup: true } },
+        fine: { userFineGroup: { user: true }, fineHandoutEvent: true },
+        waivedFines: { fines: { userFineGroup: true, fineHandoutEvent: true } },
         inactiveAdministrativeCost: {  transfer: true  },
+        creditInvoice: {
+          to: true,
+          invoiceStatus: true,
+          transfer: { to: true, from: true },
+          creditTransfer: { to: true, from: true },
+          pdf: true,
+        },
+        terminalPayment: { finalTransaction: true },
+        paymentRequest: { for: true, createdBy: true, cancelledBy: true, fulfilledBy: true },
       },
       take,
       skip,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
     };
 
     return Promise.all([
       this.manager.find(Transfer, options),
-      this.manager.count(Transfer, options),
+      this.manager.count(Transfer, { ...options, where: whereOptions }),
     ]);
+  }
+
+  private static applyKeyset(
+    where: FindOptionsWhere<Transfer> | FindOptionsWhere<Transfer>[],
+    { createdAtSql, params, tie }: FinancialMutationKeyset,
+  ): FindOptionsWhere<Transfer>[] {
+    const createdAt = (op: string) => Raw((alias) => `${alias} ${op} (${createdAtSql})`, params);
+    let keysets: { createdAt: FindOperator<Date>, id?: FindOperator<number> }[];
+    if (tie === 'all') keysets = [{ createdAt: createdAt('<=') }];
+    else if (tie === 'none') keysets = [{ createdAt: createdAt('<') }];
+    else keysets = [{ createdAt: createdAt('<') }, { createdAt: createdAt('='), id: LessThan(tie) }];
+
+    const and = <T>(existing: T | FindOperator<T> | undefined, extra: FindOperator<T>) => {
+      if (existing === undefined) return extra;
+      return And(existing instanceof FindOperator ? existing : Equal(existing), extra);
+    };
+
+    return (Array.isArray(where) ? where : [where]).flatMap((branch) => keysets.map((keyset) => ({
+      ...branch,
+      createdAt: and(branch.createdAt as Date | FindOperator<Date>, keyset.createdAt),
+      ...(keyset.id ? { id: and(branch.id as number | FindOperator<number>, keyset.id) } : {}),
+    })));
   }
 
   private static readonly CATEGORY_RELATION_MAP: Partial<Record<TransferCategory, string>> = {
@@ -296,6 +340,8 @@ export default class TransferService extends WithManager {
     [TransferCategory.WAIVED_FINES]: 'waivedFines',
     [TransferCategory.WRITE_OFF]: 'writeOff',
     [TransferCategory.INACTIVE_ADMINISTRATIVE_COST]: 'inactiveAdministrativeCost',
+    [TransferCategory.TERMINAL_PAYMENT]: 'terminalPayment',
+    [TransferCategory.PAYMENT_REQUEST]: 'paymentRequest',
   };
 
   private static applyCategoryFilter(
@@ -314,9 +360,12 @@ export default class TransferService extends WithManager {
           category === TransferCategory.MANUAL_CREATION ? `${alias}.fromId IS NULL` : `${alias}.toId IS NULL`,
         );
       }
+      case TransferCategory.DEPOSIT:
+        // Older payment requests also have a StripeDeposit. Count their credit once.
+        return query.innerJoin(`${alias}.deposit`, 'deposit').andWhere(`${alias}.paymentRequestId IS NULL`);
       default: {
         const rel = map[category];
-        if (!rel) throw new Error(`Unsupported transfer category: ${category}`);
+        if (!rel) throw new InvalidInputError(`Unsupported transfer category: ${category}`);
         return query.innerJoin(`${alias}.${rel}`, rel);
       }
     }
@@ -328,21 +377,80 @@ export default class TransferService extends WithManager {
     return TransferService.applyCategoryFilter(query, 'subTransfer', category);
   }
 
-  public async postTransfer(request: TransferRequest) : Promise<Transfer> {
-    const transfer = await this.createTransfer(request);
-    return transfer;
+  /**
+   * @returns the transfer with its from and to users, or null when it does not exist.
+   */
+  public async getTransfer(id: number): Promise<Transfer | null> {
+    return this.manager.findOne(Transfer, { where: { id }, relations: { from: true, to: true } });
   }
 
-  public async verifyTransferRequest(request: TransferRequest) : Promise<boolean> {
-    // the type of the request should be in TransferType enums
-    // if the type is custom a description is necessary
-    // a transfer is always at least from a valid user OR to a valid user
-    // a transfer may be from null to an user, or from an user to null
-    return (request.fromId || request.toId)
-        && ((await this.manager.findOne(User, { where: { id: request.fromId } }))
-        || (await this.manager.findOne(User, { where: { id: request.toId } })))
-        && request.amount.precision === dinero.defaultPrecision
-        && request.amount.currency === dinero.defaultCurrency;
+  /**
+   * Create a manual transfer, together with the audit entry for it.
+   * @param request - the transfer to create.
+   * @param actor - the user creating the transfer, recorded in the audit log.
+   */
+  public async postTransfer(request: TransferRequest, actor: User) : Promise<Transfer> {
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).createTransfer({
+        ...request,
+        description: request.description?.trim(),
+      });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSFER_CREATE,
+        entityType: AuditEntityType.TRANSFER,
+        entityId: transfer.id,
+        changes: {
+          fromId: request.fromId,
+          toId: request.toId,
+          amount: request.amount,
+          description: transfer.description,
+          vatId: request.vatId ?? null,
+          createdAt: request.createdAt ?? null,
+        },
+      });
+      return transfer;
+    });
+  }
+
+  /**
+   * Checks whether a transfer request may be created. See {@link TransferVerificationFailureReason}
+   * for the rules. An unset side (no id, or 0) is the void.
+   */
+  public async verifyTransferRequest(request: TransferRequest)
+  : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
+    const reject = (reason: TransferVerificationFailureReason) => ({ valid: false as const, reason });
+
+    if (!request.fromId && !request.toId) return reject('MISSING_PARTY');
+    if (request.fromId && request.fromId === request.toId) return reject('SAME_PARTY');
+    if (!request.amount || !Number.isInteger(request.amount.amount) || request.amount.amount <= 0
+      || request.amount.precision !== dinero.defaultPrecision
+      || request.amount.currency !== dinero.defaultCurrency) return reject('INVALID_AMOUNT');
+
+    for (const id of [request.fromId, request.toId]) {
+      if (!id) continue;
+      const user = await this.manager.findOne(User, UserService.getOptions({ id, allowPos: true }));
+      if (!user) return reject('USER_NOT_FOUND');
+      // Point of sale and integration users are system accounts that never hold money.
+      const allowedTypes = [UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE];
+      if (!allowedTypes.includes(user.type)) return reject('USER_TYPE_NOT_ALLOWED');
+    }
+
+    const description = typeof request.description === 'string' ? request.description.trim() : '';
+    if (!description) return reject('DESCRIPTION_REQUIRED');
+    if (description.length > TRANSFER_DESCRIPTION_MAX_LENGTH) return reject('DESCRIPTION_TOO_LONG');
+
+    if (request.vatId && !(await this.manager.exists(VatGroup, { where: { id: request.vatId, deleted: false } }))) {
+      return reject('VAT_GROUP_NOT_FOUND');
+    }
+
+    if (request.createdAt != null) {
+      const createdAt = typeof request.createdAt === 'string' ? new Date(request.createdAt) : undefined;
+      if (!createdAt || Number.isNaN(createdAt.getTime()) || createdAt > new Date()) {
+        return reject('INVALID_CREATED_AT');
+      }
+    }
+
+    return { valid: true };
   }
 
   /**
@@ -387,7 +495,7 @@ export default class TransferService extends WithManager {
    * @param filters - Optional filters (fromId, toId, fromDate, tillDate)
    */
   public async getTransferSummary(filters: Omit<TransferAggregateFilterParameters, 'category'> = {}): Promise<TransferSummaryResult> {
-    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, manualCreations, manualDeletions] = await Promise.all([
+    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions] = await Promise.all([
       this.getTransferAggregate(filters),
       this.getTransferAggregate({ ...filters, category: TransferCategory.DEPOSIT }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.PAYOUT_REQUEST }),
@@ -398,20 +506,43 @@ export default class TransferService extends WithManager {
       this.getTransferAggregate({ ...filters, category: TransferCategory.WAIVED_FINES }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.WRITE_OFF }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.INACTIVE_ADMINISTRATIVE_COST }),
+      this.getTransferAggregate({ ...filters, category: TransferCategory.TERMINAL_PAYMENT }),
+      this.getTransferAggregate({ ...filters, category: TransferCategory.PAYMENT_REQUEST }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_CREATION }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_DELETION }),
     ]);
 
-    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, manualCreations, manualDeletions };
+    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions };
   }
 
   /**
-   * Hard deletes a manual transfer.
+   * Hard deletes a manual transfer, together with the audit entry for it.
    * @param id - the id of the transfer to delete.
+   * @param actor - the user deleting the transfer, recorded in the audit log.
    * @returns the deleted transfer, with its from and to users loaded.
-   * @throws Error when the transfer does not exist or another entity references it.
+   * @throws {NotFoundError} when the transfer does not exist.
+   * @throws {ConflictError} when another entity references the transfer.
    */
-  public async deleteTransfer(id: number): Promise<Transfer> {
+  public async deleteTransfer(id: number, actor: User): Promise<Transfer> {
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).removeTransfer(id);
+      // The transfer row is gone after this, so keep what it was on the entry.
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSFER_DELETE,
+        entityType: AuditEntityType.TRANSFER,
+        entityId: id,
+        changes: {
+          fromId: transfer.from?.id,
+          toId: transfer.to?.id,
+          amount: transfer.amountInclVat.toObject(),
+          description: transfer.description,
+        },
+      });
+      return transfer;
+    });
+  }
+
+  private async removeTransfer(id: number): Promise<Transfer> {
     const transfer = await this.manager.findOne(Transfer, {
       where: { id },
       relations: {
@@ -425,31 +556,31 @@ export default class TransferService extends WithManager {
         fine: true,
         writeOff: true,
         waivedFines: true,
+        terminalPayment: true,
+        paymentRequest: true,
         inactiveAdministrativeCost: true,
       },
     });
 
     if (!transfer) {
-      throw new Error('Transfer not found');
+      throw new NotFoundError('Transfer not found');
     }
 
-    if (transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
-      throw new Error('Cannot delete transfer because it is referenced by another entity');
+    if (transfer.paymentRequest || transfer.terminalPayment || transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
+      throw new ConflictError('Cannot delete transfer because it is referenced by another entity');
     }
 
     await this.manager.delete(Transfer, id);
 
-    await TransferService.invalidateBalanceCaches(transfer, this.manager);
+    await this.invalidateBalanceCaches(transfer);
     return transfer;
   }
 
   /**
    * Invalidates the balance cache of both sides of a transfer.
    * @param transfer - the transfer whose users to invalidate.
-   * @param manager - the manager to clear the cache with, so that a caller running in a
-   * database transaction does not wait on its own locks from a second connection.
    */
-  public static async invalidateBalanceCaches(transfer: Transfer, manager?: EntityManager): Promise<void> {
+  public async invalidateBalanceCaches(transfer: Transfer): Promise<void> {
     // both the from and to users' balances are affected by a transfer
     const userIds: number[] = [];
     if (transfer.from?.id !== undefined) {
@@ -460,7 +591,7 @@ export default class TransferService extends WithManager {
     }
 
     if (userIds.length > 0) {
-      await new BalanceService(manager).clearBalanceCache(userIds);
+      await new BalanceService(this.manager).clearBalanceCache(userIds);
     }
   }
 }

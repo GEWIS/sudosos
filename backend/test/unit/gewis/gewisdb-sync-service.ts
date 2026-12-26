@@ -235,6 +235,12 @@ describe('GewisDBSyncService', () => {
           expect(dbUser.user.lastName).to.eq(originalLastName);
           expect(dbUser.user.email).to.eq(originalEmail);
           expect(dbUser.user.ofAge).to.eq(originalOfAge);
+
+          // The in-memory entity returned to the preview must also keep its stored values
+          expect(memberUser.user.firstName).to.eq(originalFirstName);
+          expect(memberUser.user.lastName).to.eq(originalLastName);
+          expect(memberUser.user.email).to.eq(originalEmail);
+          expect(memberUser.user.ofAge).to.eq(originalOfAge);
         },
       );
     });

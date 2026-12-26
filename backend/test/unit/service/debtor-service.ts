@@ -29,6 +29,7 @@ import { expect } from 'chai';
 import { addTransfer } from '../../helpers/transaction-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import Fine from '../../../src/entity/fine/fine';
+import { parseFineDescriptionBalance } from '../../../src/migrations/1797900000000-fine-reference-balance';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { calculateBalance, calculateFine } from '../../helpers/balance';
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
@@ -274,7 +275,7 @@ describe('DebtorService', (): void => {
       expect(dbUserFineGroup.fines.length).to.equal(1);
 
       const fine = dbUserFineGroup.fines[0];
-      expect(await new DebtorService().deleteFine(fine.id)).to.not.throw;
+      expect(await new DebtorService().deleteFine(fine.id, ctx.actor)).to.not.throw;
 
       const dbFine = await Fine.findOne({ where: { id: fine.id } });
       expect(dbFine).to.be.null;
@@ -300,7 +301,7 @@ describe('DebtorService', (): void => {
       expect(dbUserFineGroup.fines.length).to.be.greaterThan(1);
 
       const fine = dbUserFineGroup.fines[0];
-      expect(await new DebtorService().deleteFine(fine.id)).to.not.throw;
+      expect(await new DebtorService().deleteFine(fine.id, ctx.actor)).to.not.throw;
 
       const dbFine = await Fine.findOne({ where: { id: fine.id } });
       expect(dbFine).to.be.null;
@@ -353,6 +354,9 @@ describe('DebtorService', (): void => {
       expect(dbBalance.fine).to.not.be.undefined;
       expect(dbBalance.fineSince).to.not.be.undefined;
 
+      // Warm the balance cache, as the nightly cron does, so deleting the fine must clear it.
+      await new BalanceService().updateBalances({ ids: [userFineGroup.userId] });
+
       await deleteFine(fine.id);
 
       const dbFine = await Fine.findOne({ where: { id: fine.id } });
@@ -376,19 +380,19 @@ describe('DebtorService', (): void => {
     }
 
     it('should correctly delete currentFines reference when user tops up after being fined the second time', async () => {
-      await expectCurrentFinesClearedAfterTopUp((id) => new DebtorService().deleteFine(id));
+      await expectCurrentFinesClearedAfterTopUp((id) => new DebtorService().deleteFine(id, ctx.actor));
     });
     it('should read the balance inside the caller\'s transaction when clearing currentFines', async () => {
       // On MariaDB a balance read on another connection would still see the deleted fine.
       await expectCurrentFinesClearedAfterTopUp((id) => ctx.connection.transaction(
-        async (manager) => new DebtorService(manager).deleteFine(id),
+        async (manager) => new DebtorService(manager).deleteFine(id, ctx.actor),
       ));
     });
     it('should not do anything when fine does not exist', async () => {
       const id = 9999999;
       const fine = await Fine.findOne({ where: { id } });
       expect(fine).to.be.null;
-      expect(await new DebtorService().deleteFine(id)).to.not.throw;
+      expect(await new DebtorService().deleteFine(id, ctx.actor)).to.not.throw;
     });
   });
 
@@ -420,7 +424,7 @@ describe('DebtorService', (): void => {
       expect(transferIds.length).to.be.greaterThan(0);
 
       // Call the service to delete the handout event
-      await debtorService.deleteFineHandout(dbEvent);
+      await debtorService.deleteFineHandout(eventId, actor);
 
       // Event should be removed
       const dbEventAfter = await FineHandoutEvent.findOne({ where: { id: eventId } });
@@ -437,9 +441,8 @@ describe('DebtorService', (): void => {
       }
     });
 
-    it('does throw when fine relation not loaded', async () => {
-      const dbEvent = await FineHandoutEvent.findOne({ where: { id: 1 } });
-      await expect(new DebtorService().deleteFineHandout(dbEvent)).to.eventually.be.rejectedWith('fine relation not loaded');
+    it('returns undefined when the handout does not exist', async () => {
+      expect(await new DebtorService().deleteFineHandout(9999999, ctx.actor)).to.be.undefined;
     });
   });
 
@@ -459,7 +462,7 @@ describe('DebtorService', (): void => {
       expect(dbUserFineGroupOld.user.currentFines.id).to.equal(dbUserFineGroupOld.id);
       expect(dbUserFineGroupOld.fines.length).to.be.greaterThan(0);
 
-      await new DebtorService().waiveFines(userFineGroup.userId, { amount: { amount, currency: 'EUR', precision: 2 } });
+      await new DebtorService().waiveFines(userFineGroup.userId, { amount: { amount, currency: 'EUR', precision: 2 } }, ctx.actor);
 
       const dbUserFineGroupNew = await UserFineGroup.findOne({
         where: { id: userFineGroup.id },
@@ -506,7 +509,7 @@ describe('DebtorService', (): void => {
         amount: { amount: topupToGoOutOfDebt, precision: 2, currency: 'EUR' },
         description: 'Some money <3',
       });
-      await new DebtorService().waiveFines(user.id, { amount: { amount: amountToWaive, currency: 'EUR', precision: 2 } });
+      await new DebtorService().waiveFines(user.id, { amount: { amount: amountToWaive, currency: 'EUR', precision: 2 } }, ctx.actor);
 
       const dbUserFineGroupNew = await UserFineGroup.findOne({
         where: { id: userFineGroup.id },
@@ -560,7 +563,7 @@ describe('DebtorService', (): void => {
         amount: { amount: topupToGoOutOfDebt, precision: 2, currency: 'EUR' },
         description: 'Some money <3',
       });
-      await new DebtorService().waiveFines(user.id, { amount: { amount: amountToWaive, currency: 'EUR', precision: 2 } });
+      await new DebtorService().waiveFines(user.id, { amount: { amount: amountToWaive, currency: 'EUR', precision: 2 } }, ctx.actor);
 
       const dbUserFineGroupNew = await UserFineGroup.findOne({
         where: { id: userFineGroup.id },
@@ -595,7 +598,7 @@ describe('DebtorService', (): void => {
       });
       const totalFineAmount = dbUserFineGroupOld.fines.reduce((sum, f) => sum + f.amount.getAmount(), 0);
 
-      await expect(new DebtorService().waiveFines(user.id, { amount: { amount: totalFineAmount + 1, currency: 'EUR', precision: 2 } }))
+      await expect(new DebtorService().waiveFines(user.id, { amount: { amount: totalFineAmount + 1, currency: 'EUR', precision: 2 } }, ctx.actor))
         .to.eventually.be.rejectedWith('Amount to waive cannot be greater than the total amount of fines.');
     });
     it('should throw if amount to waive is zero', async () => {
@@ -603,7 +606,7 @@ describe('DebtorService', (): void => {
       const userFineGroup = ctx.userFineGroups[userFineGroupIndex];
       const { user } = userFineGroup;
 
-      await expect(new DebtorService().waiveFines(user.id, { amount: { amount: 0, currency: 'EUR', precision: 2 } }))
+      await expect(new DebtorService().waiveFines(user.id, { amount: { amount: 0, currency: 'EUR', precision: 2 } }, ctx.actor))
         .to.eventually.be.rejectedWith('Amount to waive cannot be zero or negative.');
     });
     it('should throw if amount to waive is negative', async () => {
@@ -611,7 +614,7 @@ describe('DebtorService', (): void => {
       const userFineGroup = ctx.userFineGroups[userFineGroupIndex];
       const { user } = userFineGroup;
 
-      await expect(new DebtorService().waiveFines(user.id, { amount: { amount: -100, currency: 'EUR', precision: 2 } }))
+      await expect(new DebtorService().waiveFines(user.id, { amount: { amount: -100, currency: 'EUR', precision: 2 } }, ctx.actor))
         .to.eventually.be.rejectedWith('Amount to waive cannot be zero or negative.');
     });
     it('should replace old waive transfer is new is created', async () => {
@@ -629,8 +632,8 @@ describe('DebtorService', (): void => {
       expect(dbUserFineGroupOld.user.currentFines.id).to.equal(dbUserFineGroupOld.id);
       expect(dbUserFineGroupOld.fines.length).to.be.greaterThan(0);
 
-      const fineGroup1 = await new DebtorService().waiveFines(user.id, { amount: { amount: 100, currency: 'EUR', precision: 2 } });
-      const fineGroup2 = await new DebtorService().waiveFines(user.id, { amount: { amount: 200, currency: 'EUR', precision: 2 } });
+      const fineGroup1 = await new DebtorService().waiveFines(user.id, { amount: { amount: 100, currency: 'EUR', precision: 2 } }, ctx.actor);
+      const fineGroup2 = await new DebtorService().waiveFines(user.id, { amount: { amount: 200, currency: 'EUR', precision: 2 } }, ctx.actor);
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: { waivedTransfer: true } } });
 
       expect(fineGroup1.waivedTransfer).to.not.be.undefined;
@@ -653,14 +656,14 @@ describe('DebtorService', (): void => {
       const user = await User.findOne({ where: { id } });
       expect(user).to.be.null;
 
-      await expect(new DebtorService().waiveFines(id, ctx.waiveFinesParams)).to.eventually.rejectedWith(`User with ID ${id} does not exist`);
+      await expect(new DebtorService().waiveFines(id, ctx.waiveFinesParams, ctx.actor)).to.eventually.rejectedWith(`User with ID ${id} does not exist`);
     });
     it('should not do anything when user does not have fines', async () => {
       const user = ctx.users.find((u) => u.currentFines == null);
       expect(user).to.not.be.null;
       const nrTransfers = await Transfer.count();
 
-      await new DebtorService().waiveFines(user.id, ctx.waiveFinesParams);
+      await new DebtorService().waiveFines(user.id, ctx.waiveFinesParams, ctx.actor);
       expect(await Transfer.count()).to.equal(nrTransfers);
     });
   });
@@ -803,6 +806,9 @@ describe('DebtorService', (): void => {
       expect(f.transfer.amountInclVat.getAmount()).to.equal(f.amount.getAmount());
       const balString = '-€' + (b.amount.getAmount() / 100).toFixed(2).substring(1);
       expect(f.transfer.description).to.equal(`Fine for balance of ${balString} on ${date.toLocaleDateString()}.`);
+      expect(f.referenceBalance.getAmount()).to.equal(b.amount.getAmount());
+      // The migration backfills older fines from this description, so it must read it back exactly
+      expect(parseFineDescriptionBalance(f.transfer.description)).to.equal(b.amount.getAmount());
     }
 
     it('should correctly create fines with reference date', async () => {
@@ -903,39 +909,43 @@ describe('DebtorService', (): void => {
       // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
-    it('should not set User.currentFines attribute when user gets 0.00 fine', async () => {
+    it('should not fine, notify or set User.currentFines when user would get a 0.00 fine', async () => {
       const user = ctx.users.find((u) => calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfersInclFines).amount.getAmount() > 0);
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
       expect(dbUser.currentFines).to.be.null;
+      const transferCount = await Transfer.count();
 
       const fineHandoutEvent = await new DebtorService().handOutFines({ userIds: [user.id], referenceDate: new Date() }, ctx.actor);
-      expect(fineHandoutEvent.fines.length).to.equal(1);
-      const fine = fineHandoutEvent.fines[0];
-      expect(fine.userFineGroup.userId).to.equal(user.id);
-      expect(fine.amount.getAmount()).to.equal(0);
+      expect(fineHandoutEvent.fines.length).to.equal(0);
+      expect(await Fine.count()).to.equal(0);
+      expect(await Transfer.count()).to.equal(transferCount);
+      expect(await UserFineGroup.count({ where: { userId: user.id } })).to.equal(0);
+      expect(sendNotifyFake).to.not.be.called;
 
       dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
-      expect(calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfersInclFines).amount.getAmount())
-        .to.be.greaterThanOrEqual(0);
       expect(dbUser.currentFines).to.be.null;
 
       // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
     it('should correctly send email', async () => {
-      const user = ctx.users[0];
+      const referenceDate = new Date();
+      const debtorService = new DebtorService();
+      const usersToFine = await debtorService.calculateFinesOnDate({
+        referenceDates: [referenceDate],
+      });
+      const user = usersToFine[0];
       expect(user).to.not.be.undefined;
 
-      const referenceDate = new Date();
       const balance = await new BalanceService().getBalance(user.id, referenceDate);
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: { fines: true } } });
       const previousFines = dbUser.currentFines?.fines.reduce((sum, f) => sum + f.amount.getAmount(), 0) ?? 0;
 
-      const fineHandoutEvent = await new DebtorService().handOutFines({
+      const fineHandoutEvent = await debtorService.handOutFines({
         userIds: [user.id],
         referenceDate,
       }, ctx.actor);
@@ -1022,7 +1032,7 @@ describe('DebtorService', (): void => {
     it( 'should return error if transfer has fine and waivedFine', async () => {
       const fineHandoutEvent = await makeFines();
       const debtorService = new DebtorService();
-      await debtorService.waiveFines(fineHandoutEvent.fines[0].userFineGroup.userId, ctx.waiveFinesParams);
+      await debtorService.waiveFines(fineHandoutEvent.fines[0].userFineGroup.userId, ctx.waiveFinesParams, ctx.actor);
 
       const transfer = await Transfer.findOne({ where: { waivedFines: { userId: fineHandoutEvent.fines[0].userFineGroup.userId } }, relations: {
         fine: true,
@@ -1050,7 +1060,7 @@ describe('DebtorService', (): void => {
       const tillDate = new Date();
       tillDate.setTime(tillDate.getTime() + 1000);
 
-      await new DebtorService().waiveFines(fineHandoutEvent.fines[0].userFineGroup.userId, ctx.waiveFinesParams);
+      await new DebtorService().waiveFines(fineHandoutEvent.fines[0].userFineGroup.userId, ctx.waiveFinesParams, ctx.actor);
       const report = await new DebtorService().getFineReport(date, tillDate);
 
       expect(report.fromDate.toISOString()).to.equal(date.toISOString());
@@ -1063,6 +1073,37 @@ describe('DebtorService', (): void => {
       expect(report.waivedAmount.getAmount()).to.equal(ctx.waiveFinesParams.amount.amount);
     });
 
+  });
+
+  describe('asFineResponse', () => {
+    it('should include fineHandoutEventId and referenceDate when the event is present', () => {
+      const fine = ctx.fines[0];
+      const response = DebtorService.asFineResponse(fine);
+      expect(response.fineHandoutEventId).to.equal(fine.fineHandoutEvent.id);
+      expect(response.referenceDate).to.equal(fine.fineHandoutEvent.referenceDate.toISOString());
+
+      const fallbackEvent = {
+        id: 77,
+        referenceDate: new Date('2025-03-15T00:00:00Z'),
+      } as any;
+      const fineWithoutEvent = Object.assign(new Fine(), fine, { fineHandoutEvent: undefined });
+      const fallbackResponse = DebtorService.asFineResponse(fineWithoutEvent, fallbackEvent);
+      expect(fallbackResponse.fineHandoutEventId).to.equal(77);
+      expect(fallbackResponse.referenceDate).to.equal('2025-03-15T00:00:00.000Z');
+    });
+    it('should include referenceBalance only when it is known', () => {
+      const fine = ctx.fines[0];
+      const withBalance = Object.assign(new Fine(), fine, { referenceBalance: dinero({ amount: -2750 }) });
+      expect(DebtorService.asFineResponse(withBalance).referenceBalance)
+        .to.deep.equal(dinero({ amount: -2750 }).toObject());
+
+      const zeroBalance = Object.assign(new Fine(), fine, { referenceBalance: dinero({ amount: 0 }) });
+      expect(DebtorService.asFineResponse(zeroBalance).referenceBalance)
+        .to.deep.equal(dinero({ amount: 0 }).toObject());
+
+      const withoutBalance = Object.assign(new Fine(), fine, { referenceBalance: null });
+      expect(DebtorService.asFineResponse(withoutBalance)).to.not.have.property('referenceBalance');
+    });
   });
 
 });

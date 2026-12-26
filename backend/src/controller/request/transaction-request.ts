@@ -24,23 +24,23 @@
  * @module transactions
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 import RevisionRequest from './revision-request';
 
 /**
  * @typedef {object} TransactionRequest
  * @property {integer} from.required - from user id
- * @property {integer} createdBy - createdBy user id
+ * @property {integer} createdBy.required - createdBy user id
  * @property {Array<SubTransactionRequest>} subTransactions.required - subtransactions
  * @property {RevisionRequest} pointOfSale.required - point of sale
- * @property {DineroObjectRequest} totalPriceInclVat.required - total price of the transaction
+ * @property {DineroObject} totalPriceInclVat.required - total price of the transaction
  */
 export interface TransactionRequest {
   from: number,
   createdBy: number,
   subTransactions: SubTransactionRequest[],
   pointOfSale: RevisionRequest,
-  totalPriceInclVat: DineroObjectRequest,
+  totalPriceInclVat: DineroObject,
 }
 
 /**
@@ -48,25 +48,25 @@ export interface TransactionRequest {
  * @property {integer} to.required - to user id
  * @property {RevisionRequest} container.required - container
  * @property {Array<SubTransactionRowRequest>} subTransactionRows.required - subtransaction rows
- * @property {DineroObjectRequest} totalPriceInclVat.required - total price
+ * @property {DineroObject} totalPriceInclVat.required - total price
  *           of the subtransaction
  */
 export interface SubTransactionRequest {
   to: number,
   container: RevisionRequest,
   subTransactionRows: SubTransactionRowRequest[],
-  totalPriceInclVat: DineroObjectRequest,
+  totalPriceInclVat: DineroObject,
 }
 
 /**
  * @typedef {object} SubTransactionRowRequest
- * @property {RevisionRequest} product - product
- * @property {integer} amount - amount of this product in subtransaction
- * @property {DineroObjectRequest} totalPriceInclVat.required - total price
+ * @property {RevisionRequest} product.required - product
+ * @property {integer} amount.required - amount of this product in subtransaction
+ * @property {DineroObject} totalPriceInclVat.required - total price
  *           of the subtransaction row
  */
 export interface SubTransactionRowRequest {
   product: RevisionRequest,
   amount: number,
-  totalPriceInclVat: DineroObjectRequest,
+  totalPriceInclVat: DineroObject,
 }

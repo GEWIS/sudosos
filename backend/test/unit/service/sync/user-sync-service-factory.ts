@@ -151,6 +151,22 @@ describe('UserSyncServiceFactory', (): void => {
       expect(services[0]).to.be.instanceOf(GewisDBSyncService);
     });
 
+    it('should create all configured services when serviceFilter is an empty array', (): void => {
+      process.env.ENABLE_LDAP = 'true';
+      process.env.GEWISDB_API_KEY = 'test-key';
+      process.env.GEWISDB_API_URL = 'https://test-api.example.com';
+
+      const services = factory.createSyncServices({
+        roleManager,
+        manager: ctx.connection.manager,
+        serviceFilter: [],
+      });
+
+      expect(services).to.have.length(2);
+      expect(services.some(service => service instanceof LdapSyncService)).to.be.true;
+      expect(services.some(service => service instanceof GewisDBSyncService)).to.be.true;
+    });
+
     it('should create multiple services when serviceFilter array contains multiple services', (): void => {
       process.env.ENABLE_LDAP = 'true';
       process.env.GEWISDB_API_KEY = 'test-key';

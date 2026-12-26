@@ -21,10 +21,12 @@
 import path from 'path';
 import { promises as fs } from 'fs';
 import matter from 'gray-matter';
-import { EntityManager, In } from 'typeorm';
-import { TermsOfServiceResponse } from '../controller/response/terms-of-service-response';
+import { In } from 'typeorm';
+import { TermsOfServiceResponse, UserTosResponse } from '../controller/response/terms-of-service-response';
 import User, { TermsOfServiceStatus } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
+import { ConfigurationError, NotFoundError } from '../errors';
+import WithManager from '../database/with-manager';
 
 /**
  * This is the module page of the terms-of-service-service.
@@ -40,43 +42,27 @@ export interface TermsOfService {
   content: string;
 }
 
-export default class TermsOfServiceService {
-
-  /**
-   * Cached current TOS version.
-   */
-  private static currentVersion: string | undefined;
-
+export default class TermsOfServiceService extends WithManager {
   /**
    * Get the current TOS version (highest version number).
    * Throws an error if no TOS files exist.
    */
   public static async getCurrentVersion(): Promise<string> {
-    if (TermsOfServiceService.currentVersion === undefined) {
-      const versions = await TermsOfServiceService.listVersions();
-      if (versions.length === 0) {
-        throw new Error('No terms of service versions found');
-      }
-      TermsOfServiceService.currentVersion = versions[versions.length - 1];
+    const versions = await TermsOfServiceService.listVersions();
+    if (versions.length === 0) {
+      throw new ConfigurationError('No terms of service versions found');
     }
-    return TermsOfServiceService.currentVersion;
-  }
-
-  /**
-   * Clear the ToS version cache, used for testing.
-   */
-  public static resetVersionCache() {
-    TermsOfServiceService.currentVersion = undefined;
+    return versions[versions.length - 1];
   }
 
   /**
    * Derive the TOS status of a user from their acceptance records
    * against the current TOS version.
    */
-  public static async getUserTosStatus(user: Pick<User, 'id' | 'tosRequired'>): Promise<TermsOfServiceStatus> {
+  public async getUserTosStatus(user: Pick<User, 'id' | 'tosRequired'>): Promise<TermsOfServiceStatus> {
     if (!user.tosRequired) return TermsOfServiceStatus.NOT_REQUIRED;
     const versionNumber = await TermsOfServiceService.getCurrentVersion();
-    const acceptance = await TermsOfServiceAcceptance.findOne({
+    const acceptance = await this.manager.findOne(TermsOfServiceAcceptance, {
       where: { userId: user.id, versionNumber },
     });
     return acceptance ? TermsOfServiceStatus.ACCEPTED : TermsOfServiceStatus.NOT_ACCEPTED;
@@ -89,7 +75,7 @@ export default class TermsOfServiceService {
    * @param users - The users to compute the status for.
    * @returns A map from user id to their computed {@link TermsOfServiceStatus}.
    */
-  public static async getUsersTosStatus(
+  public async getUsersTosStatus(
     users: Pick<User, 'id' | 'tosRequired'>[],
   ): Promise<Map<number, TermsOfServiceStatus>> {
     const statuses = new Map<number, TermsOfServiceStatus>();
@@ -100,7 +86,7 @@ export default class TermsOfServiceService {
     if (requiredIds.length === 0) return statuses;
 
     const versionNumber = await TermsOfServiceService.getCurrentVersion();
-    const acceptances = await TermsOfServiceAcceptance.find({
+    const acceptances = await this.manager.find(TermsOfServiceAcceptance, {
       where: { userId: In(requiredIds), versionNumber },
     });
     const acceptedIds = new Set(acceptances.map((a) => a.userId));
@@ -115,30 +101,45 @@ export default class TermsOfServiceService {
    * Whether all given users that are required to accept the TOS
    * have accepted the current version.
    * @param users - The users to check.
-   * @param manager - Optional entity manager to read within a specific transaction. Defaults to the global manager when omitted.
    */
-  public static async haveUsersAcceptedCurrent(
-    users: Pick<User, 'id' | 'tosRequired'>[],
-    manager?: EntityManager,
-  ): Promise<boolean> {
+  public async haveUsersAcceptedCurrent(users: Pick<User, 'id' | 'tosRequired'>[]): Promise<boolean> {
     const requiredIds = [...new Set(users.filter((u) => u.tosRequired).map((u) => u.id))];
     if (requiredIds.length === 0) return true;
     const versionNumber = await TermsOfServiceService.getCurrentVersion();
-    const where = { userId: In(requiredIds), versionNumber };
-    const count = manager
-      ? await manager.count(TermsOfServiceAcceptance, { where })
-      : await TermsOfServiceAcceptance.count({ where });
+    const count = await this.manager.count(TermsOfServiceAcceptance, {
+      where: { userId: In(requiredIds), versionNumber },
+    });
     return count === requiredIds.length;
   }
 
   /**
    * Get all TOS acceptance records of a user, ordered by acceptance date.
    */
-  public static async getAcceptances(userId: number): Promise<TermsOfServiceAcceptance[]> {
-    return TermsOfServiceAcceptance.find({
+  public async getAcceptances(userId: number): Promise<TermsOfServiceAcceptance[]> {
+    return this.manager.find(TermsOfServiceAcceptance, {
       where: { userId },
       order: { createdAt: 'ASC' },
     });
+  }
+
+  /**
+   * Get the TOS status of a user together with their acceptance history.
+   */
+  public async getUserTosResponse(user: Pick<User, 'id' | 'tosRequired'>): Promise<UserTosResponse> {
+    const [status, currentVersion, acceptances] = await Promise.all([
+      this.getUserTosStatus(user),
+      TermsOfServiceService.getCurrentVersion(),
+      this.getAcceptances(user.id),
+    ]);
+
+    return {
+      status,
+      currentVersion,
+      acceptances: acceptances.map((acceptance) => ({
+        versionNumber: acceptance.versionNumber,
+        acceptedAt: acceptance.createdAt.toISOString(),
+      })),
+    };
   }
 
   /**
@@ -159,11 +160,11 @@ export default class TermsOfServiceService {
   private static parseFrontmatter(raw: string, version: string): { date: Date; content: string } {
     const { data, content } = matter(raw);
     if (!(data.date instanceof Date) && typeof data.date !== 'string') {
-      throw new Error(`Terms of service version v${version} has a missing or invalid frontmatter date`);
+      throw new ConfigurationError(`Terms of service version v${version} has a missing or invalid frontmatter date`);
     }
     const date = data.date instanceof Date ? data.date : new Date(data.date);
     if (Number.isNaN(date.getTime())) {
-      throw new Error(`Terms of service version v${version} has a missing or invalid frontmatter date`);
+      throw new ConfigurationError(`Terms of service version v${version} has a missing or invalid frontmatter date`);
     }
     return { date, content };
   }
@@ -198,14 +199,14 @@ export default class TermsOfServiceService {
   public static async getTermsOfService(version: string): Promise<TermsOfService> {
     // Check whether the version string is safe (no path traversal)
     if (/[/\\]|\.\./.test(version)) {
-      throw new Error(`Terms of service version v${version} not found`);
+      throw new NotFoundError(`Terms of service version v${version} not found`);
     }
     const filePath = path.join(TOS_DIR, `${version}.md`);
     let raw: string;
     try {
       raw = await fs.readFile(filePath, 'utf-8');
     } catch {
-      throw new Error(`Terms of service version v${version} not found`);
+      throw new NotFoundError(`Terms of service version v${version} not found`);
     }
     const { date, content } = TermsOfServiceService.parseFrontmatter(raw, version);
     return { versionNumber: version, date, content };
@@ -216,11 +217,7 @@ export default class TermsOfServiceService {
    * Throws an error if no TOS files exist.
    */
   public static async getLatestTermsOfService(): Promise<TermsOfService> {
-    const versions = await TermsOfServiceService.listVersions();
-    if (versions.length === 0) {
-      throw new Error('No terms of service versions found');
-    }
-    const latest = versions[versions.length - 1];
+    const latest = await TermsOfServiceService.getCurrentVersion();
     return TermsOfServiceService.getTermsOfService(latest);
   }
 }

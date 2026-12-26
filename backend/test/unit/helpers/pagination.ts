@@ -23,6 +23,7 @@ import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import {
   defaultPagination, maxPagination,
   parseRequestPagination,
+  toCursorResponse,
   validateRequestPagination,
 } from '../../../src/helpers/pagination';
 
@@ -172,6 +173,21 @@ describe('Pagination', (): void => {
 
       const func = () => parseRequestPagination(req);
       expect(func).to.throw('Invalid pagination parameters');
+    });
+  });
+
+  describe('toCursorResponse', () => {
+    it('should add the next cursor to the pagination metadata', () => {
+      const res = toCursorResponse(['a', 'b'], 5, { take: 2, skip: 1 }, 'cursor');
+      expect(res).to.deep.equal({
+        _pagination: { take: 2, skip: 1, count: 5, nextCursor: 'cursor' },
+        records: ['a', 'b'],
+      });
+    });
+
+    it('should keep a null cursor on the last page', () => {
+      // eslint-disable-next-line no-underscore-dangle
+      expect(toCursorResponse([], 0, { take: 2, skip: 0 }, null)._pagination.nextCursor).to.be.null;
     });
   });
 });

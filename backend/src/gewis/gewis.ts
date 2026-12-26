@@ -60,9 +60,10 @@ export default class Gewis extends WithManager {
     try {
       const memberId = asNumber(ADUser.mNumber);
       // Check if Member User already exists.
-      memberUser = await MemberUser.findOne({ where: { memberId }, relations: {
-        user: true,
-      } });
+      memberUser = await this.manager.findOne(MemberUser, {
+        where: { memberId },
+        relations: { user: true },
+      });
       if (memberUser) {
         // Deleted users may not log in; reject before binding so no authenticator is created
         if (memberUser.user.deleted) return undefined;
@@ -87,7 +88,7 @@ export default class Gewis extends WithManager {
    * @returns the member user, or undefined if the user is deleted.
    */
   public async findOrCreateUserFromWeb(token: GewiswebToken): Promise<MemberUser | undefined> {
-    let memberUser = await MemberUser.findOne({
+    let memberUser = await this.manager.findOne(MemberUser, {
       where: { memberId: Number(token.sub) },
       relations: UserService.getRelations<MemberUser>(),
     });
@@ -99,12 +100,12 @@ export default class Gewis extends WithManager {
       memberUser = await this.createUserFromWeb(token);
     } else {
       const update = webResponseToUpdate(token);
-      memberUser.user = await UserService.updateUser(memberUser.user.id, { ...update, active: true });
+      memberUser.user = await new UserService(this.manager).updateUser(memberUser.user.id, { ...update, active: true });
     }
 
     // If a LOCAL_USER authenticates through GEWIS, implicitly convert the account back to a MEMBER account
     if (memberUser.user.type === UserType.LOCAL_USER) {
-      await UserService.updateUserType(memberUser.user, UserType.MEMBER);
+      await new UserService(this.manager).updateUserType(memberUser.user, UserType.MEMBER);
     }
     return memberUser;
   }

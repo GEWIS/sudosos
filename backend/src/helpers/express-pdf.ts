@@ -24,6 +24,7 @@
  * @module helpers
  */
 
+import { attachmentDisposition } from '../files/response';
 import { Response } from 'express';
 import { ReturnFileType } from './pdf';
 import { SalesReport } from '../entity/report/report';
@@ -43,7 +44,7 @@ type UserReportSource = SalesReportService | BuyerReportService;
 export function sendPdfOrHtml(res: Response, buffer: Buffer, baseName: string, fileType: ReturnFileType) {
   const isPdf = fileType === ReturnFileType.PDF;
   res.setHeader('Content-Type', isPdf ? 'application/pdf' : 'text/html; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${isPdf ? 'pdf' : 'html'}"`);
+  res.setHeader('Content-Disposition', attachmentDisposition(`${baseName}.${isPdf ? 'pdf' : 'html'}`));
   res.send(buffer);
 }
 

@@ -24,15 +24,34 @@
  * @module authentication
  */
 
-import { Column, Entity } from 'typeorm';
-import HashBasedAuthenticationMethod from './hash-based-authentication-method';
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import BaseEntity from '../base-entity';
+import User from '../user/user';
 
 /**
- * @typedef {HashBasedAuthenticationMethod} ResetToken
+ * Stores password reset tokens independently of one-per-user authenticators so a new reset
+ * request cannot invalidate an existing link before it is used or expires.
+ *
+ * @typedef {BaseEntity} ResetToken
+ * @property {User.model} user.required - The user this reset token is for
+ * @property {string} hash.required - The hash of the reset token
  * @property {string} expires.required - The end date from which the token is expired
  */
 @Entity()
-export default class ResetToken extends HashBasedAuthenticationMethod {
+export default class ResetToken extends BaseEntity {
+  @Index()
+  @Column()
+  public userId: number;
+
+  @ManyToOne(() => User, { nullable: false, eager: true })
+  @JoinColumn({ name: 'userId' })
+  public user: User;
+
+  @Column({
+    length: 128,
+  })
+  public hash: string;
+
   @Column({
     type: 'datetime',
     default: () => 'CURRENT_TIMESTAMP',

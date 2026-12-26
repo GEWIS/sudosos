@@ -26,7 +26,7 @@
 
 import {
   BaseEntity,
-  FindOptionsWhere, FindOptionsWhereProperty, Like, Raw,
+  FindOperator, FindOptionsWhere, FindOptionsWhereProperty, Raw,
   SelectQueryBuilder,
 } from 'typeorm';
 import { asNumber } from './validators';
@@ -69,15 +69,9 @@ export default class QueryFilter {
       const value = params[param];
       if (value !== undefined) {
         if (Array.isArray(value)) {
-          let parsed: string[];
-          if (value.length === 0) {
-            parsed = ['NULL'];
-          } else if (value.length > 0 && typeof value[0] === 'string') {
-            parsed = value.map((s) => `"${s}"`);
-          } else {
-            parsed = value;
-          }
-          query.andWhere(`${mapping[param]} in (${parsed.toString()})`);
+          // An empty list matches nothing; `IN ()` is not valid SQL.
+          if (value.length === 0) query.andWhere('1 = 0');
+          else query.andWhere(`${mapping[param]} IN (:...${param})`);
         } else {
           query.andWhere(`${mapping[param]} = :${param}`);
         }
@@ -106,7 +100,7 @@ export default class QueryFilter {
         const split = property.split('.');
         if (split.length === 1 && property.substring(0, 1) === '%') {
           // No dot, so no nested where clause. However, search starts with a "%"
-          where[property.replace(/^%|%$/g, '')] = Like(`%${value}%`);
+          where[property.replace(/^%|%$/g, '')] = this.contains(param, value);
         } else if (split.length === 1) {
           // No dot, so no nested where clause and no LIKE-search
           where[property] = value;
@@ -115,12 +109,31 @@ export default class QueryFilter {
           // Where clause is nested, so where clause should be an object
           const newMapping: any = {};
           newMapping[param] = split.slice(1).join('.');
-          where[split[0]] = this.createFilterWhereClause(newMapping, params);
+          where[split[0]] = {
+            ...where[split[0]],
+            ...this.createFilterWhereClause(newMapping, params),
+          };
         }
       }
     });
 
     return where;
+  }
+
+  /**
+   * Creates a find operator that matches columns containing the given text literally.
+   *
+   * The escape character is explicit because the defaults differ: MariaDB uses a backslash
+   * and SQLite has none. `!` also avoids MariaDB's own backslash escaping in string literals.
+   * @param name - Name for the SQL parameter. Use the same name only for the same text within a query.
+   * @param text - The text to search for; `%` and `_` are not wildcards
+   */
+  public static contains(name: string, text: string): FindOperator<any> {
+    const parameter = `contains_${name}`;
+    return Raw(
+      (alias) => `${alias} LIKE :${parameter} ESCAPE '!'`,
+      { [parameter]: `%${text.replace(/[!%_]/g, '!$&')}%` },
+    );
   }
 
   /**

@@ -25,6 +25,7 @@ import type { SendMailOptions } from 'nodemailer';
 import {
   handleJobCompleted,
   handleJobFailed,
+  handleWorkerError,
   processMailJob,
 } from '../../../src/workers/mail-worker';
 
@@ -77,6 +78,12 @@ describe('mail-worker', () => {
 
     it('does not throw when invoked with an undefined job', () => {
       expect(() => handleJobFailed(undefined, new Error('boom'))).to.not.throw();
+    });
+  });
+
+  describe('handleWorkerError', () => {
+    it('does not throw when invoked with an error', () => {
+      expect(() => handleWorkerError(new Error('Connection lost'))).to.not.throw();
     });
   });
 });

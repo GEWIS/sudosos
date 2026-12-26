@@ -73,8 +73,7 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
 
     settings.forEach((setting) => {
       if (setting.value != null) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (result as any)[setting.key] = setting.value;
+        (result as Record<keyof IUserSettings, unknown>)[setting.key] = setting.value;
       }
     });
 
@@ -143,11 +142,12 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
    * Convert IUserSettings to UserSettingsResponse
    * @param settings - The user settings to convert
    */
-  public static toResponse(settings: IUserSettings): UserSettingsResponse {
+  public static asUserSettingsResponse(settings: IUserSettings): UserSettingsResponse {
     return {
       betaEnabled: settings.betaEnabled,
       dashboardTheme: settings.dashboardTheme,
       language: settings.language,
+      themeChoice: settings.themeChoice,
     };
   }
 }

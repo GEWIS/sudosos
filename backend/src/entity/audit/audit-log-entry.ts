@@ -29,27 +29,34 @@ import BaseEntity from '../base-entity';
 import User from '../user/user';
 
 /**
- * The kinds of object a financial mutation can be recorded against. Used to look
- * up everything that has happened to one invoice, payout or product.
+ * The kinds of object a financial or access-control mutation can be recorded
+ * against. Used to look up everything that has happened to one invoice, payout,
+ * product or role. Role assignments are recorded against the role, with the
+ * user in `changes`.
  */
 export enum AuditEntityType {
   INVOICE = 'Invoice',
+  INVOICE_USER = 'InvoiceUser',
   SELLER_PAYOUT = 'SellerPayout',
   PAYOUT_REQUEST = 'PayoutRequest',
   WRITE_OFF = 'WriteOff',
   TRANSACTION = 'Transaction',
   TRANSFER = 'Transfer',
   PRODUCT = 'Product',
+  PRODUCT_CATEGORY = 'ProductCategory',
+  CONTAINER = 'Container',
+  VAT_GROUP = 'VatGroup',
+  POINT_OF_SALE = 'PointOfSale',
   FINE = 'Fine',
   FINE_HANDOUT_EVENT = 'FineHandoutEvent',
   USER_FINE_GROUP = 'UserFineGroup',
   PAYMENT_REQUEST = 'PaymentRequest',
   INACTIVE_ADMINISTRATIVE_COST = 'InactiveAdministrativeCost',
-  VOUCHER_GROUP = 'VoucherGroup',
+  ROLE = 'Role',
 }
 
 /**
- * The recorded financial mutations. The value doubles as the message of the
+ * The recorded financial and access-control mutations. The value doubles as the message of the
  * matching log line, so that a row in this table and a line in the logs can be
  * found by the same string.
  */
@@ -57,6 +64,8 @@ export enum AuditAction {
   INVOICE_CREATE = 'invoice.create',
   INVOICE_UPDATE = 'invoice.update',
   INVOICE_DELETE = 'invoice.delete',
+  INVOICE_USER_UPDATE = 'invoice_user.update',
+  INVOICE_USER_DELETE = 'invoice_user.delete',
   SELLER_PAYOUT_CREATE = 'seller_payout.create',
   SELLER_PAYOUT_UPDATE = 'seller_payout.update',
   SELLER_PAYOUT_DELETE = 'seller_payout.delete',
@@ -70,6 +79,17 @@ export enum AuditAction {
   PRODUCT_CREATE = 'product.create',
   PRODUCT_UPDATE = 'product.update',
   PRODUCT_DELETE = 'product.delete',
+  PRODUCT_CATEGORY_CREATE = 'product_category.create',
+  PRODUCT_CATEGORY_UPDATE = 'product_category.update',
+  PRODUCT_CATEGORY_DELETE = 'product_category.delete',
+  CONTAINER_CREATE = 'container.create',
+  CONTAINER_UPDATE = 'container.update',
+  CONTAINER_DELETE = 'container.delete',
+  VAT_GROUP_CREATE = 'vat_group.create',
+  VAT_GROUP_UPDATE = 'vat_group.update',
+  POINT_OF_SALE_CREATE = 'point_of_sale.create',
+  POINT_OF_SALE_UPDATE = 'point_of_sale.update',
+  POINT_OF_SALE_DELETE = 'point_of_sale.delete',
   FINE_HANDOUT = 'fine.handout',
   FINE_DELETE = 'fine.delete',
   FINE_HANDOUT_DELETE = 'fine.delete_handout',
@@ -79,8 +99,13 @@ export enum AuditAction {
   PAYMENT_REQUEST_MARK_FULFILLED = 'payment_request.mark_fulfilled',
   INACTIVE_ADMINISTRATIVE_COST_CREATE = 'inactive_administrative_cost.create',
   INACTIVE_ADMINISTRATIVE_COST_DELETE = 'inactive_administrative_cost.delete',
-  VOUCHER_GROUP_CREATE = 'voucher_group.create',
-  VOUCHER_GROUP_UPDATE = 'voucher_group.update',
+  ROLE_CREATE = 'role.create',
+  ROLE_UPDATE = 'role.update',
+  ROLE_DELETE = 'role.delete',
+  ROLE_ADD_PERMISSIONS = 'role.add_permissions',
+  ROLE_DELETE_PERMISSION = 'role.delete_permission',
+  ROLE_ASSIGN = 'role.assign',
+  ROLE_UNASSIGN = 'role.unassign',
 }
 
 /**

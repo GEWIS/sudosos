@@ -39,6 +39,7 @@ import { EntityManager } from 'typeorm';
 import Notifier, { MembershipExpiryNotificationOptions } from '../../notifications';
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
+import { ExternalServiceError, NotFoundError, OpenDepositsError } from '../../errors';
 
 export default class GewisDBSyncService extends UserSyncService {
 
@@ -73,7 +74,7 @@ export default class GewisDBSyncService extends UserSyncService {
     const ping = await this.pinger.healthGet().then(health => health.data);
     const ready = ping.sync_paused === false && ping.healthy === true;
     if (!ready) {
-      throw new Error('GEWISDB is not ready for syncing');
+      throw new ExternalServiceError('GEWISDB is not ready for syncing');
     }
   }
 
@@ -82,7 +83,7 @@ export default class GewisDBSyncService extends UserSyncService {
       user: true,
     } });
     if (!memberUser) {
-      throw new Error('Member User not found.');
+      throw new NotFoundError('Member User not found.');
     }
 
     const dbMember = await this.api.membersLidnrGet(memberUser.memberId).then(member => member.data.data);
@@ -92,26 +93,25 @@ export default class GewisDBSyncService extends UserSyncService {
     const expired = new Date() > expirationDate;
 
     if (expired) {
-      this.logger.log('gewisdb_sync.member_expired', { memberId: memberUser.memberId });
+      this.logger.info('gewisdb_sync.member_expired', { userId: memberUser.userId });
       return false;
     }
 
     if (dbMember.deleted) {
-      this.logger.log('gewisdb_sync.member_deleted', { memberId: memberUser.memberId });
+      this.logger.info('gewisdb_sync.member_deleted', { userId: memberUser.userId });
       return false;
     }
 
     const update = webResponseToUpdate(dbMember);
     if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
-      this.logger.log('gewisdb_sync.update_user', { memberId: memberUser.memberId, id: memberUser.userId });
-      const user = memberUser.user;
-      user.firstName = update.firstName;
-      user.lastName = update.lastName;
-      user.email = update.email;
-      user.ofAge = update.ofAge;
-      user.active = true;
-      
       if (!isDryRun) {
+        this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
+        const user = memberUser.user;
+        user.firstName = update.firstName;
+        user.lastName = update.lastName;
+        user.email = update.email;
+        user.ofAge = update.ofAge;
+        user.active = true;
         await this.manager.save(user);
       }
       return true;
@@ -141,13 +141,25 @@ export default class GewisDBSyncService extends UserSyncService {
       
       if (!isDryRun) {
         const oldActive = entity.active;
-        const u = await UserService.closeUser(entity.id, shouldDelete);
+        let u: User | undefined;
+        let deleted = shouldDelete;
+        try {
+          const resolvedDepositIds = shouldDelete ? await new UserService().resolveOpenDeposits(entity.id) : [];
+          u = await new UserService().closeUser(entity.id, shouldDelete, resolvedDepositIds);
+        } catch (e) {
+          if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
+          // An open deposit blocks deletion; deactivate the account so the ex-member
+          // cannot keep spending while the deposit settles.
+          this.logger.warn('gewisdb_sync.down.open_deposits', { id: entity.id, depositIds: e.depositIds });
+          u = await new UserService().closeUser(entity.id, false);
+          deleted = false;
+        }
 
         // If the user was active, and is now inactive, we send a notification
         const isFallingEdge = oldActive !== u.active && u.active === false;
 
         // Send notification to user
-        if (!shouldDelete && isFallingEdge) {
+        if (!deleted && isFallingEdge) {
           this.logger.trace('gewisdb_sync.user_closed', { id: u.id });
           await Notifier.getInstance().notify({
             type: NotificationTypes.MembershipExpiryNotification,

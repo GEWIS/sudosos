@@ -21,8 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
+import sinon from 'sinon';
 
 const { expect, request } = chai;
 import PaymentRequestController from '../../../src/controller/payment-request-controller';
@@ -42,6 +42,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { CreatePaymentRequestRequest } from '../../../src/controller/request/payment-request-request';
 import { BasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import UserService from '../../../src/service/user-service';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
@@ -102,7 +103,7 @@ describe('PaymentRequestController', (): void => {
 
     const controller = new PaymentRequestController({ specification, roleManager });
     const userController = new UserController({ specification, roleManager }, tokenHandler);
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payment-requests', controller.getRouter());
     app.use('/users', userController.getRouter());
@@ -243,6 +244,8 @@ describe('PaymentRequestController', (): void => {
         .get('/users/999999/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
   });
 
@@ -269,6 +272,23 @@ describe('PaymentRequestController', (): void => {
         .get(`/payment-requests/${foreign.id}`)
         .set('Authorization', `Bearer ${ctx.otherUserToken}`);
       expect(res.status).to.equal(403);
+    });
+
+    it('should not let a forId in the body grant own access to someone else\'s request', async () => {
+      const foreign = ctx.paymentRequests[0];
+      const res = await request(ctx.app)
+        .get(`/payment-requests/${foreign.id}`)
+        .set('Authorization', `Bearer ${ctx.otherUserToken}`)
+        .send({ forId: ctx.otherUser.id });
+      expect(res.status).to.equal(403);
+
+      for (const action of ['cancel', 'start']) {
+        const write = await request(ctx.app)
+          .post(`/payment-requests/${foreign.id}/${action}`)
+          .set('Authorization', `Bearer ${ctx.otherUserToken}`)
+          .send({ forId: ctx.otherUser.id });
+        expect(write.status).to.equal(403);
+      }
     });
 
     it('should return 200 for admin regardless of ownership', async () => {
@@ -302,7 +322,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.for.id).to.equal(ctx.localUser.id);
       expect(res.body.amount.amount).to.equal(1250);
       expect(res.body.status).to.equal(PaymentRequestStatus.PENDING);
@@ -312,6 +332,25 @@ describe('PaymentRequestController', (): void => {
         false,
         true,
       ).valid).to.be.true;
+    });
+
+    it('should return HTTP 500 when looking up the beneficiary fails', async () => {
+      const lookup = sinon.stub(UserService.prototype, 'getSingleUser').rejects(new Error('Connection lost'));
+      try {
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({
+            forId: ctx.localUser.id,
+            amount: { amount: 1250, precision: 2, currency: 'EUR' },
+            expiresAt: futureDate(),
+          });
+        expect(lookup.calledOnce).to.be.true;
+        expect(res.status).to.equal(500);
+        expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+      } finally {
+        lookup.restore();
+      }
     });
 
     it('should record the payment request id on the audit entry', async () => {
@@ -324,7 +363,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.PAYMENT_REQUEST_CREATE, entityId: res.body.uuid },
@@ -357,7 +396,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.for.id).to.equal(ctx.otherUser.id);
     });
 
@@ -402,7 +441,7 @@ describe('PaymentRequestController', (): void => {
       .post('/payment-requests')
       .set('Authorization', `Bearer ${ctx.adminToken}`)
       .send(body);
-    expect(res.status).to.equal(200);
+    expect(res.status).to.equal(201);
     return res.body as BasePaymentRequestResponse;
   }
 
@@ -475,6 +514,14 @@ describe('PaymentRequestController', (): void => {
       // The admin performing the escape hatch is recorded for audit.
       expect(res.body.fulfilledBy).to.not.be.null;
       expect(res.body.fulfilledBy.id).to.equal(ctx.adminUser.id);
+      expect(res.body.for.id).to.equal(ctx.localUser.id);
+      expect(res.body.createdBy?.id).to.equal(ctx.adminUser.id);
+      expect(ctx.specification.validateModel(
+        'BasePaymentRequestResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
     });
 
     it('should record the reason in the audit log', async () => {

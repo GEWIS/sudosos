@@ -29,7 +29,8 @@ import { Response } from 'express';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import InactiveAdministrativeCostService, { parseInactiveAdministrativeCostFilterParameters, InactiveAdministrativeCostFilterParameters } from '../service/inactive-administrative-cost-service';
+import InactiveAdministrativeCostService, { InactiveAdministrativeCostFilterParameters } from '../service/inactive-administrative-cost-service';
+import { parseInactiveAdministrativeCostFilterParameters } from './request/filters/inactive-administrative-cost-filters';
 import {
   CreateInactiveAdministrativeCostRequest,
   HandoutInactiveAdministrativeCostsRequest,
@@ -45,9 +46,11 @@ import { asBoolean, asFromAndTillDate } from '../helpers/validators';
 import { PdfError } from '../errors';
 import { formatTitleDate } from '../helpers/pdf';
 import InactiveAdministrativeCostReportPdfService from '../service/pdf/inactive-administrative-cost-report-pdf-service';
-import { AppDataSource } from '../database/database';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import {
+  InactiveAdministrativeCostErrorResponse,
+  InternalServerErrorResponse,
+  sendError,
+} from './response/error-response';
 
 
 export default class InactiveAdministrativeCostController extends BaseController {
@@ -70,7 +73,7 @@ export default class InactiveAdministrativeCostController extends BaseController
   /**
      * @inheritDoc
      */
-  getPolicy(): Policy {
+  public getPolicy(): Policy {
     return {
       '/': {
         GET: {
@@ -132,13 +135,15 @@ export default class InactiveAdministrativeCostController extends BaseController
    * GET /inactive-administrative-costs
    * @summary Returns all inactive administrative costs in the system.
    * @operationId getAllInactiveAdministrativeCosts
-   * @tags inactiveAdministrativeCosts - Operations of the invoices controller
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {integer} fromId.query - Filter on the id of the user
    * @param {integer} inactiveAdministrativeCostId.query - Filter on the id of entity
+   * @param {integer} take.query - How many inactive administrative costs the endpoint should return
+   * @param {integer} skip.query - How many inactive administrative costs should be skipped (for pagination)
    * @return {PaginatedInactiveAdministrativeCostResponse} 200 - All existing inactive administrative costs
-   * @return {string} 400 - Validation Error
-   * @return {string} 500 - Internal server error
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation Error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllInactiveAdministrativeCosts(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
@@ -154,7 +159,7 @@ export default class InactiveAdministrativeCostController extends BaseController
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
-      res.status(400).send(e.message);
+      sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
@@ -163,11 +168,11 @@ export default class InactiveAdministrativeCostController extends BaseController
       const [costs, count] = await new InactiveAdministrativeCostService().getPaginatedInactiveAdministrativeCosts(
         filter, { take, skip },
       );
-      const records = InactiveAdministrativeCostService.toArrayResponse(costs);
+      const records = costs.map((c) => InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(c));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.list.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -176,11 +181,11 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @summary Returns a single inactive administrative cost entity
    * @operationId getInactiveAdministrativeCosts
    * @param {integer} id.path.required - The id of the requested inactive administrative cost
-   * @tags inactiveAdministrativeCosts - Operations of the invoices controller
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @return {InactiveAdministrativeCostResponse} 200 - All existing inactive administrative cost
-   * @return {string} 404 - InactiveAdministrativeCost not found
-   * @return {string} 500 - Internal server error
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - InactiveAdministrativeCost not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getSingleInactiveAdministrativeCost(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -194,14 +199,16 @@ export default class InactiveAdministrativeCostController extends BaseController
 
       const inactiveAdministrativeCost = inactiveAdministrativeCosts[0];
       if (!inactiveAdministrativeCost) {
-        res.status(404).json('Unknown inactive administrative cost ID.');
+        sendError<InactiveAdministrativeCostErrorResponse>(
+          res, 404, 'COST_NOT_FOUND', 'Unknown inactive administrative cost ID.',
+        );
         return;
       }
 
-      res.json(inactiveAdministrativeCost.toResponse());
+      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(inactiveAdministrativeCost));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.get.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
 
   }
@@ -214,9 +221,10 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {CreateInactiveAdministrativeCostRequest} request.body.required -
    * The inactive administrative cost which should be created
-   * @return {InactiveAdministrativeCostResponse} 200 - The created inactive administrative cost entity
+   * @return {InactiveAdministrativeCostResponse} 201 - The created inactive administrative cost entity
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   * @return {InactiveAdministrativeCostErrorResponse} 501 - Not implemented
    */
   public async createInactiveAdministrativeCost(req: RequestWithToken, res: Response): Promise<void> {
     const body   = req.body as CreateInactiveAdministrativeCostRequest;
@@ -224,24 +232,16 @@ export default class InactiveAdministrativeCostController extends BaseController
 
     // handle request
     try {
-      const inactiveAdministrativeCost = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new InactiveAdministrativeCostService(manager).createInactiveAdministrativeCost(body);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_CREATE,
-          entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
-          entityId: created.id,
-          changes: { forId: body.forId, amount: created.amount.toObject() },
-        });
-        return created;
-      });
-      res.json(inactiveAdministrativeCost.toResponse());
+      const inactiveAdministrativeCost = await new InactiveAdministrativeCostService()
+        .createInactiveAdministrativeCost(body, req.token.user);
+      res.status(201).json(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(inactiveAdministrativeCost));
     } catch (error) {
       if (error instanceof NotImplementedError) {
-        res.status(501).json(error.message);
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 501, 'NOT_IMPLEMENTED', error.message);
         return;
       }
       this.logger.error('inactive_administrative_cost.create.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -252,9 +252,9 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {integer} id.path.required - The id of the inactive administrative cost which should be deleted.
-   * @return {string} 404 - Invoice not found
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - InactiveAdministrativeCost not found
    * @return 204 - Deletion success
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteInactiveAdministrativeCost(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
@@ -262,33 +262,18 @@ export default class InactiveAdministrativeCostController extends BaseController
     this.logger.trace('inactive_administrative_cost.delete', { id: inactiveAdministrativeCostId });
 
     try {
-      // Check if entity exists before attempting deletion
-      const existingCost = await new InactiveAdministrativeCostService().getInactiveAdministrativeCosts({ inactiveAdministrativeCostId });
-      if (!existingCost || existingCost.length === 0) {
-        res.status(404).json('InactiveAdministrativeCost not found.');
-        return;
-      }
-
-      const deleted = await AppDataSource.manager.transaction(async (manager) => {
-        const cost = await new InactiveAdministrativeCostService(manager).deleteInactiveAdministrativeCost(inactiveAdministrativeCostId);
-        // Undefined when a concurrent request deleted it first: nothing happened, so nothing is recorded.
-        if (!cost) return undefined;
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_DELETE,
-          entityType: AuditEntityType.INACTIVE_ADMINISTRATIVE_COST,
-          entityId: inactiveAdministrativeCostId,
-          changes: { forId: cost.fromId, amount: cost.amount.toObject() },
-        });
-        return cost;
-      });
+      const deleted = await new InactiveAdministrativeCostService()
+        .deleteInactiveAdministrativeCost(inactiveAdministrativeCostId, req.token.user);
       if (!deleted) {
-        res.status(404).json('InactiveAdministrativeCost not found.');
+        sendError<InactiveAdministrativeCostErrorResponse>(
+          res, 404, 'COST_NOT_FOUND', 'InactiveAdministrativeCost not found.',
+        );
         return;
       }
       res.status(204).send();
     } catch (error) {
       this.logger.error('inactive_administrative_cost.delete.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -299,22 +284,36 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {boolean} notification.query - Whether to check for notification or for fine.
-   * @return {Array<UserToInactiveAdministrativeCostResponse>} 200 - List of eligible users
-   * @return {string} 500 - Internal server error
+   * @param {integer} take.query - How many users the endpoint should return
+   * @param {integer} skip.query - How many users should be skipped (for pagination)
+   * @return {PaginatedUserToInactiveAdministrativeCostResponse} 200 - List of eligible users
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error (`INVALID_FILTER`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async checkInactiveUsers(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
     this.logger.trace('inactive_administrative_cost.check_inactive_users', { request: body });
 
+    let notification: boolean;
+    let pagination;
     try {
-      const notification = asBoolean(req.query.notification);
+      notification = asBoolean(req.query.notification);
+      pagination = parseRequestPagination(req);
+    } catch (e) {
+      sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
 
+    try {
       const usersResponses = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification });
-
-      res.json(usersResponses);
+      res.json(toResponse(
+        usersResponses.slice(pagination.skip, pagination.skip + pagination.take),
+        usersResponses.length,
+        pagination,
+      ));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.check_inactive_users.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -328,7 +327,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * The users that should be notified
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async notifyInactiveUsers(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as HandoutInactiveAdministrativeCostsRequest;
@@ -339,7 +338,7 @@ export default class InactiveAdministrativeCostController extends BaseController
       res.status(204).send();
     } catch (error) {
       this.logger.error('inactive_administrative_cost.notify.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -351,22 +350,22 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {HandoutInactiveAdministrativeCostsRequest} request.body.required -
    * The users that should be fined
-   * @return {InactiveAdministrativeCostResponse[]} 200 - Success
+   * @return {Array<InactiveAdministrativeCostResponse>} 201 - Success
    * @return {ValidationResponse} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async handoutInactiveAdministrativeCost(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as HandoutInactiveAdministrativeCostsRequest;
     this.logger.trace('inactive_administrative_cost.handout', { request: body });
 
     try {
-      const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body);
-      const response = InactiveAdministrativeCostService.toArrayResponse(inactiveAdministrativeCosts);
+      const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body, req.token.user);
+      const response = inactiveAdministrativeCosts.map((c) => InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(c));
 
-      res.status(200).send(response);
+      res.status(201).json(response);
     } catch (error) {
       this.logger.error('inactive_administrative_cost.handout.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -377,30 +376,30 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {string} fromDate.query - The start date of the report, inclusive
-   * @param {string} toDate.query - The end date of the report, exclusive
+   * @param {string} tillDate.query - The end date of the report, exclusive
    * @return {InactiveAdministrativeCostReportResponse} 200 - The requested report
-   * @return {string} 400 - Validation error
-   * @return {string} 500 - Internal server error
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('inactive_administrative_cost.get_report', { query: req.query });
 
-    let fromDate, toDate;
+    let fromDate, tillDate;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.toDate);
+      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
-      toDate = filters.tillDate;
+      tillDate = filters.tillDate;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
-      res.json(report.toResponse());
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, tillDate);
+      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
     } catch (error) {
       this.logger.error('inactive_administrative_cost.get_report.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -411,31 +410,31 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
    * @param {string} fromDate.query.required - The start date of the report, inclusive
-   * @param {string} toDate.query.required - The end date of the report, exclusive
+   * @param {string} tillDate.query.required - The end date of the report, exclusive
    * @returns {string} 200 - The requested report - application/pdf
-   * @return {string} 400 - Validation error
-   * @return {string} 502 - PDF Generator service failed
-   * @return {string} 500 - Internal server error
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error
+   * @return {InactiveAdministrativeCostErrorResponse} 502 - PDF Generator service failed
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getInactiveAdministrativeCostReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('inactive_administrative_cost.get_report_pdf', { query: req.query });
 
-    let fromDate, toDate;
+    let fromDate, tillDate;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.toDate);
+      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
-      toDate = filters.tillDate;
+      tillDate = filters.tillDate;
     } catch (e) {
-      res.status(400).json(e.message);
+      sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, tillDate);
 
       const pdf = await new InactiveAdministrativeCostReportPdfService().pdf(report);
       const from = formatTitleDate(fromDate);
-      const to = formatTitleDate(toDate);
+      const to = formatTitleDate(tillDate);
       const fileName = `inactive-cost-report-${from}-${to}.pdf`;
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -444,10 +443,12 @@ export default class InactiveAdministrativeCostController extends BaseController
     } catch (error) {
       this.logger.error('inactive_administrative_cost.get_report_pdf.failed', error);
       if (error instanceof PdfError) {
-        res.status(502).json('PDF Generator service failed.');
+        sendError<InactiveAdministrativeCostErrorResponse>(
+          res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.',
+        );
         return;
       }
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 

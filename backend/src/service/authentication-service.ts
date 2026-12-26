@@ -25,9 +25,9 @@
 import bcrypt from 'bcrypt';
 // @ts-ignore
 import { filter } from 'ldap-escape';
-import log4js, { Logger } from 'log4js';
-import { FindOptionsRelations, FindOptionsWhere, In } from 'typeorm';
+import { EntityManager, FindOptionsRelations, FindOptionsWhere, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
+import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../entity/user/user';
 import JsonWebToken from '../authentication/json-web-token';
 import AuthenticationResponse from '../controller/response/authentication-response';
@@ -36,20 +36,23 @@ import RoleManager from '../rbac/role-manager';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import OrganMembership from '../entity/organ/organ-membership';
 import { bindUser, getLDAPConnection, getLDAPSettings, LDAPResult, LDAPUser, userFromLDAP } from '../helpers/ad';
-import UserService, { asUserResponse } from './user-service';
+import UserService from './user-service';
 import HashBasedAuthenticationMethod from '../entity/authenticator/hash-based-authentication-method';
 import ResetToken from '../entity/authenticator/reset-token';
 import LocalAuthenticator from '../entity/authenticator/local-authenticator';
 import AuthenticationResetTokenRequest from '../controller/request/authentication-reset-token-request';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import PinAuthenticator from '../entity/authenticator/pin-authenticator';
+import KeyAuthenticator from '../entity/authenticator/key-authenticator';
+import EanAuthenticator from '../entity/authenticator/ean-authenticator';
+import MemberUser from '../entity/user/member-user';
 import RBACService from './rbac-service';
 import Role from '../entity/rbac/role';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import { ISettings } from '../entity/server-setting';
 import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import { getConfiguredLogger } from '../helpers/logging';
 import TermsOfServiceService from './terms-of-service-service';
 import { DeletedUserError } from '../errors';
 
@@ -67,6 +70,10 @@ export interface AuthenticationResult {
   user: User,
   roles: Role[],
   organs: User[],
+  /**
+   * The theme of each of the user's organs that has one.
+   */
+  organBranding?: OrganBranding[],
   token: string,
   acceptedToS: TermsOfServiceStatus,
 }
@@ -94,6 +101,47 @@ export default class AuthenticationService extends WithManager {
    */
   private RESET_TOKEN_EXPIRES: () => number =
     () => Config.get().auth.resetTokenExpiresInSeconds;
+
+  /**
+   * Minimum seconds between self-service reset token requests for the same user.
+   */
+  private RESET_TOKEN_COOLDOWN: () => number =
+    () => Config.get().auth.resetTokenCooldownSeconds;
+
+  /**
+   * Maximum number of active (unexpired) reset tokens kept per user.
+   */
+  private MAX_ACTIVE_RESET_TOKENS: () => number =
+    () => Config.get().auth.maxActiveResetTokens;
+
+  /**
+   * Per-user promise chains that serialize concurrent self-service reset requests within one
+   * process so parallel calls cannot bypass cooldown/cap or trigger duplicate bcrypt work.
+   */
+  private static readonly resetRequestLocks = new Map<number, Promise<void>>();
+
+  private static async withResetRequestLock<T>(
+    userId: number,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const previous = AuthenticationService.resetRequestLocks.get(userId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => current);
+    AuthenticationService.resetRequestLocks.set(userId, tail);
+
+    await previous;
+    try {
+      return await work();
+    } finally {
+      release();
+      if (AuthenticationService.resetRequestLocks.get(userId) === tail) {
+        AuthenticationService.resetRequestLocks.delete(userId);
+      }
+    }
+  }
 
   /**
    * Helper function hashes the given string with salt.
@@ -150,12 +198,11 @@ export default class AuthenticationService extends WithManager {
       if (currentRounds > AuthenticationService.BCRYPT_ROUNDS_PIN) {
         const newHash = await this.hashPinPassword(pin);
         authenticator.hash = newHash;
-        await authenticator.save();
+        await this.manager.save(PinAuthenticator, authenticator);
       }
     } catch (error) {
       // Log error but don't throw
-      const logger = log4js.getLogger('AuthenticationService');
-      logger.warn('authentication.migrate_pin.failed', error);
+      getConfiguredLogger('AuthenticationService').warn('authentication.migrate_pin.failed', error);
     }
   }
 
@@ -171,12 +218,13 @@ export default class AuthenticationService extends WithManager {
   public async makeJsonWebToken(
     user: User, roles: Role[], organs: User[], overrideMaintenance: boolean, posId?: number,
   ): Promise<JsonWebToken> {
-    const acceptedToS = await TermsOfServiceService.getUserTosStatus(user);
+    const acceptedToS = await new TermsOfServiceService(this.manager).getUserTosStatus(user);
 
     return {
       user,
       acceptedToS,
       roles: roles.map((r) => r.name),
+      roleIds: roles.map((r) => r.id),
       organs,
       overrideMaintenance,
       posId,
@@ -189,20 +237,26 @@ export default class AuthenticationService extends WithManager {
    */
   public async isResetTokenRequestValid(request: AuthenticationResetTokenRequest):
   Promise<ResetToken | undefined> {
-    const user = await User.findOne({
-      where: { email: request.accountMail, deleted: false, type: In(LocalUserTypes) },
-    });
+    const user = await this.manager.findOne(User, UserService.getOptions({
+      email: request.accountMail,
+      type: LocalUserTypes,
+    }));
     if (!user) return undefined;
 
-    const resetToken = await ResetToken.findOne({ where: { user: { id: user.id } }, relations: {
-      user: true,
-    } });
-    if (!resetToken) return undefined;
+    const resetTokens = await this.manager.find(ResetToken, {
+      where: { userId: user.id },
+      relations: { user: true },
+      order: { createdAt: 'DESC' },
+    });
+    if (resetTokens.length === 0) return undefined;
 
-    // Test if the hash matches the token
-    if (!(await this.compareHash(request.token, resetToken.hash))) return undefined;
-
-    return resetToken;
+    // Compare against every stored token so an earlier valid link still works and response timing
+    // does not vary sharply by token position.
+    const matches = await Promise.all(
+      resetTokens.map((candidate) => this.compareHash(request.token, candidate.hash)),
+    );
+    const matchIndex = matches.findIndex(Boolean);
+    return matchIndex >= 0 ? resetTokens[matchIndex] : undefined;
   }
 
   public static isTokenExpired(resetToken: ResetToken) {
@@ -218,11 +272,11 @@ export default class AuthenticationService extends WithManager {
   public static asAuthenticationResponse(
     result: AuthenticationResult,
   ): AuthenticationResponse {
-    const { user, roles, organs, token, acceptedToS } = result;
+    const { user, roles, organs, organBranding, token, acceptedToS } = result;
     return {
-      user: asUserResponse(user, true),
-      organs: organs.map((organ) => asUserResponse(organ, false)),
-      roles: roles.map((r) => r.name),
+      user: UserService.asUserResponse(user, true),
+      organs: organs.map((organ) => UserService.asUserResponse(organ, false)),
+      organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.asOrganBrandingResponse(b)),
       token,
       acceptedToS,
       rolesWithPermissions: roles.map((r) => RBACService.asRoleResponse(r)),
@@ -312,6 +366,157 @@ export default class AuthenticationService extends WithManager {
 
 
   /**
+   * Looks up a local account by email for password login. Emails are compared
+   * case-insensitively and trimmed; inactive local admins are not returned.
+   * @param accountMail - The email entered at login.
+   */
+  public async getLocalUserForLogin(accountMail: string): Promise<User | undefined> {
+    const normalizedMail = accountMail?.trim().toLowerCase();
+    if (!normalizedMail) return undefined;
+    return this.manager.createQueryBuilder(User, 'user')
+      .where('LOWER(user.email) = :email', { email: normalizedMail })
+      .andWhere('user.deleted = :deleted', { deleted: false })
+      .andWhere('user.type IN (:...types)', { types: LocalUserTypes })
+      .andWhere('(user.type != :adminType OR user.active = :active)', {
+        adminType: UserType.LOCAL_ADMIN,
+        active: true,
+      })
+      .getOne();
+  }
+
+  /**
+   * Looks up the local user that can request a password reset for an email address.
+   * @param accountMail - The email entered on the reset form.
+   */
+  public async getLocalUserForReset(accountMail: string): Promise<User | undefined> {
+    return this.manager.findOne(User, UserService.getOptions({
+      email: accountMail,
+      type: UserType.LOCAL_USER,
+    }));
+  }
+
+  /**
+   * Looks up the PIN authenticator of a user.
+   * @param userId - The user to look up.
+   */
+  public async getPinAuthenticator(userId: number): Promise<PinAuthenticator | undefined> {
+    return this.manager.findOne(PinAuthenticator, {
+      where: { user: { id: userId } },
+      relations: UserService.getRelations<PinAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up the local password authenticator of a user.
+   * @param userId - The user to look up.
+   */
+  public async getLocalAuthenticator(userId: number): Promise<LocalAuthenticator | undefined> {
+    return this.manager.findOne(LocalAuthenticator, {
+      where: { user: { id: userId } },
+      relations: UserService.getRelations<LocalAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up the key authenticator of a user or point of sale user.
+   * @param userId - The user to look up.
+   */
+  public async getKeyAuthenticator(userId: number): Promise<KeyAuthenticator | undefined> {
+    return this.manager.findOne(KeyAuthenticator, {
+      where: { user: { id: userId } },
+      relations: UserService.getRelations<KeyAuthenticator>({ pos: true }),
+    });
+  }
+
+  /**
+   * Looks up a non-deleted user's NFC authenticator by code.
+   * @param nfcCode - The NFC code to look up.
+   */
+  public async getNfcAuthenticator(nfcCode: string): Promise<NfcAuthenticator | undefined> {
+    return this.manager.findOne(NfcAuthenticator, {
+      where: { nfcCode, user: { deleted: false } },
+      relations: UserService.getRelations<NfcAuthenticator>(),
+    });
+  }
+
+  /**
+   * Returns whether an NFC code is already in use.
+   * @param nfcCode - The NFC code to check.
+   */
+  public async isNfcCodeInUse(nfcCode: string): Promise<boolean> {
+    return this.manager.exists(NfcAuthenticator, { where: { nfcCode } });
+  }
+
+  /**
+   * Returns whether the user has an NFC authenticator.
+   * @param userId - The user to check.
+   */
+  public async hasNfcAuthenticator(userId: number): Promise<boolean> {
+    return this.manager.exists(NfcAuthenticator, { where: { userId } });
+  }
+
+  /**
+   * Deletes the user's NFC authenticator, if any.
+   * @param userId - The user whose NFC authenticator to remove.
+   */
+  public async deleteNfcAuthenticator(userId: number): Promise<void> {
+    await this.manager.delete(NfcAuthenticator, userId);
+  }
+
+  /**
+   * Deletes the user's key authenticator, if any.
+   * @param userId - The user whose key authenticator to remove.
+   */
+  public async deleteKeyAuthenticator(userId: number): Promise<void> {
+    await this.manager.delete(KeyAuthenticator, userId);
+  }
+
+  /**
+   * Looks up a non-deleted user's EAN authenticator by code.
+   * @param eanCode - The EAN code to look up.
+   */
+  public async getEanAuthenticator(eanCode: string): Promise<EanAuthenticator | undefined> {
+    return this.manager.findOne(EanAuthenticator, {
+      where: { eanCode, user: { deleted: false } },
+      relations: UserService.getRelations<EanAuthenticator>(),
+    });
+  }
+
+  /**
+   * Looks up the user bound to a member ID for member PIN login.
+   * @param memberId - The GEWIS member ID.
+   */
+  public async getUserByMemberId(memberId: number): Promise<User | undefined> {
+    const memberUser = await this.manager.findOne(MemberUser, {
+      where: { memberId },
+      relations: { user: true },
+    });
+    return memberUser?.user;
+  }
+
+  /**
+   * Authenticates an LDAP account. A new local account is created in one
+   * transaction; the token is issued after that transaction commits.
+   * @param accountName - The AD account name.
+   * @param password - The AD password.
+   * @param context - The authentication context for token issuance.
+   * @param onNewUser - Creates the SudoSOS user when no account is bound yet.
+   */
+  public async ldapLogin(
+    accountName: string, password: string, context: AuthenticationContext,
+    onNewUser?: (adUser: LDAPUser, manager: EntityManager) => Promise<User>,
+  ): Promise<AuthenticationResult | undefined> {
+    const service = new AuthenticationService(this.manager);
+    const user = await service.LDAPAuthentication(accountName, password, async (adUser) => (
+      runInTransaction(this.manager, async (manager) => (
+        onNewUser ? onNewUser(adUser, manager) : new AuthenticationService(manager).createUserAndBind(adUser)
+      ))
+    ));
+    if (!user) return undefined;
+    return this.getSaltedToken({ user, context });
+  }
+
+  /**
    * Authenticates the account against a local password
    * @param pass - The provided password
    * @param authenticator - The stored authentication
@@ -320,7 +525,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async HashAuthentication<T extends HashBasedAuthenticationMethod>(pass: string,
     authenticator: T, context: AuthenticationContext, posId?: number)
-    : Promise<AuthenticationResult | undefined> {
+  : Promise<AuthenticationResult | undefined> {
     if (authenticator.user.deleted) return undefined;
 
     const valid = await this.compareHash(pass, authenticator.hash);
@@ -346,8 +551,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async LDAPAuthentication(uid: string, password: string,
     onNewUser: (ADUser: LDAPUser) => Promise<User>): Promise<User | undefined> {
-    const logger: Logger = log4js.getLogger('LDAP');
-    applyConfiguredLogLevel(logger);
+    const logger = getConfiguredLogger('AuthenticationService');
 
     const ldapSettings = getLDAPSettings();
     const client = await getLDAPConnection();
@@ -409,14 +613,16 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Get a list of all organs this user is a member of.
+   * Get a list of all organs this user is a member of, plus the user itself.
+   * Deleted and non-organ entries are left out, as in RoleManager.getUserOrgans.
    * @param user
    */
   public async getMemberAuthenticators(user: User): Promise<User[]> {
     const users = (await this.manager.find(OrganMembership, { where: { user: { id: user.id } }, relations: {
       organ: true,
     } }))
-      .map((auth) => auth.organ);
+      .map((auth) => auth.organ)
+      .filter((organ) => organ.type === UserType.ORGAN && !organ.deleted);
 
     users.push(user);
     return users;
@@ -430,6 +636,11 @@ export default class AuthenticationService extends WithManager {
    * @param organ - The organ account that the users become members of.
    */
   public async setMemberAuthenticator(users: User[], organ: User) {
+    await runInTransaction(this.manager, (manager) => (
+      new AuthenticationService(manager).replaceMemberships(users, organ)));
+  }
+
+  private async replaceMemberships(users: User[], organ: User) {
     // Get existing memberships BEFORE deleting anything
     const existingMemberships = await this.manager
       .find(OrganMembership, { where: { organ: { id: organ.id } } });
@@ -465,19 +676,17 @@ export default class AuthenticationService extends WithManager {
       await this.manager.delete(OrganMembership, { organ });
     }
 
-    const promises: Promise<OrganMembership>[] = [];
+    const memberships: OrganMembership[] = [];
 
     // First, recreate memberships for staying users with their preserved indices
     // This ensures their indices are definitely in usedIndices before processing new users
     users.filter(user => existingIndices.has(user.id)).forEach((user) => {
       const index = existingIndices.get(user.id)!;
-      
-      const authenticator = Object.assign(new OrganMembership(), {
+      memberships.push(Object.assign(new OrganMembership(), {
         userId: user.id,
         organId: organ.id,
         index,
-      });
-      promises.push(this.manager.save(OrganMembership, authenticator));
+      }));
     });
 
     // Then, create memberships for new users with lowest available indices
@@ -485,16 +694,17 @@ export default class AuthenticationService extends WithManager {
     users.filter(user => !existingIndices.has(user.id)).forEach((user) => {
       const index = findLowestAvailable();
       usedIndices.add(index);
-      
-      const authenticator = Object.assign(new OrganMembership(), {
+      memberships.push(Object.assign(new OrganMembership(), {
         userId: user.id,
         organId: organ.id,
         index,
-      });
-      promises.push(this.manager.save(OrganMembership, authenticator));
+      }));
     });
 
-    await Promise.all(promises);
+    // Sequential: a transaction's manager runs one query at a time.
+    for (const membership of memberships) {
+      await this.manager.save(OrganMembership, membership);
+    }
   }
 
   /**
@@ -508,26 +718,118 @@ export default class AuthenticationService extends WithManager {
     const auth = await this.setUserAuthenticationHash(
       resetToken.user, newPassword, LocalAuthenticator,
     );
-    await this.manager.delete(ResetToken, resetToken.userId);
+    await this.manager.delete(ResetToken, { userId: resetToken.userId });
     return auth;
   }
 
-  /**
-   * Creates a ResetToken for the given user.
-   * @param user
-   */
-  public async createResetToken(user: User): Promise<ResetTokenInfo> {
-    const password = randomBytes(32).toString('hex');
-    const resetToken = await this.setUserAuthenticationHash(user, password, ResetToken);
+  private isResetRequestSuppressed(activeTokens: ResetToken[], now: Date): boolean {
+    const cooldownMs = this.RESET_TOKEN_COOLDOWN() * 1000;
+    if (
+      cooldownMs > 0
+      && activeTokens.length > 0
+      && now.getTime() - activeTokens[0].createdAt.getTime() < cooldownMs
+    ) {
+      return true;
+    }
 
-    const expiration = new Date().getTime() + this.RESET_TOKEN_EXPIRES() * 1000;
-    resetToken.expires = new Date(expiration);
-    await resetToken.save();
+    const maxActive = this.MAX_ACTIVE_RESET_TOKENS();
+    return maxActive > 0 && activeTokens.length >= maxActive;
+  }
+
+  private async saveResetToken(
+    manager: EntityManager,
+    user: User,
+    password: string,
+    hash: string,
+    now: Date,
+  ): Promise<ResetTokenInfo> {
+    const expiration = now.getTime() + this.RESET_TOKEN_EXPIRES() * 1000;
+    const resetToken = Object.assign(new ResetToken(), {
+      userId: user.id,
+      user,
+      hash,
+      expires: new Date(expiration),
+    });
+    await manager.save(ResetToken, resetToken);
 
     return {
       resetToken,
       password,
     };
+  }
+
+  /**
+   * Creates a ResetToken for the given user without invalidating existing unexpired tokens.
+   * @param user
+   */
+  public async createResetToken(user: User): Promise<ResetTokenInfo> {
+    const now = new Date();
+    await this.manager.delete(ResetToken, { userId: user.id, expires: LessThanOrEqual(now) });
+
+    const password = randomBytes(32).toString('hex');
+    const hash = await this.hashPassword(password);
+    return this.saveResetToken(this.manager, user, password, hash, now);
+  }
+
+  /**
+   * Creates a self-service reset token unless the user already requested one within the cooldown
+   * window or has reached the maximum number of active reset tokens.
+   * @param user
+   */
+  public async requestResetToken(user: User): Promise<ResetTokenInfo | null> {
+    return AuthenticationService.withResetRequestLock(user.id, async () => {
+      const precheckNow = new Date();
+      const precheckActive = await this.manager.find(ResetToken, {
+        where: { userId: user.id, expires: MoreThan(precheckNow) },
+        order: { createdAt: 'DESC' },
+      });
+      if (this.isResetRequestSuppressed(precheckActive, precheckNow)) {
+        return null;
+      }
+
+      // Hash outside the DB transaction so bcrypt does not hold a connection or row lock.
+      const password = randomBytes(32).toString('hex');
+      const hash = await this.hashPassword(password);
+
+      const persistIfAllowed = async (
+        manager: EntityManager,
+        lockRows: boolean,
+      ): Promise<ResetTokenInfo | null> => {
+        if (lockRows) {
+          await manager.createQueryBuilder(User, 'u')
+            .setLock('pessimistic_write')
+            .where('u.id = :id', { id: user.id })
+            .getOne();
+        }
+
+        const now = new Date();
+        await manager.delete(ResetToken, { userId: user.id, expires: LessThanOrEqual(now) });
+
+        const activeTokens = lockRows
+          ? await manager.createQueryBuilder(ResetToken, 'rt')
+            .setLock('pessimistic_write')
+            .where('rt.userId = :userId', { userId: user.id })
+            .andWhere('rt.expires > :now', { now })
+            .orderBy('rt.createdAt', 'DESC')
+            .getMany()
+          : await manager.find(ResetToken, {
+            where: { userId: user.id, expires: MoreThan(now) },
+            order: { createdAt: 'DESC' },
+          });
+
+        if (this.isResetRequestSuppressed(activeTokens, now)) {
+          return null;
+        }
+
+        return this.saveResetToken(manager, user, password, hash, now);
+      };
+
+      if (Config.get().database.isSqlite) {
+        return persistIfAllowed(this.manager, false);
+      }
+
+      return runInTransaction(this.manager, (manager) => persistIfAllowed(manager, true));
+    });
   }
 
   /**
@@ -557,8 +859,7 @@ export default class AuthenticationService extends WithManager {
     // Save in background without awaiting
     this.manager.save(User, user).catch((error) => {
       // Log error but don't block
-      const logger: Logger = log4js.getLogger('AuthenticationService');
-      logger.error('authentication.save_last_seen.failed', error);
+      getConfiguredLogger('AuthenticationService').error('authentication.save_last_seen.failed', error);
     });
 
     const [froles, organs] = await Promise.all([
@@ -571,8 +872,9 @@ export default class AuthenticationService extends WithManager {
     const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId);
     const finalSalt = salt || (await bcrypt.genSalt(AuthenticationService.BCRYPT_ROUNDS));
     const token = await context.tokenHandler.signToken(contents, finalSalt, expiry);
+    const organBranding = await new OrganSettingsStore(this.manager).getBranding(organs.map((o) => o.id));
 
-    return { user: contents.user, roles, organs: contents.organs, token, acceptedToS: contents.acceptedToS };
+    return { user: contents.user, roles, organs: contents.organs, organBranding, token, acceptedToS: contents.acceptedToS };
   }
 
   public async compareHash(password: string, hash: string): Promise<boolean> {

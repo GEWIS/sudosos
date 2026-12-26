@@ -28,6 +28,7 @@ import { PdfService } from './pdf-service';
 import { FineReport } from '../../entity/report/fine-report';
 import { createFineReportPdf, IFineReportPdf } from '../../html/fine-report.html';
 import { PDF_VAT_HIGH } from '../../helpers/pdf';
+import { splitVat } from '../../helpers/vat';
 import DineroTransformer from '../../entity/transformer/dinero-transformer';
 
 export default class FineReportPdfService extends PdfService<FineReport, IFineReportPdf> {
@@ -36,8 +37,8 @@ export default class FineReportPdfService extends PdfService<FineReport, IFineRe
 
   async getParameters(entity: FineReport): Promise<IFineReportPdf> {
     const inclVat = entity.handedOut.getAmount() - entity.waivedAmount.getAmount();
-    const exclVat = Math.round(inclVat / (1 + (PDF_VAT_HIGH / 100)));
-    const vat = inclVat - exclVat;
+    // Fixed rate and split over the period total, so the report of a past period stays the same.
+    const { exclVat, vat } = splitVat(inclVat, PDF_VAT_HIGH);
 
     return {
       fromDate: entity.fromDate.toLocaleDateString('nl-NL'),

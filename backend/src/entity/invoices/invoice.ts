@@ -19,14 +19,15 @@
  */
 
 /**
- * An `Invoice` settles purchases that a user pays outside SudoSOS, by bank transfer. Any user
- * except an organ can be invoiced. The invoice is sent to them as a PDF.
+ * An `Invoice` settles purchases that a user pays outside SudoSOS, by bank transfer. Member,
+ * local and invoice accounts can be invoiced. The invoice is sent to them as a PDF.
  *
  * ### Creating
  * `POST /invoices` takes the recipient (`forId`) and their transaction IDs.
- * `GET /invoices/eligible-transactions` lists transactions that are not invoiced yet.
+ * `GET /invoices/eligible-transactions` lists non-terminal transactions with no invoiced rows.
+ * The amount must equal the sum of the selected transactions' rows.
  * {@link InvoiceService.createInvoice | createInvoice}:
- * - refuses transactions not bought by `forId`, or already on an invoice;
+ * - refuses transactions not bought by `forId`, already on an invoice, or paid by terminal;
  * - creates a {@link transfers!Transfer | Transfer} from `null` to `forId`, which credits the recipient;
  * - saves the invoice with status `CREATED` and links its
  *   {@link transactions/sub-transactions!SubTransactionRow | SubTransactionRows}.
@@ -36,20 +37,22 @@
  * ### Status
  * The status is the latest {@link InvoiceStatus} row: `CREATED`, `SENT`, `PAID` or `DELETED`.
  * `PATCH /invoices/{id}` adds a status row only when it changes `state`. `PAID` and `DELETED`
- * invoices cannot be patched.
+ * invoices cannot be patched, and the amount of the transfer cannot be changed.
  *
  * ### Deleting
  * `DELETE /invoices/{id}`, or a `PATCH` to `DELETED`, adds a credit transfer that reverses the
- * invoice, unlinks the rows so they can be invoiced again, and adds a `DELETED` status. The invoice
- * row is kept.
+ * invoice, copies its entries to {@link DeletedInvoiceEntry}, unlinks the rows so they can be
+ * invoiced, corrected or deleted again, and adds a `DELETED` status. The invoice row is kept.
  *
  * ### Drift
  * The transfer amount is not recomputed. `GET /invoices/drift` lists invoices whose transfers no
  * longer match their rows.
  *
  * ### PDF
+ * `POST /invoices/preview` compiles a draft without storing an invoice or file.
  * `GET /invoices/{id}/pdf` renders and stores an {@link InvoicePdf}. Pass `?force=true` to render
- * it again.
+ * it again. `GET /invoices/{id}/pdf/download` streams the stored PDF to an authenticated caller.
+ * Deleted invoices carry a CANCELLED watermark.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/invoices).
  *
@@ -59,15 +62,15 @@
 
 import {
   Column,
-  Entity, JoinColumn, ManyToOne, OneToMany, OneToOne, ManyToMany, JoinTable,
+  Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
 import User from '../user/user';
 import Transfer from '../transactions/transfer';
-// eslint-disable-next-line import/no-cycle
 import InvoiceStatus from './invoice-status';
 import InvoicePdf from '../file/invoice-pdf';
 import SubTransactionRow from '../transactions/sub-transaction-row';
+import DeletedInvoiceEntry from './deleted-invoice-entry';
 
 
 @Entity()
@@ -188,8 +191,9 @@ export default class Invoice extends BaseEntity {
   @OneToMany(() => SubTransactionRow, (row) => row.invoice, { cascade: false })
   public subTransactionRows: SubTransactionRow[];
 
-  // Force junction table name to match mysql table name
-  @ManyToMany(() => SubTransactionRow, { cascade: false })
-  @JoinTable({ name: 'inv_sub_tra_row_del_inv_sub_tra_row' })
-  public subTransactionRowsDeletedInvoice: SubTransactionRow[];
+  /**
+   * What the invoice billed when it was deleted; empty until then.
+   */
+  @OneToMany(() => DeletedInvoiceEntry, (entry) => entry.invoice, { cascade: false })
+  public deletedEntries: DeletedInvoiceEntry[];
 }

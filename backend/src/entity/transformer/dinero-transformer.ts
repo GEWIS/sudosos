@@ -24,7 +24,6 @@
  * @module internal/transformers
  */
 
-/* eslint-disable class-methods-use-this */
 import assert from 'assert';
 import dinero, { Dinero } from 'dinero.js';
 import { ValueTransformer } from 'typeorm';
@@ -72,5 +71,32 @@ export default class DineroTransformer implements ValueTransformer {
     assert(value.getPrecision() === dinero.defaultPrecision, 'Unsupported precision supplied.');
     assert(value.getCurrency() === dinero.defaultCurrency, 'Unsupported currency supplied.');
     return value.getAmount();
+  }
+}
+
+/**
+ * Like {@link DineroTransformer}, but keeps `NULL` as `null` instead of turning it into zero.
+ * Use it for monetary columns where a missing value means "unknown".
+ */
+export class NullableDineroTransformer implements ValueTransformer {
+  private static instance: NullableDineroTransformer;
+
+  private constructor() { }
+
+  public static get Instance() {
+    if (!this.instance) {
+      this.instance = new NullableDineroTransformer();
+    }
+    return this.instance;
+  }
+
+  public from(value: number | string | null): Dinero | null {
+    if (value == null) return null;
+    return DineroTransformer.Instance.from(value);
+  }
+
+  public to(value: Dinero | null | undefined): number | null {
+    if (value == null) return null;
+    return DineroTransformer.Instance.to(value);
   }
 }

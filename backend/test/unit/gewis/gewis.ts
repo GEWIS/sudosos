@@ -24,7 +24,6 @@ import { Client } from 'ldapts';
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import AuthenticationService from '../../../src/service/authentication-service';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
@@ -66,6 +65,7 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
     process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';
     process.env.LDAP_BIND_USER = 'CN=Service account SudoSOS,OU=Service Accounts,OU=Special accounts,DC=gewiswg,DC=gewis,DC=nl';
     process.env.LDAP_BIND_PW = 'BIND PW';
+    process.env.ENABLE_LDAP = 'true';
 
     const connection = await Database.initialize();
     await truncateAllTables(connection);
@@ -140,7 +140,7 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
       roleManager,
     }, tokenHandler);
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/users', controller.getRouter());
 

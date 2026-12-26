@@ -25,16 +25,21 @@
  */
 
 import User, { UserType } from '../../../entity/user/user';
+import OrganMembership from '../../../entity/organ/organ-membership';
 import { Client } from 'ldapts';
 import ADService from '../../ad-service';
 import LDAPAuthenticator from '../../../entity/authenticator/ldap-authenticator';
 import RoleManager from '../../../rbac/role-manager';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { getLDAPConnection, LDAPGroup, LDAPUser } from '../../../helpers/ad';
 import RBACService from '../../rbac-service';
 import log4js, { Logger } from 'log4js';
 import { UserSyncService } from './user-sync-service';
 import Config from '../../../config';
+import Role from '../../../entity/rbac/role';
+import BalanceService from '../../balance-service';
+import UserService from '../../user-service';
+import { ConfigurationError, OpenDepositsError } from '../../../errors';
 
 export default class LdapSyncService extends UserSyncService {
 
@@ -42,34 +47,38 @@ export default class LdapSyncService extends UserSyncService {
   targets = [UserType.ORGAN, UserType.MEMBER, UserType.INTEGRATION];
 
   // Is set in the `pre` function.
-  private ldapClient: Client;
+  private ldapClient?: Client;
 
   private readonly adService: ADService;
 
   private readonly roleManager: RoleManager;
 
-  private logger: Logger = log4js.getLogger('AdSyncService');
+  private readonly createClient: () => Promise<Client | undefined>;
 
-  constructor(roleManager: RoleManager, adService?: ADService, manager?: EntityManager) {
-    // Sanity check, since we already have a ldapClient
-    if (!Config.get().ldap.enabled) throw new Error('LDAP is not enabled');
+  private logger: Logger = log4js.getLogger('LdapSyncService');
+
+  constructor(
+    roleManager: RoleManager,
+    adService?: ADService,
+    manager?: EntityManager,
+    createClient: () => Promise<Client | undefined> = getLDAPConnection,
+  ) {
+    if (!Config.get().ldap.enabled) throw new ConfigurationError('LDAP is not enabled');
 
     super(manager);
     this.configureLogger(this.logger);
     this.roleManager = roleManager;
     this.adService = adService ?? new ADService(this.manager);
+    this.createClient = createClient;
   }
 
   async guard(user: User): Promise<boolean> {
     if (!await super.guard(user)) return false;
 
-    // For members, we only sync if we have an LDAPAuthenticator
-    if (user.type === UserType.MEMBER) {
-      const ldapAuth = await this.manager.findOne(LDAPAuthenticator, { where: { user: { id: user.id } } });
-      return !!ldapAuth;
-    }
-
-    return true;
+    // Only sync accounts bound to an LDAPAuthenticator so manually created
+    // INTEGRATION/ORGAN accounts are never soft-deleted by nightly sync.
+    const ldapAuth = await this.manager.findOne(LDAPAuthenticator, { where: { user: { id: user.id } } });
+    return !!ldapAuth;
   }
 
   /**
@@ -90,14 +99,13 @@ export default class LdapSyncService extends UserSyncService {
     // But we do return true to indicate that the user is "bound" to the LDAP
     if (user.type === UserType.MEMBER) return true;
 
-    this.logger.trace('ldap_sync.update_user', { id: user.id });
-    user.firstName = ldapUser.displayName;
-    user.lastName = '';
-    user.canGoIntoDebt = false;
-    user.tosRequired = false;
-    user.active = true;
-    
     if (!isDryRun) {
+      this.logger.trace('ldap_sync.update_user', { id: user.id });
+      user.firstName = ldapUser.displayName;
+      user.lastName = '';
+      user.canGoIntoDebt = false;
+      user.tosRequired = false;
+      user.active = true;
       await this.manager.save(user);
     }
 
@@ -119,13 +127,29 @@ export default class LdapSyncService extends UserSyncService {
     // For members, we only remove the authenticator.
     if (user.type === UserType.MEMBER) return;
 
-    // For organs and integrations, we set the user to deleted and inactive.
-    // TODO: closing organ active with non-zero balance?
-    user.deleted = true;
-    user.active = false;
-    
+    const currentBalance = await new BalanceService(this.manager).getBalance(user.id);
+    const shouldDelete = currentBalance.amount.amount === 0;
+    if (!shouldDelete) {
+      this.logger.warn('ldap_sync.down.non_zero_balance', {
+        id: user.id,
+        balance: currentBalance.amount.amount,
+      });
+    }
+
     if (!isDryRun) {
-      await this.manager.save(user);
+      if (user.type === UserType.ORGAN) {
+        await this.manager.delete(OrganMembership, { organId: user.id });
+      }
+      try {
+        const resolvedDepositIds = shouldDelete ? await new UserService(this.manager).resolveOpenDeposits(user.id) : [];
+        await new UserService(this.manager).closeUser(user.id, shouldDelete, resolvedDepositIds);
+      } catch (e) {
+        if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
+        // An open deposit blocks deletion; deactivate the account so it cannot
+        // keep being used while the deposit settles.
+        this.logger.warn('ldap_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
+        await new UserService(this.manager).closeUser(user.id, false);
+      }
     }
   }
 
@@ -154,9 +178,13 @@ export default class LdapSyncService extends UserSyncService {
 
   /**
    * Adds local users to roles based on AD membership.
-   * Roles are matched using the CN of the AD group.
+   * Roles are matched using the CN of the AD group. System default roles are
+   * never synced.
    *
    * If an AD user has a role but no account yet, the account is created.
+   *
+   * Every matched role gets `ldapGroup` set to the group's CN; roles that are no longer
+   * matched get it cleared. Nothing is marked or cleared when the AD groups could not be fetched.
    *
    * @private
    */
@@ -169,19 +197,49 @@ export default class LdapSyncService extends UserSyncService {
       return;
     }
 
-    const [dbRoles] = await RBACService.getRoles();
-    const dbRoleNames = new Set(dbRoles.map((r) => r.name));
+    const [dbRoles] = await new RBACService(this.manager).getRoles();
+    // System default roles come from user types and organs, never from AD groups.
+    const systemRoleNames = new Set(dbRoles.filter((r) => r.systemDefault).map((r) => r.name));
+    const dbRoleNames = new Set(dbRoles.filter((r) => !r.systemDefault).map((r) => r.name));
 
-    const nonLocalRoles = roles.filter(ldapRole => !dbRoleNames.has(ldapRole.cn));
+    roles.filter((ldapRole) => systemRoleNames.has(ldapRole.cn)).forEach((ldapRole) => {
+      this.logger.warn('ldap_sync.role_is_system_default', { role: ldapRole.cn });
+    });
+
+    const nonLocalRoles = roles.filter(ldapRole => !dbRoleNames.has(ldapRole.cn) && !systemRoleNames.has(ldapRole.cn));
     nonLocalRoles.forEach(ldapRole => {
       this.logger.warn('ldap_sync.role_missing_locally', { role: ldapRole.cn });
     });
 
     const localRoles = roles.filter(ldapRole => dbRoleNames.has(ldapRole.cn));
     this.logger.trace('ldap_sync.fetch_roles.found', { count: localRoles.length });
+    await this.updateRoleLdapGroups(dbRoles, new Set(localRoles.map((ldapRole) => ldapRole.cn)));
     for (const ldapRole of localRoles) {
       this.logger.trace('ldap_sync.update_role', { role: ldapRole.cn });
       await this.adService.updateRoleMembership(this.ldapClient, ldapRole, this.roleManager);
+    }
+  }
+
+  /**
+   * Sets `ldapGroup` on every role whose name is a matched AD group CN,
+   * and clears it on every other role that still has one.
+   * @param dbRoles - All roles in the database.
+   * @param matchedGroups - The CNs of the fetched AD groups that match a role name.
+   * @private
+   */
+  private async updateRoleLdapGroups(dbRoles: Role[], matchedGroups: Set<string>): Promise<void> {
+    for (const role of dbRoles) {
+      if (!role.systemDefault && matchedGroups.has(role.name) && role.ldapGroup !== role.name) {
+        await this.manager.update(Role, { name: role.name, systemDefault: false }, { ldapGroup: role.name });
+      }
+    }
+
+    const staleRoleIds = dbRoles
+      .filter((role) => role.ldapGroup != null && (role.systemDefault || !matchedGroups.has(role.name)))
+      .map((role) => role.id);
+    if (staleRoleIds.length > 0) {
+      this.logger.trace('ldap_sync.clear_role_ldap_group', { roleIds: staleRoleIds });
+      await this.manager.update(Role, { id: In(staleRoleIds) }, { ldapGroup: null });
     }
   }
 
@@ -228,14 +286,16 @@ export default class LdapSyncService extends UserSyncService {
     }
   }
 
-  // TODO: dependency injection of Client instead?
-  //    i.e. add a Client to the constructor
-  //    this would require us to make a wrapper constructor to be able to bind the client on call
   async pre(): Promise<void> {
-    this.ldapClient = await getLDAPConnection();
+    const client = await this.createClient();
+    if (!client) throw new Error('Failed to establish LDAP connection');
+    this.ldapClient = client;
   }
 
   async post(): Promise<void> {
-    await this.ldapClient.unbind();
+    if (this.ldapClient) {
+      await this.ldapClient.unbind();
+      this.ldapClient = undefined;
+    }
   }
 }

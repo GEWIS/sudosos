@@ -24,16 +24,15 @@
  * @module audit-logs
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
 import { FindManyOptions, FindOptionsWhereProperty } from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
+import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import { PaginationParameters } from '../helpers/pagination';
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asDate, asNumber } from '../helpers/validators';
 import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
 
@@ -75,27 +74,6 @@ export interface AuditLogFilterParameters {
   tillDate?: Date;
 }
 
-export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFilterParameters {
-  const { action, entityType, entityId } = req.query;
-  if (action !== undefined && !Object.values(AuditAction).includes(action as AuditAction)) {
-    throw new Error(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
-  }
-  if (entityType !== undefined && !Object.values(AuditEntityType).includes(entityType as AuditEntityType)) {
-    throw new Error(`Invalid entityType '${entityType}'. Must be one of: ${Object.values(AuditEntityType).join(', ')}`);
-  }
-  if (entityId !== undefined && (typeof entityId !== 'string' || entityId.length === 0 || entityId.length > 64)) {
-    throw new Error('Invalid entityId. Must be a single non-empty value of at most 64 characters.');
-  }
-  return {
-    actorId: asNumber(req.query.actorId),
-    action: action as AuditAction,
-    entityType: entityType as AuditEntityType,
-    entityId: entityId as string | undefined,
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-  };
-}
-
 /**
  * Records and reads the audit log of financial mutations.
  *
@@ -117,7 +95,7 @@ export default class AuditService extends WithManager {
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
       version: entry.version,
-      actor: entry.actor ? parseUserToBaseResponse(entry.actor, false) : undefined,
+      actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
       actorName: entry.actorName,
       action: entry.action,
       entityType: entry.entityType,
@@ -128,8 +106,10 @@ export default class AuditService extends WithManager {
 
   /**
    * The fields whose value differs between two snapshots of the same object, each
-   * with its value before and after. Values are compared as JSON, so an equal
-   * amount or date in a new object counts as unchanged.
+   * with its value before and after. Values are compared by their JSON form,
+   * regardless of key order, so an equal amount or date in a new object counts as
+   * unchanged. A field missing from one snapshot counts as null there, and so does
+   * an undefined value.
    * @param before - the object before the mutation.
    * @param after - the object after the mutation.
    * @returns the changed fields, or undefined when nothing changed.
@@ -137,10 +117,13 @@ export default class AuditService extends WithManager {
   public static diff(
     before: Record<string, unknown>, after: Record<string, unknown>,
   ): Record<string, AuditFieldChange> | undefined {
+    const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
     const changes: Record<string, AuditFieldChange> = {};
-    Object.keys(after).forEach((field) => {
-      if (JSON.stringify(before[field]) !== JSON.stringify(after[field])) {
-        changes[field] = { before: before[field] ?? null, after: after[field] ?? null };
+    new Set([...Object.keys(before), ...Object.keys(after)]).forEach((field) => {
+      const previous = asJson(before[field]);
+      const current = asJson(after[field]);
+      if (!isDeepStrictEqual(previous, current)) {
+        changes[field] = { before: previous, after: current };
       }
     });
     return Object.keys(changes).length > 0 ? changes : undefined;
@@ -156,7 +139,6 @@ export default class AuditService extends WithManager {
    * When the caller already runs the mutation in a transaction, construct this
    * service with that transaction's manager: the entry then commits with the
    * mutation, and a rolled back mutation leaves no entry claiming it happened.
-   * Callers that have no transaction to join use {@link logCommitted} instead.
    *
    * The `AUDIT` log line is emitted once the entry is written, which inside a
    * transaction is before it commits. The table is the record; the log line is a
@@ -167,7 +149,7 @@ export default class AuditService extends WithManager {
   public async log(actor: User, event: AuditEvent): Promise<AuditLogEntry> {
     // The actor usually comes from a token, which carries the name as it was at login.
     // Read the current one, so the entry holds the name the actor had at the time.
-    const current = await this.manager.findOne(User, { where: { id: actor.id } });
+    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
 
     // Append-only table: insert (not save/upsert) so an id can never update an existing row.
     const { identifiers } = await this.manager.insert(AuditLogEntry, {
@@ -185,40 +167,14 @@ export default class AuditService extends WithManager {
     this.logger.audit(event.action, {
       entityType: event.entityType,
       entityId: event.entityId,
-      actorName: entry.actorName,
+      actorId: actor.id,
       auditLogEntryId: entry.id,
     });
 
     return entry;
   }
 
-  /**
-   * Record a financial mutation that has already committed, without letting a
-   * failed insert reach the caller.
-   *
-   * Meant for mutations that cannot share a transaction with their entry: the
-   * static Active-Record services (PayoutRequestService, ProductService,
-   * VoucherGroupService), and handing out fines, which commits and emails the
-   * fined users on its own. Turning a failed insert into an error there would
-   * answer 500 for a change that did happen and invite a retry that repeats it,
-   * so the failure is logged at error level and the caller carries on.
-   * @param actor - the user that performed the mutation.
-   * @param event - the mutation to record.
-   * @returns the entry, or undefined when it could not be recorded.
-   */
-  public async logCommitted(actor: User, event: AuditEvent): Promise<AuditLogEntry | undefined> {
-    try {
-      return await this.log(actor, event);
-    } catch (error) {
-      this.logger.error(
-        `${event.action} on ${event.entityType} ${event.entityId ?? '(no id)'} committed, but its audit entry failed to record:`,
-        error,
-      );
-      return undefined;
-    }
-  }
-
-  private static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
+  public static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
     return {
       where: {
         actor: { id: filters.actorId },

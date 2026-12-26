@@ -41,7 +41,6 @@ setSubmit(
         name: props.associatedPos.name,
         useAuthentication: props.associatedPos.useAuthentication,
         containers: [values.container, ...props.associatedPos.containers].map((c) => c.id),
-        id: props.associatedPos.id,
         cashierRoleIds: props.associatedPos.cashierRoles.map((c) => c.id),
       })
       .then(() => {

@@ -26,7 +26,7 @@
 
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { PayoutRequestState } from '../../entity/transactions/payout/payout-request-status';
 import { PaginationResult } from '../../helpers/pagination';
 
@@ -34,14 +34,14 @@ import { PaginationResult } from '../../helpers/pagination';
  * @typedef {allOf|BaseResponse} BasePayoutRequestResponse
  * @property {BaseUserResponse} requestedBy.required - The user that requested a payout
  * @property {BaseUserResponse} approvedBy - The user that potentially approved the payout request
- * @property {DineroObjectResponse} amount.required - The amount requested to be paid out
+ * @property {DineroObject} amount.required - The amount requested to be paid out
  * @property {string} status - enum:CREATED,APPROVED,DENIED,CANCELLED - The current status of the payout request
  * @property {string} pdf - The PDF of the payout request
  */
 export interface BasePayoutRequestResponse extends BaseResponse {
   requestedBy: BaseUserResponse,
   approvedBy?: BaseUserResponse,
-  amount: DineroObjectResponse,
+  amount: DineroObject,
   status?: PayoutRequestState,
   pdf?: string,
 }

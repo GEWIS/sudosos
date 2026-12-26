@@ -27,7 +27,6 @@
 import {
   Column, Entity, Index, JoinColumn, ManyToOne,
 } from 'typeorm';
-// eslint-disable-next-line import/no-cycle
 import BaseEntity from '../base-entity';
 import StripePaymentIntent from './stripe-payment-intent';
 
@@ -45,7 +44,7 @@ export enum StripePaymentIntentState {
  * @property {number} state.required
  */
 @Entity()
-@Index(['stripePaymentIntentId', 'state'], { unique: true })
+@Index('IDX_stripe_payment_intent_status_stripePaymentIntentId_state', ['stripePaymentIntentId', 'state'], { unique: true })
 export default class StripePaymentIntentStatus extends BaseEntity {
   @Column({ nullable: false })
   public stripePaymentIntentId: number;

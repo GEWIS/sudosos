@@ -133,9 +133,9 @@ export default class ContainerSeeder extends WithManager {
     users: User[],
     productRevisions?: ProductRevision[],
   ): Promise<{
-      containers: Container[],
-      containerRevisions: ContainerRevision[],
-    }> {
+    containers: Container[],
+    containerRevisions: ContainerRevision[],
+  }> {
     const productRevisions1 = productRevisions ?? (await new ProductSeeder().seed(users)).productRevisions;
 
     let containers: Container[] = [];

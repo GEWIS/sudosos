@@ -21,6 +21,7 @@
 import sinon from 'sinon';
 import nodemailer, { Transporter } from 'nodemailer';
 import { Queue, Worker } from 'bullmq';
+import { drainBackgroundTasks } from '../src/helpers/background-tasks';
 
 /**
  * Object containing all global stubs that are set before each test case.
@@ -67,11 +68,14 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => {
+afterEach(async () => {
   rootStubs?.mail.restore();
   rootStubs = undefined;
+  await drainBackgroundTasks();
 });
 
+// Test files share one process (`isolate: false`), so undo global state a file may have left behind.
 afterAll(() => {
   sinon.restore();
+  vi.unstubAllEnvs();
 });

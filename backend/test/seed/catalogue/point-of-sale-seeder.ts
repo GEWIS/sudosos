@@ -149,10 +149,10 @@ export default class PointOfSaleSeeder extends WithManager {
     users: User[],
     containerRevisions?: ContainerRevision[],
   ): Promise<{
-      pointsOfSale: PointOfSale[],
-      pointOfSaleRevisions: PointOfSaleRevision[],
-      pointOfSaleUsers: User[],
-    }> {
+    pointsOfSale: PointOfSale[],
+    pointOfSaleRevisions: PointOfSaleRevision[],
+    pointOfSaleUsers: User[],
+  }> {
     const containerRevisions1 = containerRevisions ?? (await new ContainerSeeder().seed(users)).containerRevisions;
 
     let pointsOfSale: PointOfSale[] = [];

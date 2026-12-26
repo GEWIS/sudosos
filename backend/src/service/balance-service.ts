@@ -36,8 +36,9 @@ import { OrderingDirection } from '../helpers/ordering';
 import { defaultPagination, PaginationParameters } from '../helpers/pagination';
 import { UserType } from '../entity/user/user';
 import WithManager from '../database/with-manager';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
+import { DineroObject } from '../controller/response/dinero-object';
 import Config from '../config';
+import { InvalidInputError, InvariantViolationError } from '../errors';
 
 export enum BalanceOrderColumn {
   ID = 'id',
@@ -60,24 +61,34 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
   userTypes?: UserType[];
   orderBy?: BalanceOrderColumn;
   orderDirection?: OrderingDirection;
-  allowDeleted?: boolean;
+  includeDeleted?: boolean;
   inactive?: boolean;
 }
 
 
 
 /**
- * Converts the input to an VatDeclarationPeriod
+ * Converts the input to a BalanceOrderColumn
  * @param input - The input which should be converted.
- * @returns VatDeclarationPeriod - The parsed VatDeclarationPeriod.
- * @throws TypeError - If the input is not a valid VatDeclarationPeriod
+ * @returns BalanceOrderColumn - The parsed BalanceOrderColumn.
+ * @throws {InvalidInputError} - If the input is not a valid BalanceOrderColumn
  */
 export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined {
   if (!input) return undefined;
   if (!Object.values(BalanceOrderColumn).includes(input)) {
-    throw new TypeError(`Input '${input}' is not a valid BalanceOrderColumn.`);
+    throw new InvalidInputError(`Input '${input}' is not a valid BalanceOrderColumn.`);
   }
   return input;
+}
+
+/**
+ * A row count for LIMIT or OFFSET, which some drivers cannot bind as a parameter.
+ * @throws {TypeError} when the value is not a non-negative integer
+ */
+function asSqlCount(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) throw new TypeError(`Invalid row count '${value}'.`);
+  return n;
 }
 
 export default class BalanceService extends WithManager {
@@ -124,7 +135,6 @@ export default class BalanceService extends WithManager {
     query: string, parameters: any[], column: string, ids?: number[],
   ) {
     if (ids !== undefined) {
-      // eslint-disable-next-line no-param-reassign
       query += `AND ${column} IN ( ${(new Array(ids.length)).fill('?').toString()} ) `;
       parameters.push(...ids);
     }
@@ -135,7 +145,6 @@ export default class BalanceService extends WithManager {
     query: string, parameters: any[], column: string, date?: string,
   ) {
     if (date !== undefined) {
-      // eslint-disable-next-line no-param-reassign
       query += `AND ${column} <= ? `;
       parameters.push(date);
     }
@@ -152,7 +161,6 @@ export default class BalanceService extends WithManager {
 
     const parameters: any[] = [];
 
-    // eslint-disable-next-line prefer-template
     let query = 'REPLACE INTO balance '
       + 'select '
       + (isSqlite ? "datetime('now'), " : 'NOW(), ')
@@ -209,17 +217,16 @@ export default class BalanceService extends WithManager {
    * Get balance of users matching the given filters.
    *
    * See {@link GetBalanceParameters} for the full list of filter fields (user ids, date snapshot,
-   * min/max balance and fine, user types, ordering, `allowDeleted`, `inactive`).
+   * min/max balance and fine, user types, ordering, `includeDeleted`, `inactive`).
    *
    * @param params - filter fields; see {@link GetBalanceParameters}.
    * @param pagination - pagination options.
    * @returns the balances and the total count.
    */
   public async getBalances({
-    ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, allowDeleted, inactive,
+    ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, includeDeleted, inactive,
   }: GetBalanceParameters, pagination: PaginationParameters = {}): Promise<[BalanceResponse[], number]> {
-    // Return the empty response if request has no ids.
-    if (ids?.length === 0) {
+    if (ids?.length === 0 || userTypes?.length === 0) {
       return [[], 0];
     }
 
@@ -230,7 +237,9 @@ export default class BalanceService extends WithManager {
 
     const balanceSubquery = () => {
       let result = '( '
-      + 'SELECT b.userId as userId, b.amount as amount, t1.createdAt as lastTransactionDate, t2.createdAt as lastTransferDate '
+      + 'SELECT b.userId as userId, b.amount as amount, '
+      + 'b.lastTransactionId as lastTransactionId, t1.createdAt as lastTransactionDate, '
+      + 'b.lastTransferId as lastTransferId, t2.createdAt as lastTransferDate '
       + 'from balance b '
       + 'left join `transaction` t1 on b.lastTransactionId=t1.id '
       + 'left join `transfer` t2 on b.lastTransferId=t2.id ';
@@ -289,7 +298,8 @@ export default class BalanceService extends WithManager {
         + 'inner join sub_transaction st on t.id=st.transactionId '
         + 'inner join sub_transaction_row str on st.id=str.subTransactionId '
         + 'inner join product_revision pr on str.productRevision=pr.revision and str.productProductId=pr.productId '
-        + 'where t.createdAt > COALESCE(b.lastTransactionDate, 0) ';
+        + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
+        + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't.fromId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't.createdAt', d);
     query += 'UNION ALL '
@@ -298,19 +308,22 @@ export default class BalanceService extends WithManager {
         + 'inner join `transaction` t on t.id=st2.transactionId '
         + 'inner join sub_transaction_row str2 on st2.id=str2.subTransactionId '
         + 'inner join product_revision pr2 on str2.productRevision=pr2.revision and str2.productProductId=pr2.productId '
-        + 'where t.createdAt > COALESCE(b.lastTransactionDate, 0) ';
+        + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
+        + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 'st2.toId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't.createdAt', d);
     query += 'UNION ALL '
         + 'select t2.fromId as `id`, t2.amountInclVat*-1 as `totalValue`, null as `transactionId`, t2.id as `transferId` from transfer t2 '
         + `left join ${balanceSubquery()} b on t2.fromId=b.userId `
-        + 'where t2.createdAt > COALESCE(b.lastTransferDate, 0) ';
+        + 'where (b.lastTransferDate IS NULL OR t2.createdAt > b.lastTransferDate '
+        + 'OR (t2.createdAt = b.lastTransferDate AND t2.id > b.lastTransferId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't2.fromId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't2.createdAt', d);
     query += 'UNION ALL '
         + 'select t3.toId as `id`, t3.amountInclVat as `totalValue`, null as `transactionId`, t3.id as `transferId` from transfer t3 '
         + `left join ${balanceSubquery()} b on t3.toId=b.userId `
-        + 'where t3.createdAt > COALESCE(b.lastTransferDate, 0) ';
+        + 'where (b.lastTransferDate IS NULL OR t3.createdAt > b.lastTransferDate '
+        + 'OR (t3.createdAt = b.lastTransferDate AND t3.id > b.lastTransferId)) ';
     query = BalanceService.addWhereClauseForIds(query, parameters, 't3.toId', ids);
     query = BalanceService.addWhereClauseForDate(query, parameters, 't3.createdAt', d);
     query += ') as moneys on moneys.id=user.id '
@@ -343,30 +356,45 @@ export default class BalanceService extends WithManager {
       + 'left join `member_user` mu on mu.userId = userBalance.id '
       + `where u.type not in ('${UserType.POINT_OF_SALE}') `;
 
-    if (minBalance !== undefined) query += `and userBalance.amount >= ${minBalance.getAmount()} `;
-    if (maxBalance !== undefined) query += `and userBalance.amount <= ${maxBalance.getAmount()} `;
+    const where = (clause: string, value: unknown) => {
+      query += clause;
+      parameters.push(value);
+    };
+    if (minBalance !== undefined) where('and userBalance.amount >= ? ', minBalance.getAmount());
+    if (maxBalance !== undefined) where('and userBalance.amount <= ? ', maxBalance.getAmount());
     if (hasFine === false) query += 'and f.fine is null ';
     if (hasFine === true) query += 'and f.fine is not null ';
-    if (minFine !== undefined) query += `and f.fine >= ${minFine.getAmount()} `;
-    if (maxFine !== undefined) query += `and f.fine <= ${maxFine.getAmount()} `;
-    if (userTypes !== undefined) query += `and u.type in (${userTypes.map((t) => `'${t}'`).join(',')}) `;
-    if (!allowDeleted) query += 'and u.deleted = 0 ';
+    if (minFine !== undefined) where('and f.fine >= ? ', minFine.getAmount());
+    if (maxFine !== undefined) where('and f.fine <= ? ', maxFine.getAmount());
+    if (userTypes !== undefined) {
+      query += `and u.type in (${userTypes.map(() => '?').join(',')}) `;
+      parameters.push(...userTypes);
+    }
+    if (!includeDeleted) query += 'and u.deleted = 0 ';
     if (inactive) query += 'and u.active = 0 ';
 
-    if (orderBy !== undefined) query += `order by ${orderBy} ${orderDirection ?? ''} `;
+    // Column and direction names cannot be bound as parameters, so only known values get in.
+    if (orderBy !== undefined) {
+      if (!Object.values(BalanceOrderColumn).includes(orderBy)) throw new TypeError(`Invalid order column '${orderBy}'.`);
+      const direction = orderDirection?.toUpperCase();
+      if (direction !== undefined && direction !== 'ASC' && direction !== 'DESC') {
+        throw new TypeError(`Invalid order direction '${orderDirection}'.`);
+      }
+      query += `order by ${orderBy} ${direction ?? ''} `;
+    }
 
     const take = pagination.skip || pagination.take ? pagination.take || defaultPagination() : pagination.take;
     const skip = pagination.skip;
 
     let recordsQuery = `${query}`;
-    if (take) recordsQuery += `limit ${take} `;
-    if (skip) recordsQuery += `offset ${skip} `;
+    if (take) recordsQuery += `limit ${asSqlCount(take)} `;
+    if (skip) recordsQuery += `offset ${asSqlCount(skip)} `;
 
     // Query through the manager, not its connection, so a caller inside a database
     // transaction sees its own uncommitted transfers and transactions.
     const balances = await manager.query(recordsQuery, parameters);
     if (balances.length > 0 && balances[0].amount === undefined) {
-      throw new Error('No balance returned');
+      throw new InvariantViolationError('No balance returned');
     }
     const count = take || skip ?
       (await manager.query(query, parameters)).length
@@ -384,16 +412,16 @@ export default class BalanceService extends WithManager {
    * @param date Date to calculate balance for
    */
   public async getBalance(id: number, date?: Date): Promise<BalanceResponse> {
-    return (await this.getBalances({ ids: [id], allowDeleted: true, date }))[0][0];
+    return (await this.getBalances({ ids: [id], includeDeleted: true, date }))[0][0];
   }
 
   /**
    * Get the total balance of SudoSOS and
    * @param date Date to check the balances for
-   * @param allowDeleted allow balances of deleted users to be returned
+   * @param includeDeleted allow balances of deleted users to be returned
    */
-  public async calculateTotalBalances(date: Date, allowDeleted?: boolean): Promise<TotalBalanceResponse> {
-    const getBalancesResponse = await this.getBalances({ date, allowDeleted });
+  public async calculateTotalBalances(date: Date, includeDeleted?: boolean): Promise<TotalBalanceResponse> {
+    const getBalancesResponse = await this.getBalances({ date, includeDeleted });
     const allBalanceResponses = getBalancesResponse[0];
 
     const posBalanceRes = allBalanceResponses.filter((response) => response.amount.amount >= 0);
@@ -426,7 +454,7 @@ export default class BalanceService extends WithManager {
     };
   }
 
-  private static calculateTotal(balanceResponse: BalanceResponse[]): DineroObjectResponse {
+  private static calculateTotal(balanceResponse: BalanceResponse[]): DineroObject {
     return DineroTransformer.Instance.from(balanceResponse.reduce((sum, value) => sum + value.amount.amount, 0)).toObject();
   }
 }

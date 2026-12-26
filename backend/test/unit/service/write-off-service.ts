@@ -66,7 +66,7 @@ describe('WriteOffService', () => {
 
   describe('getWriteOffs function', () => {
     it('should return all write-offs with no input specification', async () => {
-      const [records, count] = await WriteOffService.getWriteOffs();
+      const [records, count] = await new WriteOffService().getWriteOffs();
       expect(records.length).to.equal(ctx.writeOffs.length);
       expect(count).to.equal(ctx.writeOffs.length);
       expect(records.map(writeOff => writeOff.id)).to.deep.equalInAnyOrder(ctx.writeOffs.map(writeOff => writeOff.id));
@@ -101,7 +101,7 @@ describe('WriteOffService', () => {
       const amount = 100;
       const builder = await (await UserFactory()).addBalance(-amount);
       await inUserContext([await builder.get()], async (user: User) => {
-        const writeOff = await (new WriteOffService()).createWriteOffAndCloseUser(user);
+        const writeOff = await (new WriteOffService()).createWriteOffAndCloseUser(user, user);
         expect(writeOff.amount.getAmount()).to.equal(100);
         expect(writeOff.to.id).to.equal(user.id);
         expect(writeOff.transfer).to.not.be.undefined;
@@ -116,9 +116,31 @@ describe('WriteOffService', () => {
       const amount = 100;
       const builder = await (await UserFactory()).addBalance(amount);
       await inUserContext([await builder.get()], async (user: User) => {
-        const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user);
+        const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user, user);
         await expect(func()).to.be.rejectedWith('User has balance, cannot create write off');
       });
+    });
+    it('should error when user has a zero balance', async () => {
+      await inUserContext([await (await UserFactory()).get()], async (user: User) => {
+        await expect((new WriteOffService()).createWriteOffAndCloseUser(user, user))
+          .to.be.rejectedWith('User has balance, cannot create write off');
+        expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
+      });
+    });
+    it('should error if the HIGH VAT group is deleted', async () => {
+      const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as number;
+      await VatGroup.update(id, { deleted: true });
+
+      try {
+        const builder = await (await UserFactory()).addBalance(-100);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await expect((new WriteOffService()).createWriteOffAndCloseUser(user, user))
+            .to.be.rejectedWith('High vat group not found or deleted');
+          expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
+        });
+      } finally {
+        await VatGroup.update(id, { deleted: false });
+      }
     });
     it('should error and save nothing if HIGH VAT is not set', async () => {
       const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId');
@@ -128,7 +150,7 @@ describe('WriteOffService', () => {
         const amount = -100;
         const builder = await (await UserFactory()).addBalance(amount);
         await inUserContext([await builder.get()], async (user: User) => {
-          const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user);
+          const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user, user);
           await expect(func()).to.be.rejectedWith('High vat group not found');
 
           expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);

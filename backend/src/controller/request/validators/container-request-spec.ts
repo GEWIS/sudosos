@@ -24,7 +24,7 @@
  * @module internal/spec/container-request-spec
  */
 
-import Product from '../../../entity/product/product';
+import ProductService from '../../../service/product-service';
 import {
   createArrayRule,
   Specification,
@@ -36,7 +36,7 @@ import {
   BaseContainerParams,
   CreateContainerParams,
 } from '../container-request';
-import stringSpec from './string-spec';
+import { catalogNameSpec } from './string-spec';
 import { INVALID_PRODUCT_ID } from './validation-errors';
 import { ownerIsOrgan } from './general-validators';
 
@@ -44,7 +44,7 @@ import { ownerIsOrgan } from './general-validators';
  * Validates that param is either a valid Product ID or ProductRequest
  */
 async function validProductId(p: number) {
-  const product = await Product.findOne({ where: { id: p } });
+  const product = await new ProductService().getProductWithOwner(p);
   if (!product) return toFail(INVALID_PRODUCT_ID(p));
   return toPass(p);
 }
@@ -55,7 +55,7 @@ async function validProductId(p: number) {
 export function baseContainerRequestSpec<T extends BaseContainerParams>():
 Specification<T, ValidationError> {
   return [
-    [stringSpec(), 'name', new ValidationError('Name:')],
+    [catalogNameSpec(), 'name', new ValidationError('Name:')],
     // Turn our validProduct function into an array subspecification.
     [[createArrayRule([validProductId])], 'products', new ValidationError('Products:')],
   ];

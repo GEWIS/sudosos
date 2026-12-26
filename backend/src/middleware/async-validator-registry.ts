@@ -44,7 +44,7 @@ export type SpecificationFactory<T = any, F extends Joinable = Joinable> = () =>
  * calls this instead of using raw `req.body`, allowing specs that need route
  * params, token data, or other request context.
  */
-export type BuildTarget<T = any> = (req: RequestWithToken) => T;
+export type BuildTarget<T = any> = (req: RequestWithToken) => T | Promise<T>;
 
 export interface RegistryEntry {
   factory: SpecificationFactory;

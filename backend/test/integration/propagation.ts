@@ -35,7 +35,6 @@ import Database from '../../src/database/database';
 import TokenHandler from '../../src/authentication/token-handler';
 import RoleManager from '../../src/rbac/role-manager';
 import Swagger from '../../src/start/swagger';
-import { json } from 'body-parser';
 import TokenMiddleware from '../../src/middleware/token-middleware';
 import chai from 'chai';
 
@@ -132,11 +131,11 @@ describe('Propagation between products, containers, POSs', () => {
     const productController = new ProductController({ specification, roleManager });
     const containerController = new ContainerController({ specification, roleManager });
     const posController = new PointOfSaleController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/products', productController.getRouter());
     app.use('/containers', containerController.getRouter());
-    app.use('/pointsOfSale', posController.getRouter());
+    app.use('/points-of-sale', posController.getRouter());
 
     const productRequest: CreateProductRequest = {
       ownerId: organ.id,
@@ -204,7 +203,7 @@ describe('Propagation between products, containers, POSs', () => {
         .post('/products')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.productRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
         .get('/products')
@@ -227,7 +226,7 @@ describe('Propagation between products, containers, POSs', () => {
         .post('/containers')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.containerRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
         .get('/containers')
@@ -242,19 +241,19 @@ describe('Propagation between products, containers, POSs', () => {
     });
     it('should create, approve and get POS', async () => {
       let res = await request(ctx.app)
-        .get('/pointsofsale')
+        .get('/points-of-sale')
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(200);
       expect(res.body.records.length).to.equal(0);
 
       res = await request(ctx.app)
-        .post('/pointsofsale')
+        .post('/points-of-sale')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.posRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
-        .get('/pointsofsale')
+        .get('/points-of-sale')
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(200);
       expect(res.body.records.length).to.equal(1);
@@ -290,7 +289,7 @@ describe('Propagation between products, containers, POSs', () => {
       expect(res.status).to.equal(200);
 
       res = await request(ctx.app)
-        .get(`/pointsofsale/${ctx.pointsOfSale[0].id}`)
+        .get(`/points-of-sale/${ctx.pointsOfSale[0].id}`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(200);
       const pos = res.body as PointOfSaleWithContainersResponse;
@@ -327,13 +326,13 @@ describe('Propagation between products, containers, POSs', () => {
       };
 
       let res = await request(ctx.app)
-        .patch(`/containers/${ctx.containers[0].id}`)
+        .put(`/containers/${ctx.containers[0].id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(containerUpdate);
       expect(res.status).to.equal(200);
 
       res = await request(ctx.app)
-        .get(`/pointsofsale/${ctx.pointsOfSale[0].id}`)
+        .get(`/points-of-sale/${ctx.pointsOfSale[0].id}`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(200);
       const pos = res.body as PointOfSaleWithContainersResponse;

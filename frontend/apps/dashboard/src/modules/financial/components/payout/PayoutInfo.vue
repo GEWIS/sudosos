@@ -81,7 +81,7 @@
 <script setup lang="ts">
 import { computed, type ComputedRef, onMounted, type Ref, ref } from 'vue';
 import type { BalanceResponse, PayoutRequestResponse } from '@gewis/sudosos-client';
-import { PayoutRequestStatusRequestStateEnum } from '@gewis/sudosos-client';
+import { BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import { handleError } from '@/utils/errorUtils';
@@ -115,12 +115,12 @@ const downloadingPdf = ref<boolean>(false);
 
 const isApproved = computed(() => {
   if (!payout.value) return false;
-  return payout.value.status === PayoutRequestStatusRequestStateEnum.Approved;
+  return payout.value.status === BasePayoutRequestResponseStatusEnum.Approved;
 });
 
 const isCreated = computed(() => {
   if (!payout.value) return false;
-  return payout.value.status === PayoutRequestStatusRequestStateEnum.Created;
+  return payout.value.status === BasePayoutRequestResponseStatusEnum.Created;
 });
 
 const overBalance = computed(() => {

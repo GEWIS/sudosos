@@ -71,7 +71,7 @@
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, Entity, Index, JoinColumn, ManyToOne, OneToOne,
 } from 'typeorm';
 import { Dinero } from 'dinero.js';
 import BaseEntity from '../base-entity';
@@ -86,6 +86,32 @@ import UserFineGroup from '../fine/userFineGroup';
 import VatGroup from '../vat-group';
 import WriteOff from './write-off';
 import InactiveAdministrativeCost from './inactive-administrative-cost';
+import TerminalPayment from './terminal/terminal-payment';
+import PaymentRequest from '../payment-request/payment-request';
+
+export enum TransferCategory {
+  DEPOSIT = 'deposit',
+  PAYOUT_REQUEST = 'payoutRequest',
+  SELLER_PAYOUT = 'sellerPayout',
+  INVOICE = 'invoice',
+  CREDIT_INVOICE = 'creditInvoice',
+  FINE = 'fine',
+  WAIVED_FINES = 'waivedFines',
+  WRITE_OFF = 'writeOff',
+  INACTIVE_ADMINISTRATIVE_COST = 'inactiveAdministrativeCost',
+  TERMINAL_PAYMENT = 'terminalPayment',
+  PAYMENT_REQUEST = 'paymentRequest',
+  /**
+   * Orphaned transfer with no entity attached where fromId IS NULL — money entering the system
+   * without a linked deposit, invoice, etc.
+   */
+  MANUAL_CREATION = 'manualCreation',
+  /**
+   * Orphaned transfer with no entity attached where toId IS NULL — money leaving the system
+   * without a linked payout request, invoice, etc.
+   */
+  MANUAL_DELETION = 'manualDeletion',
+}
 
 /**
  * TypeORM entity for the `transfer` table. A single money movement on or off SudoSOS; one of
@@ -163,4 +189,13 @@ export default class Transfer extends BaseEntity {
 
   @OneToOne(() => SellerPayout, (s) => s.transfer, { nullable: true })
   public sellerPayout: SellerPayout | null;
+
+  @OneToOne(() => TerminalPayment, (t) => t.transfer, { nullable: true })
+  public terminalPayment: TerminalPayment | null;
+
+  // Each successful attempt has its own credit, even if the request was already fulfilled.
+  @Index('IDX_transfer_paymentRequestId')
+  @ManyToOne(() => PaymentRequest, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'paymentRequestId' })
+  public paymentRequest: PaymentRequest | null;
 }

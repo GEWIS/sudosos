@@ -23,13 +23,15 @@ import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import RBACService from '../../../src/service/rbac-service';
-import DefaultRoles from '../../../src/rbac/default-roles';
+import DefaultRoles, { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { expect } from 'chai';
 import Role from '../../../src/entity/rbac/role';
 import Permission from '../../../src/entity/rbac/permission';
 import PermissionRule from '../../../src/rbac/permission-rule';
 import RoleUserType from '../../../src/entity/rbac/role-user-type';
 import { UserType } from '../../../src/entity/user/user';
+import RoleManager from '../../../src/rbac/role-manager';
+import { ensureProductionRoles } from '../../helpers/user-factory';
 
 describe('DefaultRoles', () => {
   let ctx: {
@@ -77,6 +79,26 @@ describe('DefaultRoles', () => {
             ).to.be.undefined;
           });
         });
+      });
+    });
+
+    it('should grant Seller get:all:ProductCategory and not dead organ grants', () => {
+      const seller = DefaultRoles.definitions.find((d) => d.name === 'Seller');
+      expect(seller).to.not.be.undefined;
+      expect(seller.permissions.ProductCategory?.get).to.have.property('all');
+      expect(seller.permissions.ProductCategory?.get).to.not.have.property('organ');
+      expect(seller.permissions).to.not.have.property('PayoutRequest');
+    });
+
+    it('should grant Seller only get:organ:SellerPayout', () => {
+      const seller = DefaultRoles.definitions.find((d) => d.name === 'Seller');
+      expect(seller.permissions.SellerPayout).to.have.all.keys('get');
+      expect(seller.permissions.SellerPayout.get).to.have.all.keys('organ');
+    });
+
+    it('should not grant the FinancialOverview permission that no endpoint checks', () => {
+      DefaultRoles.definitions.forEach((definition) => {
+        expect(definition.permissions, `Role "${definition.name}"`).to.not.have.property('FinancialOverview');
       });
     });
   });
@@ -167,6 +189,90 @@ describe('DefaultRoles', () => {
 
       dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole.userTypes).to.not.include(userType);
+    });
+    it('should not adopt a custom role that has the name of a default role', async () => {
+      // The Seller role has no user types, so it can be deleted without touching RoleUserType.
+      const name = SELLER_ROLE;
+      await Role.delete({ name });
+      const custom = await Role.save({ name, systemDefault: false });
+      await Permission.save({
+        roleId: custom.id, entity: 'Custom', action: 'get', relation: 'all', attributes: ['*'],
+      });
+
+      const roles = await DefaultRoles.synchronize();
+      expect(roles.map((r) => r.name)).to.not.include(name);
+
+      const dbRole = await Role.findOne({ where: { id: custom.id }, relations: { permissions: true } });
+      expect(dbRole.systemDefault).to.be.false;
+      expect(dbRole.permissions.map((p) => p.entity)).to.deep.equal(['Custom']);
+
+      // Once the custom role is renamed, the default role is created again.
+      await Role.update(custom.id, { name: `${name} (custom)` });
+      expect((await DefaultRoles.synchronize()).map((r) => r.name)).to.include(name);
+      await Role.delete(custom.id);
+    });
+    it('should not adopt a custom role whose name matches a default role case-insensitively', async () => {
+      const lowercaseName = SELLER_ROLE.toLowerCase();
+      await Role.delete({ name: SELLER_ROLE });
+      const custom = await Role.save({ name: lowercaseName, systemDefault: false });
+      await Permission.save({
+        roleId: custom.id, entity: 'Custom', action: 'get', relation: 'all', attributes: ['*'],
+      });
+
+      const roles = await DefaultRoles.synchronize();
+      expect(roles.map((r) => r.name)).to.not.include(SELLER_ROLE);
+
+      const dbRole = await Role.findOne({ where: { id: custom.id }, relations: { permissions: true } });
+      expect(dbRole.systemDefault).to.be.false;
+      expect(dbRole.name).to.equal(lowercaseName);
+      expect(dbRole.permissions.map((p) => p.entity)).to.deep.equal(['Custom']);
+
+      // Once the custom role is renamed, the default role is created again.
+      await Role.update(custom.id, { name: `${lowercaseName} (custom)` });
+      expect((await DefaultRoles.synchronize()).map((r) => r.name)).to.include(SELLER_ROLE);
+      await Role.delete(custom.id);
+    });
+    it('should update the attributes of a default permission in place', async () => {
+      const [role] = await DefaultRoles.synchronize();
+      const [permission] = role.permissions;
+      await Permission.update(
+        { roleId: role.id, entity: permission.entity, action: permission.action, relation: permission.relation },
+        { attributes: ['stale'] },
+      );
+
+      await DefaultRoles.synchronize();
+
+      const dbPermission = await Permission.findOne({ where: {
+        roleId: role.id, entity: permission.entity, action: permission.action, relation: permission.relation,
+      } });
+      expect(dbPermission).to.not.be.null;
+      expect(dbPermission.attributes).to.deep.equal(permission.attributes);
+    });
+  });
+
+  describe('Authenticator delete grants', () => {
+    let manager: RoleManager;
+
+    beforeAll(async () => {
+      await ensureProductionRoles();
+      manager = await new RoleManager().initialize();
+    });
+
+    afterAll(async () => {
+      await truncateAllTables(ctx.connection);
+    });
+
+    it('should deny a check without attributes when no permission matches', async () => {
+      await expect(manager.can(['Point of Sale'], 'delete', 'all', 'Authenticator', [])).to.eventually.be.false;
+      await expect(manager.can(['User'], 'delete', 'own', 'Authenticator', [])).to.eventually.be.false;
+    });
+    it('should let a buyer unlink only their own nfc', async () => {
+      await expect(manager.can(['User', 'Buyer'], 'delete', 'own', 'Authenticator', ['nfcCode'])).to.eventually.be.true;
+      await expect(manager.can(['User', 'Buyer'], 'delete', 'all', 'Authenticator', ['nfcCode'])).to.eventually.be.false;
+      await expect(manager.can(['User', 'Buyer'], 'delete', 'own', 'Authenticator', ['key'])).to.eventually.be.false;
+    });
+    it('should let a super admin unlink any nfc', async () => {
+      await expect(manager.can(['Super admin'], 'delete', 'all', 'Authenticator', ['nfcCode'])).to.eventually.be.true;
     });
   });
 });

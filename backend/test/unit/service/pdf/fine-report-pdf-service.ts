@@ -57,6 +57,20 @@ describe('FineReportPdfService', () => {
       expect(params.vatPercentage).to.equal(PDF_VAT_HIGH);
     });
 
+    it('splits the VAT over the total of the period, not per fine', async () => {
+      // 100 fines of EUR 1.00. Rounding per fine would give EUR 17.00 VAT.
+      const params = await new FineReportPdfService().getParameters(makeReport({
+        count: 100,
+        handedOut: DineroTransformer.Instance.from(10000),
+        waivedCount: 0,
+        waivedAmount: DineroTransformer.Instance.from(0),
+      }));
+
+      expect(params.totalExclVat).to.equal(DineroTransformer.Instance.from(8264).toFormat());
+      expect(params.vatAmount).to.equal(DineroTransformer.Instance.from(1736).toFormat());
+      expect(params.vatPercentage).to.equal(21);
+    });
+
     it('returns a total of zero when handed out equals waived', async () => {
       const report = makeReport({
         waivedCount: 10,

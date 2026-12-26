@@ -25,7 +25,7 @@
  */
 
 import { Request, RequestHandler, Response } from 'express';
-import { v4 as uuid4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { runWithRequestContext } from '../helpers/request-context';
 
 /**
@@ -42,7 +42,7 @@ export default class RequestContextMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public handle(req: Request, res: Response, next: Function): void {
-    const requestId = uuid4();
+    const requestId = randomUUID();
     res.header('X-Request-Id', requestId);
 
     runWithRequestContext({

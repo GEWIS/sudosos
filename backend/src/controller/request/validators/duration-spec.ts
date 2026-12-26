@@ -27,7 +27,7 @@
 import {
   Specification, toFail, toPass, ValidationError,
 } from '../../../helpers/specification-validation';
-import Duration from '../duration';
+import Duration from './duration';
 import { INVALID_DATE, INVALID_DATE_DURATION } from './validation-errors';
 
 /**
@@ -46,7 +46,7 @@ export function validDate(d: string) {
  * @param d
  */
 export function validOrUndefinedDate(d: string) {
-  if (!d) return toPass(d);
+  if (d === undefined) return toPass(d);
   return validDate(d);
 }
 
