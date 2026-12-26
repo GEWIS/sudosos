@@ -88,8 +88,7 @@ import WebSocketService from './service/websocket-service';
 import InactiveAdministrativeCostController from './controller/inactive-administrative-cost-controller';
 import './notifications';
 import UserNotificationController from './controller/user-notification-preference-controller';
-import { startMailWorker } from './workers/mail-worker';
-import { Worker } from 'bullmq';
+import TaskRunner from './workers/task-runner';
 import Mailer from './mailer';
 import Redis from 'ioredis';
 import TermsOfServiceController from './controller/terms-of-service-controller';
@@ -97,6 +96,7 @@ import Config from './config';
 import { initRedisConnection } from './helpers/redis-connection';
 import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 import TerminalPaymentController from './controller/terminal-payment-controller';
+import TaskController from './controller/task-controller';
 import AuditController from './controller/audit-controller';
 
 export class Application {
@@ -110,7 +110,7 @@ export class Application {
 
   connection: DataSource;
 
-  workers: Worker[];
+  taskRunner: TaskRunner;
 
   logger: Logger;
 
@@ -118,15 +118,12 @@ export class Application {
 
   redisConnection: Redis | undefined;
 
-  mailer: Mailer;
-
   public async stop(): Promise<void> {
     this.logger.info('application.stopping');
     await util.promisify(this.server.close).bind(this.server)();
+    await this.taskRunner.close();
+    Mailer.close();
     await this.webSocketService?.close();
-    // BullMQ handles use the shared Redis connection, so close them before quitting it.
-    await Promise.all(this.workers.map((worker) => worker.close()));
-    await this.mailer?.close();
     await this.redisConnection?.quit();
     await this.connection.destroy();
     this.logger.info('application.stopped');
@@ -274,6 +271,7 @@ function registerRoutes(app: express.Express, options: BaseControllerOptions, to
   app.use('/v1/write-offs', new WriteOffController(options).getRouter());
   app.use('/v1/user-notification-preferences', new UserNotificationController(options).getRouter());
   app.use('/v1/seller-payouts', new SellerPayoutController(options).getRouter());
+  app.use('/v1/tasks', new TaskController(options).getRouter());
   app.use('/v1/audit-logs', new AuditController(options).getRouter());
   app.use('/v1/server-settings', new ServerSettingsController(options).getRouter());
   app.use('/v1/sync', new SyncController(options).getRouter());
@@ -347,17 +345,14 @@ export default async function createApp(): Promise<Application> {
     roleManager: application.roleManager,
   });
 
-  application.mailer = new Mailer(application.redisConnection);
-
   registerRoutes(application.app, options, tokenHandler);
   // Registered last, so that errors passed to next(err) by any router get a structured response.
   application.app.use(new ErrorMiddleware().getMiddleware());
 
   application.webSocketService.initiateWebSocket(application.redisConnection);
 
-  application.workers = application.redisConnection
-    ? [startMailWorker(application.redisConnection)]
-    : [];
+  application.taskRunner = new TaskRunner();
+  application.taskRunner.start();
 
   application.logger.info('application.listening', { port: config.app.httpPort });
   application.server = application.app.listen(config.app.httpPort);

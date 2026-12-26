@@ -558,10 +558,10 @@ export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
  * @typedef {object} SyncErrorResponse
- * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES,SYNC_SOURCE_UNAVAILABLE - Reason the sync operation was rejected
+ * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES,SYNC_ALREADY_RUNNING - Reason the sync operation was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_SOURCE_UNAVAILABLE'>;
+export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVICES' | 'SYNC_ALREADY_RUNNING'>;
 
 /**
  * @typedef {object} SyncForbiddenErrorResponse
@@ -572,16 +572,6 @@ export type SyncForbiddenErrorResponse = ErrorResponse<
 | 'TOS_NOT_ACCEPTED'
 | 'LESSER_TOKEN_FORBIDDEN'
 | 'INSUFFICIENT_PERMISSIONS'
->;
-
-/**
- * @typedef {object} SyncUnavailableErrorResponse
- * @property {string} code.required - enum:MAINTENANCE_MODE,SYNC_SOURCE_UNAVAILABLE - Reason the sync operation is temporarily unavailable
- * @property {string} message.required - Human-readable error message
- */
-export type SyncUnavailableErrorResponse = ErrorResponse<
-| 'MAINTENANCE_MODE'
-| 'SYNC_SOURCE_UNAVAILABLE'
 >;
 
 /**
@@ -639,3 +629,10 @@ const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 4
 export function rbacErrorStatus(code: RbacErrorCode | RbacAssignmentErrorCode): 400 | 403 | 404 | 409 {
   return RBAC_ERROR_STATUS[code];
 }
+
+/**
+ * @typedef {object} TaskErrorResponse
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_TASK_ID,TASK_NOT_FOUND,TASK_NOT_RETRYABLE - Reason the task request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TaskErrorResponse = ErrorResponse<'INVALID_FILTER' | 'INVALID_TASK_ID' | 'TASK_NOT_FOUND' | 'TASK_NOT_RETRYABLE'>;

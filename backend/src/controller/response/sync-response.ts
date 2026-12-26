@@ -18,42 +18,34 @@
  *  @license
  */
 
-/**
- * @module internal/sync
- */
-
 import { UserType } from '../../entity/user/user';
+import { PaginationResult } from '../../helpers/pagination';
+import { TaskResponse } from './task-response';
 
 /**
  * @typedef {object} UserSyncResultUser
- * @property {integer} id.required - The ID of the user
- * @property {string} firstName.required - The first name of the user
- * @property {string} lastName.required - The last name of the user
- * @property {string} type.required - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of the user
+ * @property {integer} id.required - User id
+ * @property {string} outcome.required - enum:passed,failed,skipped - Outcome for this user
+ * @property {string} firstName - Current first name if the account is still available
+ * @property {string} lastName - Current last name if the account is still available
+ * @property {string} type - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Current account type
  */
 export interface UserSyncResultUser {
   id: number;
-  firstName: string;
-  lastName: string;
-  type: UserType;
-}
-
-/**
- * @typedef {object} UserSyncUsersResponse
- * @property {Array<UserSyncResultUser>} passed.required - Users that passed the sync
- * @property {Array<UserSyncResultUser>} failed.required - Users that failed the sync
- * @property {Array<UserSyncResultUser>} skipped.required - Users that were skipped by the sync
- */
-export interface UserSyncUsersResponse {
-  passed: UserSyncResultUser[];
-  failed: UserSyncResultUser[];
-  skipped: UserSyncResultUser[];
+  outcome: 'passed' | 'failed' | 'skipped';
+  firstName?: string;
+  lastName?: string;
+  type?: UserType;
 }
 
 /**
  * @typedef {object} UserSyncResponse
- * @property {UserSyncUsersResponse} users.required - Dry-run sync results grouped by outcome
+ * @property {TaskResponse} task.required - Current state and progress
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<UserSyncResultUser>} records.required - Empty until completion, failures first
  */
 export interface UserSyncResponse {
-  users: UserSyncUsersResponse;
+  task: TaskResponse;
+  _pagination: PaginationResult;
+  records: UserSyncResultUser[];
 }

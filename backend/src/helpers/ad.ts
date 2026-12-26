@@ -86,7 +86,7 @@ export async function bindUser(manager: EntityManager,
  * Creates an LDAP client bound as the configured reader, or returns `undefined`
  * when LDAP is disabled or the reader bind fails.
  */
-export async function getLDAPConnection(): Promise<Client | undefined> {
+export async function getLDAPConnection(timeout?: number): Promise<Client | undefined> {
   const logger: Logger = log4js.getLogger('LDAPConnection');
   applyConfiguredLogLevel(logger);
 
@@ -99,12 +99,13 @@ export async function getLDAPConnection(): Promise<Client | undefined> {
 
   const client = new Client({
     url: ldapSettings.url,
+    ...(timeout && { timeout, connectTimeout: timeout }),
   });
 
   try {
     await client.bind(ldapSettings.reader, ldapSettings.readerPassword);
-  } catch (error) {
-    logger.error('ldap.bind_reader.failed', { reader: ldapSettings.reader }, error);
+  } catch {
+    logger.error('ldap.bind_reader.failed');
     // A rejected bind leaves the socket open.
     await client.unbind();
     return undefined;

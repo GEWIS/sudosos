@@ -53,6 +53,8 @@ import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-inten
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
+import Task from '../../../src/entity/task';
+import TaskRunner from '../../../src/workers/task-runner';
 import Mailer from '../../../src/mailer';
 import MailMessage, { Language } from '../../../src/mailer/mail-message';
 import Notifier from '../../../src/notifications';
@@ -1319,7 +1321,8 @@ describe('PayoutRequestService', () => {
       let notify: sinon.SinonSpy;
       let originalFR: string | undefined;
 
-      beforeEach(() => {
+      beforeEach(async () => {
+        await Task.clear();
         originalFR = process.env.FINANCIAL_RESPONSIBLE;
         process.env.FINANCIAL_RESPONSIBLE = 'treasurer@example.test';
         send = sinon.stub().resolves();
@@ -1352,6 +1355,8 @@ describe('PayoutRequestService', () => {
        */
       async function sentEmails() {
         await Promise.all(notify.returnValues);
+        const runner = new TaskRunner();
+        for (let i = 0; i < notify.callCount; i++) await runner.runOne();
         return send.args.map(([to, message, language]: [User, MailMessage<unknown>, Language]) => ({
           userId: to.id, ...message.getOptions(to, language),
         }));

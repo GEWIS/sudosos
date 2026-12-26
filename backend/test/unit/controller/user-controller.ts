@@ -114,8 +114,6 @@ import Permission from '../../../src/entity/rbac/permission';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
 import WrappedOrganMember from '../../../src/entity/wrapped/wrapped-organ-member';
-import Redis from 'ioredis';
-import Mailer from '../../../src/mailer';
 import Notifier from '../../../src/notifications';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
 import NotificationLog from '../../../src/entity/notifications/notification-log';
@@ -159,10 +157,7 @@ describe('UserController', (): void => {
     transfers: Transfer[],
     stripeDeposits: StripeDeposit[],
     userFineGroups: UserFineGroup[],
-    mailer: Mailer,
   };
-
-  let redis: Redis;
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -173,14 +168,6 @@ describe('UserController', (): void => {
     const database = await seedDatabase(new Date('2020-01-01T00:00:00.000Z'), new Date('2023-12-30T23:59:59.000Z'));
     ServerSettingsStore.deleteInstance();
     await ServerSettingsStore.getInstance().initialize();
-
-    redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
-      maxRetriesPerRequest: null,
-    });
-
-    const mailer = new Mailer(redis);
 
     ctx = {
       tokenHandler: undefined,
@@ -203,7 +190,6 @@ describe('UserController', (): void => {
         ofAge: true,
       } as CreateUserRequest,
       ...database,
-      mailer,
     };
     const deletedUser = Object.assign(new User(), {
       firstName: 'Kevin',
@@ -271,17 +257,7 @@ describe('UserController', (): void => {
     }));
   });
 
-  beforeEach(async () => {
-    try {
-      Mailer.getInstance();
-    } catch (e) {
-      new Mailer(redis);
-    }
-  });
-
   afterAll(async () => {
-    Mailer.reset();
-    if (redis) await redis.quit();
     await finishTestDB(ctx.connection);
   });
 

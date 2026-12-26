@@ -31,6 +31,7 @@ import BalanceService from './service/balance-service';
 import RoleManager from './rbac/role-manager';
 import DefaultRoles from './rbac/default-roles';
 import UserSyncServiceFactory from './service/sync/user/user-sync-service-factory';
+import UserSyncTaskService from './service/sync/user/user-sync-task-service';
 import UserSyncManager from './service/sync/user/user-sync-manager';
 import getAppLogger from './helpers/logging';
 import ServerSettingsStore from './server-settings/server-settings-store';
@@ -38,9 +39,6 @@ import UserNotificationPreferenceService from './service/user-notification-prefe
 import WrappedService from './service/wrapped-service';
 import UserExpiryService from './service/user-expiry-service';
 import Config from './config';
-import Redis from 'ioredis';
-import Mailer from './mailer';
-import { initRedisConnection } from './helpers/redis-connection';
 import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 
 /** The jobs follow Dutch time, whatever time zone the container runs in. */
@@ -55,16 +53,9 @@ class CronApplication {
 
   roleManager: RoleManager;
 
-  redisConnection: Redis | undefined;
-
-  mailer: Mailer;
-
   public async stop(): Promise<void> {
     this.logger.info('cron.stopping');
     this.tasks.forEach((task) => task.stop());
-    // The mail queue uses the shared Redis connection, so close it before quitting it.
-    await this.mailer?.close();
-    await this.redisConnection?.quit();
     await this.connection.destroy();
     this.logger.info('cron.stopped');
   }
@@ -106,10 +97,6 @@ async function createCronTasks(): Promise<CronApplication> {
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
-  application.redisConnection = await initRedisConnection(logger);
-
-  application.mailer = new Mailer(application.redisConnection);
-
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) await store.initialize();
 
@@ -120,6 +107,7 @@ async function createCronTasks(): Promise<CronApplication> {
   await new BalanceService().updateBalances({});
 
   application.tasks = [
+    scheduleJob(logger, 'cron.expire_sync_previews', '0 * * * *', () => new UserSyncTaskService().expirePreviews()),
     scheduleJob(logger, 'cron.sync_balances', '41 1 * * *', () => new BalanceService().updateBalances({})),
     scheduleJob(logger, 'cron.sync_wrapped', '45 1 * 12 *', () => new WrappedService().updateWrapped()),
     // Once more after New Year, to close the past year.
@@ -140,12 +128,8 @@ async function createCronTasks(): Promise<CronApplication> {
     const syncManager = new UserSyncManager(syncServices);
 
     application.tasks.push(
-      // Before `cron.sync_balances`, so the two do not run at the same time.
-      scheduleJob(logger, 'cron.user_sync', '11 1 * * *', () => syncManager.run(), (results) => ({
-        passed: results.passed.length,
-        failed: results.failed.length,
-        skipped: results.skipped.length,
-      })),
+      scheduleJob(logger, 'cron.user_sync', '11 1 * * *', () => new UserSyncTaskService().nightly(),
+        (task) => ({ taskId: task.id })),
       scheduleJob(logger, 'cron.user_fetch', '*/15 * * * *', () => syncManager.fetch()),
     );
   } else {
