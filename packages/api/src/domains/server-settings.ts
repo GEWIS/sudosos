@@ -1,14 +1,17 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
+  getServiceMessageQueryKey,
   getWrappedEnabledQueryKey,
   pingQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import {
+  getServiceMessage,
   getWrappedEnabled,
   setMaintenanceMode,
+  setServiceMessage,
   setWrappedEnabled,
 } from '../generated/sdk.gen';
-import type { WrappedEnabledResponse } from '../generated/types.gen';
+import type { ServiceMessageResponse, WrappedEnabledResponse } from '../generated/types.gen';
 import { ApiError, unwrap } from '../http';
 
 export function wrappedEnabledOptions() {
@@ -20,6 +23,13 @@ export function wrappedEnabledOptions() {
 
 export function useWrappedEnabled({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({ ...wrappedEnabledOptions(), enabled });
+}
+
+export function useServiceMessage() {
+  return useQuery<ServiceMessageResponse, ApiError>({
+    queryKey: getServiceMessageQueryKey(),
+    queryFn: ({ signal }) => unwrap(getServiceMessage({ signal })),
+  });
 }
 
 export async function invalidateMaintenanceQuery(client: QueryClient): Promise<void> {
@@ -43,6 +53,16 @@ export function useSetMaintenanceMode() {
   return useMutation<void, ApiError, boolean>({
     mutationFn: setMaintenanceModeEnabled,
     onSettled: () => invalidateMaintenanceQuery(client),
+  });
+}
+
+export function useSetServiceMessage() {
+  const client = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: async (message) => {
+      await unwrap(setServiceMessage({ body: { message } }));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: getServiceMessageQueryKey() }),
   });
 }
 

@@ -3,6 +3,7 @@ import {
   getAllOpenBannersQueryKey,
   getGewisWebPublicQueryKey,
   getLatestTermsOfServiceQueryKey,
+  getServiceMessageQueryKey,
   pingQueryKey,
 } from './generated/@tanstack/react-query.gen';
 
@@ -19,6 +20,7 @@ const SESSION_INDEPENDENT_QUERY_IDS: ReadonlySet<string> = new Set([
   getLatestTermsOfServiceQueryKey()[0]._id,
   getGewisWebPublicQueryKey()[0]._id,
   getAllOpenBannersQueryKey()[0]._id,
+  getServiceMessageQueryKey()[0]._id,
   PUBLIC_PAYMENT_REQUEST_QUERY_ID,
   CHECKOUT_STATE_QUERY_ID,
   ...Object.values(TILL_PAIRING_QUERY_IDS),

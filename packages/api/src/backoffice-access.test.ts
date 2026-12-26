@@ -5,6 +5,7 @@ import {
   canOpenWriteOffs,
   can,
   canManageMaintenance,
+  canManageServiceMessage,
   canManageWrapped,
   canOpenAccessControl,
   canOpenAuditLog,
@@ -625,6 +626,21 @@ describe('per-slice narrow capability predicates', () => {
     expect(canOpenServerSettings(wrongField)).toBe(false);
     expect(canManageMaintenance(wrongField)).toBe(false);
     expect(canManageWrapped(wrongField)).toBe(false);
+  });
+
+  it('lets a role that may only change the service message open ServerSettings', () => {
+    const messageOnly = checkerFor([
+      { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['serviceMessage'] },
+    ]);
+    expect(canManageServiceMessage(messageOnly)).toBe(true);
+    expect(canManageWrapped(messageOnly)).toBe(false);
+    expect(canOpenServerSettings(messageOnly)).toBe(true);
+    expect(canOpenOperations(messageOnly)).toBe(true);
+
+    const wrappedOnly = checkerFor([
+      { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['wrappedEnabled'] },
+    ]);
+    expect(canManageServiceMessage(wrappedOnly)).toBe(false);
   });
 
   it('gates UserSyncPreview on a wildcard update:all:User grant only', () => {

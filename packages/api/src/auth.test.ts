@@ -972,6 +972,7 @@ describe('session-scoped queries', () => {
     expect(isSessionScopedQuery([{ _id: 'ping', baseUrl: '/api/v1' }])).toBe(false);
     expect(isSessionScopedQuery([{ _id: 'getLatestTermsOfService' }])).toBe(false);
     expect(isSessionScopedQuery([{ _id: 'getGewisWebPublic' }])).toBe(false);
+    expect(isSessionScopedQuery([{ _id: 'getServiceMessage' }])).toBe(false);
     expect(isSessionScopedQuery([{ _id: 'getBalances' }])).toBe(true);
     expect(isSessionScopedQuery(['balances', 7])).toBe(true);
   });

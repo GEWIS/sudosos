@@ -9,7 +9,9 @@ import {
   invalidateWrappedEnabledQuery,
   setMaintenanceModeEnabled,
   setWrappedEnabledValue,
+  useServiceMessage,
   useSetMaintenanceMode,
+  useSetServiceMessage,
   useSetWrappedEnabled,
   useWrappedEnabled,
   wrappedEnabledOptions,
@@ -19,7 +21,7 @@ import {
   getWrappedEnabledQueryKey,
   pingQueryKey,
 } from './generated/@tanstack/react-query.gen';
-import type { WrappedEnabledResponse } from './generated/types.gen';
+import type { ServiceMessageResponse, WrappedEnabledResponse } from './generated/types.gen';
 import { createSudososQueryClient } from './query-client';
 import { SudososApiProvider } from './session';
 
@@ -124,6 +126,62 @@ describe('server settings React hooks', () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+  });
+
+  it('reads the service message and rereads it after a saved and a failed change', async () => {
+    let stored = 'Top-ups are down';
+    let fail = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request | string, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const body = request.method === 'GET' ? undefined : JSON.parse(await request.clone().text());
+        calls.push({ url: request.url, method: request.method, body });
+        if (request.method === 'GET') return Response.json({ message: stored });
+        stored = body.message;
+        return fail
+          ? Response.json({ message: 'Internal server error.' }, { status: 500 })
+          : new Response(null, { status: 204 });
+      }),
+    );
+    let message!: UseQueryResult<ServiceMessageResponse, ApiError>;
+    let setMessage!: UseMutationResult<void, ApiError, string>;
+
+    function Probe() {
+      message = useServiceMessage();
+      setMessage = useSetServiceMessage();
+      return null;
+    }
+
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={createSudososQueryClient()}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+    await vi.waitFor(() => expect(message.data).toEqual({ message: 'Top-ups are down' }));
+
+    await act(async () => {
+      await setMessage.mutateAsync('');
+    });
+    await vi.waitFor(() => expect(message.data).toEqual({ message: '' }));
+
+    fail = true;
+    await expect(
+      act(async () => {
+        await setMessage.mutateAsync('Saved, but the answer got lost');
+      }),
+    ).rejects.toMatchObject({ status: 500 });
+    await vi.waitFor(() => expect(message.data).toEqual({ message: 'Saved, but the answer got lost' }));
+
+    expect(calls.map(({ method, url, body }) => [method, new URL(url).pathname, body])).toEqual([
+      ['GET', '/public/service-message', undefined],
+      ['PUT', '/server-settings/service-message', { message: '' }],
+      ['GET', '/public/service-message', undefined],
+      ['PUT', '/server-settings/service-message', { message: 'Saved, but the answer got lost' }],
+      ['GET', '/public/service-message', undefined],
+    ]);
   });
 
   it('reads wrapped-enabled and invalidates each query after success and failure', async () => {

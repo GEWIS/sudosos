@@ -123,8 +123,12 @@ export function canManageWrapped(can: CanCheck): boolean {
   return can('update', 'all', 'ServerSettings', 'wrappedEnabled');
 }
 
+export function canManageServiceMessage(can: CanCheck): boolean {
+  return can('update', 'all', 'ServerSettings', 'serviceMessage');
+}
+
 export function canOpenServerSettings(can: CanCheck): boolean {
-  return canManageMaintenance(can) || canManageWrapped(can);
+  return canManageMaintenance(can) || canManageWrapped(can) || canManageServiceMessage(can);
 }
 
 export function canPreviewUserSync(can: CanCheck): boolean {
