@@ -8,6 +8,7 @@ import {
   Collapse,
   collapseEase,
   cn,
+  DocumentTitle,
 } from '@sudosos/ui';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { ChevronDown } from 'lucide-react';
@@ -33,6 +34,7 @@ export function BackofficeLoginPanel({
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-6">
+      <DocumentTitle name={t('shell.login.title')} />
       <div className="flex flex-col items-center gap-4 text-center">
         <BackofficeBeerMugMark className="size-36 drop-shadow-[0_12px_28px_rgba(255,172,51,0.18)] sm:size-40" />
         <h1 className="text-3xl font-bold tracking-[-0.03em] text-foreground">

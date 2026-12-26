@@ -45,6 +45,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
   useLocation: (opts?: { select?: (loc: { searchStr: string }) => string }) =>
     opts?.select ? opts.select({ searchStr: hooks.searchStr }) : { searchStr: hooks.searchStr },
   useRouteContext: () => ({ navItems: hooks.navItems }),
+  useMatches: () => '/login',
   Link: ({ to, children, className }: { to: string; children?: ReactNode; className?: string }) => (
     <a className={className} href={`/backoffice${to === '/' ? '' : to}`}>
       {children}

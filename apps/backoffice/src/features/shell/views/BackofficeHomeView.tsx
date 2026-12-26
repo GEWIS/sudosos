@@ -1,5 +1,14 @@
 import { activeOrgans, useSession, type SessionOrgan } from '@sudosos/api';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@sudosos/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DocumentTitle,
+  PageHeader,
+} from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +38,7 @@ export function BackofficeHomeContent({ organs, groups }: BackofficeHomeContentP
       className="flex flex-col gap-6 lg:-mx-8 lg:-my-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-8 lg:py-6"
       data-viewport-fit=""
     >
+      <DocumentTitle name={t('shell.nav.overview')} />
       <PageHeader title={t('shell.title')} />
 
       {visibleOrgans.length > 0 ? (

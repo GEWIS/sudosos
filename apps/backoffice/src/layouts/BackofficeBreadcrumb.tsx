@@ -1,4 +1,4 @@
-import { cn, Skeleton } from '@sudosos/ui';
+import { cn, DocumentTitle, Skeleton } from '@sudosos/ui';
 import { Link, useRouter } from '@tanstack/react-router';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
@@ -73,6 +73,7 @@ export function BackofficeBreadcrumb({
 
   return (
     <nav aria-label={ariaLabel}>
+      <DocumentTitle name={current} />
       <ol className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
         {trail.map((crumb, index) => (
           <li className="inline-flex min-w-0 items-center gap-1" key={crumbKey(crumb)}>

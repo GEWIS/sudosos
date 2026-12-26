@@ -1,22 +1,29 @@
 import { useSessionTheme, type QueryClient, type SessionContextValue } from '@sudosos/api';
 import type { CredentialHandoff } from '@sudosos/auth';
-import { isGewisTheme, useApplyTheme } from '@sudosos/ui';
+import { DocumentTitleProvider, isGewisTheme, useApplyTheme } from '@sudosos/ui';
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
   getRouteApi,
   Outlet,
+  useMatches,
   type AnyRoute,
   type AnyRouter,
   type RouteIds,
 } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 import { BackofficeLayout } from './layouts/BackofficeLayout';
 import { BackofficeNotFound } from './layouts/BackofficeNotFound';
 import { guardRouteTree } from './layouts/guards';
-import type { BackofficeDomainId, BackofficeNavItem } from './layouts/navigation.pure';
+import {
+  isNavItemActive,
+  type BackofficeDomainId,
+  type BackofficeNavItem,
+} from './layouts/navigation.pure';
 import { PreTosLayout } from './layouts/PreTosLayout';
 import { PublicLayout } from './layouts/PublicLayout';
+import { useBackofficeNavItems } from './layouts/useBackofficeNavItems';
 
 export type { BackofficeDomainId, BackofficeNavItem };
 
@@ -28,12 +35,17 @@ export interface BackofficeRouterContext {
 }
 
 function RootLayout() {
+  const { t } = useTranslation();
   const { resolvedTheme } = useSessionTheme('sudosos-red', isGewisTheme);
   useApplyTheme(resolvedTheme);
+  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? '/' });
+  const section = useBackofficeNavItems().find((item) => isNavItemActive(pathname, item.to));
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <Outlet />
-    </div>
+    <DocumentTitleProvider section={section && t(section.labelKey)}>
+      <div className="min-h-dvh bg-background text-foreground">
+        <Outlet />
+      </div>
+    </DocumentTitleProvider>
   );
 }
 

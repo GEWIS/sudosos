@@ -301,6 +301,7 @@ test.describe('backoffice/invoices', () => {
     );
 
     await expect(driver.heading('InvS2Acme Billing', { level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle('InvS2Acme Billing - Users | SudoSOS');
     await expect(driver.tab('Invoicing')).toHaveAttribute('aria-selected', 'true');
     const invoicingCard = driver.userInvoicingCard();
     await invoicingCard.getByLabel('Street', { exact: true }).fill('MetaForum 1');
@@ -352,6 +353,7 @@ test.describe('backoffice/invoices', () => {
     expect((await eligiblePromise).status()).toBe(200);
 
     await expect(driver.heading('New invoice', { level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle('New invoice - Invoices | SudoSOS');
     expect(driver.pathname()).toBe('/backoffice/invoices/new');
     expect(driver.searchParam('recipientId')).toBe(String(invoiceAccount.user.id));
     expect(driver.searchParam('from')).toBe('todo');
@@ -518,6 +520,7 @@ test.describe('backoffice/invoices', () => {
     const created = (await createResponse.json()) as { id: number };
 
     await expect(driver.heading('INV-S2-CREATED', { level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle('INV-S2-CREATED - Invoices | SudoSOS');
     expect(driver.pathname()).toBe(`/backoffice/invoices/${created.id}`);
     await expect(driver.backToTodoLink()).toBeVisible();
     await driver.backToTodoLink().click();
