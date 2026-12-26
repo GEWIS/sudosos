@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   canManageMaintenance as hasMaintenancePermission,
+  canManageServiceMessage,
   canManageWrapped as hasWrappedPermission,
   canOpenServerSettings as canSeeServerSettings,
   usePing,
+  useServiceMessage,
   useSession,
   useSetMaintenanceMode,
+  useSetServiceMessage,
   useSetWrappedEnabled,
   useWrappedEnabled,
 } from '@sudosos/api';
@@ -26,9 +29,12 @@ function ServerSettingsAdmin() {
   const wrapped = useWrappedEnabled();
   const maintenanceMutation = useSetMaintenanceMode();
   const wrappedMutation = useSetWrappedEnabled();
+  const serviceMessage = useServiceMessage();
+  const serviceMessageMutation = useSetServiceMessage();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [maintenanceSaveError, setMaintenanceSaveError] = useState<SaveFailure | null>(null);
   const [wrappedSaveError, setWrappedSaveError] = useState<SaveFailure | null>(null);
+  const [serviceMessageSaveError, setServiceMessageSaveError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
   const canManageMaintenance = hasMaintenancePermission(session.can);
@@ -101,6 +107,27 @@ function ServerSettingsAdmin() {
     }
   };
 
+  const saveServiceMessage = async (message: string) => {
+    setServiceMessageSaveError(null);
+    setAnnouncement('');
+    try {
+      await serviceMessageMutation.mutateAsync(message);
+      setAnnouncement(
+        t(
+          message === ''
+            ? 'operations.serverSettings.status.serviceMessageRemoved'
+            : 'operations.serverSettings.status.serviceMessageSaved',
+        ),
+      );
+      return true;
+    } catch (error) {
+      setServiceMessageSaveError(
+        settingsErrorMessage(error, t('operations.serverSettings.errors.saveServiceMessage')),
+      );
+      return false;
+    }
+  };
+
   const onMaintenanceChange = (enabled: boolean) => {
     if (enabled) {
       setMaintenanceSaveError(null);
@@ -131,6 +158,24 @@ function ServerSettingsAdmin() {
         overrideMaintenance={session.overrideMaintenance}
         savingMaintenance={maintenanceMutation.isPending}
         savingWrapped={wrappedMutation.isPending}
+        serviceMessage={{
+          state: settingsReadState({
+            hasValue: serviceMessage.data !== undefined,
+            isError: serviceMessage.isError,
+          }),
+          stored: serviceMessage.data?.message ?? null,
+          loadError: serviceMessage.isError
+            ? settingsErrorMessage(
+                serviceMessage.error,
+                t('operations.serverSettings.errors.loadServiceMessage'),
+              )
+            : null,
+          canChange: canManageServiceMessage(session.can),
+          saving: serviceMessageMutation.isPending,
+          saveError: serviceMessageSaveError,
+          onRetryLoad: () => void serviceMessage.refetch(),
+          onSave: saveServiceMessage,
+        }}
         wrapped={wrappedModel}
         wrappedSaveError={wrappedSaveError?.message ?? null}
       />

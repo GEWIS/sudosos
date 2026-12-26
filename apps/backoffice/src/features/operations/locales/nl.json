@@ -108,15 +108,31 @@
       "switchLabel": "Wrapped zichtbaar",
       "permissionHint": "Je hebt geen rechten om Wrapped te wijzigen."
     },
+    "serviceMessage": {
+      "title": "Servicebericht",
+      "description": "Toont een waarschuwing op de startpagina van de wallet, boven het saldo. Maak de tekst leeg om het bericht te verwijderen.",
+      "label": "Bericht",
+      "hint": "Gebruik Markdown voor **vet**, *cursief*, lijsten en [links](https://gewis.nl). Laat een regel leeg voor een nieuwe alinea.",
+      "length": "{{used}} van {{max}} tekens",
+      "tooLong": "Gebruik maximaal {{max}} tekens.",
+      "preview": "Voorbeeld",
+      "empty": "Geen bericht, dus de wallet toont geen waarschuwing.",
+      "save": "Bericht opslaan",
+      "permissionHint": "Je hebt geen rechten om het servicebericht te wijzigen."
+    },
     "status": {
       "maintenanceEnabled": "Onderhoudsmodus ingeschakeld.",
       "maintenanceDisabled": "Onderhoudsmodus uitgeschakeld.",
       "wrappedEnabled": "Wrapped zichtbaar.",
-      "wrappedDisabled": "Wrapped verborgen."
+      "wrappedDisabled": "Wrapped verborgen.",
+      "serviceMessageSaved": "Servicebericht opgeslagen.",
+      "serviceMessageRemoved": "Servicebericht verwijderd."
     },
     "errors": {
       "loadMaintenance": "Onderhoudsmodus kon niet worden geladen.",
       "loadWrapped": "Wrapped-instelling kon niet worden geladen.",
+      "loadServiceMessage": "Servicebericht kon niet worden geladen.",
+      "saveServiceMessage": "Servicebericht kon niet worden opgeslagen.",
       "saveMaintenance": "Onderhoudsmodus kon niet worden opgeslagen.",
       "saveWrapped": "Wrapped-instelling kon niet worden opgeslagen."
     }

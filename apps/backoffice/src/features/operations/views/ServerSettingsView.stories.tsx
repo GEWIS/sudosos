@@ -40,6 +40,26 @@ const onRetryMaintenance = fn();
 const onRetryWrapped = fn();
 const onRetryMaintenanceSave = fn();
 const onRetryWrappedSave = fn();
+const onRetryServiceMessage = fn();
+const onSaveServiceMessage = fn(async (_message: string) => true);
+const rendererLoadTimeoutMs = 10_000;
+
+const serviceMessage: ServerSettingsContentProps['serviceMessage'] = {
+  state: 'loaded',
+  stored: '',
+  loadError: null,
+  canChange: true,
+  saving: false,
+  saveError: null,
+  onRetryLoad: onRetryServiceMessage,
+  onSave: onSaveServiceMessage,
+};
+
+const loadingServiceMessage: ServerSettingsContentProps['serviceMessage'] = {
+  ...serviceMessage,
+  state: 'loading',
+  stored: null,
+};
 
 function StabilitySwapHarness(props: ServerSettingsContentProps) {
   const [loaded, setLoaded] = useState(false);
@@ -56,6 +76,7 @@ function StabilitySwapHarness(props: ServerSettingsContentProps) {
       </button>
       <ServerSettingsContent
         {...props}
+        serviceMessage={loaded ? serviceMessage : loadingServiceMessage}
         maintenance={loaded ? offModel : loadingModel}
         wrapped={loaded ? offModel : loadingModel}
       />
@@ -66,6 +87,7 @@ function StabilitySwapHarness(props: ServerSettingsContentProps) {
 const defaultArgs: ServerSettingsContentProps = {
   maintenance: offModel,
   wrapped: offModel,
+  serviceMessage,
   canManageMaintenance: true,
   overrideMaintenance: true,
   canManageWrapped: true,
@@ -104,6 +126,8 @@ const meta: Meta<typeof ServerSettingsContent> = {
     onRetryWrapped.mockClear();
     onRetryMaintenanceSave.mockClear();
     onRetryWrappedSave.mockClear();
+    onRetryServiceMessage.mockClear();
+    onSaveServiceMessage.mockClear();
     await i18n.changeLanguage('en');
   },
 };
@@ -112,12 +136,15 @@ export default meta;
 type Story = StoryObj<typeof ServerSettingsContent>;
 
 export const Loading: Story = {
-  args: { maintenance: loadingModel, wrapped: loadingModel },
+  args: { maintenance: loadingModel, wrapped: loadingModel, serviceMessage: loadingServiceMessage },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Server settings', level: 1 })).toBeVisible();
     await expect(canvas.getByTestId('maintenance-settings-card')).toHaveAttribute('aria-busy', 'true');
     await expect(canvas.getByTestId('wrapped-settings-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('service-message-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByRole('textbox', { name: 'Message' })).toBeDisabled();
+    await expect(canvas.queryByText('No message, so the wallet shows no warning.')).toBeNull();
     await expect(canvas.getByText('Maintenance mode active')).toBeVisible();
     await expect(canvas.getByText('Wrapped visible')).toBeVisible();
     await expect(canvas.queryAllByRole('switch')).toHaveLength(0);
@@ -262,6 +289,79 @@ export const MaintenanceActive: Story = {
   },
 };
 
+export const ServiceMessagePreview: Story = {
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByTestId('service-message-card'));
+    const save = card.getByRole('button', { name: 'Save message' });
+    await expect(save).toBeDisabled();
+    await expect(card.getByText('No message, so the wallet shows no warning.')).toBeVisible();
+
+    await userEvent.type(card.getByRole('textbox', { name: 'Message' }), '  Top-ups are **down**');
+    const preview = await card.findByRole('note', {}, { timeout: rendererLoadTimeoutMs });
+    await expect(preview).toHaveTextContent('Top-ups are down');
+    await expect(within(preview).getByText('down').tagName).toBe('STRONG');
+    await expect(card.getByText('20 of 500 characters')).toBeVisible();
+
+    await userEvent.click(save);
+    await expect(onSaveServiceMessage).toHaveBeenCalledWith('Top-ups are **down**');
+  },
+};
+
+export const ServiceMessageTooLong: Story = {
+  args: { serviceMessage: { ...serviceMessage, stored: 'a'.repeat(500) } },
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByTestId('service-message-card'));
+    const textarea = card.getByRole('textbox', { name: 'Message' });
+    await userEvent.type(textarea, 'b');
+    await expect(await card.findByText('Use at most 500 characters.')).toBeVisible();
+    await expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.click(card.getByRole('button', { name: 'Save message' }));
+    await expect(onSaveServiceMessage).not.toHaveBeenCalled();
+  },
+};
+
+export const ServiceMessageFailed: Story = {
+  args: {
+    serviceMessage: {
+      ...serviceMessage,
+      state: 'error',
+      stored: null,
+      loadError: 'Request failed with status 500',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByTestId('service-message-card'));
+    await expect(card.getByRole('alert')).toHaveTextContent('Could not load the service message.');
+    await expect(card.queryByRole('textbox')).toBeNull();
+    await userEvent.click(card.getByRole('button', { name: 'Retry' }));
+    await expect(onRetryServiceMessage).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const ServiceMessageReadOnly: Story = {
+  args: { serviceMessage: { ...serviceMessage, stored: 'Top-ups are down', canChange: false } },
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByTestId('service-message-card'));
+    await expect(card.getByRole('textbox', { name: 'Message' })).toBeDisabled();
+    await expect(card.getByText('You do not have permission to change the service message.')).toBeVisible();
+    await expect(await card.findByRole('note', {}, { timeout: rendererLoadTimeoutMs })).toHaveTextContent(
+      'Top-ups are down',
+    );
+    await expect(card.getByRole('button', { name: 'Save message' })).toBeDisabled();
+  },
+};
+
+export const ServiceMessageSaveFailed: Story = {
+  args: {
+    serviceMessage: { ...serviceMessage, stored: 'Old', saveError: 'Request failed with status 500' },
+  },
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByTestId('service-message-card'));
+    await expect(card.getByRole('alert')).toHaveTextContent('Could not save the service message.');
+    await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue('Old');
+  },
+};
+
 export const NarrowViewport: Story = {
   globals: { viewport: { value: 'phone' } },
   play: async ({ canvasElement }) => {
@@ -284,12 +384,16 @@ export const LoadingToLoadedStability: Story = {
     const canvas = within(canvasElement);
     const maintenanceBefore = canvas.getByTestId('maintenance-settings-card').getBoundingClientRect();
     const wrappedBefore = canvas.getByTestId('wrapped-settings-card').getBoundingClientRect();
+    const messageBefore = canvas.getByTestId('service-message-card').getBoundingClientRect();
 
     await userEvent.click(canvas.getByTestId('toggle-loaded'));
     await expect(canvas.getAllByText('Off')).toHaveLength(2);
 
     const maintenanceAfter = canvas.getByTestId('maintenance-settings-card').getBoundingClientRect();
     const wrappedAfter = canvas.getByTestId('wrapped-settings-card').getBoundingClientRect();
+    const messageAfter = canvas.getByTestId('service-message-card').getBoundingClientRect();
+    await expect(messageAfter.top).toBeCloseTo(messageBefore.top, 0);
+    await expect(messageAfter.height).toBeCloseTo(messageBefore.height, 0);
 
     await expect(maintenanceAfter.left).toBeCloseTo(maintenanceBefore.left, 0);
     await expect(maintenanceAfter.top).toBeCloseTo(maintenanceBefore.top, 0);

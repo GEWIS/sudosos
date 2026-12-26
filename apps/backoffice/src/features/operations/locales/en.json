@@ -108,15 +108,31 @@
       "switchLabel": "Wrapped visible",
       "permissionHint": "You do not have permission to change Wrapped."
     },
+    "serviceMessage": {
+      "title": "Service message",
+      "description": "Shows a warning on the home page of the wallet, above the balance. Clear the text to remove it.",
+      "label": "Message",
+      "hint": "Use Markdown for **bold**, *italic*, lists and [links](https://gewis.nl). Leave an empty line to start a new paragraph.",
+      "length": "{{used}} of {{max}} characters",
+      "tooLong": "Use at most {{max}} characters.",
+      "preview": "Preview",
+      "empty": "No message, so the wallet shows no warning.",
+      "save": "Save message",
+      "permissionHint": "You do not have permission to change the service message."
+    },
     "status": {
       "maintenanceEnabled": "Maintenance mode enabled.",
       "maintenanceDisabled": "Maintenance mode disabled.",
       "wrappedEnabled": "Wrapped visible.",
-      "wrappedDisabled": "Wrapped hidden."
+      "wrappedDisabled": "Wrapped hidden.",
+      "serviceMessageSaved": "Service message saved.",
+      "serviceMessageRemoved": "Service message removed."
     },
     "errors": {
       "loadMaintenance": "Could not load maintenance mode.",
       "loadWrapped": "Could not load Wrapped setting.",
+      "loadServiceMessage": "Could not load the service message.",
+      "saveServiceMessage": "Could not save the service message.",
       "saveMaintenance": "Could not save maintenance mode.",
       "saveWrapped": "Could not save Wrapped setting."
     }
