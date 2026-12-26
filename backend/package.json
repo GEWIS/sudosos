@@ -78,6 +78,7 @@
     "validator": "13.15.35"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@redocly/cli": "2.98.0",
     "@stylistic/eslint-plugin": "5.10.0",
     "@swc/core": "1.16.32",
@@ -114,6 +115,8 @@
     "eslint-plugin-jsdoc": "65.9.2",
     "jsonc-eslint-parser": "3.3.2",
     "nodemon": "3.1.14",
+    "pdfjs-dist": "6.5.438",
+    "pixelmatch": "8.0.0",
     "sinon": "22.1.0",
     "sinon-chai": "4.0.1",
     "socket.io-client": "4.8.4",
