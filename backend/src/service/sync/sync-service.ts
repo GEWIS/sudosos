@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the abstract sync-service.
- *
  * @module internal/sync-service
  */
 
@@ -32,30 +30,27 @@ export interface SyncResult {
 }
 
 /**
- * SyncService interface.
- *
- * SyncService is the abstract class which is used to sync entity data.
- * This can be used to integrate external data sources into the SudoSOS back-end.
+ * Abstract sync service for integrating external data sources into the SudoSOS back-end.
  */
 export abstract class SyncService<T> extends WithManager {
 
   /**
-   * Guard determines whether the entity should be synced using this sync service.
+   * Determines whether the entity should be synced using this sync service.
    *
-   * Not passing the guard will result in the user being skipped.
+   * Not passing the guard will result in the entity being skipped.
    * A skipped sync does not count as a failure.
    *
-   * @param entity The entity to check.
-   * @returns {Promise<boolean>} True if the entity should be synced, false otherwise.
+   * @param entity - The entity to check.
+   * @returns True if the entity should be synced, false otherwise.
    */
   abstract guard(entity: T): Promise<boolean>;
 
   /**
-   * Up is a wrapper around `sync` that handles the guard.
+   * Wraps `sync` so the guard runs before it.
    *
-   * @param entity
+   * @param entity - The entity to check with `guard` and then sync.
    * @param isDryRun - Whether this is a dry run (no actual changes)
-   * @returns {Promise<SyncResult>} The result of the sync.
+   * @returns The result of the sync.
    */
   async up(entity: T, isDryRun: boolean = false): Promise<SyncResult> {
     const guardResult = await this.guard(entity);
@@ -66,28 +61,28 @@ export abstract class SyncService<T> extends WithManager {
   }
 
   /**
-   * Synchronizes the user data with the external data source.
+   * Synchronizes the entity with the external data source.
    *
-   * @param entity The user to synchronize.
+   * @param entity - The entity to synchronize.
    * @param isDryRun - Whether this is a dry run (no actual changes)
-   * @returns {Promise<boolean>} True if the user was synchronized, false otherwise.
+   * @returns True if the entity was synchronized, false otherwise.
    */
   protected abstract sync(entity: T, isDryRun?: boolean): Promise<boolean>;
 
   /**
-   * Fetches the user data from the external data source.
+   * Fetches the data from the external data source.
    * `sync` can be seen as a `push` and `fetch` as a `pull`.
-   *
    */
   abstract fetch(): Promise<void>;
 
   /**
-   * Down is called when the SyncService decides that the entity is no longer connected to this sync service be removed.
+   * Called when the SyncService decides that the entity is no longer connected
+   * to this sync service and should be removed.
    * This can be used to remove the entity from the database or clean up entities.
    *
-   * This should be revertible and idempotent!
+   * This should be revertible and idempotent.
    *
-   * @param entity
+   * @param entity - The entity that is no longer connected to this sync service.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    */
   abstract down(entity: T, isDryRun?: boolean): Promise<void>;

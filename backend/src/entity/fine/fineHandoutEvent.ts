@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of fine-handout-event.
- *
  * @module fines
  */
 
@@ -31,6 +29,12 @@ import User from '../user/user';
 
 @Entity()
 export default class FineHandoutEvent extends BaseEntity {
+  /**
+   * Whether any fine of this handout is in a stored fine report. Set on loaded
+   * handouts by the service before responding; not stored.
+   */
+  public reported = false;
+
   @OneToMany(() => Fine, (fine) => fine.fineHandoutEvent)
   public fines: Fine[];
 

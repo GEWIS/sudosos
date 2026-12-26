@@ -24,18 +24,6 @@
     />
 
     <InputSpan
-      id="name"
-      class="max-w-[13rem]"
-      v-bind="form.model.amount.attr.value"
-      :errors="form.context.errors.value.amount"
-      :label="t('common.amount')"
-      :placeholder="t('common.amount')"
-      type="currency"
-      :value="form.model.amount.value.value"
-      @update:value="form.context.setFieldValue('amount', $event)"
-    />
-
-    <InputSpan
       id="bankAccountNumber"
       class="max-w-[13rem]"
       v-bind="form.model.bankAccountNumber.attr.value"
@@ -111,11 +99,6 @@ setSubmit(
   props.form,
   props.form.context.handleSubmit((values) => {
     const request: PayoutRequestRequest = {
-      amount: {
-        amount: Math.round(values.amount * 100),
-        precision: 2,
-        currency: 'EUR',
-      },
       bankAccountName: values.bankAccountName,
       bankAccountNumber: values.bankAccountNumber,
       forId: props.form.model.user.value.value.id,

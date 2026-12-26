@@ -28,7 +28,6 @@ import { MigrationInterface, QueryRunner, Table, TableForeignKey, TableIndex } f
 export class QrAuthenticator1743601882766 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // Create qr_authenticator table
     await queryRunner.createTable(new Table({
       name: 'qr_authenticator',
       columns: [
@@ -81,7 +80,6 @@ export class QrAuthenticator1743601882766 implements MigrationInterface {
       ],
     }), true);
 
-    // Create foreign key to user table
     await queryRunner.createForeignKey('qr_authenticator', new TableForeignKey({
       columnNames: ['userId'],
       referencedColumnNames: ['id'],
@@ -90,7 +88,6 @@ export class QrAuthenticator1743601882766 implements MigrationInterface {
       onUpdate: 'NO ACTION',
     }));
 
-    // Create indexes for performance
     await queryRunner.createIndex('qr_authenticator', new TableIndex({
       name: 'IDX_qr_authenticator_createdAt',
       columnNames: ['createdAt'],
@@ -113,19 +110,8 @@ export class QrAuthenticator1743601882766 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Drop indexes
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_userId');
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_cancelled');
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_expiresAt');
-    await queryRunner.dropIndex('qr_authenticator', 'IDX_qr_authenticator_createdAt');
-
-    // Drop foreign key
-    const qrAuthenticatorTable = await queryRunner.getTable('qr_authenticator');
-    const userForeignKey = qrAuthenticatorTable.foreignKeys.find(fk => fk.columnNames.indexOf('userId') !== -1);
-    await queryRunner.dropForeignKey('qr_authenticator', userForeignKey);
-
-    // Drop table
-    await queryRunner.dropTable('qr_authenticator');
+    // Drops the foreign keys first: MariaDB refuses to drop an index that still backs one.
+    await queryRunner.dropTable('qr_authenticator', true, true);
   }
 
 }

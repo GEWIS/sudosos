@@ -19,27 +19,33 @@
  */
 
 /**
- * This is the page of payout-request-pdf-service.
- *
  * @module internal/pdf/payout-request-pdf-service
  */
 
 import PayoutRequest from '../../entity/transactions/payout/payout-request';
+import { PayoutRequestState } from '../../entity/transactions/payout/payout-request-status';
 import PayoutRequestPdf from '../../entity/file/payout-request-pdf';
 import { StoredPdfService } from './pdf-service';
 import User from '../../entity/user/user';
 import { PAYOUT_REQUEST_PDF_LOCATION } from '../../files/storage';
 import { createPayoutRequestPdf, IPayoutRequestPdf } from '../../html/payout-request.html';
+import { getLatestStatus } from '../../helpers/latest-status';
 
 export default class PayoutRequestPdfService extends StoredPdfService<PayoutRequest, PayoutRequestPdf, IPayoutRequestPdf> {
   readonly location = PAYOUT_REQUEST_PDF_LOCATION;
 
   readonly pdfConstructor = PayoutRequestPdf;
 
+  readonly documentRelation = 'payoutRequest';
+
   render = createPayoutRequestPdf;
 
   getOwner(entity: PayoutRequest): User {
     return entity.requestedBy;
+  }
+
+  isIssued(entity: PayoutRequest): boolean {
+    return getLatestStatus(entity.payoutRequestStatus)?.state === PayoutRequestState.APPROVED;
   }
 
   async getParameters(entity: PayoutRequest): Promise<IPayoutRequestPdf> {

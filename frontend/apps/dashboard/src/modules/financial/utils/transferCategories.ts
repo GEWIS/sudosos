@@ -1,4 +1,11 @@
-export const CREDIT_CATEGORIES = new Set(['deposit', 'invoice', 'waivedFines', 'writeOff', 'manualCreation']);
+export const CREDIT_CATEGORIES = new Set([
+  'deposit',
+  'invoice',
+  'waivedFines',
+  'writeOff',
+  'manualCreation',
+  'reversalCreation',
+]);
 
 export function isCreditCategory(category: string): boolean {
   return CREDIT_CATEGORIES.has(category);
@@ -28,6 +35,8 @@ const CATEGORY_LABEL_KEYS: Record<string, string> = {
   payoutRequest: 'payoutRequests',
   manualCreation: 'manualCreations',
   manualDeletion: 'manualDeletions',
+  reversalCreation: 'reversalCreations',
+  reversalDeletion: 'reversalDeletions',
 };
 
 /**

@@ -124,7 +124,6 @@ describe('Database', async (): Promise<void> => {
             referencedColumnNames: relation.referencedColumnNames,
             onDelete: relation.onDelete,
             onUpdate: relation.onUpdate,
-            // fkName: relation.name,
             tableName,
           };
         });
@@ -144,7 +143,6 @@ describe('Database', async (): Promise<void> => {
               referencedColumnNames: fk.referencedColumnNames,
               onDelete: fk.onDelete,
               onUpdate: fk.onUpdate,
-              // fkName: fk.name,
               tableName,
             });
           });
@@ -164,42 +162,35 @@ describe('Database', async (): Promise<void> => {
 
       for (const entity of entities) {
         for (const relation of entity.relations) {
-          // Only check ManyToMany relations
           if (relation.relationType !== 'many-to-many') {
             continue;
           }
 
-          // Get the junction table name
           const junctionTableName = relation.joinTableName;
           if (!junctionTableName) {
             continue;
           }
 
-          // Get the junction table from database
           const junctionTable = await queryRunner.getTable(junctionTableName);
           if (!junctionTable) {
             throw new Error(`Junction table ${junctionTableName} not found in database`);
           }
 
-          // Get foreign keys from junction table
           const junctionTableFks = junctionTable.foreignKeys.map((fk: TableForeignKey) => ({
             columnNames: fk.columnNames,
             referencedTableName: fk.referencedTableName,
             referencedColumnNames: fk.referencedColumnNames,
             onDelete: fk.onDelete,
             onUpdate: fk.onUpdate,
-            // fkName: fk.name,
             tableName: junctionTableName,
           }));
 
-          // Get expected foreign keys from entity relation
           const expectedFks = relation.foreignKeys.map(fk => ({
             columnNames: fk.columnNames,
             referencedTableName: fk.referencedTablePath,
             referencedColumnNames: fk.referencedColumnNames,
             onDelete: fk.onDelete,
             onUpdate: fk.onUpdate,
-            // fkName: fk.name,
             tableName: junctionTableName,
           }));
 

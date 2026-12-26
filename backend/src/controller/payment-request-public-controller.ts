@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request-public-controller.
- *
  * Unauthenticated share-link surface for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
  * Mirrors the pattern of {@link stripe!StripeWebhookController | StripeWebhookController}:
  * mounted *before* `setupAuthentication` in `src/index.ts`, with an
@@ -35,30 +33,32 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
-import BaseController, { BaseControllerOptions } from './base-controller';
+import BaseController from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import PaymentRequestService, {
+import PaymentRequestService from '../service/payment-request-service';
+import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
+import { getConfiguredLogger } from '../helpers/logging';
+import { SystemActor } from '../entity/audit/audit-log-entry';
+import { PaymentRequestStartResponse } from './response/payment-request-response';
+import {
+  InternalServerErrorResponse,
+  PaymentRequestErrorResponse,
+  sendError,
+} from './response/error-response';
+import {
   IllegalPaymentRequestTransitionError,
   InvalidPaymentRequestBeneficiaryError,
-} from '../service/payment-request-service';
-import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
-import { PaymentRequestStartResponse } from './response/payment-request-response';
+  PaymentInProgressError,
+  UserInactiveError,
+} from '../errors';
 
 export default class PaymentRequestPublicController extends BaseController {
-  private logger: Logger = log4js.getLogger('PaymentRequestPublicController');
-
-  public constructor(options: BaseControllerOptions) {
-    super(options);
-    this.configureLogger(this.logger);
-  }
+  private logger = getConfiguredLogger('PaymentRequestPublicController');
 
   /**
-   * Returns the routing policy for this controller.
-   *
-   * All endpoints here bypass authentication (policy is `async () => true`).
-   * The controller is mounted before `setupAuthentication` in `src/index.ts`.
+   * All endpoints here bypass authentication (policy is `async () => true`), and the
+   * controller is mounted before `setupAuthentication` in `src/index.ts`.
    */
   public getPolicy(): Policy {
     return {
@@ -78,58 +78,58 @@ export default class PaymentRequestPublicController extends BaseController {
   }
 
   /**
-   * GET /payment-requests-public/{id}
+   * GET /public/payment-requests/{id}
    * @summary Fetch a PaymentRequest via the public share link. Returns a
    *   trimmed response that omits internal audit fields.
    * @operationId getPublicPaymentRequest
    * @tags paymentRequestsPublic - Unauthenticated share-link surface
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @return {PublicPaymentRequestResponse} 200 - Single payment request (trimmed shape)
-   * @return {string} 404 - Unknown id
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnSinglePaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
-    this.logger.trace('payment_request.public_get', { id: req.params.id, ip: req.ip });
+    this.logger.trace('payment_request.public_get', { id: req.params.id });
 
     try {
       const service = new PaymentRequestService();
       const request = await service.getPublicPaymentRequest(req.params.id);
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       res.status(200).json(PaymentRequestService.asPublicPaymentRequestResponse(request));
     } catch (e) {
       this.logger.error('payment_request.public_get.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
   /**
-   * POST /payment-requests-public/{id}/start
+   * POST /public/payment-requests/{id}/start
    * @summary Start a Stripe payment session for the given PaymentRequest
    *   without authentication — the share link IS the credential.
    * @operationId startPaymentRequestPublic
    * @tags paymentRequestsPublic - Unauthenticated share-link surface
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
-   * @return {string} 400 - Invalid beneficiary
-   * @return {string} 404 - Unknown id
-   * @return {string} 409 - Request is not in PENDING state
-   * @return {string} 500 - Internal server error
+   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
+   * @return {PaymentRequestErrorResponse} 404 - Unknown id
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`), a payment is in progress (`PAYMENT_IN_PROGRESS`), or the beneficiary is inactive and the amount is not their exact debt or another payment is open, or their payout request waits (`USER_INACTIVE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
-    this.logger.trace('payment_request.public_start_payment', { id: req.params.id, ip: req.ip });
+    this.logger.trace('payment_request.public_start_payment', { id: req.params.id });
 
     try {
       const service = new PaymentRequestService();
       const request = await service.getPublicPaymentRequest(req.params.id);
       if (!request) {
-        res.status(404).send();
+        sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
       const checkout = new PaymentRequestCheckoutService();
-      const { intentId, clientSecret } = await checkout.startPayment(request);
+      const { intentId, clientSecret } = await checkout.startPayment(request, SystemActor.PAYMENT_LINK);
       const response: PaymentRequestStartResponse = {
         paymentRequestId: request.id,
         stripeId: intentId,
@@ -137,16 +137,24 @@ export default class PaymentRequestPublicController extends BaseController {
       };
       res.status(200).json(response);
     } catch (e) {
+      if (e instanceof PaymentInProgressError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
+      if (e instanceof UserInactiveError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'USER_INACTIVE', e.message);
+        return;
+      }
       if (e instanceof IllegalPaymentRequestTransitionError) {
-        res.status(409).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
       }
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
-        res.status(400).send(e.message);
+        sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
         return;
       }
       this.logger.error('payment_request.public_start_payment.failed', e);
-      res.status(500).send('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

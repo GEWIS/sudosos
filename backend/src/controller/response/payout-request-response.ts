@@ -19,14 +19,12 @@
  */
 
 /**
- * This is the module page of the payout-request-response.
- *
  * @module payout-requests
  */
 
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { PayoutRequestState } from '../../entity/transactions/payout/payout-request-status';
 import { PaginationResult } from '../../helpers/pagination';
 
@@ -34,24 +32,26 @@ import { PaginationResult } from '../../helpers/pagination';
  * @typedef {allOf|BaseResponse} BasePayoutRequestResponse
  * @property {BaseUserResponse} requestedBy.required - The user that requested a payout
  * @property {BaseUserResponse} approvedBy - The user that potentially approved the payout request
- * @property {DineroObjectResponse} amount.required - The amount requested to be paid out
+ * @property {DineroObject} amount.required - The current balance of the requester while the request waits for a decision, which can be negative. Afterwards the amount that was paid out, or the balance when the request was denied or cancelled.
  * @property {string} status - enum:CREATED,APPROVED,DENIED,CANCELLED - The current status of the payout request
- * @property {string} pdf - The PDF of the payout request
+ * @property {boolean} closeAccount.required - Whether approving the request also closes the account of the requester
  */
 export interface BasePayoutRequestResponse extends BaseResponse {
   requestedBy: BaseUserResponse,
   approvedBy?: BaseUserResponse,
-  amount: DineroObjectResponse,
+  amount: DineroObject,
   status?: PayoutRequestState,
-  pdf?: string,
+  closeAccount: boolean,
 }
 
 /**
  * @typedef {allOf|BaseResponse} PayoutRequestStatusResponse
- * @property {string} state.required - The state of this status change
+ * @property {string} state.required - enum:CREATED,APPROVED,DENIED,CANCELLED - The state of this status change
+ * @property {BaseUserResponse} changedBy - The user that made this status change, absent when the system did or when it was not recorded
  */
 export interface PayoutRequestStatusResponse extends BaseResponse {
-  state: PayoutRequestState
+  state: PayoutRequestState,
+  changedBy?: BaseUserResponse,
 }
 
 /**

@@ -19,28 +19,12 @@
  */
 
 /**
- * This is the module page of the update-nfc-request-spec.
- *
  * @module internal/spec/update-nfc-request-spec
  */
 
-import {
-  Specification, toFail, toPass, ValidationError,
-} from '../../../helpers/specification-validation';
+import { Specification, ValidationError } from '../../../helpers/specification-validation';
 import UpdateNfcRequest from '../update-nfc-request';
-import NfcAuthenticator from '../../../entity/authenticator/nfc-authenticator';
-import { DUPLICATE_TOKEN, ZERO_LENGTH_STRING } from './validation-errors';
-
-/**
- * nfcCode may not be empty
- * @param p
- */
-const validNfc = async (p: string) => {
-  if (p === '') return toFail(ZERO_LENGTH_STRING());
-  const existCode = await NfcAuthenticator.count({ where: { nfcCode: p } });
-  if (!(existCode == 0)) return toFail(DUPLICATE_TOKEN());
-  return toPass(p);
-};
+import { nonZeroString } from './string-spec';
 
 /**
  * We make it a function since we use a SubSpecification
@@ -48,6 +32,6 @@ const validNfc = async (p: string) => {
  */
 export function updateNfcRequestSpecFactory(): Specification<UpdateNfcRequest, ValidationError> {
   return [
-    [[validNfc], 'nfcCode', new ValidationError('')],
+    [[nonZeroString], 'nfcCode', new ValidationError('')],
   ];
 }

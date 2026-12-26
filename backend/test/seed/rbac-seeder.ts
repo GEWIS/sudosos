@@ -23,20 +23,20 @@ import Permission from '../../src/entity/rbac/permission';
 import User, { UserType } from '../../src/entity/user/user';
 import { DeepPartial } from 'typeorm';
 import AssignedRole from '../../src/entity/rbac/assigned-role';
-import { RoleDefinition } from '../../src/rbac/role-definitions';
+import { PermissionDefinition } from '../../src/rbac/role-definitions';
 import JsonWebToken from '../../src/authentication/json-web-token';
 import RBACService from '../../src/service/rbac-service';
 import RoleUserType from '../../src/entity/rbac/role-user-type';
 import WithManager from '../../src/database/with-manager';
 
-interface SeedRoleDefinition extends RoleDefinition {
+interface SeedRoleDefinition {
+  name: string;
+  permissions: PermissionDefinition;
   /**
-   * The user types of this role
+   * Whether the seeder may assign the role to the user.
    */
+  assignmentCheck: (user: User) => Promise<boolean>;
   userTypes?: UserType[];
-  /**
-   * Whether this role is a system default
-   */
   systemDefault?: boolean;
 }
 
@@ -73,7 +73,8 @@ export default class RbacSeeder extends WithManager {
 
     if (users && users.length > 0) {
       for (let i = 0; i < users.length; i += 1) {
-        const rolesToAssign = seededRoles.filter(() => i % 2);
+        // Alternate the roles over the users, so each role has some users and lacks others.
+        const rolesToAssign = seededRoles.filter((_, j) => (i + j) % 2 === 1);
 
         await this.assignRoles(users[i], rolesToAssign);
       }

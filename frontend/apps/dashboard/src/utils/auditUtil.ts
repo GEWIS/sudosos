@@ -20,8 +20,9 @@ export const AUDIT_ENTITY_TYPES = Object.values(AuditLogEntryResponseEntityTypeE
  */
 export interface AuditLogFilters {
   actorId?: number;
-  action?: AuditAction;
-  entityType?: AuditEntityType;
+  action?: AuditAction[];
+  entityType?: AuditEntityType[];
+  /** Only together with exactly one entity type. */
   entityId?: string;
 }
 

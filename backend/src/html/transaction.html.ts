@@ -19,12 +19,15 @@
  */
 
 import { createBasePdf } from './base.html';
+import { escapeHtml } from './escape';
 
 export interface ITransactionItem {
   description: string;
   qty: number;
-  unit: string;
-  unitPriceExclVat: number;
+  /** Price of one unit excluding VAT, in cents. */
+  unitExclVatCents: number;
+  /** VAT on one unit, in cents. */
+  unitVatCents: number;
   vatRate: number;
 }
 
@@ -39,10 +42,6 @@ export interface ITransactionPdf {
   items: ITransactionItem[];
 }
 
-function roundCents(n: number) {
-  return Math.round(n * 100) / 100;
-}
-
 const nlCurrencyFormatter = new Intl.NumberFormat('nl-NL', {
   style: 'currency',
   currency: 'EUR',
@@ -50,8 +49,8 @@ const nlCurrencyFormatter = new Intl.NumberFormat('nl-NL', {
   maximumFractionDigits: 2,
 });
 
-function formatCurrencyNl(n: number) {
-  return nlCurrencyFormatter.format(n).replace(/\u00A0/g, '');
+function formatCentsNl(cents: number) {
+  return nlCurrencyFormatter.format(cents / 100).replace(/\u00A0/g, '');
 }
 
 export function createTransactionPdf(options: ITransactionPdf): string {
@@ -61,42 +60,38 @@ export function createTransactionPdf(options: ITransactionPdf): string {
 
   const itemsHtml = options.items.map(item => {
     const qty = item.qty;
-    const baseTotal = roundCents(item.unitPriceExclVat * qty);
-    const vatTotal = roundCents(baseTotal * item.vatRate / 100);
+    const baseTotal = item.unitExclVatCents * qty;
+    const vatTotal = item.unitVatCents * qty;
 
-    subtotalExcl = roundCents(subtotalExcl + baseTotal);
-    totalVat = roundCents(totalVat + vatTotal);
+    subtotalExcl += baseTotal;
+    totalVat += vatTotal;
 
     const group = vatGroups.get(item.vatRate) ?? { base: 0, vat: 0 };
-    group.base = roundCents(group.base + baseTotal);
-    group.vat = roundCents(group.vat + vatTotal);
+    group.base += baseTotal;
+    group.vat += vatTotal;
     vatGroups.set(item.vatRate, group);
-
-    const lineTotalIncl = roundCents(baseTotal + vatTotal);
 
     return `
       <tr>
-        <td>${item.description}</td>
+        <td>${escapeHtml(item.description)}</td>
         <td class="qty">${qty}</td>
-        <td class="price">${formatCurrencyNl(item.unitPriceExclVat)}</td>
+        <td class="price">${formatCentsNl(item.unitExclVatCents)}</td>
         <td>${item.vatRate}%</td>
-        <td class="total">${formatCurrencyNl(lineTotalIncl)}</td>
+        <td class="total">${formatCentsNl(baseTotal + vatTotal)}</td>
       </tr>
     `;
   }).join('');
 
-  const totalIncl = roundCents(subtotalExcl + totalVat);
-
   const meta = `
     <div class="card">
       <h3>From</h3>
-      <p>${options.fromUserFirstName} ${options.fromUserLastName}</p>
-      <div class="small">User ID: ${options.fromId}</div>
+      <p>${escapeHtml(options.fromUserFirstName)} ${escapeHtml(options.fromUserLastName)}</p>
+      <div class="small">User ID: ${escapeHtml(options.fromId)}</div>
     </div>
     <div class="card">
       <h3>Created by</h3>
-      <p>${options.createdByUserFirstName} ${options.createdByUserLastName}</p>
-      <div class="small">Date: ${options.date}</div>
+      <p>${escapeHtml(options.createdByUserFirstName)} ${escapeHtml(options.createdByUserLastName)}</p>
+      <div class="small">Date: ${escapeHtml(options.date)}</div>
     </div>
   `;
 
@@ -118,7 +113,7 @@ export function createTransactionPdf(options: ITransactionPdf): string {
     <table style="margin-left:auto;text-align:right">
       <tr>
         <td>Subtotal excl.</td>
-        <td>${formatCurrencyNl(subtotalExcl)}</td>
+        <td>${formatCentsNl(subtotalExcl)}</td>
       </tr>
     </table>
 
@@ -132,18 +127,18 @@ export function createTransactionPdf(options: ITransactionPdf): string {
       </thead>
       <tbody>
         ${Array.from(vatGroups.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map(([rate, { base, vat }]) => `
+          .sort((a, b) => a[0] - b[0])
+          .map(([rate, { base, vat }]) => `
             <tr>
               <td style="padding: 0.5em 1em;">${rate}%</td>
-              <td style="padding: 0.5em 1em;">${formatCurrencyNl(base)}</td>
-              <td style="padding: 0.5em 1em;">${formatCurrencyNl(vat)}</td>
+              <td style="padding: 0.5em 1em;">${formatCentsNl(base)}</td>
+              <td style="padding: 0.5em 1em;">${formatCentsNl(vat)}</td>
             </tr>
           `).join('')}
         <tr>
           <td style="padding: 0.5em 1em;">Total</td>
           <td style="padding: 0.5em 1em;"></td>
-          <td style="padding: 0.5em 1em;">${formatCurrencyNl(totalVat)}</td>
+          <td style="padding: 0.5em 1em;">${formatCentsNl(totalVat)}</td>
         </tr>
       </tbody>
     </table>
@@ -151,7 +146,7 @@ export function createTransactionPdf(options: ITransactionPdf): string {
     <table style="margin-left:auto;text-align:right;margin-top:0.5em;font-weight:bold">
       <tr>
         <td>Total incl.</td>
-        <td>${formatCurrencyNl(totalIncl)}</td>
+        <td>${formatCentsNl(subtotalExcl + totalVat)}</td>
       </tr>
     </table>
   </div>
@@ -161,7 +156,7 @@ export function createTransactionPdf(options: ITransactionPdf): string {
     pageTitle: 'Transaction PDF',
     headerTitle: 'Transaction Info',
     headerRightTitle: 'Transaction ID',
-    headerRightSub: options.transactionId,
+    headerRightSub: escapeHtml(options.transactionId),
     meta,
     details,
   });

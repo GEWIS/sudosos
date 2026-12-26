@@ -20,17 +20,22 @@
 
 import dotenv from 'dotenv';
 import log4js from 'log4js';
+import { ConfigurationError } from './errors';
 
-dotenv.config();
+// Without `quiet`, dotenv prints a line to stdout that is not in our log format.
+dotenv.config({ quiet: true });
 
-export type DatabaseConnection = 'better-sqlite3' | 'postgres' | 'mariadb' | 'mysql';
-const VALID_DATABASE_CONNECTIONS: readonly string[] = ['better-sqlite3', 'postgres', 'mariadb', 'mysql'];
+const DATABASE_CONNECTIONS = ['better-sqlite3', 'postgres', 'mariadb', 'mysql'] as const;
+export type DatabaseConnection = typeof DATABASE_CONNECTIONS[number];
 
-export type StorageMethod = 'disk';
-const VALID_STORAGE_METHODS: readonly string[] = ['disk'];
+const STORAGE_METHODS = ['disk'] as const;
+export type StorageMethod = typeof STORAGE_METHODS[number];
 
-export type LogFormat = 'json' | 'pretty';
-const VALID_LOG_FORMATS: readonly string[] = ['json', 'pretty'];
+const LOG_FORMATS = ['json', 'pretty'] as const;
+export type LogFormat = typeof LOG_FORMATS[number];
+
+/** The variables that LDAP cannot work without. The other LDAP variables each turn on one feature. */
+const REQUIRED_LDAP_VARIABLES = ['LDAP_SERVER_URL', 'LDAP_BASE', 'LDAP_BIND_USER', 'LDAP_BIND_PW', 'LDAP_USER_FILTER'];
 
 function getOptionalString(name: string): string | undefined {
   const value = process.env[name];
@@ -59,6 +64,15 @@ function getBoolean(name: string, fallback: boolean = false): boolean {
   return rawValue === 'true';
 }
 
+function getOneOf<T extends string>(name: string, options: readonly T[], fallback: T): T {
+  const value = getOptionalString(name) ?? fallback;
+  const option = options.find((o) => o === value);
+  if (option === undefined) {
+    throw new ConfigurationError(`Unsupported ${name}: '${value}'. Must be one of: ${options.join(', ')}`);
+  }
+  return option;
+}
+
 export default class Config {
   private static instance: Config | undefined;
 
@@ -81,6 +95,8 @@ export default class Config {
     bcryptRounds: number;
     bcryptRoundsPin: number;
     resetTokenExpiresInSeconds: number;
+    resetTokenCooldownSeconds: number;
+    maxActiveResetTokens: number;
     qrAuthenticatorExpiresInMs: number;
   };
 
@@ -178,78 +194,18 @@ export default class Config {
   private constructor() {
     const nodeEnv = getOptionalString('NODE_ENV');
     const isTest = nodeEnv === 'test';
-    const defaultRedisConnectTimeoutMs = isTest ? 100 : 3000;
-
-    // Machine-readable logs in production, readable ones everywhere else.
-    const rawLogFormat = getOptionalString('LOG_FORMAT')
-      ?? (nodeEnv === 'production' ? 'json' : 'pretty');
-    if (!VALID_LOG_FORMATS.includes(rawLogFormat)) {
-      throw new Error(`Unsupported LOG_FORMAT: '${rawLogFormat}'. Must be one of: ${VALID_LOG_FORMATS.join(', ')}`);
-    }
-    const logFormat = rawLogFormat as LogFormat;
-
-    const rawConnection = getOptionalString('TYPEORM_CONNECTION') ?? 'better-sqlite3';
-    if (!VALID_DATABASE_CONNECTIONS.includes(rawConnection)) {
-      throw new Error(`Unsupported TYPEORM_CONNECTION: '${rawConnection}'. Must be one of: ${VALID_DATABASE_CONNECTIONS.join(', ')}`);
-    }
-    const databaseConnection = rawConnection as DatabaseConnection;
-    const isSqlite = databaseConnection === 'better-sqlite3';
-
-    const stripeKeys = {
-      STRIPE_PUBLIC_KEY: getOptionalString('STRIPE_PUBLIC_KEY'),
-      STRIPE_PRIVATE_KEY: getOptionalString('STRIPE_PRIVATE_KEY'),
-      STRIPE_RETURN_URL: getOptionalString('STRIPE_RETURN_URL'),
-      STRIPE_WEBHOOK_SECRET: getOptionalString('STRIPE_WEBHOOK_SECRET'),
-    };
-
-    const smtpConfig = {
-      SMTP_FROM: getOptionalString('SMTP_FROM'),
-      SMTP_HOST: getOptionalString('SMTP_HOST'),
-      SMTP_PORT: getOptionalString('SMTP_PORT'),
-    };
-
-    const gewisdbConfig = {
-      GEWISDB_API_KEY: getOptionalString('GEWISDB_API_KEY'),
-      GEWISDB_API_URL: getOptionalString('GEWISDB_API_URL'),
-    };
-
-    const ldapEnabled = getBoolean('ENABLE_LDAP');
-    const ldapConfig = {
-      LDAP_SERVER_URL: getOptionalString('LDAP_SERVER_URL'),
-      LDAP_BASE: getOptionalString('LDAP_BASE'),
-      LDAP_BIND_USER: getOptionalString('LDAP_BIND_USER'),
-      LDAP_BIND_PW: getOptionalString('LDAP_BIND_PW'),
-      LDAP_USER_FILTER: getOptionalString('LDAP_USER_FILTER'),
-    };
-    if (ldapEnabled) {
-      const ldapEntries = Object.entries(ldapConfig);
-      const missingKeys = ldapEntries
-        .filter(([, value]) => value == null)
-        .map(([key]) => key);
-      if (missingKeys.length > 0) {
-        const logger = log4js.getLogger('Config');
-        logger.level = getOptionalString('LOG_LEVEL') ?? 'info';
-        logger.warn('config.ldap_variables_missing', { missingKeys });
-      }
-    }
-
-    const sslEnabled = getBoolean('TYPEORM_SSL_ENABLED');
-    const sslCaCertsPath = getOptionalString('TYPEORM_SSL_CACERTS') ?? '/etc/ssl/certs/ca-certificates.crt';
-
-    const databaseName = getOptionalString('TYPEORM_DATABASE') ?? (isSqlite ? 'local.sqlite' : undefined);
-    if (databaseName == null) {
-      throw new Error('TYPEORM_DATABASE environment variable is not set.');
-    }
+    const isProduction = nodeEnv === 'production';
 
     this.app = {
       name: getOptionalString('NAME') ?? 'sudosos-dev',
       nodeEnv,
       isDevelopment: nodeEnv === 'development',
-      isProduction: nodeEnv === 'production',
+      isProduction,
       isTest,
       httpPort: getInteger('HTTP_PORT', 3000),
       logLevel: getOptionalString('LOG_LEVEL') ?? 'info',
-      logFormat,
+      // Machine-readable logs in production, readable ones everywhere else.
+      logFormat: getOneOf('LOG_FORMAT', LOG_FORMATS, isProduction ? 'json' : 'pretty'),
       apiHost: getOptionalString('API_HOST') ?? 'localhost:3000',
       apiBasePath: getOptionalString('API_BASEPATH') ?? '/api/v1',
       frontendUrl: getOptionalString('URL') ?? 'http://localhost:5173',
@@ -260,6 +216,8 @@ export default class Config {
       bcryptRounds: getInteger('BCRYPT_ROUNDS', 12),
       bcryptRoundsPin: getInteger('BCRYPT_ROUNDS_PIN', 1),
       resetTokenExpiresInSeconds: getInteger('RESET_TOKEN_EXPIRES', 3600),
+      resetTokenCooldownSeconds: getInteger('RESET_TOKEN_COOLDOWN_SECONDS', 60),
+      maxActiveResetTokens: getInteger('MAX_ACTIVE_RESET_TOKENS', 5),
       qrAuthenticatorExpiresInMs: getInteger('QR_AUTHENTICATOR_EXPIRES_IN', 5 * 60 * 1000),
     };
 
@@ -268,60 +226,77 @@ export default class Config {
       precision: getInteger('CURRENCY_PRECISION', 2),
     };
 
+    const connection = getOneOf('TYPEORM_CONNECTION', DATABASE_CONNECTIONS, 'better-sqlite3');
+    const isSqlite = connection === 'better-sqlite3';
+    const databaseName = getOptionalString('TYPEORM_DATABASE') ?? (isSqlite ? 'local.sqlite' : undefined);
+    if (databaseName == null) {
+      throw new ConfigurationError('TYPEORM_DATABASE environment variable is not set.');
+    }
     this.database = {
-      connection: databaseConnection,
+      connection,
       isSqlite,
       host: getOptionalString('TYPEORM_HOST'),
-      port: getInteger('TYPEORM_PORT', databaseConnection === 'postgres' ? 5432 : 3306),
+      port: getInteger('TYPEORM_PORT', connection === 'postgres' ? 5432 : 3306),
       database: databaseName,
       username: getOptionalString('TYPEORM_USERNAME'),
       password: getOptionalString('TYPEORM_PASSWORD'),
       synchronize: getBoolean('TYPEORM_SYNCHRONIZE'),
       logging: getBoolean('TYPEORM_LOGGING'),
-      sslEnabled,
-      sslCaCertsPath,
+      sslEnabled: getBoolean('TYPEORM_SSL_ENABLED'),
+      sslCaCertsPath: getOptionalString('TYPEORM_SSL_CACERTS') ?? '/etc/ssl/certs/ca-certificates.crt',
     };
 
     this.redis = {
       host: getOptionalString('REDIS_HOST') ?? 'localhost',
       port: getInteger('REDIS_PORT', 6379),
-      connectTimeoutMs: getInteger('REDIS_CONNECT_TIMEOUT_MS', defaultRedisConnectTimeoutMs),
+      connectTimeoutMs: getInteger('REDIS_CONNECT_TIMEOUT_MS', isTest ? 100 : 3000),
     };
 
     this.ldap = {
-      enabled: ldapEnabled,
-      serverUrl: ldapConfig.LDAP_SERVER_URL,
-      base: ldapConfig.LDAP_BASE,
+      enabled: getBoolean('ENABLE_LDAP'),
+      serverUrl: getOptionalString('LDAP_SERVER_URL'),
+      base: getOptionalString('LDAP_BASE'),
       userBase: getOptionalString('LDAP_USER_BASE'),
-      userFilter: ldapConfig.LDAP_USER_FILTER,
-      bindUser: ldapConfig.LDAP_BIND_USER,
-      bindPassword: ldapConfig.LDAP_BIND_PW,
+      userFilter: getOptionalString('LDAP_USER_FILTER'),
+      bindUser: getOptionalString('LDAP_BIND_USER'),
+      bindPassword: getOptionalString('LDAP_BIND_PW'),
       sharedAccountFilter: getOptionalString('LDAP_SHARED_ACCOUNT_FILTER'),
       roleFilter: getOptionalString('LDAP_ROLE_FILTER'),
       serviceAccountFilter: getOptionalString('LDAP_SERVICE_ACCOUNT_FILTER'),
     };
 
+    const missingLdapVariables = REQUIRED_LDAP_VARIABLES.filter((name) => getOptionalString(name) == null);
+    if (this.ldap.enabled && missingLdapVariables.length > 0) {
+      const logger = log4js.getLogger('Config');
+      logger.level = this.app.logLevel;
+      logger.warn('config.ldap_variables_missing', { missingKeys: missingLdapVariables });
+    }
+
+    const stripeKeys = {
+      publicKey: getOptionalString('STRIPE_PUBLIC_KEY'),
+      privateKey: getOptionalString('STRIPE_PRIVATE_KEY'),
+      returnUrl: getOptionalString('STRIPE_RETURN_URL'),
+      webhookSecret: getOptionalString('STRIPE_WEBHOOK_SECRET'),
+    };
     this.stripe = {
       enabled: Object.values(stripeKeys).every((value) => value != null),
-      publicKey: stripeKeys.STRIPE_PUBLIC_KEY,
-      privateKey: stripeKeys.STRIPE_PRIVATE_KEY,
-      returnUrl: stripeKeys.STRIPE_RETURN_URL,
-      webhookSecret: stripeKeys.STRIPE_WEBHOOK_SECRET,
+      ...stripeKeys,
       minTopupAmount: getInteger('MIN_TOPUP', 1000),
       maxBalanceAmount: getInteger('MAX_BALANCE', 15000),
     };
 
-    const smtpPort = getOptionalString('SMTP_PORT');
-    const smtpMaxConnections = getOptionalString('SMTP_MAX_CONNECTIONS');
+    const smtpServer = {
+      from: getOptionalString('SMTP_FROM'),
+      host: getOptionalString('SMTP_HOST'),
+      port: getOptionalString('SMTP_PORT') == null ? undefined : getInteger('SMTP_PORT', 587),
+    };
     this.smtp = {
-      enabled: smtpConfig.SMTP_FROM != null && smtpConfig.SMTP_HOST != null && smtpPort != null,
-      from: smtpConfig.SMTP_FROM,
-      host: smtpConfig.SMTP_HOST,
-      port: smtpPort == null ? undefined : getInteger('SMTP_PORT', 587),
+      enabled: Object.values(smtpServer).every((value) => value != null),
+      ...smtpServer,
       tls: getBoolean('SMTP_TLS'),
       username: getOptionalString('SMTP_USERNAME'),
       password: getOptionalString('SMTP_PASSWORD'),
-      maxConnections: smtpMaxConnections == null ? undefined : getInteger('SMTP_MAX_CONNECTIONS', 0) || undefined,
+      maxConnections: getInteger('SMTP_MAX_CONNECTIONS', 0) || undefined,
     };
 
     this.pdf = {
@@ -331,8 +306,8 @@ export default class Config {
     this.gewis = {
       gewiswebPublicToken: getOptionalString('GEWISWEB_PUBLIC_TOKEN'),
       gewiswebJwtSecret: getOptionalString('GEWISWEB_JWT_SECRET'),
-      gewisdbApiKey: gewisdbConfig.GEWISDB_API_KEY,
-      gewisdbApiUrl: gewisdbConfig.GEWISDB_API_URL,
+      gewisdbApiKey: getOptionalString('GEWISDB_API_KEY'),
+      gewisdbApiUrl: getOptionalString('GEWISDB_API_URL'),
     };
 
     this.pagination = {
@@ -349,13 +324,7 @@ export default class Config {
     };
 
     this.files = {
-      storageMethod: (() => {
-        const raw = getOptionalString('FILE_STORAGE_METHOD') ?? 'disk';
-        if (!VALID_STORAGE_METHODS.includes(raw)) {
-          throw new Error(`Unsupported FILE_STORAGE_METHOD: '${raw}'. Must be one of: ${VALID_STORAGE_METHODS.join(', ')}`);
-        }
-        return raw as StorageMethod;
-      })(),
+      storageMethod: getOneOf('FILE_STORAGE_METHOD', STORAGE_METHODS, 'disk'),
     };
 
     this.wrapped = {

@@ -25,8 +25,6 @@ import NotificationLog from '../../entity/notifications/notification-log';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 
 /**
- * This is the module page of the abstract-notification-channel.
- *
  * @module notifications
  */
 
@@ -44,9 +42,9 @@ import { NotificationChannels } from '../../entity/notifications/user-notificati
  *                        Example: a MailMessage for email.
  */
 export abstract class NotificationChannel<
-    TTemplate extends TemplateObject<TParams, TRendered>,
-    TParams extends TemplateOptions,
-    TRendered,
+  TTemplate extends TemplateObject<TParams, TRendered>,
+  TParams extends TemplateOptions,
+  TRendered,
 > {
   abstract readonly templates: Record<string, TTemplate>;
 

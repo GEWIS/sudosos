@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the welcome-to-sudosos.
- *
  * @module internal/mailer
  */
 

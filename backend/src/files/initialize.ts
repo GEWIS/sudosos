@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the initialize-disk-storage.
- *
  * @module internal/files
  */
 

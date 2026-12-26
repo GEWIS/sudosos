@@ -28,7 +28,6 @@ import {
 describe('createSellerPayoutPdf', () => {
   const params: ISellerPayoutPdf = {
     reference: 'SDS-SP-0001',
-    identifier: '1',
     description: 'October bar sales',
     account: 'Bar Committee',
     customerNumber: '7',

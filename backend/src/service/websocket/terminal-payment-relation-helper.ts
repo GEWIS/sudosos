@@ -19,13 +19,13 @@
  */
 
 /**
- * This is the module page of the terminal payment relation helper.
- *
  * @module websocket
  */
 
+import { AppDataSource } from '../../database/app-data-source';
+
 /**
- * Determine the RBAC relation between a user and a single TerminalPayment.
+ * Determines the RBAC relation between a user and a single TerminalPayment.
  *
  * Deliberately avoids TerminalPaymentService: that reaches TransactionService,
  * which imports WebSocketService, so importing it from the websocket layer
@@ -53,11 +53,11 @@ export async function getTerminalPaymentRelation(
 ): Promise<'all' | 'own'> {
   const { TerminalPayment } = await import('../../entity/transactions/terminal/terminal-payment.js');
 
-  const terminalPayment = await TerminalPayment.findOne({
+  const terminalPayment = await AppDataSource.manager.findOne(TerminalPayment, {
     where: { id: terminalPaymentId },
     relations: {
       createdBy: true,
-      temporaryTransaction: { from: true, createdBy: true },
+      from: true,
       finalTransaction: { from: true, createdBy: true },
     },
   });

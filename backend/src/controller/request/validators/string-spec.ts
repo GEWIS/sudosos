@@ -19,19 +19,16 @@
  */
 
 /**
- * This is the module page of the string-spec.
- *
  * @module internal/spec/string-spec
  */
 
 import {
   Specification, toFail, toPass, ValidationError,
 } from '../../../helpers/specification-validation';
-import { MAX_STRING_SIZE, ZERO_LENGTH_STRING } from './validation-errors';
+import {
+  MAX_STRING_SIZE, NULL_VALUE, REQUIRED_VALUE, ZERO_LENGTH_STRING,
+} from './validation-errors';
 
-/**
- * Checks if the string attribute is not an empty string.
- */
 export const nonZeroString = (p: string) => {
   if (p === '') {
     return toFail(ZERO_LENGTH_STRING());
@@ -45,6 +42,51 @@ export const maxLength = (length: number) => (p: string) => {
   }
   return toPass(p);
 };
+
+const notUndefined = (p: string) => {
+  if (p === undefined) return toFail(REQUIRED_VALUE());
+  return toPass(p);
+};
+
+export const notNull = (p: string) => {
+  if (p === null) return toFail(NULL_VALUE());
+  return toPass(p);
+};
+
+export const notBlank = (p: string) => {
+  if (typeof p === 'string' && p.trim() === '') return toFail(ZERO_LENGTH_STRING());
+  return toPass(p);
+};
+
+/**
+ * Specification for a required, non-blank varchar(255) string. Rejects a missing value.
+ */
+export function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
+  return [notUndefined, notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
+}
+
+/**
+ * Maximum length of a product, container or point of sale name, matching the `length: 64` columns
+ * on `ProductRevision.name`, `ContainerRevision.name` and `PointOfSaleRevision.name`.
+ */
+export const CATALOG_NAME_MAX_LENGTH = 64;
+
+/**
+ * Specification for a product, container or point of sale name. The name is checked as it will be
+ * stored: controllers trim it before saving, so a whitespace-only name is rejected
+ * and surrounding whitespace does not count towards the length limit.
+ */
+export function catalogNameSpec(): Specification<string, ValidationError> {
+  return [
+    (p: string) => {
+      if (typeof p !== 'string') return toFail(new ValidationError('must be a string.'));
+      const name = p.trim();
+      if (name === '') return toFail(ZERO_LENGTH_STRING());
+      if (name.length > CATALOG_NAME_MAX_LENGTH) return toFail(MAX_STRING_SIZE());
+      return toPass(p);
+    },
+  ] as Specification<string, ValidationError>;
+}
 
 function stringSpec(): Specification<string, ValidationError> {
   return [

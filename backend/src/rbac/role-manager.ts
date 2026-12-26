@@ -19,31 +19,28 @@
  */
 
 /**
- * This is the module page of the rbac role manager.
- *
  * @module rbac
  */
 
 import User, { UserType } from '../entity/user/user';
 import AssignedRole from '../entity/rbac/assigned-role';
 import Role from '../entity/rbac/role';
-import log4js, { Logger } from 'log4js';
+import { Logger } from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 import Permission from '../entity/rbac/permission';
-import { In } from 'typeorm';
+import { EntityManager, In, Raw } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
-import Config from '../config';
+import AuditService, { AuditActor } from '../service/audit-service';
+import RBACService from '../service/rbac-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
-/**
- * The role manager is responsible for the management of registered roles in the system,
- * and performing access checks based on user roles and user access.
- */
 export default class RoleManager {
   private logger: Logger;
 
   constructor() {
-    this.logger = log4js.getLogger('RoleManager');
+    this.logger = getConfiguredLogger('RoleManager');
   }
 
   public async initialize() {
@@ -54,22 +51,24 @@ export default class RoleManager {
   /**
    * Performs an access check for the given parameters.
    * This method can be used to verify if a user with the given role(s)
-   * is permitted to perform the given action (eg. create, read, update, delete) on the given
+   * is permitted to perform the given action (eg. create, get, update, delete) on the given
    * properties of the given data entity, to which the user has the given relations.
    *
    * @param roles - The role name or list of role names to perform the check for.
    *    If a single role is supplied as string, it is converted to a list.
    * @param action - The action on the entity to check access for.
-   *    Commonly used actions are 'create', 'read', 'update', and 'delete'.
+   *    Commonly used actions are 'create', 'get', 'update', and 'delete'.
    * @param relations - The ownership relations towards the object.
    *    The ownership relations describes the status of the user related to the object:
    *    the user can be the owner, creator, editor, or not related at all.
-   *    Commonly used ownership relations are 'own', 'created' and 'all'.
+   *    Commonly used ownership relations are 'own', 'organ' and 'all'.
    * @param entity - The entity type name of the object. Most often this is a
    *    database entity, but it could also be a computed entity such as 'balance'.
    * @param attributes - The list of attributes to access. The wildcard '*' can be
-   *    used to verify that the user is allowed to access all properties.
-   * @returns {boolean} - True if access is allowed, false otherwise.
+   *    used to verify that the user is allowed to access all properties. An empty list
+   *    still requires a permission for the given action, relation and entity.
+   * @param manager - Optional transaction entity manager to query permissions with.
+   * @returns True if access is allowed, false otherwise.
    */
   public async can(
     roles: string | string[],
@@ -77,10 +76,8 @@ export default class RoleManager {
     relations: string | string[],
     entity: string,
     attributes: AllowedAttribute[],
+    manager?: EntityManager,
   ): Promise<boolean> {
-    if (Config.get().app.isDevelopment) return true;
-
-    // Convert roles to array if a single role is given.
     let rolesArray: string[];
     if (typeof roles === 'string') {
       rolesArray = [roles];
@@ -88,99 +85,145 @@ export default class RoleManager {
       rolesArray = roles;
     }
 
-    // Convert relations to array if a single relation is given.
-    let relationsArray: string[];
-    if (typeof relations === 'string') {
-      relationsArray = [relations];
-    } else {
-      relationsArray = relations;
-    }
     // Add the relation "all" to the relations, because if you have permission to access "all",
     // it does not matter what the given relation is.
-    if (relationsArray.indexOf('all') === -1) {
+    // Copy, so the caller's array is not changed.
+    const relationsArray = typeof relations === 'string' ? [relations] : [...relations];
+    if (!relationsArray.includes('all')) {
       relationsArray.push('all');
     }
 
-    // Given the entity, action and relation, try to find whether such a permission exists for the
-    // given roles.
-    const applicablePermissions = await Permission.find({ where: {
+    const findOptions = { where: {
       entity, action, relation: In(relationsArray), role: { name: In(rolesArray) },
-    } });
+    } };
+    const applicablePermissions = await (manager
+      ? manager.find(Permission, findOptions)
+      : Permission.find(findOptions));
 
-    // For all found permission records, get a single list of all attributes the user is allowed to access
+    // No matching permission means no access, also when no attributes are asked.
+    if (applicablePermissions.length === 0) {
+      return false;
+    }
+
     const allAttributes = applicablePermissions.map((perm) => perm.attributes).flat();
 
-    // If the user has a wildcard as attribute, they are allowed to access everything, so return true.
     const hasStar = allAttributes.some((a) => a === '*');
     if (hasStar) {
       return true;
     }
 
-    // Find all attributes that the user should have, but the current set of permissions does not provide
     const disallowedAttributes = attributes.filter((a) => !allAttributes.includes(a));
-    // Return whether the user is allowed to access all attributes
     return disallowedAttributes.length === 0;
   }
 
   /**
-   * Returns all the ORGANS the user has rights over
-   * @param user
+   * Returns the organs the user is a member of, excluding deleted ones and non-organ user records.
    */
   public async getUserOrgans(user: User) {
     const organs = (await OrganMembership.find({ where: { user: { id: user.id } }, relations: {
       organ: true,
     } })).map((organ) => organ.organ);
-    return organs.filter((organ) => organ.type === UserType.ORGAN);
+    return organs.filter((organ) => organ.type === UserType.ORGAN && !organ.deleted);
   }
 
   /**
-   * Get all role names for which the given user passes the assignment check.
+   * Returns the roles the user holds: roles assigned directly to the user, roles bound to the
+   * user's type, and the Seller role when the user is a member of an organ.
    * @param user - The user for which role checking is performed.
-   * @param getPermissions - Whether the permissions of each role should also be returned
-   * @returns a list of role names.
+   * @param getPermissions - Whether to load the permissions relation on each role.
+   * @param knownOrgans - Optional pre-fetched organs of the user, to avoid querying memberships.
+   * @returns The roles the user holds.
    */
-  public async getRoles(user: User, getPermissions = false): Promise<Role[]> {
+  public async getRoles(user: User, getPermissions = false, knownOrgans?: User[]): Promise<Role[]> {
     const roles = await Role.find({ where: [{
       assignments: { userId: user.id },
     }, {
       roleUserTypes: { userType: user.type },
     }], relations: { permissions: getPermissions } });
 
-    const organs = await this.getUserOrgans(user);
-    // If a user is part of an organ he gains seller rights.
+    const organs = knownOrgans ?? await this.getUserOrgans(user);
+    // A user who is a member of an organ also gets the Seller role.
     if (organs.length > 0) {
-      const sellerRole = await Role.findOne({ where: { name: SELLER_ROLE }, relations: { permissions: getPermissions } });
-      roles.push(sellerRole);
+      const sellerRole = await Role.findOne({
+        where: { name: SELLER_ROLE, systemDefault: true },
+        relations: { permissions: getPermissions },
+      });
+      if (sellerRole) {
+        roles.push(sellerRole);
+      }
     }
 
     return roles;
   }
 
   /**
-   * Sets (overwrites) all the assigned users of a role.
+   * Sets (overwrites) all the assigned users of a custom role, as the LDAP role
+   * sync does; the role name matches ignoring case. Only the difference is
+   * written, in one transaction, so a request during the sync never sees the role
+   * without its users. Deleted users are not assigned. System default roles are
+   * left alone: they are bound to user types and organs, not to assignments.
+   *
+   * Nobody is removed when that would leave no one able to manage roles, see
+   * {@link RBACService.findLockout}. The role then keeps its current users until a
+   * later call no longer causes a lockout. This is logged, not thrown, so the sync
+   * continues with the other roles.
    * @param users - The users being set the role
    * @param roleName - The role to set
+   * @param actor - The user or system part that set the role membership, recorded in the audit log.
+   * @returns the assignments that were added, or undefined when the role was skipped.
    */
-  public async setRoleUsers(users: User[], roleName: string) {
-    const role = await Role.findOne({ where: { name: roleName } });
-    if (!role) {
-      this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
-      return undefined;
-    }
-    this.logger.trace('rbac.set_role_users', { roleName, count: users.length });
+  public async setRoleUsers(users: User[], roleName: string, actor: AuditActor): Promise<AssignedRole[] | undefined> {
+    const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
-    // Typeorm doesnt like empty deletes.
-    const drop: AssignedRole[] = await AssignedRole.find({ where: { role: { id: role.id } } });
-    if (drop.length !== 0) {
-      // Drop all assigned users.
-      await AssignedRole.delete({ role: { id: role.id } });
-    }
+    return new RBACService().inRbacTransaction(async (manager) => {
+      const role = await manager.findOne(Role, {
+        where: { name: Raw((alias) => `LOWER(${alias}) = :lower`, { lower: roleName.toLowerCase() }) },
+      });
+      if (!role) {
+        this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
+        return undefined;
+      }
+      if (role.systemDefault) {
+        this.logger.warn('rbac.set_role_users.system_default_role', { roleName });
+        return undefined;
+      }
 
-    // Assign users the role
-    const promises = users.map((user) => (Object.assign(new AssignedRole(), {
-      user,
-      role,
-    })).save());
-    return Promise.all(promises);
+      this.logger.trace('rbac.set_role_users', { roleName, count: wanted.size });
+      const current = await manager.find(AssignedRole, { where: { roleId: role.id } });
+      const currentIds = new Set(current.map((a) => a.userId));
+
+      const toRemove = current.filter((a) => !wanted.has(a.userId)).map((a) => a.userId);
+      const toAdd = Array.from(wanted).filter((id) => !currentIds.has(id));
+
+      const audit = new AuditService(manager);
+      // Add before removing, so the lockout check counts the new users.
+      const added = toAdd.map((userId) => Object.assign(new AssignedRole(), { userId, roleId: role.id }));
+      const saved = await manager.save(AssignedRole, added);
+      for (const userId of toAdd) {
+        await audit.log(actor, {
+          action: AuditAction.ROLE_ASSIGN,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: { userId },
+        });
+      }
+
+      if (toRemove.length === 0) return saved;
+      const lost = await new RBACService(manager).findLockout({ assignments: { roleId: role.id, userIds: toRemove } });
+      if (lost.length > 0) {
+        this.logger.warn('rbac.set_role_users.lockout', { roleName, permissions: lost, keptUserIds: toRemove });
+        return saved;
+      }
+      await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
+      for (const userId of toRemove) {
+        await audit.log(actor, {
+          action: AuditAction.ROLE_UNASSIGN,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: { userId },
+        });
+      }
+      return saved;
+    });
   }
 }

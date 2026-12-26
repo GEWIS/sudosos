@@ -21,17 +21,14 @@
 import sinon from 'sinon';
 import nodemailer, { Transporter } from 'nodemailer';
 import { Queue, Worker } from 'bullmq';
+import { drainBackgroundTasks } from '../src/helpers/background-tasks';
 
 /**
- * Object containing all global stubs that are set before each test case.
- * Note that these stubs are reinitialized before each test case.
- * Therefore, if you wish to restore these stubs to create your own,
- * ensure that you restore them before each test case.
+ * Global stubs installed by the root hooks before each test case. They are
+ * reinitialised before every test case, so restore one at the start of your own
+ * `beforeEach` before replacing it.
  */
 export let rootStubs: {
-  /**
-   * Mail stub, which mocks a new SMTP connection.
-   */
   mail: sinon.SinonStub;
   queueAdd: sinon.SinonStub;
 } | undefined;
@@ -67,11 +64,14 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => {
+afterEach(async () => {
   rootStubs?.mail.restore();
   rootStubs = undefined;
+  await drainBackgroundTasks();
 });
 
+// Test files share one process (`isolate: false`), so undo global state a file may have left behind.
 afterAll(() => {
   sinon.restore();
+  vi.unstubAllEnvs();
 });

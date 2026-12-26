@@ -83,12 +83,10 @@
         "creditNoteWarning": "Dit zal geen creditnota aanmaken.",
         "unrecoverable": "Dit verwijdert de factuur en kan niet ongedaan worden gemaakt.",
         "table": "Tabel",
-        "recompile": "Opnieuw samenstellen",
         "reload": "Opnieuw laden",
         "missingPdf": "PDF ontbreekt of genereren is mislukt",
         "deleted": "Factuur is verwijderd.",
         "dirty": "De factuurbedrag komt niet overeen met de overboeking.",
-        "total": "Het huidige totaal op de factuur is {total}",
         "for": "Invoice for",
         "create": {
           "create": "Factuur aanmaken",
@@ -114,7 +112,10 @@
         "details": "Uitbetalingsdetails #{payoutId}",
         "approvedBy": "Goedgekeurd door {approvedBy}",
         "approve": "Goedkeuren",
-        "deny": "Afwijzen"
+        "deny": "Afwijzen",
+        "closesAccount": "Deze gebruiker gaat niet akkoord met de gebruiksvoorwaarden. Goedkeuren sluit ook het account.",
+        "amountChanged": "Het bedrag is veranderd",
+        "amountChangedDetail": "Het saldo van deze gebruiker is veranderd terwijl het verzoek openstond. Er is niets uitbetaald. Controleer het nieuwe bedrag en keur het opnieuw goed."
       },
       "write-offs": {
         "title": "Afschrijvingen",
@@ -129,18 +130,14 @@
           "delete": "Afschrijving verwijderen",
           "not-possible": "Afschrijvingen kunnen niet worden verwijderd."
         },
-        "create": "Afschrijving aanmaken",
-        "downloadPdf": {
-          "not-possible": "Dit is nog niet mogelijk."
-        }
+        "create": "Afschrijving aanmaken"
       },
       "forms": {
         "payout": {
           "for": "Voor",
           "currentBalance": "Gebruiker heeft een huidig saldo van {balance}",
           "bankAccountNumber": "Bankrekeningnummer",
-          "bankAccountName": "Naam bankrekening",
-          "amountTooHigh": "Het bedrag is hoger dan het saldo van de gebruiker"
+          "bankAccountName": "Naam bankrekening"
         },
         "invoice": {
           "reference": "Referentie",
@@ -194,7 +191,10 @@
           "payoutRequests": "Uitbetalingsverzoeken",
           "manualDeletions": "Handmatige verwijderingen",
           "sellerPayouts": "Verkopersuitbetalingen",
-          "manual": "Handmatige mutaties"
+          "manual": "Handmatige mutaties",
+          "reversals": "Teruggedraaide mutaties",
+          "reversalCreations": "Teruggegeven aan gebruikers",
+          "reversalDeletions": "Teruggenomen van gebruikers"
         }
       },
       "administrative": {
@@ -258,12 +258,18 @@
           }
         },
         "report": {
-          "title": "Administratiekosten Rapport Downloaden",
-          "button": "Rapport",
+          "title": "Administratiekostenrapporten",
+          "button": "Rapporten",
           "fromDate": "Vanaf Datum (inclusief)",
           "toDate": "Tot Datum (exclusief)",
-          "downloadSuccess": "Rapport succesvol gedownload.",
-          "downloadError": "Rapport downloaden mislukt. Probeer het opnieuw."
+          "reference": "Referentie",
+          "period": "Periode",
+          "create": "Rapport aanmaken",
+          "empty": "Er zijn nog geen rapporten.",
+          "createSuccess": "Rapport succesvol aangemaakt.",
+          "cancelled": "Geannuleerd",
+          "confirmDelete": "Wilt u rapport {number} verwijderen? Het rapport wordt geannuleerd, maar blijft met de PDF's in deze lijst staan. De kosten kunnen daarna weer worden verwijderd en de periode kan opnieuw worden gerapporteerd onder een nieuw nummer.",
+          "deleteSuccess": "Rapport succesvol geannuleerd."
         }
       },
       "transfer": {
@@ -279,7 +285,9 @@
           "writeOffs": "Afschrijvingstransacties",
           "payoutRequests": "Uitbetalingsverzoektransacties",
           "manualCreations": "Transacties van handmatige aanmaak",
-          "manualDeletions": "Transacties van handmatige verwijdering"
+          "manualDeletions": "Transacties van handmatige verwijdering",
+          "reversalCreations": "Teruggaven aan gebruikers",
+          "reversalDeletions": "Terugnames van gebruikers"
         },
         "saldo": "Saldo (€)",
         "widget": {

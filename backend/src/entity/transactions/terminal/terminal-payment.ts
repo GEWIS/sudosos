@@ -28,9 +28,11 @@
  *
  * ### Basic flow
  * A TerminalPayment is created like a transaction. The same validation is
- * done, but the major difference is that TerminalPayments can also be
- * "anonymous". In this case, the transaction's `fromUser` is the
- * point-of-sale user (a {@link users!User | User} of type `POINT_OF_SALE`).
+ * done, but TerminalPayments are the guest card-reader exception on a staffed
+ * point of sale (`useAuthentication: false`). The transaction's payer
+ * (`fromUser`) must be the point of sale's own dedicated account (a
+ * {@link users!User | User} of type `POINT_OF_SALE`), and the transaction
+ * creator and authenticated caller must be authorised for that point of sale.
  * Then, the created TerminalPayment is sent
  * to a Stripe Terminal, also called a Reader within Stripe. The reader
  * can then execute a card payment and handshake this with SudoSOS. When the
@@ -38,7 +40,7 @@
  * keeping the user's balance the same.
  *
  * ### Temporary Transactions
- * Before the payment on the terminal starst, the transaction must be
+ * Before the payment on the terminal starts, the transaction must be
  * immutable. Otherwise, SudoSOS could create a transaction for something the
  * customer did not pay for. Therefore
  * {@link TmpTransaction | Temporary Transactions} have been introduced. These
@@ -56,8 +58,11 @@
  * Each `TerminalPayment` has a state:
  * - `CREATED` - The payment is created, but is yet to be paid.
  * - `PROCESSING` - The payment is currently being handled by a reader.
+ * - `DECLINED` - The card was declined on the reader. The payment is still
+ *   open: the cashier sends it to a reader again, or cancels it.
  * - `PAID` - The payment is done.
- * - `CANCELLED` - The payment has been aborted.
+ * - `CANCELLED` - The payment has been aborted, even if the card was declined
+ *   first.
  * Status is *derived*, not stored - see {@link TerminalPayment.getState}.
  *
  * ### Terminal Reader behaviour
@@ -72,31 +77,23 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToOne } from 'typeorm';
 import BaseEntity from '../../base-entity';
 import StripePaymentIntent from '../../stripe/stripe-payment-intent';
+import { StripePaymentIntentState } from '../../stripe/stripe-payment-intent-status';
 import Transfer from '../transfer';
 import Transaction from '../transaction';
 import TmpTransaction from './tmp-transaction';
 import User from '../../user/user';
 
 export enum TerminalPaymentState {
-  /**
-   * Transaction is created, not yet paid
-   */
   CREATED = 'created',
-
-  /**
-   * Transaction is being paid
-   */
   PROCESSING = 'processing',
-
-  /**
-   * Transaction is paid
-   */
   PAID = 'paid',
+  CANCELLED = 'cancelled',
 
   /**
-   * Transaction has been aborted
+   * Card was declined on the reader. The transaction can still be paid by
+   * sending it to a reader again
    */
-  CANCELLED = 'cancelled',
+  DECLINED = 'declined',
 }
 
 /**
@@ -111,6 +108,7 @@ export enum TerminalPaymentState {
  * should be created when payment is successful
  * @property {User.model} createdBy.required - The user who created this
  * terminal payment
+ * @property {User.model} from - The account the payment is booked on
  * @property {string} processedByTerminal - The ID of the Stripe terminal
  * currently processing this payment, if any
  */
@@ -120,65 +118,74 @@ export default class TerminalPayment extends BaseEntity {
   @JoinColumn()
   public stripePaymentIntent: StripePaymentIntent;
 
-  @OneToOne(() => Transfer, { nullable: true, onDelete: 'CASCADE', eager: true })
+  @OneToOne(() => Transfer, (t) => t.terminalPayment, { nullable: true, onDelete: 'CASCADE', eager: true })
   @JoinColumn()
   public transfer?: Transfer | null;
 
-  /**
-   * Transaction that was paid with this payment
-   */
   @OneToOne(() => Transaction, { nullable: true, eager: true })
   @JoinColumn()
   public finalTransaction?: Transaction | null;
 
-  /**
-   * Transaction to be created when the payment is successful
-   */
   @OneToOne(() => TmpTransaction, { nullable: true, eager: true })
   @JoinColumn()
   public temporaryTransaction?: TmpTransaction | null;
 
-  /**
-   * The user who created this TerminalPayment
-   */
   @ManyToOne(() => User, { nullable: false })
   @JoinColumn()
   public createdBy: User;
 
   /**
-   * The terminal ID that is processing this payment
+   * The account the payment is booked on: the buyer of its transaction when it was created, so the
+   * dedicated account of the point of sale. Stored here because a cancelled payment no longer has a
+   * transaction to read it from. Missing on payments that were cancelled before it was stored.
    */
-  @Column({ nullable: true })
-  public processedByTerminal?: string;
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn()
+  public from?: User | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  public processedByTerminal?: string | null;
 
   /**
    * Whether the given user is connected to this TerminalPayment, either as its
-   * creator or as the buyer or creator of its transaction. Callers use this to
-   * decide between the `own` and `all` RBAC relations.
+   * creator, as the account it is booked on, or as the buyer or creator of its
+   * final transaction. Callers use this to decide between the `own` and `all`
+   * RBAC relations. The answer stays the same when the payment is cancelled.
    *
-   * Requires `createdBy`, `temporaryTransaction` and `finalTransaction` (with
-   * their `from` and `createdBy`) to be loaded.
-   * @param userId ID of the user to check.
+   * Requires `createdBy`, `from` and `finalTransaction` (with its `from` and
+   * `createdBy`) to be loaded.
+   * @param userId - ID of the user to check.
    */
   public isRelatedToUser(userId: number): boolean {
     return this.createdBy?.id === userId
-      || this.temporaryTransaction?.from.id === userId
-      || this.temporaryTransaction?.createdBy.id === userId
+      || this.from?.id === userId
       || this.finalTransaction?.from.id === userId
       || this.finalTransaction?.createdBy.id === userId;
   }
 
   /**
-   * Determine the terminal payment's state based on the entity's properties
+   * Whether this payment can still be paid, and so can still be cancelled:
+   * CREATED, PROCESSING or DECLINED.
    */
+  public isOpen(): boolean {
+    return [TerminalPaymentState.CREATED, TerminalPaymentState.PROCESSING, TerminalPaymentState.DECLINED]
+      .includes(this.getState());
+  }
+
   public getState(): TerminalPaymentState {
     if (this.finalTransaction) return TerminalPaymentState.PAID;
 
-    // No transaction attached to this TerminalPayment.
+    // No transaction attached to this TerminalPayment, so it was aborted
     if (!this.temporaryTransaction) return TerminalPaymentState.CANCELLED;
 
-    // Terminal assigned, so processing
+    // Terminal assigned, so processing. A soft decline (PIN required) also
+    // fails the intent while the reader carries on, so this goes first.
     if (this.processedByTerminal) return TerminalPaymentState.PROCESSING;
+
+    // A reader stopped after a decline. Requires the intent's statuses to be loaded.
+    const declined = this.stripePaymentIntent?.paymentIntentStatuses
+      ?.some((s) => s.state === StripePaymentIntentState.FAILED);
+    if (declined) return TerminalPaymentState.DECLINED;
 
     return TerminalPaymentState.CREATED;
   }

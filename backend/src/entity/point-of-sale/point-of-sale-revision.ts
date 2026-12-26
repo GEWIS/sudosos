@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the point-of-sale-revision.
- *
  * @module catalogue/point-of-sale
  */
 
@@ -31,9 +29,9 @@ import {
   BeforeUpdate, ManyToMany, JoinTable, PrimaryColumn, JoinColumn,
 } from 'typeorm';
 import PointOfSale from './point-of-sale';
-// eslint-disable-next-line import/no-cycle
 import ContainerRevision from '../container/container-revision';
 import BaseEntityWithoutId from '../base-entity-without-id';
+import { InvariantViolationError } from '../../errors';
 
 /**
  * TypeORM entity for the `point_of_sale_revisions` table.
@@ -82,8 +80,7 @@ export default class PointOfSaleRevision extends BaseEntityWithoutId {
   public containers: ContainerRevision[];
 
   @BeforeUpdate()
-  // eslint-disable-next-line class-methods-use-this
   denyUpdate() {
-    throw new Error('Immutable entities cannot be updated.');
+    throw new InvariantViolationError('Immutable entities cannot be updated.');
   }
 }

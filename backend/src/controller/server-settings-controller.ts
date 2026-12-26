@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the server-settings-controller.
- *
  * @module internal/server-settings
  */
 
@@ -31,6 +29,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import WebSocketService from '../service/websocket-service';
+import { InternalServerErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
 
 /**
@@ -72,7 +71,7 @@ export default class ServerSettingsController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Maintenance', ['*']),
           handler: this.setMaintenanceMode.bind(this),
           body: { modelName: 'UpdateMaintenanceModeRequest' },
-          restrictions: { availableDuringMaintenance: true },
+          restrictions: { availableDuringMaintenance: true, acceptedTOS: false },
         },
       },
       '/wrapped-enabled': {
@@ -96,8 +95,11 @@ export default class ServerSettingsController extends BaseController {
    * @tags serverSettings - Operations of the server settings controller
    * @security JWT
    * @param {UpdateMaintenanceModeRequest} request.body.required
-   * @return {string} 204 - Success.
-   * @return {string} 500 - Internal server error.
+   * @return 204 - Success.
+   * @return {ValidationResponse} 400 - Validation error.
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async setMaintenanceMode(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('server_settings.update_maintenance_mode');
@@ -106,15 +108,20 @@ export default class ServerSettingsController extends BaseController {
       const body = req.body as UpdateMaintenanceModeRequest;
 
       const store = ServerSettingsStore.getInstance();
-      await store.setSetting('maintenanceMode', body.enabled);
+      await store.updateSetting('maintenanceMode', body.enabled, req.token.user);
 
-      // Send websocket message to POS
-      WebSocketService.emitMaintenanceMode(body.enabled);
+      // Send websocket message to POS. The setting is already persisted, so a
+      // broadcasting failure must not report the successful write as failed.
+      try {
+        WebSocketService.emitMaintenanceMode(body.enabled);
+      } catch (error) {
+        this.logger.error('server_settings.update_maintenance_mode.emit_failed', error);
+      }
 
       res.status(204).send();
     } catch (error) {
       this.logger.error('server_settings.update_maintenance_mode.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -125,7 +132,7 @@ export default class ServerSettingsController extends BaseController {
    * @tags serverSettings - Operations of the server settings controller
    * @security JWT
    * @return {WrappedEnabledResponse} 200 - Success.
-   * @return {string} 500 - Internal server error.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async getWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('server_settings.get_wrapped_enabled');
@@ -139,7 +146,7 @@ export default class ServerSettingsController extends BaseController {
       } as WrappedEnabledResponse);
     } catch (error) {
       this.logger.error('server_settings.get_wrapped_enabled.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -150,8 +157,12 @@ export default class ServerSettingsController extends BaseController {
    * @tags serverSettings - Operations of the server settings controller
    * @security JWT
    * @param {UpdateWrappedEnabledRequest} request.body.required
-   * @return {string} 204 - Success.
-   * @return {string} 500 - Internal server error.
+   * @return 204 - Success.
+   * @return {ValidationResponse} 400 - Validation error.
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
+   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`).
    */
   public async setWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('server_settings.update_wrapped_enabled');
@@ -161,12 +172,12 @@ export default class ServerSettingsController extends BaseController {
       const enabled = asBoolean(body.enabled);
 
       const store = ServerSettingsStore.getInstance();
-      await store.setSetting('wrappedEnabled', enabled);
+      await store.updateSetting('wrappedEnabled', enabled, req.token.user);
 
       res.status(204).send();
     } catch (error) {
       this.logger.error('server_settings.update_wrapped_enabled.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

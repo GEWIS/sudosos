@@ -31,7 +31,6 @@
  *   `expiryDate`. See {@link LocalUserTypes}.
  * - `ORGAN`: a shared account for a committee, fraternity or board, created by the LDAP sync. See
  *   {@link organ!OrganMembership | OrganMembership}.
- * - `VOUCHER`: a pre-paid account from a {@link vouchers!VoucherGroup | VoucherGroup}.
  * - `INVOICE`: an account that pays by invoice. See {@link invoicing!InvoiceUser | InvoiceUser}.
  * - `POINT_OF_SALE`: the account a {@link catalogue/point-of-sale!PointOfSale | PointOfSale} logs
  *   in as. Hidden from user lists.
@@ -49,15 +48,44 @@
  *
  * ### Closing an account
  * Users are never removed, so past transactions keep their buyer.
- * - `DELETE /users/{id}` soft-deletes the user.
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
- *   balance is zero. The GEWISDB sync and write-offs use it.
- * - The LDAP sync deactivates and soft-deletes organs and other AD-only accounts, such as
- *   integration accounts, once they are removed from AD.
+ *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
+ *   cancelled first, and deleting cancels the open payout requests. `DELETE /users/{id}`, the
+ *   GEWISDB sync, write-offs and approving a payout request with `closeAccount` use it.
+ * - `PointOfSaleService.deletePointOfSale` soft-deletes the `POINT_OF_SALE` account together with
+ *   its point of sale.
+ * - The LDAP sync deactivates organs and other AD-only accounts, such as integration accounts,
+ *   once they are removed from AD, and soft-deletes them once their balance is zero and no Stripe
+ *   deposit to them can still be paid.
+ *
+ * ### Reopening an account
+ * An administrator can reopen a closed account with `POST /users/{id}/reopen`
+ * (`UserService.reopenUser`), except for the `POINT_OF_SALE` account of a deleted point of sale.
+ * - The account comes back inactive and with `canGoIntoDebt` off. Signing in through GEWIS Web or
+ *   the nightly GEWISDB sync activates a current member. The nightly LDAP sync activates an organ
+ *   or integration account that still has its LDAP authenticator. An administrator has to activate
+ *   any other account.
+ * - Assigned roles and every way to sign in except the NFC card work again, because
+ *   `UserService.closeUser` leaves them alone. The LDAP role sync drops the roles it manages from
+ *   deleted users, until its next run after the reopening.
+ * - Payout requests that closing cancelled stay cancelled. Reopening also cancels the payment
+ *   links that could still be paid: an account only closes at a zero balance, so they are outdated.
+ * - A {@link write-offs!WriteOff | WriteOff} stays, so the account returns without the old debt.
+ * - `LdapSyncService.down` removes the LDAP authenticator and the organ members before it closes an
+ *   account. The LDAP sync skips an account without that authenticator, so a reopened organ stays
+ *   without members. If its AD group returns, the sync creates a new organ next to it.
+ *
+ * ### Payout requests
+ * An account is inactive while its {@link payout-requests!PayoutRequest | PayoutRequest} waits for a
+ * decision. Nothing makes it active before that: `UserService.updateAndActivate`, which GEWIS Web
+ * sign-ins and the GEWISDB and LDAP sync use, only updates the other fields, and
+ * `UserService.patchUser` refuses `active: true`. Code that saves a user it loaded earlier would
+ * undo this, so update only the columns that change, or lock the user and load them again.
  *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
- * (`POST /users/acceptTos`) before they can use most endpoints.
+ * (`POST /users/accept-tos`) before they can use most endpoints. Someone who does not agree can
+ * request a payout that also closes their account, see {@link payout-requests!PayoutRequest | PayoutRequest}.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/users).
  *
@@ -83,7 +111,6 @@ export enum TermsOfServiceStatus {
 export enum UserType {
   MEMBER = 'MEMBER',
   ORGAN = 'ORGAN',
-  VOUCHER = 'VOUCHER',
   LOCAL_USER = 'LOCAL_USER',
   LOCAL_ADMIN = 'LOCAL_ADMIN',
   INVOICE = 'INVOICE',
@@ -99,33 +126,79 @@ export const LocalUserTypes = [
 ];
 
 /**
- * All users that have required TOS restrictions.
+ * User types whose accounts are required to accept the terms of service.
  */
 export const TOSRequired = [
   UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
 ];
 
 /**
- * All users that should be notified when in debt.
+ * User types that can be the buyer of a purchase. Organs and integration accounts never buy, and a
+ * point of sale account only does in a terminal payment.
+ */
+export const BuyerUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE,
+];
+
+/**
+ * User types that are notified when a transaction puts them into debt.
  */
 export const NotifyDebtUserTypes: UserType[] = [
   UserType.LOCAL_ADMIN, UserType.LOCAL_USER, UserType.MEMBER,
 ];
 
 /**
- * All users that have made inactive administrative costs.
+ * User types that a fine round covers by default. Organs never go into debt, and invoice
+ * accounts settle theirs with invoices.
+ */
+export const FineableUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER,
+];
+
+/**
+ * User types that can export their personal data: the natural persons with an account
+ * they log in to. Organs, points of sale and integrations are not natural persons. Invoice
+ * users never log in, and their data is handled by the treasurer.
+ */
+export const DataExportUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
+];
+
+/**
+ * User types eligible to be warned about or charged inactive administrative costs.
  */
 export const EligibleInactiveUsers: UserType[] = [
   UserType.LOCAL_USER, UserType.MEMBER,
 ];
 
 /**
- * **Inactive** (`active: false`): the user can only log in and top up their balance.
- * Intended for e.g. alumni who have graduated but still have an outstanding debt.
+ * All users whose debt can be written off. Invoice accounts are settled with invoices.
+ */
+export const WriteOffUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER,
+];
+
+/**
+ * All users that can request a payout of their balance. A request makes the account inactive, and
+ * an inactive local admin cannot log in, so they would lock themselves out. Organs are paid out
+ * through seller payouts, invoice accounts are settled with invoices, and point of sale and
+ * integration users are system accounts that never hold money.
+ */
+export const PayoutRequestUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER,
+];
+
+/**
+ * **Inactive** (`active: false`): the user can log in, but cannot buy, sell or add money. They can
+ * only pay off their exact debt, by top-up or payment link, one payment at a time. Intended for
+ * e.g. alumni who have graduated but still have an outstanding debt. A user is also inactive while
+ * their payout request waits for a decision, and then no payment can start. An inactive local
+ * admin cannot log in at all.
  *
  * **Soft-deleted** (`deleted: true`): the account is archived but the database record
  * is preserved for transaction history. A user can only be soft-deleted once their
- * balance is exactly €0.00; otherwise the account should first be set to inactive.
+ * balance is exactly €0.00; otherwise the account should first be set to inactive. The user
+ * of a point of sale has no balance, and is soft-deleted together with the point of sale.
  *
  * @typedef {BaseEntity} User
  * @property {string} firstName.required - First name of the user.
@@ -160,8 +233,8 @@ export default class User extends BaseEntity {
   public nickname: string;
 
   /**
-   * Whether this user is active. Inactive users (`active: false`) can only log in
-   * and top up their balance — e.g. alumni who still have an outstanding debt.
+   * Whether this user is active. Inactive users are rejected in new transactions and can only
+   * pay off their exact debt, and inactive local admins cannot log in.
    */
   @Column({
     default: false,
@@ -188,8 +261,8 @@ export default class User extends BaseEntity {
   public email: string;
 
   /**
-   * Whether this user has been soft-deleted. Only allowed when the balance is exactly
-   * €0.00; the record is preserved to maintain transaction history integrity.
+   * Whether this user has been soft-deleted. Deletion through UserService requires a balance
+   * of exactly €0.00; the record is preserved to maintain transaction history integrity.
    */
   @Column({
     default: false,
@@ -212,10 +285,15 @@ export default class User extends BaseEntity {
   })
   public extensiveDataProcessing: boolean;
 
+  /**
+   * When this user was last warned that inactive administrative costs will be charged.
+   * The warning only counts while it is newer than the user's last activity.
+   */
   @Column({
-    default: false,
+    type: 'datetime',
+    nullable: true,
   })
-  public inactiveNotificationSend: boolean;
+  public inactiveNotificationSentAt: Date | null;
 
   @Column({
     type: 'datetime',
@@ -236,9 +314,9 @@ export default class User extends BaseEntity {
 
   /**
    * Whether the near-expiration warning email has already been sent to this user.
-   * Set to `true` after the daily notification CRON sends the 30-day warning so
-   * that the user is not re-notified each day during the warning window. Reset
-   * to `false` when `expiryDate` is changed via PATCH.
+   * Set to `true` before the daily notification CRON dispatches the 30-day warning,
+   * so the user is notified at most once during the warning window. Reset to `false`
+   * when `expiryDate` is changed via PATCH or the account is converted to `MEMBER`.
    */
   @Column({
     default: false,
@@ -279,13 +357,28 @@ export default class User extends BaseEntity {
    * Get the full name of the given user.
    * Separate static method, as user objects taken from tokens
    * do not have any class methods.
-   * @param user
    */
   public static fullName(user: User): string {
     let name = user.firstName;
     if (user.nickname) name += ` "${user.nickname}"`;
     if (user.lastName) name += ` ${user.lastName}`;
     return name;
+  }
+
+  /**
+   * Get the name shown to people who only hold a payment link: the first name and
+   * the initial of the last name, without the nickname.
+   * Separate static method, as user objects taken from tokens
+   * do not have any class methods.
+   */
+  public static publicName(user: User): string {
+    const firstName = user.firstName?.normalize('NFC').trim() ?? '';
+    const lastName = user.lastName?.normalize('NFC').trim();
+    if (!lastName) return firstName;
+    const initial = lastName.match(/\p{Lu}/u)?.[0]
+      ?? lastName.match(/\p{L}/u)?.[0]?.toLocaleUpperCase();
+    if (!initial) return firstName;
+    return firstName ? `${firstName} ${initial}.` : `${initial}.`;
   }
 
   public toString(): string {

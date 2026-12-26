@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the stripe-webhook-controller.
- *
  * @module stripe
  */
 
@@ -28,23 +26,22 @@ import log4js, { Logger } from 'log4js';
 import { Request, Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import StripeService from '../service/stripe-service';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { StripePublicKeyResponse } from './response/stripe-response';
-import { AppDataSource } from '../database/database';
 import Stripe from 'stripe';
 import Config from '../config';
 import StripeWebhookService from '../service/stripe-webhook-service';
 import TerminalPaymentService from '../service/terminal-payment-service';
 import WebSocketService from '../service/websocket-service';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  StripeWebhookErrorResponse,
+} from './response/error-response';
 
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
 
-  /**
-   * Create a new stripe webhook controller instance
-   * @param options
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -58,6 +55,7 @@ export default class StripeWebhookController extends BaseController {
       '/public': {
         GET: {
           policy: async () => true,
+          restrictions: { availableDuringMaintenance: true },
           handler: this.getStripePublicKey.bind(this),
         },
       },
@@ -74,16 +72,18 @@ export default class StripeWebhookController extends BaseController {
    * GET /stripe/public
    * @operationId getStripePublicKey
    * @summary Get the Stripe public key
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @return {StripePublicKeyResponse} 200 - Public key and return URL
    */
   public async getStripePublicKey(req: Request, res: Response): Promise<void> {
-    this.logger.trace('stripe.get_public_key', { ip: req.ip });
+    this.logger.trace('stripe.get_public_key');
     const config = Config.get();
 
     const response: StripePublicKeyResponse = {
       publicKey: config.stripe.publicKey,
       returnUrl: config.stripe.returnUrl,
+      minTopupAmount: config.stripe.minTopupAmount,
+      maxBalanceAmount: config.stripe.maxBalanceAmount,
     };
 
     res.json(response);
@@ -94,9 +94,10 @@ export default class StripeWebhookController extends BaseController {
    *
    * @summary Webhook for Stripe event updates
    * @operationId webhook
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @return 204 - Success
-   * @return 400 - Event invalid error
+   * @return {StripeWebhookErrorResponse} 400 - Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)
    */
   public async handleWebhookEvent(req: RequestWithRawBody, res: Response): Promise<void> {
     this.logger.trace('stripe_webhook.receive', { id: req.body?.id, type: req.body?.type });
@@ -108,17 +109,21 @@ export default class StripeWebhookController extends BaseController {
     try {
       webhookEvent = await new StripeWebhookService().constructWebhookEvent(rawBody, signature);
     } catch (error) {
-      res.status(400).json('Event could not be verified');
+      sendError<StripeWebhookErrorResponse>(res, 400, 'INVALID_WEBHOOK_SIGNATURE', 'Event could not be verified.');
       return;
     }
 
-    if (!webhookEvent.type.includes('payment_intent')) {
+    const id = StripeWebhookService.getPaymentIntentStripeId(webhookEvent);
+    if (!id) {
       this.logger.trace('stripe_webhook.event_ignored', { id: webhookEvent.id, type: webhookEvent.type, reason: 'not_payment_intent' });
       res.status(204).send();
       return;
     }
 
-    if ((webhookEvent.data.object as any)?.metadata?.service !== config.app.name) {
+    // A reader carries no metadata of this service. Whether its event is for
+    // this service follows from whether the intent it processed is known.
+    const isReaderEvent = webhookEvent.type.startsWith('terminal.reader.');
+    if (!isReaderEvent && (webhookEvent.data.object as any)?.metadata?.service !== config.app.name) {
       this.logger.trace('stripe_webhook.event_ignored', {
         id: webhookEvent.id, type: webhookEvent.type, reason: 'other_service', service: config.app.name,
       });
@@ -126,29 +131,32 @@ export default class StripeWebhookController extends BaseController {
       return;
     }
 
-    const service = new StripeService();
-    const { id } = (webhookEvent.data.object as Stripe.PaymentIntent);
-    const paymentIntent = await service.getPaymentIntent(id);
-    if (!paymentIntent) {
-      this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
-      res.status(400).json(`PaymentIntent with ID "${id}" not found.`);
-      return;
-    }
+    try {
+      const paymentIntent = await new StripeWebhookService().handleWebhookEventByStripeId(webhookEvent, id);
+      if (!paymentIntent) {
+        if (isReaderEvent) {
+          this.logger.trace('stripe_webhook.event_ignored', {
+            id: webhookEvent.id, type: webhookEvent.type, reason: 'unknown_payment_intent', stripeId: id,
+          });
+          res.status(204).send();
+          return;
+        }
+        this.logger.warn('stripe_webhook.payment_intent_not_found', { eventId: webhookEvent.id, stripeId: id });
+        sendError<StripeWebhookErrorResponse>(
+          res, 400, 'PAYMENT_INTENT_NOT_FOUND', `PaymentIntent with ID "${id}" not found.`,
+        );
+        return;
+      }
 
-    // NO await here, because we should execute the action asynchronously
-    AppDataSource.manager.transaction(async (manager) => {
-      const stripeService = new StripeWebhookService(manager);
-      await stripeService.handleWebhookEvent(webhookEvent);
-    }).then(async () => {
-      // Deliberately after the transaction has committed. A terminal payment
-      // reaching `paid` makes the point of sale clear its cart, so telling it
-      // about a state that later rolls back would lose a sale.
+      // Acknowledge only after commit: a failed settlement answers 500, so Stripe delivers it again.
+      res.status(204).send();
       await this.emitTerminalPaymentUpdate(paymentIntent.id);
-    }).catch((error) => {
+    } catch (error) {
       this.logger.error('stripe_webhook.handle.failed', { eventId: webhookEvent.id, type: webhookEvent.type }, error);
-    });
-
-    res.status(204).send();
+      if (!res.headersSent) {
+        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      }
+    }
   }
 
   /**
@@ -167,7 +175,7 @@ export default class StripeWebhookController extends BaseController {
       const terminalPayment = await service.getTerminalPaymentByPaymentIntentId(paymentIntentId);
       if (!terminalPayment) return;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       await WebSocketService.emitTerminalPaymentUpdated(response);
     } catch (error) {
       this.logger.error('stripe_webhook.emit_terminal_payment_update.failed', { paymentIntentId }, error);

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the membership-expiry-notification.
- *
  * @module internal/mailer
  */
 

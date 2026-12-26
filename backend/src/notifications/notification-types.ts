@@ -20,10 +20,7 @@
 
 
 /**
- * This is the module page of the notification-types.
- *
  * @module notifications
- *
  */
 
 import MailMessage from '../mailer/mail-message';
@@ -51,6 +48,9 @@ export enum NotificationTypes {
   InactiveAdministrativeCostNotification = 'InactiveAdministrativeCostNotification',
   MembershipExpiryNotification = 'MembershipExpiryNotification',
   PasswordReset = 'PasswordReset',
+  PaymentRequestCreated = 'PaymentRequestCreated',
+  PayoutRequestApproved = 'PayoutRequestApproved',
+  PayoutRequestDenied = 'PayoutRequestDenied',
   UserDebtNotification = 'UserDebtNotification',
   UserDebtReminder = 'UserDebtReminder',
   UserGotFined = 'UserGotFined',
@@ -91,12 +91,6 @@ export class NotificationTypeRegistry {
     return this.types;
   }
 
-  /**
-   * Checks whether a given notification type is marked as mandatory.
-   *
-   * @param type The notification type to check.
-   * @returns True if the notification type is mandatory; otherwise, false.
-   */
   public static isTypeMandatory(type: NotificationTypes): boolean {
     return this.get(type)?.isMandatory ?? false;
   }

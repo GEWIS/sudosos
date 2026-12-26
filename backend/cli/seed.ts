@@ -43,7 +43,6 @@ export default async function createApp() {
   applyConfiguredLogLevel(logger);
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-  // Set up monetary value configuration.
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
@@ -58,7 +57,6 @@ export default async function createApp() {
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises -- Entry point; nothing awaits the returned promise.
   createApp();
 }

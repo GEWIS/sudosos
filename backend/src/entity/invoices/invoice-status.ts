@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of invoice-status.
- *
  * @module invoicing
  */
 
@@ -28,7 +26,6 @@
 import {
   Column, Entity, JoinColumn, ManyToOne,
 } from 'typeorm';
-// eslint-disable-next-line import/no-cycle
 import Invoice from './invoice';
 import User from '../user/user';
 import BaseEntity from '../base-entity';

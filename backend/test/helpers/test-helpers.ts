@@ -32,6 +32,7 @@ import User, { UserType } from '../../src/entity/user/user';
 import { acceptCurrentTos, ADMIN_USER, UserFactory } from './user-factory';
 import { truncateAllTables } from './database-helpers';
 import ServerSettingsStore from '../../src/server-settings/server-settings-store';
+import { drainBackgroundTasks } from '../../src/helpers/background-tasks';
 
 export interface DefaultContext {
   app: Express,
@@ -64,8 +65,8 @@ export async function defaultBefore(): Promise<DefaultContext> {
   return ctx;
 }
 
-//
 export async function finishTestDB(connection: DataSource) {
+  await drainBackgroundTasks();
   await truncateAllTables(connection);
   ServerSettingsStore.deleteInstance();
   // Only drop in better-sqlite3. If really wanted otherwise, do the call directly on the connection.
@@ -75,7 +76,6 @@ export async function finishTestDB(connection: DataSource) {
   await connection.destroy();
 }
 
-// Cleans up the database accordingly
 export async function defaultAfter(ctx: DefaultContext): Promise<void> {
   await finishTestDB(ctx.connection);
 }
@@ -105,7 +105,7 @@ export default async function generateBalance(amount: number, toId: number) {
     fromId: 0,
     toId,
   };
-  await (new TransferService()).postTransfer(transferRequest);
+  await (new TransferService()).createTransfer(transferRequest);
 }
 
 export function storeLDAPEnv(): { [key: string]: any; } {
@@ -122,16 +122,14 @@ export function storeLDAPEnv(): { [key: string]: any; } {
   };
 }
 
-export function restoreLDAPEnv(ldapEnv:{ [key: string]: any; }) {
-  process.env.LDAP_SERVER_URL = ldapEnv.LDAP_SERVER_URL;
-  process.env.LDAP_BASE = ldapEnv.LDAP_BASE;
-  process.env.LDAP_USER_FILTER = ldapEnv.LDAP_USER_FILTER;
-  process.env.LDAP_BIND_USER = ldapEnv.LDAP_BIND_USER;
-  process.env.LDAP_BIND_PW = ldapEnv.LDAP_BIND_PW;
-  process.env.LDAP_SHARED_ACCOUNT_FILTER = ldapEnv.LDAP_SHARED_ACCOUNT_FILTER;
-  process.env.LDAP_ROLE_FILTER = ldapEnv.LDAP_ROLE_FILTER;
-  process.env.ENABLE_LDAP = ldapEnv.ENABLE_LDAP;
-  process.env.LDAP_USER_BASE = ldapEnv.LDAP_USER_BASE;
+export function restoreLDAPEnv(ldapEnv: { [key: string]: any; }) {
+  Object.entries(ldapEnv).forEach(([key, value]) => {
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
+  });
 }
 
 export function setDefaultLDAPEnv() {
