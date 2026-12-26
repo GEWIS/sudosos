@@ -270,10 +270,12 @@ export const SettingsStayBelowTopBar: Story = {
   play: async ({ canvas }) => {
     const settings = await canvas.findByTestId('pos-settings');
     const topBar = canvas.getAllByRole('banner')[0]!;
+    const main = canvas.getByRole('main');
     const restingTop = settings.getBoundingClientRect().top;
-    window.scrollTo(0, 600);
+    main.scrollTop = 600;
     await waitFor(() => expect(settings.getBoundingClientRect().top).toBeLessThan(restingTop));
-    await expect(window.scrollY).toBe(600);
+    await expect(main.scrollTop).toBe(600);
+    await expect(window.scrollY).toBe(0);
     await expect(settings.getBoundingClientRect().top).toBeGreaterThan(
       topBar.getBoundingClientRect().bottom,
     );
@@ -518,7 +520,9 @@ export const TransactionsOnPhoneScrollThePage: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findAllByRole('link', { name: 'Bo Buyer' })).toHaveLength(20);
     const doc = document.documentElement;
-    await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
+    await expect(doc.scrollHeight).toBeLessThanOrEqual(doc.clientHeight);
+    const main = canvas.getByRole('main');
+    await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
     const rows = canvas.getByTestId('pos-transactions').querySelector('.overflow-auto');
     await expect(rows).not.toBeNull();
     await expect(rows!.scrollHeight).toBe(rows!.clientHeight);

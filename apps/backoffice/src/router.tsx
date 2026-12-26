@@ -1,6 +1,6 @@
 import { createSudososQueryClient, type QueryClient } from '@sudosos/api';
 import { CredentialHandoff } from '@sudosos/auth';
-import { createRouterViewTransitionOptions } from '@sudosos/ui';
+import { createRouterViewTransitionOptions, PAGE_MAIN_SCROLL_SELECTOR } from '@sudosos/ui';
 import { createRouter, type AnyRoute, type RouterHistory } from '@tanstack/react-router';
 import { BackofficeNotFound } from './layouts/BackofficeNotFound';
 import type { BackofficeNavItem } from './layouts/navigation.pure';
@@ -87,7 +87,8 @@ export function createBackofficeRouter(options?: CreateBackofficeRouterOptions) 
       excludePaths: ['/login', '/tos'],
     }),
     defaultPreload: 'intent',
-    scrollRestoration: true,
+    scrollRestoration: !options?.isServer && typeof history !== 'undefined',
+    scrollToTopSelectors: [PAGE_MAIN_SCROLL_SELECTOR],
     history: options?.history,
     isServer: options?.isServer,
     origin: options?.origin,

@@ -292,4 +292,31 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
     });
     expect(header?.output).toBe(`export const a = 1;\n`);
   });
+
+  it('13. blocks raw <main> in wallet and backoffice while allowing it in packages/ui and apps/pos', async () => {
+    const walletMsgs = await lintSnippet(
+      `export function Layout() { return <div><main>hi</main></div>; }\n`,
+      'apps/wallet/src/layouts/CustomLayout.tsx',
+    );
+    expect(walletMsgs.some((m) => m.ruleId === 'sudosos/no-raw-page-main')).toBe(true);
+
+    const backofficeMsgs = await lintSnippet(
+      `export function Layout() { return <div><main>hi</main></div>; }\n`,
+      'apps/backoffice/src/layouts/CustomLayout.tsx',
+    );
+    expect(backofficeMsgs.some((m) => m.ruleId === 'sudosos/no-raw-page-main')).toBe(true);
+
+    const posMsgs = await lintSnippet(
+      `export function Till() { return <main>hi</main>; }\n`,
+      'apps/pos/src/layouts/TillFrame.tsx',
+    );
+    expect(posMsgs).toEqual([]);
+
+    const uiMsgs = await lintSnippet(
+      `export function PageShell() { return <main>hi</main>; }\n`,
+      'packages/ui/src/components/AppShell.tsx',
+      'ui',
+    );
+    expect(uiMsgs).toEqual([]);
+  });
 });

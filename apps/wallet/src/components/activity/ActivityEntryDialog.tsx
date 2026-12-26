@@ -1,4 +1,5 @@
 import { LedgerEntryDialog, type LedgerEntry, type LedgerKey, type UnreadableEntry } from '@sudosos/ledger';
+import { PAGE_MAIN_SCROLL_SELECTOR } from '@sudosos/ui';
 import { useRef, type RefObject } from 'react';
 import { ReportPurchaseLink } from './ReportPurchaseLink';
 
@@ -6,6 +7,10 @@ export interface ActivityOrigin {
   key: LedgerKey;
   scrollY: number;
   listScrollY?: number;
+}
+
+export function readPageScrollY(): number {
+  return document.querySelector<HTMLElement>(PAGE_MAIN_SCROLL_SELECTOR)?.scrollTop ?? window.scrollY;
 }
 
 interface ActivityEntryDialogProps {
@@ -46,7 +51,9 @@ export function ActivityEntryDialog({
         const row = source && document.querySelector<HTMLElement>(`[data-entry-key="${source.key}"]`);
         (row ?? fallbackFocus.current)?.focus({ preventScroll: true });
         if (source) {
-          window.scrollTo(0, source.scrollY);
+          const main = document.querySelector<HTMLElement>(PAGE_MAIN_SCROLL_SELECTOR);
+          if (main) main.scrollTop = source.scrollY;
+          else window.scrollTo(0, source.scrollY);
           listRef?.current?.scrollTo(0, source.listScrollY ?? 0);
         }
         returnTo.current = undefined;

@@ -94,7 +94,7 @@ Following `deslop-repo`, enforce rules as high on the ladder as possible before 
   - Table filters, sorting, and pagination live in TanStack Router typed URL search params.
 
 ### Level 2: Static Analysis & Custom ESLint Rules
-Every package and app enables `strict: true` and `noUncheckedIndexedAccess: true`. `@sudosos/eslint-config` enforces 11 rules with fix-directing messages:
+Every package and app enables `strict: true` and `noUncheckedIndexedAccess: true`. `@sudosos/eslint-config` enforces 12 rules with fix-directing messages:
 
 1. **Quarantine boundary:** forbid any import resolving into `frontend/`, `vue`, `openvue`, `@openvue/*`, `@sudosos/sudosos-frontend-common`, or `@sudosos/themes`.
 2. **No ad-hoc state stores:** forbid importing `pinia`, `redux`, `@reduxjs/toolkit`, or `zustand`.
@@ -107,6 +107,7 @@ Every package and app enables `strict: true` and `noUncheckedIndexedAccess: true
 9. **Hook hygiene:** files in `hooks/` must follow `use*.ts` or `*.pure.ts` naming.
 10. **Suppression gate:** `@eslint-community/eslint-comments/require-description` required; forbid `@ts-ignore` and `as any` (`@typescript-eslint/no-explicit-any`).
 11. **No code comments:** `sudosos/no-comments` rejects every comment in `apps/`, `packages/`, and `e2e/` (only tool directives pass, and disabling the rule is forbidden).
+12. **One page shell:** `sudosos/no-raw-page-main` forbids raw `<main>` elements in `apps/wallet` and `apps/backoffice` so every page goes through `PageShell` (`@sudosos/ui`), keeping the header and footer pinned while only `<main>` scrolls.
 
 Every lint rule is proven to fail against a deliberate scratch break in `packages/eslint-config/src/rules.test.ts`.
 

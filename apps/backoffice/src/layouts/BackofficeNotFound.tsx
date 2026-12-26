@@ -7,6 +7,7 @@ import {
   CardTitle,
   DocumentTitle,
   PageHeader,
+  PageShell,
   Topbar,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -22,55 +23,57 @@ export function BackofficeNotFound() {
 
   if (status === 'anonymous' || !user) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <PageShell
+        contentClassName="max-w-md justify-center px-4 py-6"
+        footer={<BackofficeFooter />}
+      >
         <DocumentTitle name={t('shell.notFound.title')} />
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-6">
-          <Card>
-            <CardHeader>
-              <CardTitle level={1}>{t('shell.notFound.title')}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground">{t('shell.notFound.body')}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button asChild>
-                  <Link to="/login">{t('shell.notFound.signIn')}</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <a href="/">{t('shell.goToWallet')}</a>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </main>
-        <BackofficeFooter />
-      </div>
+        <Card>
+          <CardHeader>
+            <CardTitle level={1}>{t('shell.notFound.title')}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">{t('shell.notFound.body')}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild>
+                <Link to="/login">{t('shell.notFound.signIn')}</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <a href="/">{t('shell.goToWallet')}</a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </PageShell>
     );
   }
 
   if (status === 'pre-tos' && isBackofficeSession(user, token)) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <PageShell
+        contentClassName="max-w-md justify-center px-4 py-6"
+        footer={<BackofficeFooter />}
+        header={
+          <Topbar
+            brand={<BackofficeBrandLink />}
+            containerClassName="max-w-none"
+            utilities={<BackofficeMenu showAppLinks={false} user={user} />}
+          />
+        }
+      >
         <DocumentTitle name={t('shell.notFound.title')} />
-        <Topbar
-          brand={<BackofficeBrandLink />}
-          containerClassName="max-w-none"
-          utilities={<BackofficeMenu showAppLinks={false} user={user} />}
-        />
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-6">
-          <Card>
-            <CardHeader>
-              <CardTitle level={1}>{t('shell.notFound.title')}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground">{t('shell.notFound.body')}</p>
-              <Button asChild>
-                <Link to="/tos">{t('shell.tos.title')}</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </main>
-        <BackofficeFooter />
-      </div>
+        <Card>
+          <CardHeader>
+            <CardTitle level={1}>{t('shell.notFound.title')}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">{t('shell.notFound.body')}</p>
+            <Button asChild>
+              <Link to="/tos">{t('shell.tos.title')}</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </PageShell>
     );
   }
 

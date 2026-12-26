@@ -528,6 +528,10 @@ describe('BackofficeLayout, PublicLayout, PreTosLayout, and BackofficeNotFound',
     hooks.maintenance.mockReturnValue({ active: false, blocksSession: false, isPending: false });
     render(<PreTosLayout />);
     expect(host.querySelector('[data-testid="outlet"]')).not.toBeNull();
+    expect(host.firstElementChild?.className).toContain('h-dvh');
+    expect(host.querySelector('main')?.className).toContain('min-h-0');
+    expect(host.querySelector('main')?.className).toContain('overflow-y-auto');
+    expect(host.querySelector('footer')?.className).toContain('shrink-0');
   });
 
   it('renders BackofficeNotFound cleanly for anonymous, pre-ToS, and authenticated users', () => {

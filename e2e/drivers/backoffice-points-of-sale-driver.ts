@@ -70,7 +70,7 @@ export class BackofficePointsOfSaleDriver extends BackofficeDriver {
   }
 
   public scrollTop(): Promise<number> {
-    return this.posPage.evaluate(() => window.scrollY);
+    return this.main().evaluate((element) => element.scrollTop);
   }
 
   public async hoverUntilLoaded(link: Locator, path: string): Promise<void> {
