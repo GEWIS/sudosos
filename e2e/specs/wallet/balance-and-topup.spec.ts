@@ -420,11 +420,13 @@ test('S12b: the preview shows the newest entries first', async ({ wallet: w, pag
   await expect(w.items().first()).toContainText(signed(-125));
   await expect(w.items().filter({ hasText: signed(100) })).toHaveCount(4);
   const balance = w.tab.getByTestId('balance');
-  const activity = w.tab.getByRole('list', { name: 'Recent activity' });
+  const activity = w.tab.getByRole('list', { name: /^(Recent activity|Last purchase)$/ });
   const [balanceBox, listBox] = [await balance.boundingBox(), await activity.boundingBox()];
   expect(listBox!.x).toBeGreaterThan(balanceBox!.x + balanceBox!.width);
   await new AppShellDriver(page).saveProofScreenshot('wallet-desktop.png');
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(w.items()).toHaveCount(1);
+  await expect(w.tab.getByRole('link', { name: 'See more' })).toBeVisible();
   const [phoneBalance, phoneList] = [await balance.boundingBox(), await activity.boundingBox()];
   expect(phoneList!.y).toBeGreaterThan(phoneBalance!.y + phoneBalance!.height);
   await ledger(id, 375);

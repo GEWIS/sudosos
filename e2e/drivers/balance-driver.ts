@@ -103,7 +103,7 @@ export class BalanceDriver extends WalletSessionDriver {
     await expect(this.tab.getByTestId('balance')).toHaveText(money(cents));
   }
   items() {
-    return this.tab.getByRole('list', { name: 'Recent activity' }).getByRole('listitem');
+    return this.tab.getByRole('list', { name: /^(Recent activity|Last purchase)$/ }).getByRole('listitem');
   }
   amount() {
     return this.field('Top-up amount');
