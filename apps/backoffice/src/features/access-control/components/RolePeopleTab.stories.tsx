@@ -64,6 +64,7 @@ const meta: Meta<typeof RolePeopleTab> = {
     canAssign: true,
     lacksGrants: false,
     canRemove: () => true,
+    canRemoveAny: true,
     onAssign,
     onRemove,
     onPageChange,
@@ -98,7 +99,7 @@ export const Loaded: Story = {
     const kiosk = within(canvas.getByRole('row', { name: /Kiosk Integration/ }));
     await expect(kiosk.getByText('E40')).toBeVisible();
 
-    await expect(canvas.getByText('Page 1 of 1 (3 people)')).toBeVisible();
+    await expect(canvas.getByText('Page 1 of 1 (3 total)')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Previous' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Next' })).toBeDisabled();
 
@@ -114,7 +115,7 @@ export const UnknownAccountType: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('ROBOT')).toBeVisible();
-    await expect(canvas.getByText('Page 1 of 1 (1 person)')).toBeVisible();
+    await expect(canvas.getByText('Page 1 of 1 (1 total)')).toBeVisible();
   },
 };
 
@@ -128,7 +129,7 @@ export const WithoutUsersAccess: Story = {
 };
 
 export const WithoutWriteGrants: Story = {
-  args: { canAssign: false, canRemove: () => false },
+  args: { canAssign: false, canRemove: () => false, canRemoveAny: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Assign person' })).toBeNull();
@@ -183,7 +184,7 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Nobody has been given this role directly.')).toBeVisible();
-    await expect(canvas.queryByRole('table')).toBeNull();
+    await expect(canvas.getByText('Page 1 of 1 (0 total)')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Assign person' })).toBeEnabled();
   },
 };
@@ -192,7 +193,7 @@ export const LastPage: Story = {
   args: { page: 3, totalCount: 43 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Page 3 of 3 (43 people)')).toBeVisible();
+    await expect(canvas.getByText('Page 3 of 3 (43 total)')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Next' })).toBeDisabled();
     await userEvent.click(canvas.getByRole('button', { name: 'Previous' }));
     await expect(onPageChange).toHaveBeenCalledWith(2);
@@ -216,7 +217,7 @@ export const Loading: Story = {
     await expect(canvas.getByText(NOTE)).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Member number' })).toBeVisible();
     await expect(canvas.getAllByRole('status')).toHaveLength(1);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading people');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading...');
     await expect(canvas.getByRole('button', { name: 'Next' })).toBeDisabled();
   },
 };
@@ -235,13 +236,13 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <LoadingThenLoaded {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading people');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading...');
 
     const measure = () => ({
       note: canvas.getByText(NOTE).getBoundingClientRect(),
       card: canvas.getByTestId('role-people-card').getBoundingClientRect(),
-      body: canvas.getByTestId('role-people-body').getBoundingClientRect(),
-      pagination: canvas.getByTestId('role-people-pagination').getBoundingClientRect(),
+      table: canvas.getByRole('table').getBoundingClientRect(),
+      pagination: canvas.getByTestId('role-people-card-pagination').getBoundingClientRect(),
       firstRow: canvasElement.querySelector('tbody tr')!.getBoundingClientRect(),
     });
     const before = measure();
@@ -250,7 +251,7 @@ export const LoadingToLoadedStability: Story = {
     await expect(await canvas.findByText('Anna de Vries')).toBeVisible();
 
     const after = measure();
-    for (const key of ['note', 'card', 'body', 'pagination', 'firstRow'] as const) {
+    for (const key of ['note', 'card', 'table', 'pagination', 'firstRow'] as const) {
       await expect(after[key].left).toBeCloseTo(before[key].left, 0);
       await expect(after[key].top).toBeCloseTo(before[key].top, 0);
       await expect(after[key].width).toBeCloseTo(before[key].width, 0);
@@ -266,7 +267,7 @@ export const LoadingToLoadedStability: Story = {
 
 export const LoadingToLoadedWithoutRemove: Story = {
   ...LoadingToLoadedStability,
-  args: { canRemove: () => false },
+  args: { canRemove: () => false, canRemoveAny: false },
 };
 
 export const LoadingToLoadedWithOneRemove: Story = {

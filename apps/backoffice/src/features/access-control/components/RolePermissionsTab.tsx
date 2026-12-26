@@ -1,5 +1,5 @@
 import type { RoleWithPermissionsResponse } from '@sudosos/api';
-import { Button, Card, CardContent, EmptyState, Skeleton } from '@sudosos/ui';
+import { Button, Card, CardContent, cn, EmptyState, Skeleton } from '@sudosos/ui';
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -18,28 +18,47 @@ export interface RolePermissionsTabProps {
   onRemove: (permission: PermissionRow) => void;
 }
 
+type Edge = 'first' | 'middle' | 'last';
+
 const HEADER_CELL =
-  'h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground';
+  'h-9 whitespace-nowrap text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground';
 const GROUP_CELL =
-  'bg-muted/40 px-4 py-2 text-left text-xs font-semibold tracking-[0.02em] text-foreground';
-const BODY_CELL = 'h-11 px-4 py-1 align-middle';
+  'whitespace-nowrap bg-muted/40 px-6 py-2 text-left text-xs font-semibold tracking-[0.02em] text-foreground';
+
+function horizontalPadding(edge: Edge): string {
+  if (edge === 'first') return 'pl-6 pr-4';
+  if (edge === 'last') return 'pr-6 pl-4';
+  return 'px-4';
+}
+
+function headerClass(edge: Edge): string {
+  return cn(HEADER_CELL, horizontalPadding(edge));
+}
+
+function bodyClass(tall: boolean, edge: Edge): string {
+  return cn(
+    tall ? 'h-14' : 'h-11',
+    horizontalPadding(edge),
+    'whitespace-nowrap py-1 align-middle',
+  );
+}
 
 function PermissionsTableHead({ withRemove }: { withRemove: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   return (
     <thead className="border-b border-border">
       <tr>
-        <th className={`${HEADER_CELL} w-1/4`} scope="col">
+        <th className={cn(headerClass('first'), 'w-1/4')} scope="col">
           {t('permissions.columns.action')}
         </th>
-        <th className={`${HEADER_CELL} w-1/4`} scope="col">
+        <th className={cn(headerClass('middle'), 'w-1/4')} scope="col">
           {t('permissions.columns.scope')}
         </th>
-        <th className={HEADER_CELL} scope="col">
+        <th className={headerClass(withRemove ? 'middle' : 'last')} scope="col">
           {t('permissions.columns.fields')}
         </th>
         {withRemove ? (
-          <th className={`${HEADER_CELL} w-24`} scope="col">
+          <th className={cn(headerClass('last'), 'w-24')} scope="col">
             <span className="sr-only">{t('actions.remove')}</span>
           </th>
         ) : null}
@@ -85,15 +104,22 @@ export function RolePermissionsTab({
                   const text = permissionText(row);
                   return (
                     <tr key={permissionRowId(row)}>
-                      <td className={BODY_CELL}>{text.action}</td>
-                      <td className={BODY_CELL}>{text.scope}</td>
-                      <td className={`${BODY_CELL} text-muted-foreground`}>
+                      <td className={bodyClass(canRemove, 'first')}>{text.action}</td>
+                      <td className={bodyClass(canRemove, 'middle')}>{text.scope}</td>
+                      <td
+                        className={cn(
+                          bodyClass(canRemove, canRemove ? 'middle' : 'last'),
+                          'text-muted-foreground',
+                        )}
+                      >
                         {row.attributes.includes('*')
                           ? t('permissions.allFields')
                           : row.attributes.join(', ')}
                       </td>
                       {canRemove ? (
-                        <td className={`${BODY_CELL} text-right`}>
+                        <td
+                          className={cn(bodyClass(true, 'last'), 'text-right')}
+                        >
                           <Button
                             aria-label={t('permissions.removeLabel', { permission: text.label })}
                             onClick={() => onRemove(row)}
@@ -114,7 +140,7 @@ export function RolePermissionsTab({
           </table>
         )}
         {addButton && groups.length > 0 ? (
-          <div className="border-t border-border px-4 py-3">{addButton}</div>
+          <div className="border-t border-border px-6 py-3">{addButton}</div>
         ) : null}
       </CardContent>
     </Card>
@@ -126,30 +152,35 @@ const SKELETON_GROUPS = [
   { key: 'second', rows: [0, 1] },
 ] as const;
 
-export function RolePermissionsSkeleton() {
+export function RolePermissionsSkeleton({ withRemove = true }: { withRemove?: boolean }) {
   return (
     <Card className="overflow-hidden" data-testid="role-permissions-card">
       <CardContent className="p-0">
         <table className="w-full text-sm">
-          <PermissionsTableHead withRemove={false} />
+          <PermissionsTableHead withRemove={withRemove} />
           {SKELETON_GROUPS.map((group) => (
             <tbody className="divide-y divide-border" key={group.key}>
               <tr>
-                <td className={GROUP_CELL} colSpan={3}>
+                <td className={GROUP_CELL} colSpan={withRemove ? 4 : 3}>
                   <Skeleton className="h-4 w-24" />
                 </td>
               </tr>
               {group.rows.map((rowIndex) => (
                 <tr key={rowIndex}>
-                  <td className={BODY_CELL}>
+                  <td className={bodyClass(withRemove, 'first')}>
                     <Skeleton className="h-5 w-16" />
                   </td>
-                  <td className={BODY_CELL}>
+                  <td className={bodyClass(withRemove, 'middle')}>
                     <Skeleton className="h-5 w-24" />
                   </td>
-                  <td className={BODY_CELL}>
+                  <td className={bodyClass(withRemove, withRemove ? 'middle' : 'last')}>
                     <Skeleton className="h-5 w-20" />
                   </td>
+                  {withRemove ? (
+                    <td className={cn(bodyClass(true, 'last'), 'text-right')}>
+                      <Skeleton className="ml-auto h-8 w-20" />
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

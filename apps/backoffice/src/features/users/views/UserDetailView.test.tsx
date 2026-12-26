@@ -1707,7 +1707,7 @@ describe('OrganMembersTab', () => {
       />,
     );
     expect(harness.host?.textContent).toContain('This organ currently has no members.');
-    expect(queryButton('Previous', harness.host ?? document.body)).toBeUndefined();
+    expect(findButton('Previous', harness.host ?? document.body).disabled).toBe(true);
 
     mocks.useOrganMembers.mockReturnValue({
       data: {
@@ -1836,7 +1836,7 @@ describe('UserLedgerTab', () => {
       />,
     );
     expect(harness.host?.textContent).toContain('No financial activity found for this account.');
-    expect(queryButton('Previous', harness.host ?? document.body)).toBeUndefined();
+    expect(findButton('Previous', harness.host ?? document.body).disabled).toBe(true);
   });
 
   it('opens and closes LedgerEntryDialog, follows linked entry, and paginates Previous/Next', () => {

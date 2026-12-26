@@ -12,7 +12,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   EmptyState,
@@ -20,6 +19,7 @@ import {
 } from '@sudosos/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PaginationFooter } from '../../../lib/PaginationFooter';
 import { monthToDateBounds } from '../hooks/users.pure';
 
 export interface UserLedgerTabProps {
@@ -44,7 +44,7 @@ export function UserLedgerTab({
 
   const entries = data ? describePage(data.records, userId) : [];
   const totalCount = data?._pagination.count ?? 0;
-  const totalPages = Math.max(1, Math.ceil(totalCount / LEDGER_PAGE_SIZE));
+  const state = isPending ? 'loading' : isError ? 'error' : 'loaded';
   const selectedEntry = openKey
     ? entries.find(
         (candidate): candidate is LedgerEntry =>
@@ -99,31 +99,13 @@ export function UserLedgerTab({
             />
           )}
         </CardContent>
-        {data && (entries.length > 0 || page > 1) ? (
-          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-muted/20 py-3">
-            <p className="text-sm tabular-nums text-muted-foreground">
-              {t('users.ledger.pageSummary', { page, totalPages })}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                disabled={page <= 1}
-                onClick={() => onChangePage(page - 1)}
-                size="sm"
-                variant="outline"
-              >
-                {t('users.actions.previous')}
-              </Button>
-              <Button
-                disabled={page >= totalPages}
-                onClick={() => onChangePage(page + 1)}
-                size="sm"
-                variant="outline"
-              >
-                {t('users.actions.next')}
-              </Button>
-            </div>
-          </CardFooter>
-        ) : null}
+        <PaginationFooter
+          onPageChange={onChangePage}
+          page={page}
+          pageSize={LEDGER_PAGE_SIZE}
+          state={state}
+          totalCount={totalCount}
+        />
       </Card>
       <LedgerEntryDialog
         accountId={userId}

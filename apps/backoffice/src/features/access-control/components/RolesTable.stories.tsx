@@ -5,6 +5,7 @@ import { accessControlStoryI18n, AccessControlStoryFrame, ALL_ROLES } from '../s
 import { RolesTable } from './RolesTable';
 
 const onSelectRole = fn();
+const onClearQuery = fn();
 const onRetry = fn();
 
 const meta: Meta<typeof RolesTable> = {
@@ -19,9 +20,17 @@ const meta: Meta<typeof RolesTable> = {
   ],
   parameters: { layout: 'fullscreen' },
   globals: { viewport: { value: 'desktop' } },
-  args: { state: 'loaded', roles: filterRoles(ALL_ROLES, ''), onSelectRole, onRetry },
+  args: {
+    state: 'loaded',
+    roles: filterRoles(ALL_ROLES, ''),
+    query: '',
+    onSelectRole,
+    onClearQuery,
+    onRetry,
+  },
   beforeEach: async () => {
     onSelectRole.mockClear();
+    onClearQuery.mockClear();
     onRetry.mockClear();
     await accessControlStoryI18n.changeLanguage('en');
   },
@@ -36,7 +45,7 @@ export const Loading: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('columnheader', { name: 'Kind' })).toBeVisible();
     await expect(canvas.getAllByRole('status')).toHaveLength(1);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading roles');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading...');
   },
 };
 
@@ -53,9 +62,12 @@ export const Loaded: Story = {
 };
 
 export const EmptyFilter: Story = {
-  args: { roles: filterRoles(ALL_ROLES, 'treasury') },
+  args: { query: 'treasury', roles: filterRoles(ALL_ROLES, 'treasury') },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('No roles match this filter.')).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('No roles match this filter.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }));
+    await expect(onClearQuery).toHaveBeenCalledTimes(1);
   },
 };
 

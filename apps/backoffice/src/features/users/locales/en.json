@@ -9,8 +9,6 @@
     "saving": "Saving...",
     "cancel": "Cancel",
     "retry": "Try again",
-    "previous": "Previous",
-    "next": "Next",
     "close": "Close",
     "waiveFines": "Waive fines",
     "deleteAccount": "Delete account",
@@ -57,12 +55,9 @@
     "email": "Email",
     "status": "Status",
     "expiry": "Expiry",
-    "empty": "No accounts match the current filters.",
+    "empty": "No accounts yet.",
+    "noMatches": "No accounts match the current filters.",
     "loadError": "Could not load accounts. Check your connection and try again.",
-    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} accounts)",
-    "pageSize": "Rows per page",
-    "paginationNav": "Pages",
-    "goToPage": "Page {{page}}",
     "createOnlyTitle": "Create account",
     "createOnlyBody": "Your account can create new accounts, but does not have permission to list existing accounts."
   },
@@ -207,8 +202,7 @@
     "monthLabel": "Month",
     "monthAll": "All time",
     "empty": "No financial activity found for this account.",
-    "loadError": "Could not load financial history.",
-    "pageSummary": "Page {{page}} of {{totalPages}}"
+    "loadError": "Could not load financial history."
   },
   "members": {
     "title": "Organ members",

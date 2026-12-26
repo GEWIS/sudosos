@@ -123,6 +123,9 @@ export const LoadingAndLoadedStartAlike: Story = {
       loading!.getBoundingClientRect().top,
       0,
     );
+    const loadingRow = loading!.querySelector('tbody tr:nth-child(2)')!.getBoundingClientRect();
+    const loadedRow = loaded!.querySelector('tbody tr:nth-child(2)')!.getBoundingClientRect();
+    await expect(loadedRow.height).toBeCloseTo(loadingRow.height, 0);
   },
 };
 

@@ -162,7 +162,8 @@ export const Loading: Story = {
     await expect(canvas.getByLabelText('Filter roles')).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Kind' })).toBeVisible();
     await expect(canvas.getAllByRole('status')).toHaveLength(1);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading roles');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading...');
+    await expect(canvas.getByRole('button', { name: 'Clear filters' })).toBeDisabled();
   },
 };
 
@@ -209,6 +210,11 @@ export const EmptyFilter: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText('Filter roles')).toHaveValue('treasury');
     await expect(canvas.getByText('No roles match this filter.')).toBeVisible();
+    const filterCard = within(canvas.getByTestId('roles-filter-card'));
+    const clearButton = filterCard.getByRole('button', { name: 'Clear filters' });
+    await expect(clearButton).toBeEnabled();
+    await userEvent.click(clearButton);
+    await expect(onQueryChange).toHaveBeenCalledWith('');
   },
 };
 
@@ -235,7 +241,7 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <LoadingThenLoaded {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('roles-loading-table')).toBeVisible();
+    await expect(canvas.getByTestId('roles-table-card-loading')).toBeVisible();
 
     const measure = () => ({
       heading: canvas

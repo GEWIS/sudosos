@@ -7,7 +7,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  DataTable,
+  cn,
   Input,
   Label,
   PageHeader,
@@ -16,17 +16,16 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   Switch,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
-import { PaginationFooter } from '../../../lib/PaginationFooter';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import {
   formatUserFullName,
   formatUserIdentifier,
@@ -57,8 +56,6 @@ export interface UsersDirectoryContentProps {
   onOpenCreate: () => void;
   onSelectUser?: (userId: number) => void;
 }
-
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 function formatExpiryDate(iso: string | null | undefined, locale: string): string {
   if (!iso) return '';
@@ -104,9 +101,7 @@ export function UsersDirectoryContent({
         return (
           <Link
             className={
-              user.deleted
-                ? 'font-medium text-muted-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
-                : 'font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
+              user.deleted ? cn(ROW_LINK_CLASS, 'text-muted-foreground') : ROW_LINK_CLASS
             }
             onClick={(event) => {
               if (!onSelectUser) return;
@@ -144,7 +139,7 @@ export function UsersDirectoryContent({
       id: 'identifier',
       header: t('users.table.identifier'),
       cell: ({ row }) => (
-        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
           {formatUserIdentifier(row.original)}
         </span>
       ),
@@ -155,7 +150,9 @@ export function UsersDirectoryContent({
             id: 'email',
             header: t('users.table.email'),
             cell: ({ row }: { row: { original: UserResponse } }) => (
-              <span className="text-muted-foreground">{row.original.email || ''}</span>
+              <span className="block max-w-56 truncate text-muted-foreground">
+                {row.original.email || ''}
+              </span>
             ),
           } satisfies ColumnDef<UserResponse>,
         ]
@@ -166,7 +163,7 @@ export function UsersDirectoryContent({
       cell: ({ row }) => {
         const user = row.original;
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
             {user.deleted ? (
               <Badge variant="destructive">{t('users.status.deleted')}</Badge>
             ) : user.active ? (
@@ -190,40 +187,19 @@ export function UsersDirectoryContent({
           isLocalUserType(user.type) && user.expiryDate
             ? formatExpiryDate(user.expiryDate, i18n.language)
             : '';
-        const clickable = Boolean(onSelectUser);
-        if (!expiryLabel && !clickable) {
+        if (!expiryLabel || !user.expiryDate) {
           return null;
         }
         return (
-          <div className="flex items-center justify-between gap-2">
-            <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-              {expiryLabel && user.expiryDate ? (
-                <time className="inline-block min-w-[6.5rem]" dateTime={user.expiryDate}>
-                  {expiryLabel}
-                </time>
-              ) : (
-                expiryLabel
-              )}
-            </span>
-            {clickable ? (
-              <ChevronRight
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground/50 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
-              />
-            ) : null}
-          </div>
+          <time
+            className="inline-block whitespace-nowrap tabular-nums text-muted-foreground"
+            dateTime={user.expiryDate}
+          >
+            {expiryLabel}
+          </time>
         );
       },
     },
-  ];
-
-  const skeletonColumns = [
-    { key: 'name', label: t('users.table.name'), width: 'w-40' },
-    { key: 'type', label: t('users.table.type'), width: 'w-24' },
-    { key: 'identifier', label: t('users.table.identifier'), width: 'w-14' },
-    ...(canSeeEmail ? [{ key: 'email', label: t('users.table.email'), width: 'w-44' }] : []),
-    { key: 'status', label: t('users.table.status'), width: 'w-20' },
-    { key: 'expiry', label: t('users.table.expiry'), width: 'w-24' },
   ];
 
   return (
@@ -377,80 +353,45 @@ export function UsersDirectoryContent({
             </CardContent>
           </Card>
 
-          <Card
-            className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+          <TableCard
+            columnClassNames={{
+              name: 'whitespace-nowrap',
+              type: 'whitespace-nowrap',
+              status: 'whitespace-nowrap',
+              expiry: 'whitespace-nowrap',
+            }}
+            columns={columns}
             data-testid="users-directory-card"
-          >
-            <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-              <div className="min-h-0 overflow-auto lg:flex-1">
-                {state === 'loading' ? (
-                  <div
-                    aria-busy="true"
-                    className="w-full"
-                    data-testid="users-loading-table"
-                  >
-                    <table className="w-full caption-bottom text-sm">
-                      <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                        <tr>
-                          {skeletonColumns.map((column) => (
-                            <th
-                              key={column.key}
-                              className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground"
-                            >
-                              {column.label}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border bg-card">
-                        {SKELETON_ROWS.map((rowIndex) => (
-                          <tr key={rowIndex}>
-                            {skeletonColumns.map((column) => (
-                              <td key={column.key} className="px-4 py-2.5 align-middle">
-                                <Skeleton className={`h-5 ${column.width}`} />
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : state === 'error' ? (
-                  <div
-                    className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
-                    data-testid="users-error-state"
-                  >
-                    <Alert className="w-full" variant="destructive">
-                      {t('users.table.loadError')}
-                    </Alert>
-                    <Button onClick={onRetry} type="button" variant="outline">
-                      {t('users.actions.retry')}
-                    </Button>
-                  </div>
-                ) : (
-                  <DataTable
-                    className="overflow-visible rounded-none border-0"
-                    columns={columns}
-                    data={users as UserResponse[]}
-                    dense
-                    emptyMessage={t('users.table.empty')}
-                    onRowClick={onSelectUser ? (user) => onSelectUser(user.id) : undefined}
-                    stickyHeader
-                  />
-                )}
-              </div>
-
-              <PaginationFooter
-                data-testid="users-pagination"
-                onPageChange={(page) => onSearchChange({ page })}
-                onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
-                page={search.page}
-                pageSize={search.pageSize}
-                state={state}
-                totalCount={totalCount}
-              />
-            </CardContent>
-          </Card>
+            empty={{
+              title: t(showClear ? 'users.table.noMatches' : 'users.table.empty'),
+              action: showClear ? (
+                <ClearFiltersButton onClick={onClearFilters}>
+                  {t('users.actions.clearFilters')}
+                </ClearFiltersButton>
+              ) : undefined,
+            }}
+            errorMessage={t('users.table.loadError')}
+            onRetry={onRetry}
+            onRowClick={onSelectUser ? (user) => onSelectUser(user.id) : undefined}
+            pagination={{
+              page: search.page,
+              pageSize: search.pageSize,
+              totalCount,
+              onPageChange: (page) => onSearchChange({ page }),
+              onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+            }}
+            rows={users}
+            skeletonClassNames={{
+              name: 'w-40',
+              type: 'w-24',
+              identifier: 'w-14',
+              email: 'w-44',
+              status: 'w-20',
+              expiry: 'w-24',
+            }}
+            skeletonRows={8}
+            state={state}
+          />
         </>
       ) : null}
     </div>

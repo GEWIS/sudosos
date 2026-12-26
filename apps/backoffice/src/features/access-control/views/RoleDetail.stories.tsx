@@ -172,7 +172,7 @@ export const LoadingPeople: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('columnheader', { name: 'Member number' })).toBeVisible();
     await expect(canvas.getAllByRole('status')).toHaveLength(1);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading people');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading...');
   },
 };
 

@@ -20,6 +20,8 @@
   },
   "list": {
     "filterLabel": "Rollen filteren",
+    "clearFilters": "Filters wissen",
+    "empty": "Geen rollen gevonden.",
     "noMatch": "Geen rollen gevonden met dit filter.",
     "columns": {
       "name": "Naam",
@@ -47,7 +49,6 @@
   },
   "people": {
     "note": "Hier staan alleen directe toewijzingen.",
-    "loading": "Mensen laden",
     "loadError": "De mensen konden niet worden geladen.",
     "empty": "Niemand heeft deze rol direct gekregen.",
     "columns": {
@@ -65,11 +66,7 @@
       "VOUCHER": "Voucher (verouderd)"
     },
     "inactive": "Inactief",
-    "removeLabel": "{{name}} weghalen",
-    "pageSummary_one": "Pagina {{page}} van {{totalPages}} ({{count}} persoon)",
-    "pageSummary_other": "Pagina {{page}} van {{totalPages}} ({{count}} mensen)",
-    "previous": "Vorige",
-    "next": "Volgende"
+    "removeLabel": "{{name}} weghalen"
   },
   "scopes": {
     "own": "Van henzelf",

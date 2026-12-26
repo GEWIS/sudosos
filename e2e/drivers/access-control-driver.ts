@@ -184,7 +184,7 @@ export class AccessControlDriver extends BackofficeDriver {
   }
 
   public loadingStatus(): Locator {
-    return this.status('Loading roles');
+    return this.status(/^Loading/);
   }
 
   public tabList(): Locator {
@@ -364,7 +364,7 @@ export class AccessControlDriver extends BackofficeDriver {
   public async openPeopleTab(): Promise<void> {
     await this.tab('People').click();
     await expect(this.tab('People')).toHaveAttribute('aria-selected', 'true');
-    await expect(this.tabPanel().getByRole('status')).toHaveCount(0);
+    await expect(this.status(/^Loading/)).toHaveCount(0);
   }
 
   public async openAssignDialog(roleName: string): Promise<Locator> {

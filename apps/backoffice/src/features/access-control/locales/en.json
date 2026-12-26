@@ -20,6 +20,8 @@
   },
   "list": {
     "filterLabel": "Filter roles",
+    "clearFilters": "Clear filters",
+    "empty": "No roles found.",
     "noMatch": "No roles match this filter.",
     "columns": {
       "name": "Name",
@@ -47,7 +49,6 @@
   },
   "people": {
     "note": "Only direct assignments are listed.",
-    "loading": "Loading people",
     "loadError": "The people could not be loaded.",
     "empty": "Nobody has been given this role directly.",
     "columns": {
@@ -65,11 +66,7 @@
       "VOUCHER": "Voucher (deprecated)"
     },
     "inactive": "Inactive",
-    "removeLabel": "Remove {{name}}",
-    "pageSummary_one": "Page {{page}} of {{totalPages}} ({{count}} person)",
-    "pageSummary_other": "Page {{page}} of {{totalPages}} ({{count}} people)",
-    "previous": "Previous",
-    "next": "Next"
+    "removeLabel": "Remove {{name}}"
   },
   "scopes": {
     "own": "Their own",

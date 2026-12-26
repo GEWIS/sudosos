@@ -66,7 +66,7 @@
 
 - **In scope:**
   - Auto-registered routes, EN/NL locales, and sidebar entry ("Users" / "Gebruikers") under the `people` domain in `apps/backoffice/src/features/users/`.
-  - `/backoffice/users`: Accounts directory with URL-synced search, type/active/ofAge/deleted-archive filters, paginated `DataTable`, and Create Account dialog.
+  - `/backoffice/users`: Accounts directory with URL-synced search, type/active/ofAge/deleted-archive filters, paginated `TableCard`, and Create Account dialog.
   - `/backoffice/users/$userId`: Account detail with URL-synced tabs (`overview`, `ledger`, `members` for `ORGAN`, `access`, plus `invoicing` for `INVOICE` implemented in `backoffice/invoices`), live balance & unpaid fines card, full/partial fine waiver dialog, field-gated profile edit form (including local `expiryDate` and organ `productSelfService`), `MEMBER` <-> `LOCAL_USER` type conversion dialog, zero-balance soft-delete confirmation, `@sudosos/ledger` integration (including organ sale receipt support), organ members list, ToS acceptance history, read-only effective roles list (linking to `/backoffice/access-control`), and credential management (PIN, NFC link/unlink, local password, API key generate/revoke).
   - Extending `packages/api/src/domains/activity.ts` and `packages/ledger/src/describe.pure.ts` so `transactionDetailOptions` / `isOwnEntry` allow an `ORGAN` account (where the organ appears in `subTransactions[].to.id` rather than `from.id`) to open sale receipt details cleanly.
 - **Out of scope:**
@@ -93,7 +93,7 @@ Follows the backoffice density principles in `docs/design/DESIGN.md`: desktop-fi
   - Age select (`?ofAge=all|true|false`).
   - `"Deleted only"` switch (`?deleted=true`, exclusive archive view matching `where.deleted = true` in `UserService.getOptions`).
   - `"Clear filters"` button when any filter is active.
-- **`DataTable`** (20 rows/page, `?page=`): Name (full name, with nickname in quotes if set), Type (`Badge`), ID (member number for `MEMBER`, `#id` otherwise), Email (hidden when `!can('get', 'all', 'User', 'email')`), Status (`Active` / `Inactive` / `Deleted` badge, plus subtle `ToS pending` badge when `acceptedToS === 'NOT_ACCEPTED'`), Expiry (formatted date for `LocalUserTypes` only, else empty).
+- **`TableCard`** (20 rows/page by default, `?page=`, `?pageSize=`): Name (full name, with nickname in quotes if set), Type (`Badge`), ID (member number for `MEMBER`, `#id` otherwise), Email (hidden when `!can('get', 'all', 'User', 'email')`), Status (`Active` / `Inactive` / `Deleted` badge, plus subtle `ToS pending` badge when `acceptedToS === 'NOT_ACCEPTED'`), Expiry (formatted date for `LocalUserTypes` only, else empty). Rows are 44px high, the status badges stay on one line, and the shared pager shows `Page 1 of 3 (42 total)`.
 - Every row opens `/backoffice/users/$userId`. A deleted account opens read-only.
 
 ### 4b. Create Account Dialog (`POST /users`)
@@ -139,10 +139,10 @@ Follows the backoffice density principles in `docs/design/DESIGN.md`: desktop-fi
       - Local accounts (`LOCAL_USER`, `LOCAL_ADMIN`) only: Expiry date field (the shared `DatePicker`, typed as `dd/mm/yyyy`; nullable, max 18 months ahead). Hidden on non-local types (even if a stale `expiryDate` remained after `LOCAL_USER -> MEMBER` conversion).
       - Organ accounts (`ORGAN`): `productSelfService` toggle (`Switch`, `N4`, reading from `UserResponse.productSelfService` once `BE-organ-self-service-field` ships before Stage B), plus an **Organ theme** section (when `can('get', 'all', 'OrganSetting', '*')`, editable when `can('update', 'all', 'OrganSetting', '*')`, `GET`/`PATCH /v1/users/:id/organ-settings`, PR #357) choosing `theme` (known GEWIS theme key or none/`null`) and `themeTier` (`committee` or `fraternity`).
   - **Ledger** (shown when `can('get', relation, 'Transaction', '*') && can('get', relation, 'Transfer', '*')`):
-    - Reuses `@sudosos/ledger` (`LedgerList`, `LedgerEntryDialog`, `LedgerListSkeleton`) with month filter (`?month=`) and pagination (`?lpage=`), with `audience="staff"`: entries state facts about the account and leave out the explanations written for its holder ([Entry detail frame](../wallet/activity.md#entry-detail-frame)).
+    - Reuses `@sudosos/ledger` (`LedgerList`, `LedgerEntryDialog`, `LedgerListSkeleton`) with month filter (`?month=`) and the shared pager (`?lpage=`, fixed 20 rows), with `audience="staff"`: entries state facts about the account and leave out the explanations written for its holder ([Entry detail frame](../wallet/activity.md#entry-detail-frame)).
     - Supports both buyer accounts (`from.id === userId`) and organ seller accounts (`subTransactions[].to.id === userId`) when opening purchase/sale receipt details (`N4` / `BE-transaction-get-relation-seller`).
   - **Members** (shown only when `user.type === 'ORGAN'`):
-    - Paginated `DataTable` from `GET /users/:id/members` (`?mpage=`): Name (linking to `/backoffice/users/$memberId`), Member ID, Email (gated by `can('get', relation, 'User', 'email')`, matching `controller/user-controller.ts:813`), Status. Note: `"Organ membership is synced from AD every 15 minutes."`
+    - Paginated `TableCard` from `GET /users/:id/members` (`?mpage=`, fixed 20 rows): Name (linking to `/backoffice/users/$memberId`), Member ID, Email (gated by `can('get', relation, 'User', 'email')`, matching `controller/user-controller.ts:813`), Status. Note: `"Organ membership is synced from AD every 15 minutes."`
   - **Access & Credentials** (shown when actor holds at least one read/write grant for ToS, Roles, or Authenticators):
     - **Terms of Service** (when `can('get', relation, 'User', '*')` and `user.tosRequired`): current status, current version, acceptance history (`versionNumber`, `acceptedAt`).
     - **Effective roles** (when `can('get', relation, 'Roles', '*')`): read-only list of roles from `GET /users/:id/roles` with link `"Manage in Access control"` when `canOpenAccessControl(can)` (`N3`).
@@ -215,7 +215,7 @@ Proof screenshots: S1 (directory with filters, `1280x800` light & dark), S6 (mem
   - `balance.ts`: add `useUserBalance(id, enabled)` wrapping `getBalanceIdOptions` with `staleTime: 0`, `retry: false`.
   - `activity.ts` + `packages/ledger/src/describe.pure.ts`: update `transactionDetailOptions` (`select`) and `isOwnEntry` so a `TransactionResponse` also matches `accountId` when any `subTransaction.to?.id === accountId` (organ seller receipts).
 - **Form schemas:** `zod` + `react-hook-form` (`@hookform/resolvers/zod`) in `apps/backoffice/src/features/users/hooks/*.pure.ts` for Create Account, Edit Account, Waive Fines, PIN, NFC, and Local Password.
-- **Client state:** TanStack Router typed URL search params only (`?q=`, `?type=`, `?status=`, `?ofAge=`, `?deleted=`, `?page=`, `?tab=`, `?month=`, `?lpage=`, `?mpage=`). Zero store libraries, zero raw `useEffect`.
+- **Client state:** TanStack Router typed URL search params only (`?q=`, `?type=`, `?status=`, `?ofAge=`, `?deleted=`, `?page=`, `?pageSize=`, `?tab=`, `?month=`, `?lpage=`, `?mpage=`). Zero store libraries, zero raw `useEffect`.
 - **New `@sudosos/ui` primitives needed:** None mandatory (`DataTable`, `Tabs`, `Dialog`, `Select`, `Switch`, `Checkbox`, `RadioGroup`, `Alert`, `Badge`, `Card`, `Money`, `Skeleton`, `EmptyState`, `FormField`, `PageHeader` all exist in `packages/ui/src/index.ts`). If a reusable pagination bar or date-input helper is shared across backoffice tables, extract it into `@sudosos/ui` with Storybook + a11y tests first.
 - **Scenario CLI (`backend/cli/scenario/backoffice-users.ts`, on `next`):**
   - `arrange-user-fine --email --debt-cents --fine-cents [--waived-cents]`: arranges a debtor with a real `FineHandoutEvent`, `Fine`, `UserFineGroup`, and optional partial waiver via `DebtorService` for `S7`.

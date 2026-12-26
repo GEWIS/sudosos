@@ -326,7 +326,8 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Users', level: 1 })).toBeInTheDocument();
-    await expect(canvas.getByTestId('users-loading-table')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('users-directory-card')).toHaveAttribute('aria-busy', 'true');
+    await expect(canvas.getByTestId('users-directory-card-loading')).toBeVisible();
     await expect(canvas.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument();
   },
 };
@@ -335,7 +336,7 @@ export const Empty: Story = {
   args: { state: 'loaded', users: [], totalCount: 0 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('No accounts match the current filters.')).toBeInTheDocument();
+    await expect(canvas.getByText('No accounts yet.')).toBeInTheDocument();
   },
 };
 
@@ -397,7 +398,7 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilitySwapHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('users-loading-table')).toBeVisible();
+    await expect(canvas.getByTestId('users-directory-card-loading')).toBeVisible();
 
     const headingBefore = canvas.getByRole('heading', { name: 'Users', level: 1 }).getBoundingClientRect();
     const filtersBefore = canvas.getByTestId('users-filters-card').getBoundingClientRect();
