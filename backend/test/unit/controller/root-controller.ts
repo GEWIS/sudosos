@@ -128,6 +128,40 @@ describe('RootController', async (): Promise<void> => {
     });
   });
 
+  describe('GET /public/service-message', () => {
+    afterEach(async () => {
+      sinon.restore();
+      await ServerSettingsStore.getInstance().setSetting('serviceMessage', '');
+      await ServerSettingsStore.getInstance().setSetting('maintenanceMode', false);
+    });
+
+    it('should return an empty message by default', async () => {
+      const res = await request(ctx.app)
+        .get('/public/service-message');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ message: '' });
+    });
+    it('should return the message without authentication, also during maintenance', async () => {
+      await ServerSettingsStore.getInstance().setSetting('serviceMessage', 'GEWIS login is down');
+      await ServerSettingsStore.getInstance().setSetting('maintenanceMode', true);
+
+      const res = await request(ctx.app)
+        .get('/public/service-message');
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ message: 'GEWIS login is down' });
+      expect(ctx.specification.validateModel('ServiceMessageResponse', res.body, false, true).valid).to.be.true;
+    });
+    it('should return 500 if database error', async () => {
+      sinon.stub(ServerSettingsStore.prototype, 'getSettingFromDatabase')
+        .rejects(new Error('Mock database error'));
+
+      const res = await request(ctx.app)
+        .get('/public/service-message');
+      expect(res.status).to.equal(500);
+      expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+    });
+  });
+
   describe('GET /ping', () => {
     it('should return an HTTP 200 if nothing is wrong', async () => {
       let res = await request(ctx.app)

@@ -31,6 +31,14 @@ export interface ServerStatusResponse {
 }
 
 /**
+ * @typedef {object} ServiceMessageResponse
+ * @property {string} message.required - Warning to show to all users. Empty when there is nothing to show
+ */
+export interface ServiceMessageResponse {
+  message: string;
+}
+
+/**
  * @typedef {object} ReadinessResponse
  * @property {boolean} ready.required - Whether the server can handle requests
  * @property {string} database.required - enum:up,down - Whether the database answers queries
