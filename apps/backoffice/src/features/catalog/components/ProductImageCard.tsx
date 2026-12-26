@@ -13,7 +13,7 @@ import {
   DialogTitle,
   FileDropzone,
 } from '@sudosos/ui';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Trash2 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -184,13 +184,13 @@ export function ProductImageCard({
               </p>
               {src ? (
                 <Button
-                  className="-ml-3 text-destructive hover:bg-destructive-bg hover:text-destructive"
                   disabled={isUploading || isRemoving}
                   onClick={() => setConfirmRemoveOpen(true)}
                   size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                 >
+                  <Trash2 aria-hidden="true" className="size-4 text-destructive" />
                   {isRemoving
                     ? t('catalog.products.image.removing')
                     : t('catalog.products.image.remove')}

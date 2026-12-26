@@ -143,8 +143,6 @@
       }
     },
     "delete": {
-      "cardTitle": "Product verwijderen",
-      "description": "Verwijderen haalt dit product uit alle actieve containers en kassa's terwijl historische transacties bewaard blijven.",
       "button": "Product verwijderen",
       "confirmTitle": "{{name}} verwijderen?",
       "confirmBody": "Dit product wordt verwijderd uit alle actieve containers en kassa's. Historische kassabonnen blijven bewaard.",
@@ -252,8 +250,6 @@
       "revision": "Revisie"
     },
     "delete": {
-      "cardTitle": "Container verwijderen",
-      "description": "Verwijderen haalt deze container van alle actieve kassa's terwijl historische transacties bewaard blijven.",
       "button": "Container verwijderen",
       "confirmTitle": "{{name}} verwijderen?",
       "confirmBody": "Deze container wordt verwijderd van alle actieve kassa's. Historische transacties blijven bewaard.",

@@ -143,8 +143,6 @@
       }
     },
     "delete": {
-      "cardTitle": "Delete product",
-      "description": "Soft-deleting removes this product from all active containers and tills while preserving historical transactions.",
       "button": "Delete product",
       "confirmTitle": "Delete {{name}}?",
       "confirmBody": "This product will be removed from all active containers and points of sale. Historical sales receipts stay intact.",
@@ -252,8 +250,6 @@
       "revision": "Revision"
     },
     "delete": {
-      "cardTitle": "Delete container",
-      "description": "Soft-deleting removes this container from all active points of sale while keeping historical transactions intact.",
       "button": "Delete container",
       "confirmTitle": "Delete {{name}}?",
       "confirmBody": "This container will be removed from all active points of sale. Historical transactions stay intact.",
