@@ -309,6 +309,7 @@ export interface ServerSettingsResult {
   ok: true;
   maintenanceMode: boolean;
   wrappedEnabled: boolean;
+  serviceMessage: string;
 }
 
 export interface ArrangedSyncLdapUserResult {
@@ -544,6 +545,10 @@ export const scenario = {
 
   setWrappedEnabled(enabled: boolean) {
     return runScenario<ServerSettingsResult>(['set-wrapped-enabled', enabled ? '--on' : '--off']);
+  },
+
+  setServiceMessage(message: string) {
+    return runScenario<ServerSettingsResult>(['set-service-message', '--message', message]);
   },
 
   inspectServerSettings() {
