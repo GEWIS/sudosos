@@ -19,7 +19,7 @@
  */
 
 /**
- * A `User` is any account with a {@link balance!Balance | Balance}: people, organs, vouchers,
+ * A `User` is any account with a {@link balance | Balance}: people, organs, vouchers,
  * invoice accounts and points of sale. The `type` column says which kind.
  *
  * ### User types

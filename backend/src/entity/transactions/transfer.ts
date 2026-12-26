@@ -148,6 +148,8 @@ export enum TransferCategory {
  * @property {integer} reversesId - The transfer that this transfer reverses, if any.
  */
 @Entity()
+@Index(['fromId', 'createdAt'])
+@Index(['toId', 'createdAt'])
 export default class Transfer extends BaseEntity {
   // These IDs are required, because TypeORM findOptions will convert the relations from LEFT JOIN
   // to INNER JOIN when having a where clause on a relational entity.

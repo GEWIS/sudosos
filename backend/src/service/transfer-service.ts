@@ -203,13 +203,6 @@ export default class TransferService extends WithManager {
       ? await this.manager.findOne(User, UserService.getOptions({ id: request.toId, allowDeleted: true, allowPos: true }))
       : undefined;
 
-    // The balance cache only adds transfers newer than its last transfer, so it would miss a
-    // backdated one until the nightly recompute.
-    const userIds = [fromUser?.id, toUser?.id].filter((id) => id !== undefined);
-    if (request.createdAt && userIds.length > 0) {
-      await new BalanceService(this.manager).clearBalanceCache(userIds);
-    }
-
     return this.manager.getRepository(Transfer).save({
       createdAt: request.createdAt ? new Date(request.createdAt) : undefined,
       description: request.description,
@@ -619,9 +612,6 @@ export default class TransferService extends WithManager {
       if (parties.length !== partyIds.length || parties.some((u) => u.deleted)) {
         throw new TransferNotReversibleError('USER_DELETED');
       }
-      // The reversal is dated now, so the cache would miss it when its last transfer is dated
-      // later, such as a seller payout whose window is still open.
-      await new BalanceService(this.manager).clearBalanceCache(partyIds);
     }
 
     const reversal = await this.manager.save(Transfer, Object.assign(new Transfer(), {
@@ -636,20 +626,14 @@ export default class TransferService extends WithManager {
   }
 
   /**
-   * Invalidates the balance cache of both sides of a transfer.
+   * Rebuilds the balance periods of both sides of a transfer that was changed or deleted.
    * @param transfer - the transfer whose users to invalidate.
    */
   public async invalidateBalanceCaches(transfer: Transfer): Promise<void> {
-    const userIds: number[] = [];
-    if (transfer.from?.id !== undefined) {
-      userIds.push(transfer.from.id);
-    }
-    if (transfer.to?.id !== undefined) {
-      userIds.push(transfer.to.id);
-    }
-
+    const userIds = [...new Set([transfer.from?.id ?? transfer.fromId, transfer.to?.id ?? transfer.toId]
+      .filter((id): id is number => id != null))];
     if (userIds.length > 0) {
-      await new BalanceService(this.manager).clearBalanceCache(userIds);
+      await new BalanceService(this.manager).clearBalanceCache(userIds, transfer.createdAt);
     }
   }
 }

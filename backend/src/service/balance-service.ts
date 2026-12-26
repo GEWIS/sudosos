@@ -22,13 +22,11 @@
  * @module balance
  */
 
-import Balance from '../entity/transactions/balance';
 import BalanceResponse, {
   TotalBalanceResponse,
   UserTypeTotalBalanceResponse,
 } from '../controller/response/balance-response';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import { toMySQLString } from '../helpers/timestamps';
 import { Dinero } from 'dinero.js';
 import { OrderingDirection } from '../helpers/ordering';
 import { defaultPagination, PaginationParameters } from '../helpers/pagination';
@@ -37,6 +35,7 @@ import WithManager from '../database/with-manager';
 import { DineroObject } from '../controller/response/dinero-object';
 import Config from '../config';
 import { InvalidInputError, InvariantViolationError } from '../errors';
+import BalancePeriodService from './balance-period-service';
 
 export enum BalanceOrderColumn {
   ID = 'id',
@@ -62,8 +61,6 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
   includeDeleted?: boolean;
   active?: boolean;
 }
-
-
 
 /**
  * Converts the input to a BalanceOrderColumn.
@@ -107,72 +104,7 @@ function joinSql(...parts: (string | SqlFragment)[]): SqlFragment {
 
 function whereIds(column: string, ids?: number[]): SqlFragment {
   if (ids === undefined) return { sql: '', params: [] };
-  return { sql: `AND ${column} IN ( ${ids.map(() => '?').join(',')} ) `, params: ids };
-}
-
-function whereUntil(column: string, date?: string): SqlFragment {
-  if (date === undefined) return { sql: '', params: [] };
-  return { sql: `AND ${column} <= ? `, params: [date] };
-}
-
-/** Only keeps cached balances (joined with `t1` and `t2`) that were complete at the given date. */
-function whereCachedUntil(date?: string): SqlFragment {
-  if (date === undefined) return { sql: '', params: [] };
-  return { sql: 'where t1.createdAt <= ? AND t2.createdAt <= ? ', params: [date, date] };
-}
-
-/**
- * Everything bought, sold, sent and received that is not part of the cached balance yet.
- */
-function uncachedMutations(ids?: number[], date?: string): SqlFragment {
-  const cachedBalance = joinSql(
-    '( '
-      + 'SELECT b.userId as userId, b.amount as amount, '
-      + 'b.lastTransactionId as lastTransactionId, t1.createdAt as lastTransactionDate, '
-      + 'b.lastTransferId as lastTransferId, t2.createdAt as lastTransferDate '
-      + 'from balance b '
-      + 'left join `transaction` t1 on b.lastTransactionId=t1.id '
-      + 'left join `transfer` t2 on b.lastTransferId=t2.id ',
-    whereCachedUntil(date),
-    ') ',
-  );
-
-  return joinSql(
-    'select t.fromId as `id`, str.amount * pr.priceInclVat * -1 as `totalValue`, t.id as `transactionId`, null as `transferId` '
-      + 'from `transaction` as `t` '
-      + 'left join ', cachedBalance, ' as b on t.fromId=b.userId '
-      + 'inner join sub_transaction st on t.id=st.transactionId '
-      + 'inner join sub_transaction_row str on st.id=str.subTransactionId '
-      + 'inner join product_revision pr on str.productRevision=pr.revision and str.productProductId=pr.productId '
-      + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
-      + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ',
-    whereIds('t.fromId', ids),
-    whereUntil('t.createdAt', date),
-    'UNION ALL '
-      + 'select st2.toId as `id`, str2.amount * pr2.priceInclVat as `totalValue`, t.id as `transactionId`, null as `transferId` from sub_transaction st2 '
-      + 'left join ', cachedBalance, ' b on st2.toId=b.userId '
-      + 'inner join `transaction` t on t.id=st2.transactionId '
-      + 'inner join sub_transaction_row str2 on st2.id=str2.subTransactionId '
-      + 'inner join product_revision pr2 on str2.productRevision=pr2.revision and str2.productProductId=pr2.productId '
-      + 'where (b.lastTransactionDate IS NULL OR t.createdAt > b.lastTransactionDate '
-      + 'OR (t.createdAt = b.lastTransactionDate AND t.id > b.lastTransactionId)) ',
-    whereIds('st2.toId', ids),
-    whereUntil('t.createdAt', date),
-    'UNION ALL '
-      + 'select t2.fromId as `id`, t2.amountInclVat*-1 as `totalValue`, null as `transactionId`, t2.id as `transferId` from transfer t2 '
-      + 'left join ', cachedBalance, ' b on t2.fromId=b.userId '
-      + 'where (b.lastTransferDate IS NULL OR t2.createdAt > b.lastTransferDate '
-      + 'OR (t2.createdAt = b.lastTransferDate AND t2.id > b.lastTransferId)) ',
-    whereIds('t2.fromId', ids),
-    whereUntil('t2.createdAt', date),
-    'UNION ALL '
-      + 'select t3.toId as `id`, t3.amountInclVat as `totalValue`, null as `transactionId`, t3.id as `transferId` from transfer t3 '
-      + 'left join ', cachedBalance, ' b on t3.toId=b.userId '
-      + 'where (b.lastTransferDate IS NULL OR t3.createdAt > b.lastTransferDate '
-      + 'OR (t3.createdAt = b.lastTransferDate AND t3.id > b.lastTransferId)) ',
-    whereIds('t3.toId', ids),
-    whereUntil('t3.createdAt', date),
-  );
+  return { sql: `AND ${column} IN (${ids.map(() => '?').join(',')}) `, params: ids };
 }
 
 /** The unpaid fines of each user, and how much of them was waived. */
@@ -194,21 +126,24 @@ const CURRENT_FINES_SQL = 'select fine_sum.id as id, fine_sum.fine as fine, fine
     + 'group by fineGroupId '
   + ') as waiver_sum on waiver_sum.fineGroupId = fine_sum.groupId ';
 
-function balanceFilters({
-  minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, includeDeleted, active,
-}: GetBalanceParameters): SqlFragment {
-  const filters: (string | SqlFragment)[] = [];
-  if (minBalance !== undefined) filters.push({ sql: 'and userBalance.amount >= ? ', params: [minBalance.getAmount()] });
-  if (maxBalance !== undefined) filters.push({ sql: 'and userBalance.amount <= ? ', params: [maxBalance.getAmount()] });
-  if (hasFine === false) filters.push('and f.fine is null ');
-  if (hasFine === true) filters.push('and f.fine is not null ');
-  if (minFine !== undefined) filters.push({ sql: 'and f.fine >= ? ', params: [minFine.getAmount()] });
-  if (maxFine !== undefined) filters.push({ sql: 'and f.fine <= ? ', params: [maxFine.getAmount()] });
+function userFilters({ ids, userTypes, includeDeleted, active }: GetBalanceParameters): SqlFragment {
+  const filters: (string | SqlFragment)[] = [whereIds('u.id', ids)];
   if (userTypes !== undefined) {
-    filters.push({ sql: `and u.type in (${userTypes.map(() => '?').join(',')}) `, params: userTypes });
+    filters.push({ sql: `AND u.type IN (${userTypes.map(() => '?').join(',')}) `, params: userTypes });
   }
-  if (!includeDeleted) filters.push('and u.deleted = 0 ');
-  if (active !== undefined) filters.push({ sql: 'and u.active = ? ', params: [active ? 1 : 0] });
+  if (!includeDeleted) filters.push('AND u.deleted = 0 ');
+  if (active !== undefined) filters.push({ sql: 'AND u.active = ? ', params: [active ? 1 : 0] });
+  return joinSql(...filters);
+}
+
+function balanceFilters({ minBalance, maxBalance, hasFine, minFine, maxFine }: GetBalanceParameters): SqlFragment {
+  const filters: (string | SqlFragment)[] = [];
+  if (minBalance !== undefined) filters.push({ sql: 'AND q.amount >= ? ', params: [minBalance.getAmount()] });
+  if (maxBalance !== undefined) filters.push({ sql: 'AND q.amount <= ? ', params: [maxBalance.getAmount()] });
+  if (hasFine === false) filters.push('AND q.fine IS NULL ');
+  if (hasFine === true) filters.push('AND q.fine IS NOT NULL ');
+  if (minFine !== undefined) filters.push({ sql: 'AND q.fine >= ? ', params: [minFine.getAmount()] });
+  if (maxFine !== undefined) filters.push({ sql: 'AND q.fine <= ? ', params: [maxFine.getAmount()] });
   return joinSql(...filters);
 }
 
@@ -218,85 +153,32 @@ function balanceFilters({
  */
 function balanceOrder({ orderBy, orderDirection }: GetBalanceParameters): string {
   // Always end on the unique id, so rows with equal values keep their place across pages.
-  if (orderBy === undefined) return 'order by id ';
+  if (orderBy === undefined) return 'ORDER BY q.id ';
   if (!Object.values(BalanceOrderColumn).includes(orderBy)) throw new TypeError(`Invalid order column '${orderBy}'.`);
   const direction = orderDirection?.toUpperCase();
   if (direction !== undefined && direction !== 'ASC' && direction !== 'DESC') {
     throw new TypeError(`Invalid order direction '${orderDirection}'.`);
   }
-  return `order by ${orderBy} ${direction ?? ''}, id `;
+  return `ORDER BY q.${orderBy} ${direction ?? ''}, q.id `;
 }
 
-/** The query for all balances that match the filters, without pagination. */
-function balancesQuery(params: GetBalanceParameters): SqlFragment {
-  const { ids } = params;
-  const date = params.date ? toMySQLString(params.date) : undefined;
-  const greatest = Config.get().database.isSqlite ? 'max' : 'greatest';
-
-  return joinSql(
-    'SELECT userBalance.id as id, '
-      + 'userBalance.firstName as firstName, '
-      + 'userBalance.lastName as lastName, '
-      + 'userBalance.nickname as nickname, '
-      + 'userBalance.type as type, '
-      + 'userBalance.amount as amount, '
-      + 'userBalance.count as count, '
-      + 'userBalance.lastTransactionId as lastTransactionId, '
-      + 'userBalance.lastTransferId as lastTransferId, '
-      + 'userBalance.cachedAmount as cachedAmount, '
-      + 'lt.createdAt as lastTransactionDate, '
-      + 'u.active as active, '
-      + 'u.deleted as deleted, '
-      + 'f.fine as fine, '
-      + 'f.fineSince as fineSince, '
-      + 'f.fineWaived as fineWaived, '
-      + 'f.nrFines as nrFines, '
-      + 'mu.memberId as memberId '
-      + 'from ( '
-        + 'SELECT moneys2.id as id, '
-        + 'moneys2.firstName as firstName, '
-        + 'moneys2.lastName as lastName, '
-        + 'moneys2.nickname as nickname, '
-        + 'moneys2.type as type, '
-        + 'moneys2.totalValue + COALESCE(b5.amount, 0) as amount, '
-        + 'moneys2.count as count, '
-        + `${greatest}(coalesce(b5.lasttransactionid, -1), coalesce(moneys2.lastTransactionId, -1)) as lastTransactionId, `
-        + `${greatest}(coalesce(b5.lasttransferid, -1), coalesce(moneys2.lastTransferId, -1)) as lastTransferId, `
-        + 'b5.amount as cachedAmount '
-        + 'from ( '
-          + 'SELECT user.id as id, '
-          + 'user.firstName as firstName, '
-          + 'user.lastName as lastName, '
-          + 'user.nickname as nickname, '
-          + 'user.type as type, '
-          + 'COALESCE(sum(moneys.totalValue), 0) as totalValue, '
-          + 'count(moneys.totalValue) as count, '
-          + 'max(moneys.transactionId) as lastTransactionId, '
-          + 'max(moneys.transferId) as lastTransferId '
-          + 'from user '
-          + 'left join ( ',
-    uncachedMutations(ids, date),
-    ') as moneys on moneys.id=user.id '
-          + 'where 1 ',
-    whereIds('user.id', ids),
-    'group by user.id '
-        + ') as moneys2 '
-        + 'left join ( '
-          + 'select b.userId, b.amount, b.lastTransactionId, b.lastTransferId '
-          + 'from balance b '
-          + 'left join `transaction` t1 on b.lastTransactionId = t1.id '
-          + 'left join `transfer` t2 on b.lastTransferId = t2.id ',
-    whereCachedUntil(date),
-    ') AS b5 ON b5.userId=moneys2.id '
-      + ') as userBalance '
-      + 'inner join `user` as u on u.id = userBalance.id '
-      + 'left join `transaction` as lt on lt.id = userBalance.lastTransactionId '
-      + `left join ( ${CURRENT_FINES_SQL}) as f on f.id = userBalance.id `
-      + 'left join `member_user` mu on mu.userId = userBalance.id '
-      + `where u.type not in ('${UserType.POINT_OF_SALE}') `,
-    balanceFilters(params),
-    balanceOrder(params),
+/** The query for all balances that match the filters, without ordering or pagination. */
+function balancesQuery(params: GetBalanceParameters, balance: SqlFragment): SqlFragment {
+  const inner = joinSql(
+    'SELECT u.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.nickname AS nickname, '
+      + 'u.type AS type, u.active AS active, u.deleted AS deleted, '
+      + 'COALESCE(b.amount, 0) AS amount, COALESCE(b.lastTransactionId, -1) AS lastTransactionId, '
+      + 'COALESCE(b.lastTransferId, -1) AS lastTransferId, lt.createdAt AS lastTransactionDate, '
+      + 'f.fine AS fine, f.fineSince AS fineSince, f.fineWaived AS fineWaived, f.nrFines AS nrFines, '
+      + 'mu.memberId AS memberId '
+      + 'FROM `user` u LEFT JOIN (', balance, ') b ON b.userId = u.id '
+      + 'LEFT JOIN `transaction` lt ON lt.id = b.lastTransactionId '
+      + `LEFT JOIN ( ${CURRENT_FINES_SQL}) f ON f.id = u.id `
+      + 'LEFT JOIN member_user mu ON mu.userId = u.id '
+      + `WHERE u.type NOT IN ('${UserType.POINT_OF_SALE}') `,
+    userFilters(params),
   );
+  return joinSql('SELECT * FROM (', inner, ') q WHERE 1 = 1 ', balanceFilters(params));
 }
 
 export default class BalanceService extends WithManager {
@@ -315,9 +197,6 @@ export default class BalanceService extends WithManager {
   }
 
   private static asBalanceResponse(rawBalance: any, date: Date): BalanceResponse {
-    let fineSince = this.sqlTimeToISOTime(rawBalance.fineSince);
-    let lastTransactionDate = this.sqlTimeToISOTime(rawBalance.lastTransactionDate);
-
     return {
       id: rawBalance.id,
       firstName: rawBalance.firstName,
@@ -327,12 +206,12 @@ export default class BalanceService extends WithManager {
       active: Boolean(rawBalance.active),
       deleted: Boolean(rawBalance.deleted),
       date: date.toISOString(),
-      amount: DineroTransformer.Instance.from(rawBalance.amount).toObject(),
-      lastTransactionId: rawBalance.lastTransactionId,
-      lastTransactionDate,
-      lastTransferId: rawBalance.lastTransferId,
+      amount: DineroTransformer.Instance.from(Number(rawBalance.amount)).toObject(),
+      lastTransactionId: Number(rawBalance.lastTransactionId),
+      lastTransactionDate: this.sqlTimeToISOTime(rawBalance.lastTransactionDate),
+      lastTransferId: Number(rawBalance.lastTransferId),
       fine: rawBalance.fine ? DineroTransformer.Instance.from(rawBalance.fine).toObject() : null,
-      fineSince,
+      fineSince: this.sqlTimeToISOTime(rawBalance.fineSince),
       fineWaived: rawBalance.fine && rawBalance.fineWaived
         ? DineroTransformer.Instance.from(rawBalance.fineWaived).toObject() : null,
       nrFines: Number(rawBalance.nrFines) ?? 0,
@@ -341,61 +220,26 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Recalculates the cached balances of the given users, or of every user if no ids are given.
+   * Bring the balance periods up to date, which keeps reads fast. Reads are exact without it.
+   * @param params - with `ids`, also rebuild the whole history of those users.
    */
-  public async updateBalances({ ids }: UpdateBalanceParameters) {
-    const isSqlite = Config.get().database.isSqlite;
-
-    const { sql, params } = joinSql(
-      'REPLACE INTO balance '
-      + 'select '
-      + (isSqlite ? "datetime('now'), " : 'NOW(), ')
-      + (isSqlite ? "datetime('now'), " : 'NOW(), ')
-      + '1, '
-      + 'moneys2.id, '
-      + 'max(moneys2.amount), '
-      + 'max(t1.id), '
-      + 'max(t2.id) from ('
-        + 'select id, sum(amount) as `amount`, max(createdAt1) as `createdAt1`, max(createdAt2) as `createdAt2` from ( '
-        + 'select t1.fromId as `id`, str.amount * pr.priceInclVat * -1 as `amount`, t1.createdAt as `createdAt1`, null as `createdAt2` from `transaction` as `t1` '
-          + 'left join `sub_transaction` st on t1.id=st.transactionId '
-          + 'left join `sub_transaction_row` str on st.id=str.subTransactionId '
-          + 'left join `product_revision` pr on str.productRevision=pr.revision and str.productProductId=pr.productId '
-          + 'where 1 ', whereIds('t1.fromId', ids),
-      'UNION ALL '
-        + 'select st2.toId as `id`, str2.amount * pr2.priceInclVat as `amount`, t1.createdAt as `createdAt1`, null as `createdAt2` from sub_transaction st2 '
-          + 'inner join `transaction` t1 on t1.id=st2.transactionId '
-          + 'left join `sub_transaction_row` str2 on st2.id=str2.subTransactionId '
-          + 'left join `product_revision` pr2 on str2.productRevision=pr2.revision and str2.productProductId=pr2.productId '
-          + 'where 1 ', whereIds('st2.toId', ids),
-      'UNION ALL '
-        + 'select t2.fromId as `id`, amountInclVat*-1 as `amount`, null as `createdAt1`, t2.createdAt as `createdAt2` from `transfer` t2 where t2.fromId is not null ',
-      whereIds('fromId', ids),
-      'UNION ALL '
-        + 'select t2.toId as `id`, amountInclVat as `amount`, null as `createdAt1`, t2.createdAt as `createdAt2` from `transfer` t2 where t2.toId is not null ',
-      whereIds('toId', ids),
-      ') as moneys '
-        + 'group by moneys.id '
-      + ') as moneys2 '
-      + 'left join ( '
-      + 'select t.id, t.fromId, t.createdAt, st.toId from `transaction` t left join `sub_transaction` st on t.id = st.transactionId '
-      + ') as t1 on (t1.createdAt = moneys2.createdAt1 and (t1.fromId = moneys2.id OR t1.toId = moneys2.id)) '
-      + 'left join `transfer` t2 on (t2.createdAt = moneys2.createdAt2 and (t2.fromId = moneys2.id OR t2.toId = moneys2.id)) '
-      + 'group by moneys2.id ',
-    );
-    await this.manager.query(sql, params);
+  public async updateBalances(params: UpdateBalanceParameters): Promise<void> {
+    const periods = new BalancePeriodService(this.manager);
+    await periods.update();
+    if (params.ids) await periods.rebuild(params.ids);
   }
 
   /**
-   * Deletes the cached balances of the given users, or of every user if no ids are given.
+   * Rebuild balance periods after transactions or transfers were changed or deleted. Inserts,
+   * also backdated ones, need no call.
+   * @param ids - the users whose balance changed; everyone when omitted.
+   * @param at - `createdAt` of the changed transaction or transfer. Only its day and month are
+   * rebuilt; without it, the whole history is.
    */
-  public async clearBalanceCache(ids?: number | number[]) {
-    if (ids) {
-      await this.manager.delete(Balance, ids);
-    } else {
-      const entityManager = this.manager;
-      await entityManager.query('DELETE from balance where 1=1;');
-    }
+  public async clearBalanceCache(ids?: number | number[], at?: Date): Promise<void> {
+    const periods = new BalancePeriodService(this.manager);
+    if (ids === undefined) await periods.rebuildAll();
+    else await periods.rebuild([...new Set([ids].flat())], at);
   }
 
   /**
@@ -412,14 +256,15 @@ export default class BalanceService extends WithManager {
       return [[], 0];
     }
 
-    const query = balancesQuery(params);
+    const balance = await new BalancePeriodService(this.manager).getBalancesSql(params.date, params.ids);
+    const query = balancesQuery(params, balance);
 
     const take = pagination.skip || pagination.take ? pagination.take || defaultPagination() : pagination.take;
     const skip = pagination.skip;
 
-    let recordsSql = query.sql;
-    if (take) recordsSql += `limit ${asSqlCount(take)} `;
-    if (skip) recordsSql += `offset ${asSqlCount(skip)} `;
+    let recordsSql = `${query.sql}${balanceOrder(params)}`;
+    if (take) recordsSql += `LIMIT ${asSqlCount(take)} `;
+    if (skip) recordsSql += `OFFSET ${asSqlCount(skip)} `;
 
     // Query through the manager, not its connection, so a caller inside a database
     // transaction sees its own uncommitted transfers and transactions.
@@ -427,8 +272,8 @@ export default class BalanceService extends WithManager {
     if (balances.length > 0 && balances[0].amount === undefined) {
       throw new InvariantViolationError('No balance returned');
     }
-    const count = take || skip ?
-      (await this.manager.query(query.sql, query.params)).length
+    const count = take || skip
+      ? Number((await this.manager.query(`SELECT COUNT(*) AS c FROM (${query.sql}) cq`, query.params))[0].c)
       : balances.length;
 
     return [
