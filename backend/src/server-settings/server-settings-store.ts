@@ -19,15 +19,18 @@
  */
 
 /**
- * This is the module page of the server-settings store.
- *
  * @module internal/server-settings
  */
 
 import { Repository } from 'typeorm';
 import ServerSetting, { ISettings } from '../entity/server-setting';
 import SettingsDefaults from './setting-defaults';
-import { AppDataSource } from '../database/database';
+import { AppDataSource } from '../database/app-data-source';
+import { ConfigurationError, InvariantViolationError, NotFoundError } from '../errors';
+import { runInTransaction } from '../database/with-manager';
+import User from '../entity/user/user';
+import AuditService from '../service/audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * Store of global server settings, which are key-value pairs stored in the database.
@@ -65,40 +68,36 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   }
 
   private isInitialized() {
-    if (!this._initialized) throw new Error('ServerSettingsStore has not been initialized.');
+    if (!this._initialized) throw new ConfigurationError('ServerSettingsStore has not been initialized.');
   }
 
   /**
-   * Fetch all key-value pairs from the database
+   * Loads all settings from the database, adding any missing defaults.
    */
   public async initialize() {
     if (this._initialized) {
-      throw new Error('ServerSettingsStore already initialized!');
+      throw new InvariantViolationError('ServerSettingsStore already initialized!');
     }
 
     const settings = await this.repo.find();
     const promises: Promise<ServerSetting>[] = [];
 
-    // Save any new key-value pairs to the database if they don't yet exist
     Object.entries(SettingsDefaults).forEach((entry) => {
       const key = entry[0] as keyof ISettings;
       const value = entry[1];
       const setting = settings.find((s) => s.key === key);
       if (!setting) {
         const promise = this.repo.save({ key, value });
-        // Add the missing setting key with its default value
         promises.push(promise);
       }
     });
 
-    // The settings object now contains all key-value pairs
     settings.push(...(await Promise.all(promises)));
 
     const map = new Map<ServerSetting['key'], ServerSetting['value']>();
     Object.keys(SettingsDefaults).forEach((key) => {
       const setting = settings.find((s) => s.key === key);
-      // Sanity check
-      if (!setting) throw new Error(`Setting "${key}" missing during initialization`);
+      if (!setting) throw new ConfigurationError(`Setting "${key}" missing during initialization`);
       map.set(setting.key, setting.value);
     });
 
@@ -111,12 +110,11 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Get a server setting. If the setting is subject to change during runtime,
    * use the "getSettingFromDatabase" method instead.
-   * @param key
    */
   public getSetting(key: T): ISettings[T] {
     this.isInitialized();
     if (this.settings[key] === undefined) {
-      throw new Error(`Setting with key "${key}" does not exist.`);
+      throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     return this.settings[key];
   }
@@ -124,13 +122,12 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Get a server setting from the database. This ensures it is always up to date,
    * but adds some latency due to a database query.
-   * @param key
    */
   public async getSettingFromDatabase(key: T): Promise<ISettings[T]> {
     this.isInitialized();
     const value = await ServerSettingsStore.getSettingFromDatabase(key);
     if (value == null) {
-      throw new Error(`Setting with key "${key}" does not exist.`);
+      throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     this.settings[key] = value;
     return value;
@@ -138,8 +135,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
 
   /**
    * Get a server setting from the database. Returns null if it does not exist.
-   * Compared to the class method, this method does not update the internal cache.
-   * @param key
+   * Compared to the instance method, this method does not update the internal cache.
    */
   public static async getSettingFromDatabase<T extends keyof ISettings>(key: T): Promise<ISettings[T] | null> {
     const record = await AppDataSource.manager.findOne(ServerSetting, { where: { key } });
@@ -148,19 +144,51 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   }
 
   /**
-   * Update a server setting
-   * @param key
-   * @param value
+   * Update a server setting, recording the change in the audit log. The in-memory value is only
+   * updated once the transaction commits.
+   * @param key - Name of a setting that already exists in the database
+   * @param value - Replaces the stored value completely
+   * @param actor - The user updating the setting, recorded in the audit log.
+   */
+  public async updateSetting(key: T, value: ISettings[T], actor: User) {
+    this.isInitialized();
+    const saved = await runInTransaction(undefined, async (manager) => {
+      const setting = await manager.findOne(ServerSetting, { where: { key } });
+      if (!setting) {
+        throw new NotFoundError(`Setting with key "${key}" does not exist.`);
+      }
+      const before = setting.value;
+      setting.value = value;
+      const result = await manager.save(setting);
+      const changes = AuditService.diff({ [key]: before }, { [key]: value });
+      if (changes) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.SERVER_SETTING_UPDATE,
+          entityType: AuditEntityType.SERVER_SETTING,
+          entityId: key,
+          changes,
+        });
+      }
+      return result;
+    });
+    this.settings[key] = value;
+    return saved;
+  }
+
+  /**
+   * Update a server setting without writing an audit entry. For seeds and tests only; use
+   * {@link updateSetting} for settings changes that must be audited.
    */
   public async setSetting(key: T, value: ISettings[T]) {
     this.isInitialized();
     const setting = await this.repo.findOne({ where: { key } });
     if (!setting) {
-      throw new Error(`Setting with key "${key}" does not exist.`);
+      throw new NotFoundError(`Setting with key "${key}" does not exist.`);
     }
     setting!.value = value;
+    const saved = await this.repo.save(setting!);
     this.settings[key] = value;
-    return this.repo.save(setting!);
+    return saved;
   }
 
   /**

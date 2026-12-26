@@ -25,16 +25,16 @@
 /**
  * API Request for creating a `banner` entity.
  * @typedef {object} BannerRequest
- * @property {string} name - Name/label of the banner
- * @property {number} duration - How long the banner should be shown (in seconds)
+ * @property {string} name.required - Name/label of the banner
+ * @property {integer} duration.required - How long the banner should be shown (in seconds)
  * @property {boolean} active - Whether the banner is active. Overrides start and end date
- * @property {string} startDate - The starting date from which the advertisement should be shown
- * @property {string} endDate - The end date from which the banner should no longer be shown
+ * @property {string} startDate.required - The starting date from which the advertisement should be shown
+ * @property {string} endDate.required - The end date from which the banner should no longer be shown
  */
 export default interface BannerRequest {
   name: string,
   duration: number,
-  active: boolean,
+  active?: boolean,
   startDate: string,
   endDate: string,
 }

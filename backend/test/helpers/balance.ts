@@ -70,12 +70,10 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
   const valueTransfersIncoming = transfersIncoming
     .reduce((prev, curr) => prev + curr.amountInclVat.getAmount(), 0);
 
-  // Calculate the user's personal last transaction/transfer
   let lastTransaction: Transaction;
   const allTransactions = transactionsOutgoing.concat(subTransactionsIncoming.map((s) => s.transaction))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (allTransactions.length > 0) {
-    // eslint-disable-next-line prefer-destructuring
     lastTransaction = allTransactions
       .filter((t) => t.createdAt.getTime() === allTransactions[0].createdAt.getTime())
       .sort((a, b) => b.id - a.id)[0];
@@ -84,7 +82,6 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
   const allTransfers = transfersIncoming.concat(transfersOutgoing)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (allTransfers.length > 0) {
-    // eslint-disable-next-line prefer-destructuring
     lastTransfer = allTransfers
       .filter((t) => t.createdAt.getTime() === allTransfers[0].createdAt.getTime())
       .sort((a, b) => b.id - a.id)[0];

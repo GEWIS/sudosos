@@ -52,10 +52,6 @@
         "inactive_administrative_cost": {
           "create": "Inactiviteitskosten aangemaakt",
           "delete": "Inactiviteitskosten verwijderd"
-        },
-        "voucher_group": {
-          "create": "Vouchergroep aangemaakt",
-          "update": "Vouchergroep gewijzigd"
         }
       },
       "entities": {
@@ -70,8 +66,7 @@
         "FineHandoutEvent": "Boete-uitdeling",
         "UserFineGroup": "Boetes van een gebruiker",
         "PaymentRequest": "Betaalverzoek",
-        "InactiveAdministrativeCost": "Inactiviteitskosten",
-        "VoucherGroup": "Vouchergroep"
+        "InactiveAdministrativeCost": "Inactiviteitskosten"
       },
       "fields": {
         "state": "Status",

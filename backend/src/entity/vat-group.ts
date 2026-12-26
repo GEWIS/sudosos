@@ -46,11 +46,6 @@
  * moved to a different VAT group does not rewrite history — old sub-transaction rows keep
  * resolving to the revision they were created against.
  *
- * ### VAT declarations (Belastingdienst)
- * `VatGroupService.calculateVatDeclaration` aggregates VAT collected per group per period, so the
- * treasurer can file with the Dutch tax authority. The cadence (monthly / quarterly / annually)
- * is picked via {@link VatDeclarationPeriod}, matching the options the Belastingdienst offers.
- *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/vatGroups).
  *
  * @module catalogue/vat
@@ -59,15 +54,6 @@
 
 import { Column, Entity } from 'typeorm';
 import BaseEntity from './base-entity';
-
-/**
- * Cadence of Dutch VAT declarations filed with the Belastingdienst.
- */
-export enum VatDeclarationPeriod {
-  MONTHLY = 'monthly',
-  QUARTERLY = 'quarterly',
-  ANNUALLY = 'annually',
-}
 
 /**
  * TypeORM entity for the `vat_groups` table.

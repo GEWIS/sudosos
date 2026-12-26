@@ -19,16 +19,15 @@
  */
 
 /**
- * This is the module page of the disk-storage.
- *
  * @module internal/files/storage
  */
 
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import path from 'path';
 import * as fs from 'fs';
 import FileStorage from './file-storage';
 import BaseFile from '../../entity/file/base-file';
+import { InvalidInputError } from '../../errors';
 
 export default class DiskStorage implements FileStorage {
   private readonly workdir: string;
@@ -38,18 +37,18 @@ export default class DiskStorage implements FileStorage {
   }
 
   /**
-   * Returns an uuidv4 string.
+   * Returns a random UUID (v4) string.
    * This separate function is created to make testing easier.
    */
   private static getRandomName() {
-    return uuidv4();
+    return randomUUID();
   }
 
   public validateFileLocation(location: string): void {
     const directory = path.basename(path.dirname(location));
     const expected = path.basename(path.resolve(this.workdir));
     if (expected !== directory) {
-      throw new TypeError(`Given file is not located in the expected directory. Expected: ${expected}, actual: ${directory}`);
+      throw new InvalidInputError(`Given file is not located in the expected directory. Expected: ${expected}, actual: ${directory}`);
     }
   }
 

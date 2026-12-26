@@ -198,10 +198,11 @@ export const useAuthStore = defineStore('auth', {
       };
       await service.user.updateUserPin({ id: this.user.id, updatePinRequest: req });
     },
-    async updateUserLocalPassword(password: string, service: ApiService) {
+    async updateUserLocalPassword(password: string, service: ApiService, currentPassword?: string) {
       if (!this.user) return;
       const req: UpdateLocalRequest = {
         password,
+        ...(currentPassword !== undefined ? { currentPassword } : {}),
       };
       await service.user.updateUserLocalPassword({ id: this.user.id, updateLocalRequest: req });
     },

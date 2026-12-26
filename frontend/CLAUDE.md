@@ -99,14 +99,14 @@ The `point-of-sale` app uses **two separate tokens**, both stored via `lib/commo
 
 ### The real configure flow (production)
 
-`NoPosTokenView.vue` shows a QR code. The QR encodes `<frontendUrl>/auth/qr/confirm?sessionId=...`. An already-authenticated user opens it, the dashboard POSTs `/authentication/qr/{sessionId}/confirm`, the backend emits `qr-confirmed` over websocket, and `useQrAuth.ts` puts the resulting user token on the device. The user then selects a POS (`usePointOfSaleSwitch.switchToPos` -> `GET /authentication/pointofsale/{id}` -> `pos_jwt_token`). The QR step exists only to get a token onto a device that has no credentials of its own.
+`NoPosTokenView.vue` shows a QR code. The QR encodes `<frontendUrl>/auth/qr/confirm?sessionId=...`. An already-authenticated user opens it, the dashboard POSTs `/authentication/qr/{sessionId}/confirm`, the backend emits `qr-confirmed` over websocket, and `useQrAuth.ts` puts the resulting user token on the device. The user then selects a POS (`usePointOfSaleSwitch.switchToPos` -> `GET /authentication/points-of-sale/{id}` -> `pos_jwt_token`). The QR step exists only to get a token onto a device that has no credentials of its own.
 
 ### Bypassing configure-pos in local dev
 
 Skip the QR/websocket dance entirely -- mint the POS token directly and plant it:
 
 1. `POST /v1/authentication/local` `{"accountMail":"admin@sudosos.nl","password":"admin"}` -> admin JWT.
-2. `GET /v1/authentication/pointofsale/{id}` with `Authorization: Bearer <admin JWT>` (dev seed: POS id `1` = "Bar", `useAuthentication: true`) -> a `POINT_OF_SALE` token.
+2. `GET /v1/authentication/points-of-sale/{id}` with `Authorization: Bearer <admin JWT>` (dev seed: POS id `1` = "Bar", `useAuthentication: true`) -> a `POINT_OF_SALE` token.
 3. In the preview page, store it the way `parseToken` expects and reload:
 
    ```js

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of invoice-pdf-service.
- *
  * @module internal/pdf/invoice-pdf-service
  */
 
@@ -39,22 +37,30 @@ import InvoiceService from '../invoice-service';
 import { InvoiceState } from '../../entity/invoices/invoice-status';
 import SubTransactionRow from '../../entity/transactions/sub-transaction-row';
 import { BAC } from '../../files/templates/bac-letterhead';
+import { splitVat } from '../../helpers/vat';
 
 export default class InvoicePdfService extends StoredPdfService<Invoice, InvoicePdf, IInvoicePdf> {
   readonly location = INVOICE_PDF_LOCATION;
 
   readonly pdfConstructor = InvoicePdf;
 
+  readonly documentRelation = 'invoice';
+
   render = createInvoicePdf;
+
+  isIssued(invoice: Invoice): boolean {
+    return !InvoiceService.isState(invoice, InvoiceState.CREATED);
+  }
 
   getOwner(invoice: Invoice): User {
     return invoice.to;
   }
 
   async getParameters(invoice: Invoice): Promise<IInvoicePdf> {
-    const rows = (InvoiceService.isState(invoice, InvoiceState.DELETED)
-      ? invoice.subTransactionRowsDeletedInvoice
-      : invoice.subTransactionRows) as SubTransactionRow[];
+    const deleted = InvoiceService.isState(invoice, InvoiceState.DELETED);
+    const rows: Array<Pick<SubTransactionRow, 'id' | 'product' | 'amount'>> = deleted
+      ? invoice.deletedEntries.map((entry) => ({ id: entry.subTransactionRowId, product: entry.product, amount: entry.amount }))
+      : invoice.subTransactionRows;
 
     let subtotalExclCents = 0;
     let totalVatCents = 0;
@@ -65,9 +71,9 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
     for (const r of rows) {
       const inclVatCents = r.product.priceInclVat.getAmount();
       const vatRate = r.product.vat.percentage;
-      const exclVatPerUnit = Math.round(inclVatCents / (1 + vatRate / 100));
-      const base = exclVatPerUnit * r.amount;
-      const vat = (inclVatCents - exclVatPerUnit) * r.amount;
+      const unit = splitVat(inclVatCents, vatRate);
+      const base = unit.exclVat * r.amount;
+      const vat = unit.vat * r.amount;
       const incl = inclVatCents * r.amount;
       subtotalExclCents += base;
       totalVatCents += vat;
@@ -111,7 +117,9 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
 
     return {
       reference: invoice.reference ?? '',
-      identifier: String(invoice.id),
+      // A preview has no persisted invoice yet, so it uses a placeholder sequence number.
+      identifier: invoice.id ? String(invoice.id) : 'DRAFT',
+      watermark: deleted ? 'CANCELLED' : undefined,
       date: invoice.date.toLocaleDateString('nl-NL'),
       dueDate: dueDate.toLocaleDateString('nl-NL'),
       customerNumber: String(invoice.toId),
@@ -126,7 +134,8 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
       },
       vatBreakdown,
       lineItems,
-      totalIncl: (subtotalExclCents + totalVatCents) / 100,
+      // The transfer is what the recipient was actually billed; older invoices can drift from their rows.
+      totalIncl: (invoice.transfer?.amountInclVat.getAmount() ?? subtotalExclCents + totalVatCents) / 100,
       subtotalExcl: subtotalExclCents / 100,
       totalVat: totalVatCents / 100,
     };

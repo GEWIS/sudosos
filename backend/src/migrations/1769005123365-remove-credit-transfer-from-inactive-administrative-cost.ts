@@ -29,24 +29,21 @@ export class RemoveCreditTransferFromInactiveAdministrativeCost1769005123365 imp
   private INACTIVE_ADMINISTRATIVE_COST_TABLE = 'inactive_administrative_cost';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // Drop the foreign key first
+    // Drop the foreign key first: MariaDB cannot drop a column that is still used by a foreign key constraint.
     await queryRunner.dropForeignKey(
       this.INACTIVE_ADMINISTRATIVE_COST_TABLE,
       'FK_InactiveAdministrativeCost_creditTransfer',
     );
 
-    // Drop the creditTransferId column
     await queryRunner.dropColumn(this.INACTIVE_ADMINISTRATIVE_COST_TABLE, 'creditTransferId');
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Add the creditTransferId column back
     await queryRunner.query(`
       ALTER TABLE \`${this.INACTIVE_ADMINISTRATIVE_COST_TABLE}\`
       ADD COLUMN \`creditTransferId\` int NULL
     `);
 
-    // Recreate the foreign key
     await queryRunner.createForeignKey(
       this.INACTIVE_ADMINISTRATIVE_COST_TABLE,
       new TableForeignKey({

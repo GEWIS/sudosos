@@ -62,9 +62,9 @@ export default class InactiveAdministrativeCostSeeder extends WithManager {
     startDate?: Date,
     endDate?: Date,
   ): Promise<{
-      inactiveAdministrativeCosts: InactiveAdministrativeCost[],
-      inactiveAdministrativeCostsTransfers: Transfer[]
-    }> {
+    inactiveAdministrativeCosts: InactiveAdministrativeCost[],
+    inactiveAdministrativeCostsTransfers: Transfer[]
+  }> {
     let inactiveAdministrativeCosts: InactiveAdministrativeCost[] = [];
     let transfers: Transfer[] = [];
 

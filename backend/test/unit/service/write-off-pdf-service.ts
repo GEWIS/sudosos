@@ -18,8 +18,7 @@
  *  @license
  */
 
-
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import fs from 'fs';
 import { defaultBefore, DefaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { WriteOffSeeder } from '../../seed';
 import WriteOff from '../../../src/entity/transactions/write-off';
@@ -29,56 +28,48 @@ import sinon, { SinonStub } from 'sinon';
 import WriteOffPdfService from '../../../src/service/pdf/write-off-pdf-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
-import User from '../../../src/entity/user/user';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
 import WriteOffPdf from '../../../src/entity/file/write-off-pdf';
+import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
 
-type PdfParams = {
-  hash: string;
-  downloadName: string;
-  location: string;
-  createdBy: User;
-};
+const getWriteOff = (id: number) => WriteOff.findOne({
+  where: { id },
+  relations: { to: true, pdfs: true },
+});
 
-chai.use(deepEqualInAnyOrder);
+async function removeWriteOffPdfFiles(writeOffId: number): Promise<void> {
+  const pdfs = await WriteOffPdf.find({ where: { writeOff: { id: writeOffId } } });
+  pdfs.forEach((pdf) => {
+    if (pdf.location && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
+  });
+}
 describe('WriteOffPdfService', () => {
   let ctx: DefaultContext & {
-    writeOffs: WriteOff[];
-    fileService: FileService,
-    pdfParams: PdfParams,
+    writeOffs: WriteOff[],
   };
-  
+
+  // Built after the database is initialized, which replaces AppDataSource and so its manager.
+  let pdfService: WriteOffPdfService;
+
   beforeAll(async function t(): Promise<void> {
     const defaultContext = await defaultBefore();
-    
+    pdfService = new WriteOffPdfService();
+    fs.mkdirSync(WRITE_OFF_PDF_LOCATION, { recursive: true });
+
     const writeOffs = await new WriteOffSeeder().seed();
-    const fileService: FileService = new FileService('./data/simple', 'disk');
-    
-    const pdfParams: PdfParams = {
-      hash: 'default hash',
-      downloadName: 'test name',
-      location: 'location',
-      createdBy: writeOffs[0].to,
-    };
-    
+
     ctx = {
       ...defaultContext,
       writeOffs,
-      fileService,
-      pdfParams,
     };
   });
-  
+
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
-  
+
   let compileStub: SinonStub;
   let uploadStub: SinonStub;
-
-  const pdfService = new WriteOffPdfService();
-
-  const getWriteOff = () => WriteOff.findOne({ where: { id: 1 }, relations: { to: true } });
 
   beforeEach(function () {
     compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
@@ -86,47 +77,49 @@ describe('WriteOffPdfService', () => {
   });
 
   afterEach(function () {
-    compileStub.restore();
-    uploadStub.restore();
+    sinon.restore();
   });
 
   describe('getOrCreate', () => {
-    it('should return the stored PDF even if the owner was renamed', async () => {
-      const writeOff = await getWriteOff();
-      const pdf = Object.assign(new WriteOffPdf(), ctx.pdfParams);
-      writeOff.pdf = pdf;
-      writeOff.to.firstName = 'Renamed';
+    it('should store one version linked to the write-off and reuse it without compiling', async () => {
+      const { writeOff } = await new WriteOffSeeder().init();
+      const loaded = await getWriteOff(writeOff.id);
+      uploadStub.restore();
+      try {
+        const first = await pdfService.getOrCreate(loaded);
+        const params = await pdfService.getParameters(loaded);
 
-      expect(await pdfService.getOrCreate(writeOff)).to.eq(pdf);
-      expect(compileStub).to.not.have.been.called;
-      expect(uploadStub).to.not.have.been.called;
+        expect(compileStub).to.have.been.calledOnce;
+        expect(first.documentVersion).to.eq(loaded.version);
+        expect(first.hash).to.eq(hashJSON(params));
+        expect(fs.existsSync(first.location)).to.be.true;
+
+        const row = await WriteOffPdf.findOne({
+          where: { id: first.id },
+          relations: { writeOff: true },
+        });
+        expect(row?.writeOff?.id).to.eq(loaded.id);
+        const versions = await pdfService.getVersions(loaded.id);
+        expect(versions.map((version) => version.id)).to.deep.equal([first.id]);
+
+        compileStub.resetHistory();
+        const reloaded = await getWriteOff(loaded.id);
+        const second = await pdfService.getOrCreate(reloaded);
+
+        expect(second.id).to.eq(first.id);
+        expect(compileStub).to.not.have.been.called;
+        expect(await pdfService.getVersions(loaded.id)).to.have.length(1);
+      } finally {
+        await removeWriteOffPdfFiles(writeOff.id);
+      }
     });
-    it('should regenerate the stored PDF if force is true', async () => {
-      const writeOff = await getWriteOff();
-      writeOff.pdf = Object.assign(new WriteOffPdf(), ctx.pdfParams);
 
-      await pdfService.getOrCreate(writeOff, true);
-
-      expect(compileStub).to.have.been.calledOnce;
-      expect(uploadStub).to.have.been.calledOnce;
-    });
-    it('should upload a new PDF with the parameter hash if none is stored', async () => {
-      const writeOff = await getWriteOff();
-      writeOff.pdf = undefined;
-      const newPdf = Object.assign(new WriteOffPdf(), ctx.pdfParams);
-      uploadStub.resolves(newPdf);
-
-      expect(await pdfService.getOrCreate(writeOff)).to.eq(newPdf);
-      expect(uploadStub).to.have.been.calledOnceWith(
-        writeOff, WriteOffPdf, Buffer.from('PDF content'), writeOff.to, hashJSON(await pdfService.getParameters(writeOff)),
-      );
-    });
     it('should throw an error if PDF generation fails', async () => {
+      const { writeOff } = await new WriteOffSeeder().init();
+      const loaded = await getWriteOff(writeOff.id);
       compileStub.rejects(new PdfError('Failed to generate PDF'));
-      const writeOff = await getWriteOff();
-      writeOff.pdf = undefined;
 
-      await expect(pdfService.getOrCreate(writeOff)).to.eventually.be.rejectedWith(PdfError);
+      await expect(pdfService.getOrCreate(loaded)).to.eventually.be.rejectedWith(PdfError);
       expect(uploadStub).to.not.have.been.called;
     });
   });

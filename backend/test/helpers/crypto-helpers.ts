@@ -21,17 +21,14 @@
 /**
  * Crypto-related test helpers.
  *
- * Lives in `test/helpers/` rather than `test/setup.ts` so it can be imported
- * by non-Vitest callers (e.g. `cli/dev-seed.ts`) without triggering Vitest's
- * setup-time side effects (env mutations, env Proxy, hook registration).
+ * Lives in `test/helpers/` rather than `test/setup.ts` so importing it does not
+ * trigger Vitest's setup-time side effects (env mutations, env Proxy, hook
+ * registration).
  */
 
 import * as util from 'util';
 import { generateKeyPair } from 'crypto';
 
-/**
- * Generates a basic RSA keypair.
- */
 export async function generateKeys(): Promise<{ publicKey: string, privateKey: string }> {
   return util.promisify(generateKeyPair).bind(null, 'rsa', {
     modulusLength: 2048,

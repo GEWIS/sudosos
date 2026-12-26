@@ -36,6 +36,21 @@ Most endpoints follow the same shape:
 
 Both `RequestValidatorMiddleware` and `AsyncValidatorMiddleware` return `{ valid: false, errors: string[] }` on failure so callers see a consistent 400 shape.
 
+**Error status codes**
+
+| Status | Meaning |
+|---|---|
+| 400 | The request or a value in it is invalid. |
+| 401 | The credentials or token are missing, wrong or expired. |
+| 403 | The caller is known but may not do this. |
+| 404 | The resource does not exist. |
+| 409 | The request is fine but the current state blocks it. |
+| 410 | A QR session expired. |
+| 502 | An external service failed. |
+| 503 | Maintenance mode or a disabled service. |
+
+Clients should branch on `code`, not on `message`.
+
 The practical rule: **controllers should stay thin**. Structural validation belongs in the middleware layers; deeper domain rules belong in a service or, when they need to run before the handler, in a spec registered with `AsyncValidatorRegistry`.
 
 ## Logging
@@ -61,24 +76,46 @@ anything it needs to record it must pass explicitly.
 
 ## Audit log
 
-Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
-who changed what: invoices, seller payouts, payout requests, write-offs, products,
-transfers, fine handouts and deletions, fine waivers, payment requests (creation,
-cancellation, marking fulfilled externally), inactive administrative costs, and
-voucher groups. `AuditService.log` writes the entry and emits the matching log
+Mutations are recorded in `audit_log_entry`, so it stays answerable who changed what.
+`AuditService.log` writes the entry and emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
 the time, the action (`invoice.delete`), the kind and id of the mutated object,
-and `changes`. The id is stored as a string, so numeric ids and the uuids of
-payment requests share one filterable column.
+and `changes`. The id is stored as a string, so numeric ids, the uuids of
+payment requests and the keys of server settings share one filterable column.
+
+The actor is usually the signed-in user. A login (which can create or update the account)
+and setting a new password with a reset token have no session yet: there the account owner is
+the actor. Everything else without a user has a `systemActor`:
+
+| `systemActor` | Who made the change |
+|---|---|
+| `LDAP_SYNC` | The LDAP sync (`LdapSyncService`, `ADService`) |
+| `GEWISDB_SYNC` | The GEWISDB sync (`GewisDBSyncService`) |
+| `USER_EXPIRY` | The cron job for expired accounts (`UserExpiryService`) |
+| `STRIPE` | A Stripe webhook event (`StripeWebhookService`) |
+| `PAYMENT_LINK` | Someone who opened the public link of a payment request |
+| `PASSWORD_RESET_REQUEST` | Someone who asked for a password reset, which only takes the email address of the account |
+
+An entry with neither an `actor` nor a `systemActor` belongs to a user that has been removed.
 
 What `changes` holds depends on the kind of action:
 
 - **Updates** hold only the fields that differ, each as `{ before, after }`
-  (`AuditService.diff`). An update that changed nothing stores no `changes`.
+  (`AuditService.diff`). An update that changed nothing stores no `changes`. For users,
+  settings, banners, organ members and automated changes it writes no entry at all, because
+  logins and syncs repeat the same data all day.
 - **Deletes** hold what the deleted object was (amount, users involved), because
-  the row itself is gone afterwards.
+  the row itself is gone afterwards. A deleted transfer or seller payout is kept, so
+  its entry also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
-  amount.
+  amount. A stored fine report or inactive administrative cost report records its period,
+  reference and totals; a change records only its reference before and after, and a
+  cancellation is recorded too.
+- **Secrets** are never stored, nor their hashes. An authenticator entry only names the kind
+  (`pin`, `nfc`, `key`, `local` or `ldap`).
+- **Names and email addresses** of a user are only marked as `{ changed: true }`
+  (`UserService.diffForAudit`), and a member number is not stored. `entityId` points to the
+  user, who has the current values.
 
 Read them through `GET /audit-logs`, which filters on actor, action, object and a
 `createdAt` date range. The `AuditLog` permission gates it; only Super admin holds
@@ -92,23 +129,62 @@ Two rules keep the trail trustworthy:
   read from ambient state, so no code path can quietly record a mutation with no
   actor. Removing a user clears the reference but leaves the entry and the name.
 
-Coverage is maintained by convention in each controller, not enforced by
-construction: a new mutating endpoint can skip calling `AuditService.log` and no
+Coverage is maintained by convention in each service, not enforced by
+construction: a new mutating method can skip calling `AuditService.log` and no
 test will catch it.
 
-Where the mutating service extends `WithManager`, the controller opens one
-`AppDataSource.manager.transaction` and hands its manager to both that service and
-`AuditService`, so the entry commits or rolls back with the mutation it describes.
-A failed insert answers 500 and leaves nothing changed. That covers:
+The service that makes the change also writes the entry. It opens a transaction with
+`runInTransaction` (or a variant that also takes locks), or joins the one its caller
+already opened, and passes that transaction's manager to `AuditService`. The entry then
+commits or rolls back with the mutation it describes. Controllers only pass the actor. A
+failed insert answers 500 and leaves nothing changed. That covers:
 
-- invoices: create, update, delete (`InvoiceService`)
-- seller payouts: create, update, delete (`SellerPayoutService`)
-- write-offs: create (`WriteOffService`, including closing the user)
+- invoices: create, update, delete, and updating or deleting a user's invoice
+  defaults (`InvoiceService`)
+- seller payouts: create, update, delete by reversing the transfer (`SellerPayoutService`)
+- payout requests: create, status update (`PayoutRequestService`, including the open
+  requests that are cancelled when their requester is deleted)
+- write-offs: create (`WriteOffService`, including closing the user; the transaction
+  starts after open Stripe deposits are resolved)
 - transactions: update, delete (`TransactionService`)
 - transfers: create, delete (`TransferService`)
-- fines: deleting a fine or a fine handout, waiving fines (`DebtorService`)
-- payment requests: create, cancel, mark fulfilled (`PaymentRequestService`)
-- inactive administrative costs: create, delete (`InactiveAdministrativeCostService`)
+- fines: handing out fines, deleting a fine or a fine handout, waiving fines
+  (`DebtorService`; fined users are emailed only after commit), and creating, changing or
+  cancelling a stored fine report (`FineReport` / `fine_report.create`,
+  `fine_report.update` and `fine_report.delete`, in the same transaction as the report)
+- payment requests: create, cancel, mark fulfilled, settle after a Stripe payment, refuse
+  a Stripe payment for a request that is already closed (`PaymentRequestService`), start a
+  payment (`PaymentRequestCheckoutService`)
+- Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
+- terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
+- inactive administrative costs: create, hand out, delete
+  (`InactiveAdministrativeCostService`; a handout writes one entry per charged user), and
+  creating, changing or cancelling a stored cost report (`InactiveAdministrativeCostReport` /
+  `inactive_administrative_cost_report.create`, `inactive_administrative_cost_report.update`
+  and `inactive_administrative_cost_report.delete`, in the same transaction as the report)
+- products: create, update, delete (`ProductService`, including the new container and
+  point of sale revisions it propagates to)
+- product categories: create, update, delete (`ProductCategoryService`)
+- containers: create, update, delete (`ContainerService`, including the new point of
+  sale revisions it propagates to)
+- VAT groups: create, update (`VatGroupService`)
+- banners: create, update, delete, image upload (`BannerService`)
+- points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
+  from a container or product change write no entry of their own)
+- settings of a user (`UserSettingsStore`), an organ (`OrganSettingsStore`) and the server
+  (`ServerSettingsStore.updateSetting`)
+- notification preferences (`UserNotificationPreferenceService`)
+- product images: upload, delete (`ProductService`; the replaced or deleted file is
+  removed from storage only after commit)
+- roles: create, update, delete, changing permissions, assigning and unassigning
+  (`RBACService`; `RoleManager.setRoleUsers` and `LdapSyncService` for the LDAP sync)
+- users: create, update, delete, change the user type, accept the terms (`UserService`),
+  and accounts created or updated by a login or a sync (`AuthenticationService`, `Gewis`,
+  `ADService`, `UserSyncService`, `UserExpiryService`)
+- authenticators: set, delete, request a password reset, reset a password
+  (`AuthenticationService`)
+- organ members (`AuthenticationService`)
+- a user computing their Wrapped (`WrappedService`)
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
@@ -122,26 +198,24 @@ The `AUDIT` log line is emitted when the entry is written, which inside a
 transaction is before it commits. The table is the record; the log line only
 points at it.
 
-The other audited endpoints write their entry with `AuditService.logCommitted`
-after the mutation has committed. A failed insert there is logged at error level
-and the request still succeeds, because a 500 for a change that did happen would
-invite a retry that repeats it. That covers:
-
-- payout requests: create, status update (`PayoutRequestService` is static)
-- products: create, update, delete (`ProductService` is static)
-- voucher groups: create, update (`VoucherGroupService` is static)
-- fine handouts: `DebtorService.handOutFines` commits its own transaction and
-  emails the fined users before the entry can be written
-
 Purchases are deliberately not recorded. They arrive by the thousand each day and
 would bury the handful of monthly invoice and payout changes that the log exists
-to surface. `Transaction` is recorded only when one is changed or deleted.
+to surface. `Transaction` is recorded only when one is changed or deleted. The `created`,
+`processing` and `failed` events of a Stripe payment are left out too, because
+`stripe_payment_intent_status` already keeps each of them.
+
+A few other writes are left out because nobody decides them: the last login time, a PIN
+hash that is encoded again, default notification preferences, the balance cache and the
+nightly Wrapped.
 
 ## Where correctness is enforced
 
 Money is not “best effort”. SudoSOS relies on a few hard guarantees:
 
 - **Database transactions**: money-changing operations are executed atomically. If part of the operation fails, none of it is committed.
+  - A transaction's manager runs one query at a time, so writes through it are sequential, never `Promise.all`.
+  - Side effects that others can observe, such as WebSocket events or removing a replaced file, wait for the outermost commit through `afterCommit` (`src/subscriber/after-commit-subscriber.ts`), and are dropped on rollback.
+  - No Stripe call happens while a transaction or row lock is open. Services call Stripe first and then save in a short transaction (`StripeService.createStripePaymentIntent`), or resolve Stripe state before opening one (`UserService.resolveOpenDeposits`). An intent whose records fail to save is cancelled at Stripe.
 - **Historical truth via revisions**: products, containers, and points of sale are revisioned. Past purchases must keep referencing the revisions that were current at the time.
 - **Balance cache**: balances are stored in the `balance` table and updated from transactions and transfers. Treat it as a cache; the event tables are the real history.
 - **Soft deletion**: most entities are not hard-deleted, because financial history must remain auditable.
@@ -158,13 +232,13 @@ The important part for contributors: **relation is computed per request** (often
 
 ## Sessions, terms of service and maintenance
 
-A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-signs that payload unchanged. Only a login or `GET /authentication/refreshToken` reads the database again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
+A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role ids and names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) runs when at most half of `jwtExpiryDefault` is left before the token expires. This also holds for the longer-lived tokens of `POINT_OF_SALE` users. It reads the user, roles, organs, `acceptedToS` and `overrideMaintenance` from the database again (`resolveRefreshPayload` in `src/index.ts`) and keeps `posId`. A login and `GET /authentication/refresh-token` read them again too. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`, which the sliding refresh does not send.
 
-Nothing revokes a token except deleting the user. There is no logout endpoint, and a password reset or deactivation leaves issued tokens valid until they expire.
+`TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. Nothing else revokes a token. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
 
-**Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403` on every route except `POST /users/acceptTos`, `GET /users/:id/tos` and `GET /authentication/refreshToken`. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refreshToken` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
+**Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403` on every route except `POST /users/accept-tos`, `GET /users/:id/tos` and `GET /authentication/refresh-token`. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
 
-**Maintenance.** Maintenance mode is read from the database on every request (`ServerSettingsStore.getSettingFromDatabase`). Authenticated routes return `503` unless the token has `overrideMaintenance`. Routes mounted before `TokenMiddleware` have no token, so they ignore `overrideMaintenance`: in maintenance only `POST /authentication/local` and `POST /authentication/GEWIS/LDAP` still answer there. A login in maintenance succeeds, but a token without `overrideMaintenance` cannot be used.
+**Maintenance.** Maintenance mode is read from the database on every request (`ServerSettingsStore.getSettingFromDatabase`). Authenticated routes return `503` unless the token has `overrideMaintenance`. Routes mounted before `TokenMiddleware` have no token, so they ignore `overrideMaintenance`: in maintenance only `POST /authentication/local` and `POST /authentication/gewis/ldap` still answer there. A login in maintenance succeeds, but a token without `overrideMaintenance` cannot be used.
 
 **Inactive is not deleted.** `active: false` users (for example alumni) can sign in and use their own account. Deleted users cannot.
 

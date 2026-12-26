@@ -27,7 +27,7 @@ import { isFail, isPass } from '../../../src/helpers/specification-validation';
 function toUpload(data: Buffer, name: string): UploadedFile {
   return {
     name,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- `mv` must accept the path to match the UploadedFile type.
     mv: (filePath: string) => (Promise.resolve()),
     encoding: '',
     mimetype: 'application/octet-stream',

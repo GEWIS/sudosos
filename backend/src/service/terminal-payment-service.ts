@@ -19,23 +19,41 @@
  */
 
 /**
- * This is the module page of the terminal payment service
- *
  * @module stripe/terminal-payment
  */
 
 import { EntityManager, FindOptionsRelations } from 'typeorm';
-import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
-import WithManager from '../database/with-manager';
+import { CreateTerminalPaymentRequest, StartTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
+import WithManager, { runInTransaction } from '../database/with-manager';
+import { withSqliteTransactionLock } from '../helpers/database';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
-import TransactionService, { TransactionContext } from './transaction-service';
+import TransactionService, {
+  TransactionContext,
+  TransactionVerificationFailureReason,
+} from './transaction-service';
 import StripeService from './stripe-service';
 import DineroFactory from 'dinero.js';
 import TerminalPayment, { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
+import User, { UserType } from '../entity/user/user';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
+import UserService from './user-service';
+import AuditService, { AuditActor } from './audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
+import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
+
+export type TerminalPaymentVerificationFailureReason =
+  | TransactionVerificationFailureReason
+  | 'UNSUPPORTED_USER_TYPE'
+  | 'INVALID_GUEST_PAYER';
+
+export interface TerminalPaymentVerificationResult {
+  valid: boolean;
+  context?: TransactionContext;
+  reason?: TerminalPaymentVerificationFailureReason;
+}
 
 /**
  * The relations needed to turn a TerminalPayment into a
@@ -64,7 +82,7 @@ const TERMINAL_PAYMENT_RELATIONS: FindOptionsRelations<TerminalPayment> = {
     },
   },
   transfer: true,
-  stripePaymentIntent: true,
+  stripePaymentIntent: { paymentIntentStatuses: true },
   createdBy: true,
 };
 
@@ -80,16 +98,14 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Convert a {@link TerminalPayment} entity into its API response shape. The
-   * embedded transaction is taken from the final transaction when the payment
-   * has succeeded, otherwise from the temporary transaction (if any).
-   * @param tp The entity to convert.
-   * @param context Optional transaction context to reuse when building the
-   * embedded transaction response.
+   * Converts a {@link TerminalPayment} entity into its API response shape. The
+   * embedded transaction is taken from the temporary transaction when present,
+   * otherwise from the final transaction.
+   * @param tp - The entity to convert.
    */
-  public static async asTerminalPaymentResponse(tp: TerminalPayment, context?: TransactionContext): Promise<TerminalPaymentResponse> {
-    const transactionService = new TransactionService();
-    const totalCost = tp.stripePaymentIntent.amount;
+  public static asTerminalPaymentResponse(
+    tp: TerminalPayment,
+  ): TerminalPaymentResponse {
     return {
       id: tp.id,
       createdAt: tp.createdAt.toISOString(),
@@ -97,48 +113,118 @@ export default class TerminalPaymentService extends WithManager {
       version: tp.version,
       amount: tp.stripePaymentIntent.amount.toObject(),
       transaction: tp.temporaryTransaction
-        ? await transactionService.asTransactionResponse(tp.temporaryTransaction, totalCost, context, false)
+        ? TransactionService.asTransactionResponse(tp.temporaryTransaction, false)
         : (tp.finalTransaction
-          ? await transactionService.asTransactionResponse(tp.finalTransaction, totalCost, context, true)
+          ? TransactionService.asTransactionResponse(tp.finalTransaction, true)
           : undefined ),
       transfer: tp.transfer ? TransferService.asTransferResponse(tp.transfer) : undefined,
-      createdBy: parseUserToBaseResponse(tp.createdBy, false),
+      createdBy: UserService.asBaseUserResponse(tp.createdBy, false),
       state: tp.getState(),
     };
   }
 
   /**
-   * Verify whether the given terminal payment request object is valid. Primarily checks
-   * whether the transaction is OK.
-   * @param params
+   * Verify whether the given terminal payment request is valid.
+   *
+   * Terminal payments are the guest card-reader exception on a staffed point of
+   * sale, so besides the regular transaction checks this requires:
+   * - the point of sale not to require buyer authentication (`useAuthentication` false);
+   * - the payer to be the point of sale's own dedicated `POINT_OF_SALE` account;
+   * - the transaction creator and the authenticated caller to be authorised for
+   *   the point of sale (or a `LOCAL_ADMIN`).
+   *
+   * @param params - Terminal payment request to verify.
+   * @param actor - Authenticated caller, when there is one.
+   * @param posTokenPosId - Optional `posId` claim from a POS-bound token.
    */
-  public async verifyTerminalPaymentRequest(params: CreateTerminalPaymentRequest) {
-    return this.transactionService.verifyTransaction(params.transaction);
+  public async verifyTerminalPaymentRequest(
+    params: CreateTerminalPaymentRequest,
+    actor?: User,
+    posTokenPosId?: number,
+  ): Promise<TerminalPaymentVerificationResult> {
+    // Terminal payment authorization is stricter than general transaction POS
+    // authorization (staffed till, POS's own account as payer, and an
+    // authorised cashier or LOCAL_ADMIN for both createdBy and actor). Skip
+    // the general POS check here and enforce the terminal policy once below.
+    const verification = await this.transactionService.verifyTransaction(
+      params.transaction, false, undefined, posTokenPosId, { skipPosAuthorization: true },
+    );
+    if (!verification.valid) {
+      return verification;
+    }
+
+    const { context } = verification;
+    if (!context?.pointOfSale) {
+      return { valid: false };
+    }
+
+    const { pointOfSale } = context;
+    if (pointOfSale.useAuthentication) {
+      return { valid: false, reason: 'POS_REQUIRES_AUTHENTICATION' };
+    }
+
+    if (posTokenPosId !== undefined && posTokenPosId !== pointOfSale.pointOfSaleId) {
+      return { valid: false, reason: 'NOT_POS_CASHIER', context };
+    }
+
+    const fromUser = context.users.get(params.transaction.from);
+    if (!fromUser || fromUser.type !== UserType.POINT_OF_SALE) {
+      return { valid: false, reason: 'UNSUPPORTED_USER_TYPE', context };
+    }
+
+    const pos = pointOfSale.pointOfSale;
+    if (!pos.user || fromUser.id !== pos.user.id) {
+      return { valid: false, reason: 'INVALID_GUEST_PAYER', context };
+    }
+
+    const createdByUser = context.users.get(params.transaction.createdBy);
+    if (!(await this.isAuthorizedPosCashier(createdByUser, pos))) {
+      return { valid: false, reason: 'NOT_POS_CASHIER', context };
+    }
+
+    if (actor) {
+      const actorUser = context.users.get(actor.id)
+        ?? await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowPos: true }));
+      if (!(await this.isAuthorizedPosCashier(actorUser, pos))) {
+        return { valid: false, reason: 'NOT_POS_CASHIER', context };
+      }
+    }
+
+    return verification;
   }
 
   /**
-   * Find the TerminalPayment with the given ID
-   * @returns The TerminalPayment if found. Null if not found.
+   * Whether the given user may act as cashier for the point of sale. A
+   * `LOCAL_ADMIN` may act on any point of sale, matching `TransactionService.verifyPosAuthorization`.
    */
-  public async getTerminalPayment(id: number): Promise<TerminalPayment | null> {
-    return this.manager.getRepository(TerminalPayment).findOne({
+  private async isAuthorizedPosCashier(user: User | undefined, pos: PointOfSale): Promise<boolean> {
+    if (!user) return false;
+    if (user.type === UserType.LOCAL_ADMIN) return true;
+    return this.transactionService.isAuthorizedForPos(user, pos);
+  }
+
+  public async getTerminalPayment(id: number): Promise<TerminalPayment | undefined> {
+    const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { id },
       relations: TERMINAL_PAYMENT_RELATIONS,
+      // The point of sale, containers or products may have been deleted since.
+      withDeleted: true,
     });
+    return terminalPayment ?? undefined;
   }
 
   /**
-   * Find the TerminalPayment belonging to the given Stripe payment intent.
-   * Used after a webhook has been processed, to report the payment's new state
-   * to subscribers.
-   * @param paymentIntentId The database ID of the {@link StripePaymentIntent}.
-   * @returns The TerminalPayment if found. Null if not found.
+   * Finds the TerminalPayment of a payment intent so a processed webhook can
+   * report its new state to subscribers.
+   * @param paymentIntentId - The database ID of the {@link stripe!StripePaymentIntent | StripePaymentIntent}.
    */
-  public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | null> {
-    return this.manager.getRepository(TerminalPayment).findOne({
+  public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | undefined> {
+    const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { stripePaymentIntent: { id: paymentIntentId } },
       relations: TERMINAL_PAYMENT_RELATIONS,
+      withDeleted: true,
     });
+    return terminalPayment ?? undefined;
   }
 
   /**
@@ -147,8 +233,8 @@ export default class TerminalPaymentService extends WithManager {
    *   - `own` if they created it, or are the buyer or creator of its
    *     transaction
    *   - `all` otherwise, and when the TerminalPayment does not exist
-   * @param id ID of the TerminalPayment.
-   * @param userId ID of the user whose relation to it is being determined.
+   * @param id - Database ID of the TerminalPayment, which does not have to exist.
+   * @param userId - ID of the user whose relation to it is being determined.
    */
   public async getRelation(id: number, userId: number): Promise<'all' | 'own'> {
     const t = await this.getTerminalPayment(id);
@@ -160,17 +246,24 @@ export default class TerminalPaymentService extends WithManager {
   /**
    * Create a new TerminalPayment. Save the transaction as a temporary,
    * immutable record to the database.
-   * @param params
-   * @param context Transaction context returned by the transaction
+   *
+   * The payment intent is created at Stripe first; the temporary transaction,
+   * the intent and the TerminalPayment are then saved in one transaction, so
+   * Stripe is never called with a transaction open. Call this outside a
+   * transaction for the same reason.
+   * @param params - Request holding the transaction to pay for.
+   * @param context - Transaction context returned by the transaction
    * validator.
+   * @param actor - The user creating the terminal payment, recorded in the audit log.
    */
-  public async createTerminalPayment(params: CreateTerminalPaymentRequest, context: TransactionContext) {
+  public async createTerminalPayment(
+    params: CreateTerminalPaymentRequest, context: TransactionContext, actor: User,
+  ) {
     const tmpTransaction: TmpTransaction | undefined = await this.transactionService.asTransaction(params.transaction, context);
     if (!tmpTransaction) {
-      throw new Error('Could not transform transaction request into a transaction entity');
+      throw new InvalidInputError('Could not transform transaction request into a transaction entity');
     }
 
-    const savedTmpTransaction = await this.manager.save(TmpTransaction, tmpTransaction);
     const totalCost: DineroFactory.Dinero = tmpTransaction.subTransactions.reduce((prevTotalSt, st) => {
       const strTotal = st.subTransactionRows.reduce((prevTotalStr, str) => {
         return prevTotalStr.add(str.product.priceInclVat.multiply(str.amount));
@@ -178,118 +271,224 @@ export default class TerminalPaymentService extends WithManager {
       return prevTotalSt.add(strTotal);
     }, DineroFactory());
 
-    const { stripePaymentIntent } = await this.stripeService.createStripePaymentIntent(savedTmpTransaction.from, totalCost, 'terminal');
-
-    const tp = await this.manager.getRepository(TerminalPayment).save({
-      stripePaymentIntent,
-      temporaryTransaction: savedTmpTransaction,
-      createdBy: savedTmpTransaction.createdBy,
-    } as TerminalPayment);
-    const dbTerminalPayment = await this.getTerminalPayment(tp.id);
+    const { linked: tp } = await this.stripeService.createStripePaymentIntent(
+      tmpTransaction.from, totalCost, 'terminal', undefined,
+      async (manager, stripePaymentIntent) => {
+        const savedTmpTransaction = await manager.save(TmpTransaction, tmpTransaction);
+        const saved = await manager.getRepository(TerminalPayment).save({
+          stripePaymentIntent,
+          temporaryTransaction: savedTmpTransaction,
+          createdBy: savedTmpTransaction.createdBy,
+        } as TerminalPayment);
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.TERMINAL_PAYMENT_CREATE,
+          entityType: AuditEntityType.TERMINAL_PAYMENT,
+          entityId: saved.id,
+          changes: {
+            fromId: params.transaction.from,
+            pointOfSaleId: params.transaction.pointOfSale.id,
+            amount: totalCost.toObject(),
+          },
+        });
+        return saved;
+      },
+    );
+    const dbTerminalPayment = await this.getTerminalPayment(tp!.id);
 
     return dbTerminalPayment!;
   }
 
   /**
-   * Send the payment to the terminal: record which reader is handling it and
-   * instruct Stripe to start collecting the payment.
-   * @param id ID of the TerminalPayment to process.
-   * @param params Request holding the Stripe terminal ID to process with.
+   * Send the payment to the terminal: instruct Stripe to start collecting the
+   * payment, then record which reader is handling it. A declined payment is sent
+   * again with the same payment intent, as Stripe advises. Stripe is called before
+   * anything is saved, so no transaction is open during the call, and a
+   * failed start leaves no reader recorded. Call this outside a transaction.
+   * @param id - ID of the TerminalPayment to process.
+   * @param params - Request holding the Stripe terminal ID to process with.
+   * @param actor - The user starting the terminal payment, recorded in the audit log.
    * @returns The updated TerminalPayment.
    */
-  public async startTerminalPayment(id: number, params: ProcessTerminalPaymentRequest): Promise<TerminalPayment> {
+  public async startTerminalPayment(
+    id: number, params: StartTerminalPaymentRequest, actor: User,
+  ): Promise<TerminalPayment> {
     const tp = await this.getTerminalPayment(id);
     if (!tp) {
-      throw new Error(`TerminalPayment with ID "${id}" not found`);
+      throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
     }
 
     const terminal = await this.stripeService.getSingleTerminal(params.stripeTerminalId);
     if (!terminal) {
-      throw new Error(`Stripe Terminal with ID "${params.stripeTerminalId}" not found`);
+      throw new NotFoundError(`Stripe Terminal with ID "${params.stripeTerminalId}" not found`);
     }
 
-    tp.processedByTerminal = terminal.id;
-    await this.manager.save(tp);
-
     await this.stripeService.startTerminalPayment(terminal.id, tp.stripePaymentIntent.stripeId);
-    return tp;
+
+    return runInTransaction(this.manager, async (manager) => {
+      tp.processedByTerminal = terminal.id;
+      const saved = await manager.save(tp);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TERMINAL_PAYMENT_START,
+        entityType: AuditEntityType.TERMINAL_PAYMENT,
+        entityId: saved.id,
+        changes: { stripeTerminalId: terminal.id },
+      });
+      return saved;
+    });
   }
 
   /**
-   * Cancel a CREATED or PROCESSING terminal payment. Removes the temporary transaction.
-   * @param id ID of the TerminalPayment
-   * @param sendStripeCancellation Whether the corresponding PaymentIntent must
+   * Cancel a CREATED, PROCESSING or DECLINED terminal payment. Removes the temporary transaction.
+   *
+   * With `sendStripeCancellation`, the reader action and payment intent are
+   * cancelled at Stripe before the database is changed, so Stripe is never
+   * called with a transaction open; call it outside a transaction. If the
+   * database change then fails, Stripe's `payment_intent.canceled` webhook
+   * cancels the TerminalPayment instead.
+   * @param id - Database ID of the TerminalPayment.
+   * @param actor - The user or system part cancelling the payment, recorded in the audit log.
+   * @param sendStripeCancellation - Whether the corresponding PaymentIntent must
    * also be cancelled at Stripe. Defaults to true, but should be false when
    * Stripe is cancelling the terminalPayment.
    * @returns The cancelled TerminalPayment.
    */
-  public async cancelTerminalPayment(id: number, sendStripeCancellation = true): Promise<TerminalPayment> {
-    const tp = await this.getTerminalPayment(id);
-    if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
+  public async cancelTerminalPayment(
+    id: number, actor: AuditActor, sendStripeCancellation = true,
+  ): Promise<TerminalPayment> {
+    const initial = await this.getTerminalPayment(id);
+    if (!initial) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
 
-    if (tp.getState() !== TerminalPaymentState.CREATED && tp.getState() !== TerminalPaymentState.PROCESSING) {
-      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}" or "${TerminalPaymentState.PROCESSING}"`);
-    }
-
-    const transaction = tp.temporaryTransaction;
-    tp.temporaryTransaction = null;
-    await this.manager.save(tp);
-    await this.manager.getRepository(TmpTransaction).remove(transaction);
-
-    if (sendStripeCancellation && tp.processedByTerminal) {
-      await this.stripeService.cancelTerminalAction(tp.processedByTerminal);
+    if (!initial.isOpen()) {
+      throw new InvalidStateTransitionError(`TerminalPayment has state "${initial.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
     }
 
     if (sendStripeCancellation) {
-      tp.stripePaymentIntent = await this.stripeService.cancelPaymentIntent(tp.stripePaymentIntent);
+      if (initial.processedByTerminal) {
+        await this.stripeService.cancelTerminalAction(initial.processedByTerminal);
+      }
+      await this.stripeService.cancelPaymentIntent(initial.stripePaymentIntent);
     }
 
-    return tp;
+    const detach = async (manager: EntityManager): Promise<TerminalPayment> => {
+      // Serialise with the success webhook, which holds the same lock while it settles the payment.
+      await new StripeService(manager).lockPaymentIntent({ terminalPaymentId: id });
+      const tp = await new TerminalPaymentService(manager).getTerminalPayment(id);
+      if (!tp) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
+      if (!tp.isOpen()) {
+        throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
+      }
+      const transaction = tp.temporaryTransaction;
+      tp.temporaryTransaction = null;
+      await manager.save(tp);
+      await manager.getRepository(TmpTransaction).remove(transaction);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TERMINAL_PAYMENT_CANCEL,
+        entityType: AuditEntityType.TERMINAL_PAYMENT,
+        entityId: tp.id,
+      });
+      return tp;
+    };
+
+    // Callers already inside a transaction (e.g. StripeWebhookService) already hold the SQLite transaction lock.
+    if (this.manager.queryRunner?.isTransactionActive) {
+      return detach(this.manager);
+    }
+    return withSqliteTransactionLock(() => runInTransaction(this.manager, detach));
   }
 
   /**
-   * Create the transaction and corresponding transfer in the database
-   * @param paymentIntent PaymentIntent that has been paid
+   * Take a PROCESSING terminal payment off its reader after the card was
+   * declined there. The payment keeps its temporary transaction and its
+   * payment intent, so its state becomes DECLINED (given the FAILED intent
+   * status has been recorded): the cashier sends it to a reader again, or
+   * cancels it.
+   *
+   * Nothing is cancelled at Stripe: the reader action has already ended, and
+   * Stripe advises processing a declined PaymentIntent again rather than
+   * creating a new one.
+   */
+  public async declineTerminalPayment(id: number): Promise<TerminalPayment> {
+    return runInTransaction(this.manager, async (manager) => {
+      const tp = await new TerminalPaymentService(manager).getTerminalPayment(id);
+      if (!tp) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
+
+      if (tp.getState() !== TerminalPaymentState.PROCESSING) {
+        throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
+      }
+
+      const stripeTerminalId = tp.processedByTerminal;
+      tp.processedByTerminal = null;
+      const saved = await manager.save(tp);
+      await new AuditService(manager).log(SystemActor.STRIPE, {
+        action: AuditAction.TERMINAL_PAYMENT_DECLINE,
+        entityType: AuditEntityType.TERMINAL_PAYMENT,
+        entityId: saved.id,
+        changes: { stripeTerminalId },
+      });
+      return saved;
+    });
+  }
+
+  /**
+   * Create the transaction and corresponding transfer in the database. A
+   * DECLINED payment is accepted too: its intent can still succeed after the
+   * reader has stopped, and the customer has then paid.
+   * @param paymentIntent - PaymentIntent that has been paid
    */
   public async handleTerminalPaymentSuccess(paymentIntent: StripePaymentIntent) {
-    if (!paymentIntent.terminalPayment) throw new Error('Given paymentIntent does not have a TerminalPayment');
+    return runInTransaction(this.manager, async (manager) => {
+      if (!paymentIntent.terminalPayment) throw new InvariantViolationError('Given paymentIntent does not have a TerminalPayment');
 
-    const tp = await this.getTerminalPayment(paymentIntent.terminalPayment!.id);
-    if (!tp) throw new Error(`TerminalPayment with ID "${paymentIntent.terminalPayment.id}" not found!`);
+      const tp = await new TerminalPaymentService(manager).getTerminalPayment(paymentIntent.terminalPayment!.id);
+      if (!tp) throw new NotFoundError(`TerminalPayment with ID "${paymentIntent.terminalPayment.id}" not found!`);
 
-    if (tp.getState() !== TerminalPaymentState.PROCESSING) {
-      throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
-    }
-    const { temporaryTransaction } = tp;
-    if (!temporaryTransaction) {
-      throw new Error('No temporary transaction found to convert to an actual transaction.');
-    }
+      if (tp.getState() !== TerminalPaymentState.PROCESSING && tp.getState() !== TerminalPaymentState.DECLINED) {
+        throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
+      }
+      const { temporaryTransaction } = tp;
+      if (!temporaryTransaction) {
+        throw new InvariantViolationError('No temporary transaction found to convert to an actual transaction.');
+      }
 
-    // Transform the temporary transaction into an actual transaction
-    const transactionService = new TransactionService(this.manager);
-    const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
-    const { valid, context } = await transactionService.verifyTransaction(transactionReq);
-    if (!valid) throw new Error('Stored transaction is invalid');
-    if (!context) throw new Error('No context given');
-    tp.finalTransaction = await transactionService.createTransaction(transactionReq, context);
+      const transactionService = new TransactionService(manager);
+      const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
+      // The card is already charged, so only check that the stored purchase is well-formed: users
+      // going inactive, POS access changing, or the point of sale, a container or a product being
+      // deleted after the payment started must not block it.
+      const { valid, context } = await transactionService.verifyTransaction(
+        transactionReq, true, undefined, undefined, { allowDeletedCatalogue: true },
+      );
+      if (!valid) throw new ConflictError('Stored transaction is invalid');
+      if (!context) throw new InvariantViolationError('No context given');
+      const finalTransaction = await transactionService.createTransaction(transactionReq, context);
+      tp.finalTransaction = finalTransaction;
 
-    // Create the transfer that pays for the transaction
-    tp.transfer = await new TransferService(this.manager).createTransfer({
-      amount: paymentIntent.amount.toObject(),
-      description: `Terminal Payment for transaction "${tp.finalTransaction.id}"`,
-      toId: temporaryTransaction.from.id,
-      fromId: undefined,
+      const transfer = await new TransferService(manager).createTransfer({
+        amount: paymentIntent.amount.toObject(),
+        description: `Terminal Payment for transaction "${finalTransaction.id}"`,
+        toId: temporaryTransaction.from.id,
+        fromId: undefined,
+      });
+      tp.transfer = transfer;
+
+      tp.temporaryTransaction = null;
+
+      await manager.save(tp);
+
+      await manager.getRepository(TmpTransaction).remove(temporaryTransaction);
+
+      await new AuditService(manager).log(SystemActor.STRIPE, {
+        action: AuditAction.TERMINAL_PAYMENT_SETTLE,
+        entityType: AuditEntityType.TERMINAL_PAYMENT,
+        entityId: tp.id,
+        changes: {
+          transactionId: finalTransaction.id,
+          transferId: transfer.id,
+          amount: paymentIntent.amount.toObject(),
+        },
+      });
+
+      return tp;
     });
-
-    // Remove the temporary transaction reference
-    tp.temporaryTransaction = null;
-
-    // Save all changes to the database
-    await this.manager.save(tp);
-
-    // Cleanup temporary transaction
-    await this.manager.getRepository(TmpTransaction).remove(temporaryTransaction);
-
-    return tp;
   }
 }

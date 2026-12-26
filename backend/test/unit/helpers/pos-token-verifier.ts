@@ -44,27 +44,23 @@ describe('POSTokenVerifier', (): void => {
   });
 
   beforeEach(async (): Promise<void> => {
-    // Create a mock user
     const user = Object.assign(new User(), {
       id: 1,
       firstName: 'Test',
       lastName: 'User',
     } as User);
 
-    // Create a mock token
     const token = new JsonWebToken();
     token.user = user;
     token.roles = ['admin'];
     token.posId = 123;
 
-    // Create mock request
     mockRequest = {
       token,
     } as RequestWithToken;
   });
 
   afterEach(async (): Promise<void> => {
-    // Reset settings to default
     await settingsStore.setSetting('strictPosToken', false);
   });
 

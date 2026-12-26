@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the database.
- *
  * @module internal/database
  */
 
@@ -28,6 +26,7 @@ import {
   DataSource,
 } from 'typeorm';
 import fs from 'fs';
+import { AppDataSource, setAppDataSource } from './app-data-source';
 import User from '../entity/user/user';
 import Product from '../entity/product/product';
 import SubTransaction from '../entity/transactions/sub-transaction';
@@ -36,10 +35,8 @@ import ProductCategory from '../entity/product/product-category';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import Container from '../entity/container/container';
-import VoucherGroup from '../entity/user/voucher-group';
 import LocalUser from '../entity/user/local-user';
 import MemberUser from '../entity/user/member-user';
-import UserVoucherGroup from '../entity/user/user-voucher-group';
 import EanAuthenticator from '../entity/authenticator/ean-authenticator';
 import OrganMembership from '../entity/organ/organ-membership';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
@@ -54,6 +51,7 @@ import Balance from '../entity/transactions/balance';
 import InvoiceUser from '../entity/user/invoice-user';
 import Invoice from '../entity/invoices/invoice';
 import InvoiceStatus from '../entity/invoices/invoice-status';
+import DeletedInvoiceEntry from '../entity/invoices/deleted-invoice-entry';
 import BaseFile from '../entity/file/base-file';
 import ProductImage from '../entity/file/product-image';
 import BannerImage from '../entity/file/banner-image';
@@ -71,7 +69,7 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import Fine from '../entity/fine/fine';
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import UserFineGroup from '../entity/fine/userFineGroup';
-import { TransactionSubscriber, TransferSubscriber } from '../subscriber';
+import { AfterCommitSubscriber, TransactionSubscriber, TransferSubscriber } from '../subscriber';
 import InvoicePdf from '../entity/file/invoice-pdf';
 import PayoutRequestPdf from '../entity/file/payout-request-pdf';
 import Role from '../entity/rbac/role';
@@ -101,6 +99,7 @@ import WrappedOrganMember from '../entity/wrapped/wrapped-organ-member';
 import { AddWrappedTable1764842063654 } from '../migrations/1764842063654-add-wrapped-table';
 import { AddWrappedOrganMember1765826596888 } from '../migrations/1765826596888-add-wrapped-organ-member';
 import UserSetting from '../entity/user-setting';
+import OrganSetting from '../entity/organ-setting';
 import { UserSetting1768697568707 } from '../migrations/1768697568707-user-setting';
 import {
   RemoveCreditTransferFromInactiveAdministrativeCost1769005123365,
@@ -139,6 +138,44 @@ import {
   RemovePolishLanguageSetting1796824946966,
 } from '../migrations/1796824946966-remove-polish-language-setting';
 import { QrAuthenticatorPointOfSale1796883099000 } from '../migrations/1796883099000-qr-authenticator-point-of-sale';
+import { PaymentRequestTransfer1797000000000 } from '../migrations/1797000000000-payment-request-transfer';
+import { OrganSetting1797100000000 } from '../migrations/1797100000000-organ-setting';
+import { SeedOrganThemes1797100000001 } from '../migrations/1797100000001-seed-organ-themes';
+import { MultipleResetTokens1797689082478 } from '../migrations/1797689082478-multiple-reset-tokens';
+import { DropVoucherTables1797700000000 } from '../migrations/1797700000000-drop-voucher-tables';
+import { FineReferenceBalance1797900000000 } from '../migrations/1797900000000-fine-reference-balance';
+import { StripeDepositIdempotencyKey1798000000000 } from '../migrations/1798000000000-stripe-deposit-idempotency-key';
+import { DropProductCategoryClosure1798100000000 } from '../migrations/1798100000000-drop-product-category-closure';
+import { RoleLdapGroup1798200000000 } from '../migrations/1798200000000-role-ldap-group';
+import { ProductCategorySoftDelete1798300000000 } from '../migrations/1798300000000-product-category-soft-delete';
+import {
+  StripePaymentIntentStatusUnique1798400000000,
+} from '../migrations/1798400000000-stripe-payment-intent-status-unique';
+import { DeletedInvoiceEntry1798500000000 } from '../migrations/1798500000000-deleted-invoice-entry';
+import {
+  DeletedInvoiceEntryTransactionId1798600000000,
+} from '../migrations/1798600000000-deleted-invoice-entry-transaction-id';
+import {
+  CloseDeletedPointOfSaleUsers1798700000000,
+} from '../migrations/1798700000000-close-deleted-point-of-sale-users';
+import { PdfVersions1798800000000 } from '../migrations/1798800000000-pdf-versions';
+import {
+  SubTransactionSellerPayout1798810000000,
+} from '../migrations/1798810000000-sub-transaction-seller-payout';
+import { TransferReversesId1798900000000 } from '../migrations/1798900000000-transfer-reverses-id';
+import {
+  InactiveNotificationSentAt1798900000001,
+} from '../migrations/1798900000001-inactive-notification-sent-at';
+import { AuditLogSystemActor1798900000002 } from '../migrations/1798900000002-audit-log-system-actor';
+import { FineReports1798900000003 } from '../migrations/1798900000003-fine-reports';
+import {
+  PayoutRequestStatusChangedBy1798900000004,
+} from '../migrations/1798900000004-payout-request-status-changed-by';
+import { InactiveCostReports1798900000005 } from '../migrations/1798900000005-inactive-cost-reports';
+import FineReport from '../entity/report/fine-report';
+import FineReportPdf from '../entity/file/fine-report-pdf';
+import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
+import InactiveAdministrativeCostReportPdf from '../entity/file/inactive-administrative-cost-report-pdf';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -201,6 +238,28 @@ function getDataSourceOptions(): DataSourceOptions {
       AuditLog1796569110701,
       RemovePolishLanguageSetting1796824946966,
       QrAuthenticatorPointOfSale1796883099000,
+      PaymentRequestTransfer1797000000000,
+      OrganSetting1797100000000,
+      SeedOrganThemes1797100000001,
+      MultipleResetTokens1797689082478,
+      DropVoucherTables1797700000000,
+      FineReferenceBalance1797900000000,
+      StripeDepositIdempotencyKey1798000000000,
+      DropProductCategoryClosure1798100000000,
+      RoleLdapGroup1798200000000,
+      ProductCategorySoftDelete1798300000000,
+      StripePaymentIntentStatusUnique1798400000000,
+      DeletedInvoiceEntry1798500000000,
+      DeletedInvoiceEntryTransactionId1798600000000,
+      CloseDeletedPointOfSaleUsers1798700000000,
+      PdfVersions1798800000000,
+      SubTransactionSellerPayout1798810000000,
+      TransferReversesId1798900000000,
+      InactiveNotificationSentAt1798900000001,
+      AuditLogSystemActor1798900000002,
+      FineReports1798900000003,
+      PayoutRequestStatusChangedBy1798900000004,
+      InactiveCostReports1798900000005,
     ],
     extra: {
       authPlugins: {
@@ -235,14 +294,16 @@ function getDataSourceOptions(): DataSourceOptions {
       Fine,
       FineHandoutEvent,
       UserFineGroup,
+      FineReport,
+      FineReportPdf,
+      InactiveAdministrativeCostReport,
+      InactiveAdministrativeCostReportPdf,
       Transaction,
       SubTransaction,
       SubTransactionRow,
-      VoucherGroup,
       User,
       LocalUser,
       MemberUser,
-      UserVoucherGroup,
       EanAuthenticator,
       OrganMembership,
       NfcAuthenticator,
@@ -256,6 +317,7 @@ function getDataSourceOptions(): DataSourceOptions {
       InvoiceUser,
       Invoice,
       InvoiceStatus,
+      DeletedInvoiceEntry,
       InvoicePdf,
       BaseFile,
       ProductImage,
@@ -273,12 +335,14 @@ function getDataSourceOptions(): DataSourceOptions {
       NotificationLog,
       UserNotificationPreference,
       UserSetting,
+      OrganSetting,
       PaymentRequest,
       PaymentRequestAttempt,
       TermsOfServiceAcceptance,
       AuditLogEntry,
     ],
     subscribers: [
+      AfterCommitSubscriber,
       TransactionSubscriber,
       TransferSubscriber,
     ],
@@ -287,24 +351,10 @@ function getDataSourceOptions(): DataSourceOptions {
   return options as DataSourceOptions;
 }
 
-function getBootstrapDataSourceOptions(): DataSourceOptions {
-  return {
-    type: 'better-sqlite3',
-    database: ':memory:',
-    synchronize: true,
-    logging: false,
-    migrations: [],
-    entities: [],
-    subscribers: [],
-  };
-}
-
-export let AppDataSource = new DataSource(getBootstrapDataSourceOptions());
-
 const Database = {
   initialize: async () => {
     if (AppDataSource.isInitialized) return AppDataSource;
-    AppDataSource = new DataSource(getDataSourceOptions());
+    setAppDataSource(new DataSource(getDataSourceOptions()));
     return AppDataSource.initialize();
   },
 };

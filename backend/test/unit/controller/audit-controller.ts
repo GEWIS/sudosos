@@ -18,8 +18,9 @@
  *  @license
  */
 
-import chai from 'chai';
-import { json } from 'body-parser';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
+import express from 'express';
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
@@ -27,10 +28,8 @@ import User from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
-import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
-
-const { expect, request } = chai;
 
 describe('AuditController', () => {
   let ctx: DefaultContext & {
@@ -52,7 +51,7 @@ describe('AuditController', () => {
     const adminToken = await signTokenFor(admin, c.tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, c.tokenHandler);
 
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     c.app.use('/audit-logs', new AuditController({
       specification: c.specification, roleManager: c.roleManager,
@@ -108,6 +107,17 @@ describe('AuditController', () => {
       expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
     });
 
+    it('should offer every system actor as an enum value', () => {
+      const { properties } = schemaOf('AuditLogEntryResponse');
+      expect(properties.systemActor.enum).to.have.members(Object.values(SystemActor));
+    });
+
+    it('should offer every action and entity type on ExportedAuditLogEntryResponse', () => {
+      const { properties } = schemaOf('ExportedAuditLogEntryResponse');
+      expect(properties.action.enum).to.have.members(Object.values(AuditAction));
+      expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
+    });
+
     it('should offer the same values as query parameters', () => {
       const parameters = (ctx.specification as unknown as {
         paths: Record<string, { get: { parameters: { name: string, schema?: { enum?: string[] } }[] } }>,
@@ -154,13 +164,36 @@ describe('AuditController', () => {
       expect(entries[1].changes).to.deep.equal({ state: 'DELETED' });
     });
 
+    it('should name the system actor of an automated change', async () => {
+      await new AuditService().log(SystemActor.STRIPE, {
+        action: AuditAction.STRIPE_DEPOSIT_SETTLE,
+        entityType: AuditEntityType.STRIPE_DEPOSIT,
+        entityId: 1,
+      });
+
+      const res = await request(ctx.app)
+        .get('/audit-logs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const [entry, byUser] = res.body.records as AuditLogEntryResponse[];
+      expect(entry.actor).to.be.undefined;
+      expect(entry.actorName).to.equal('Stripe');
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(byUser.systemActor).to.be.undefined;
+      expect(ctx.specification.validateModel('PaginatedAuditLogEntryResponse', res.body, false, true).valid).to.be.true;
+    });
+
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/audit-logs')
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
-      expect(res.body).to.be.empty;
+      expect(res.body).to.deep.equal({
+        code: 'INSUFFICIENT_PERMISSIONS',
+        message: 'You have insufficient permissions for the requested action.',
+      });
     });
 
     it('should filter on the mutated object', async () => {
@@ -272,6 +305,8 @@ describe('AuditController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+      expect(res.body.message).to.be.a('string');
     });
 
     [
@@ -290,6 +325,8 @@ describe('AuditController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+        expect(res.body.message).to.be.a('string');
       });
     });
   });

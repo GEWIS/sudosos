@@ -20,8 +20,10 @@
 
 import dotenv from 'dotenv';
 import log4js from 'log4js';
+import { ConfigurationError } from './errors';
 
-dotenv.config();
+// Without `quiet`, dotenv prints a line to stdout that is not in our log format.
+dotenv.config({ quiet: true });
 
 export type DatabaseConnection = 'better-sqlite3' | 'postgres' | 'mariadb' | 'mysql';
 const VALID_DATABASE_CONNECTIONS: readonly string[] = ['better-sqlite3', 'postgres', 'mariadb', 'mysql'];
@@ -81,6 +83,8 @@ export default class Config {
     bcryptRounds: number;
     bcryptRoundsPin: number;
     resetTokenExpiresInSeconds: number;
+    resetTokenCooldownSeconds: number;
+    maxActiveResetTokens: number;
     qrAuthenticatorExpiresInMs: number;
   };
 
@@ -184,13 +188,13 @@ export default class Config {
     const rawLogFormat = getOptionalString('LOG_FORMAT')
       ?? (nodeEnv === 'production' ? 'json' : 'pretty');
     if (!VALID_LOG_FORMATS.includes(rawLogFormat)) {
-      throw new Error(`Unsupported LOG_FORMAT: '${rawLogFormat}'. Must be one of: ${VALID_LOG_FORMATS.join(', ')}`);
+      throw new ConfigurationError(`Unsupported LOG_FORMAT: '${rawLogFormat}'. Must be one of: ${VALID_LOG_FORMATS.join(', ')}`);
     }
     const logFormat = rawLogFormat as LogFormat;
 
     const rawConnection = getOptionalString('TYPEORM_CONNECTION') ?? 'better-sqlite3';
     if (!VALID_DATABASE_CONNECTIONS.includes(rawConnection)) {
-      throw new Error(`Unsupported TYPEORM_CONNECTION: '${rawConnection}'. Must be one of: ${VALID_DATABASE_CONNECTIONS.join(', ')}`);
+      throw new ConfigurationError(`Unsupported TYPEORM_CONNECTION: '${rawConnection}'. Must be one of: ${VALID_DATABASE_CONNECTIONS.join(', ')}`);
     }
     const databaseConnection = rawConnection as DatabaseConnection;
     const isSqlite = databaseConnection === 'better-sqlite3';
@@ -238,7 +242,7 @@ export default class Config {
 
     const databaseName = getOptionalString('TYPEORM_DATABASE') ?? (isSqlite ? 'local.sqlite' : undefined);
     if (databaseName == null) {
-      throw new Error('TYPEORM_DATABASE environment variable is not set.');
+      throw new ConfigurationError('TYPEORM_DATABASE environment variable is not set.');
     }
 
     this.app = {
@@ -260,6 +264,8 @@ export default class Config {
       bcryptRounds: getInteger('BCRYPT_ROUNDS', 12),
       bcryptRoundsPin: getInteger('BCRYPT_ROUNDS_PIN', 1),
       resetTokenExpiresInSeconds: getInteger('RESET_TOKEN_EXPIRES', 3600),
+      resetTokenCooldownSeconds: getInteger('RESET_TOKEN_COOLDOWN_SECONDS', 60),
+      maxActiveResetTokens: getInteger('MAX_ACTIVE_RESET_TOKENS', 5),
       qrAuthenticatorExpiresInMs: getInteger('QR_AUTHENTICATOR_EXPIRES_IN', 5 * 60 * 1000),
     };
 
@@ -352,7 +358,7 @@ export default class Config {
       storageMethod: (() => {
         const raw = getOptionalString('FILE_STORAGE_METHOD') ?? 'disk';
         if (!VALID_STORAGE_METHODS.includes(raw)) {
-          throw new Error(`Unsupported FILE_STORAGE_METHOD: '${raw}'. Must be one of: ${VALID_STORAGE_METHODS.join(', ')}`);
+          throw new ConfigurationError(`Unsupported FILE_STORAGE_METHOD: '${raw}'. Must be one of: ${VALID_STORAGE_METHODS.join(', ')}`);
         }
         return raw as StorageMethod;
       })(),

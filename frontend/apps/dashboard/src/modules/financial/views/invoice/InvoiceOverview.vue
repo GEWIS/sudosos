@@ -98,10 +98,10 @@
             </template>
           </Column>
 
-          <Column field="transfer.amount" :header="t('common.amount')">
+          <Column field="transfer.amountInclVat" :header="t('common.amount')">
             <template #body="{ data }">
               <Skeleton v-if="loading" class="skeleton-fixed surface-300 w-3" />
-              <span v-else>{{ formatPrice(data.transfer?.amount) }}</span>
+              <span v-else>{{ formatPrice(data.transfer?.amountInclVat) }}</span>
             </template>
           </Column>
         </template>

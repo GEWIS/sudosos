@@ -22,18 +22,21 @@
  * @module banners
  */
 
-import { FindManyOptions, LessThanOrEqual, Raw } from 'typeorm';
+import { FindManyOptions, LessThanOrEqual, MoreThan } from 'typeorm';
+import { getConfiguredLogger } from '../helpers/logging';
 import BannerRequest from '../controller/request/banner-request';
 import { BannerResponse } from '../controller/response/banner-response';
 import Banner from '../entity/banner';
+import BannerImage from '../entity/file/banner-image';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import FileService from './file-service';
 import { PaginationParameters } from '../helpers/pagination';
-import { toMySQLString } from '../helpers/timestamps';
+import User from '../entity/user/user';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import type { FileUpload } from '../files/storage';
 
-/**
- * Filter parameters for the `banner` entity.
- */
 export interface BannerFilterParameters {
   bannerId?: number,
   active?: boolean,
@@ -51,14 +54,10 @@ export interface BannerFilterParameters {
   order?: 'ASC' | 'DESC',
 }
 
-/**
- * Service class for the `banner` entity,
- */
-export default class BannerService {
+export default class BannerService extends WithManager {
   /**
-   * Creates a banner from a banner request
-   * @param {BannerRequest.model} bannerReq - banner request
-   * @returns {Banner.model} - a banner entity created with the banner request
+   * Maps a request to an unsaved banner, parsing its ISO 8601 dates.
+   * @returns `undefined` if no request is given.
    */
   public static asBanner(bannerReq: BannerRequest): Banner {
     if (!bannerReq) {
@@ -72,9 +71,9 @@ export default class BannerService {
   }
 
   /**
-   * Creates a banner response from a banner
-   * @param {Banner.model} banner - banner
-   * @returns {BannerResponse.model} - a banner response created with the banner
+   * Maps a banner to its response, serializing its dates as ISO 8601 and setting `image` to the
+   * download name of its image or `null`.
+   * @returns `undefined` if no banner is given.
    */
   public static asBannerResponse(banner: Banner): BannerResponse {
     if (!banner) {
@@ -102,12 +101,10 @@ export default class BannerService {
   }
 
   /**
-   * Returns all banners with options.
-   * @param filters - The filtering parameters.
-   * @param pagination - The pagination options.
-   * @returns {[Banner[], number]} - tuple of banners and total count
+   * Returns the banners matching the filters.
+   * @returns the banners for the requested page and the total number of matching banners.
    */
-  public static async getBanners(
+  public async getBanners(
     filters: BannerFilterParameters, pagination: PaginationParameters = {},
   ): Promise<[Banner[], number]> {
     const { take, skip } = pagination;
@@ -119,20 +116,12 @@ export default class BannerService {
 
     let whereClause = QueryFilter.createFilterWhereClause(mapping, filters);
 
-    // Handle expired filter
     if (filters.expired !== undefined) {
       const now = new Date();
-      if (filters.expired) {
-        whereClause = {
-          ...whereClause,
-          endDate: LessThanOrEqual(now),
-        };
-      } else {
-        whereClause = {
-          ...whereClause,
-          endDate: Raw((alias) => `${alias} > :now`, { now: toMySQLString(now) }),
-        };
-      }
+      whereClause = {
+        ...whereClause,
+        endDate: filters.expired ? LessThanOrEqual(now) : MoreThan(now),
+      };
     }
 
     const orderDirection = filters.order || 'DESC';
@@ -142,80 +131,173 @@ export default class BannerService {
       order: { startDate: orderDirection },
     };
 
-    const banners = await Banner.find({
+    const banners = await this.manager.find(Banner, {
       ...options,
       take,
       skip,
     });
-    const count = await Banner.count(options);
+    const count = await this.manager.count(Banner, options);
 
     return [banners, count];
   }
 
   /**
-   * Saves a banner to the database.
-   * @param bannerReq
-   * @returns {Banner.model} - saved banner
+   * Returns a single banner with its image.
+   * @param id - The banner to return.
    */
-  public static async createBanner(bannerReq: BannerRequest): Promise<Banner> {
-    // save and return banner
-    const banner = this.asBanner(bannerReq);
-    await Banner.save(banner);
-    return banner;
+  public async getSingleBanner(id: number): Promise<Banner | undefined> {
+    return this.manager.findOne(Banner, { where: { id }, relations: { image: true } });
+  }
+
+  private static auditedFields(banner: Banner): Record<string, unknown> {
+    return {
+      name: banner.name,
+      duration: banner.duration,
+      active: banner.active,
+      startDate: banner.startDate.toISOString(),
+      endDate: banner.endDate.toISOString(),
+    };
   }
 
   /**
-   * Updates and returns banner with given id.
-   * @param id - requested banner id
-   * @param bannerReq
-   * @returns {Banner.model} - updated banner
+   * Saves a banner to the database, together with the audit entry for it.
+   * @param bannerReq - The fields of the new banner; its dates are ISO 8601 strings.
+   * @param actor - The user creating the banner, recorded in the audit log.
+   * @returns saved banner
    */
-  public static async updateBanner(id: number, bannerReq: BannerRequest): Promise<Banner> {
-    // check if banner in database
-    const bannerFound = await Banner.findOne({ where: { id } });
-
-    // return undefined if banner not found
-    if (!bannerFound) {
-      return undefined;
-    }
-
-    // patch banner if found
-    const banner = this.asBanner(bannerReq);
-    await Banner.update(id, banner);
-    return Banner.findOne({ where: { id }, relations: {
-      image: true,
-    } });
+  public async createBanner(bannerReq: BannerRequest, actor: User): Promise<Banner> {
+    return runInTransaction(this.manager, async (manager) => {
+      const banner = BannerService.asBanner(bannerReq);
+      await manager.save(Banner, banner);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.BANNER_CREATE,
+        entityType: AuditEntityType.BANNER,
+        entityId: banner.id,
+        changes: BannerService.auditedFields(banner),
+      });
+      return banner;
+    });
   }
 
   /**
-   * Deletes the requested banner from the database
+   * Updates and returns banner with given id, together with the audit entry for it.
    * @param id - requested banner id
-   * @param fileService
-   * @returns {Banner.model} - deleted banner
+   * @param bannerReq - The new field values; its dates are ISO 8601 strings.
+   * @param actor - The user updating the banner, recorded in the audit log.
+   * @returns updated banner
    */
-  public static async deleteBanner(id: number, fileService: FileService): Promise<Banner> {
-    // check if banner in database
-    const banner = await Banner.findOne({ where: { id }, relations: {
-      image: true,
-    } });
+  public async updateBanner(id: number, bannerReq: BannerRequest, actor: User): Promise<Banner> {
+    return runInTransaction(this.manager, async (manager) => {
+      const bannerFound = await manager.findOne(Banner, { where: { id } });
 
-    // return undefined if not found
+      if (!bannerFound) {
+        return undefined;
+      }
+
+      const before = BannerService.auditedFields(bannerFound);
+
+      const banner = BannerService.asBanner(bannerReq);
+      await manager.update(Banner, id, banner);
+      const updated = await manager.findOne(Banner, { where: { id }, relations: {
+        image: true,
+      } });
+
+      const changes = AuditService.diff(before, BannerService.auditedFields(updated));
+      if (changes) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.BANNER_UPDATE,
+          entityType: AuditEntityType.BANNER,
+          entityId: id,
+          changes,
+        });
+      }
+      return updated;
+    });
+  }
+
+  /**
+   * Deletes the requested banner from the database.
+   * Removes the banner and image rows in a transaction before deleting the storage file,
+   * so a database failure cannot leave a dangling row pointing to a missing file.
+   * @param id - requested banner id
+   * @param fileService - Removes the image file from storage after the transaction.
+   * @param actor - The user deleting the banner, recorded in the audit log.
+   * @returns deleted banner
+   */
+  public async deleteBanner(id: number, fileService: FileService, actor: User): Promise<Banner> {
+    const banner = await runInTransaction(this.manager, async (manager) => {
+      const existing = await manager.findOne(Banner, {
+        where: { id },
+        relations: { image: true },
+      });
+
+      if (!existing) {
+        return undefined;
+      }
+
+      const bannerImage = existing.image;
+      // Delete the banner first to satisfy the ON DELETE RESTRICT foreign key on banner_image.
+      await manager.delete(Banner, id);
+      if (bannerImage) {
+        await manager.delete(BannerImage, bannerImage.id);
+      }
+
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.BANNER_DELETE,
+        entityType: AuditEntityType.BANNER,
+        entityId: id,
+        changes: {
+          ...BannerService.auditedFields(existing),
+          image: bannerImage ? bannerImage.downloadName : null,
+        },
+      });
+
+      // Restore the banner image so the response will be correct.
+      existing.image = bannerImage;
+      return existing;
+    });
+
     if (!banner) {
       return undefined;
     }
 
-    // Delete banner if found
-    const bannerImage = banner.image;
     if (banner.image) {
-      // Set image temporarily to null, so we can remove the foreign key constraint
-      banner.image = null;
-      await banner.save();
-      await fileService.deleteEntityFile(bannerImage);
+      try {
+        await fileService.removeFile(banner.image);
+      } catch (cleanupError) {
+        getConfiguredLogger('BannerService').warn('banner.delete.remove_image_failed', {
+          bannerId: id,
+          location: banner.image.location,
+        }, cleanupError);
+      }
     }
-    await Banner.delete(id);
 
-    // Restore the banner image so the response will be correct
-    banner.image = bannerImage;
     return banner;
+  }
+
+  /**
+   * Replace the image of a banner, together with the audit entry for it.
+   * @param id - The banner whose image to replace.
+   * @param file - The validated image.
+   * @param actor - The user uploading the image, recorded in the audit log.
+   * @param fileService - The file service that stores banner images.
+   * @returns whether the banner exists.
+   */
+  public async setBannerImage(
+    id: number, file: FileUpload, actor: User, fileService: FileService,
+  ): Promise<boolean> {
+    return runInTransaction(this.manager, async (manager) => {
+      const banner = await manager.findOne(Banner, { where: { id }, relations: { image: true } });
+      if (!banner) return false;
+      const previousImage = banner.image?.downloadName ?? null;
+      const uploaded = await fileService.uploadEntityImage(banner, file, actor, manager);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.BANNER_UPDATE,
+        entityType: AuditEntityType.BANNER,
+        entityId: id,
+        changes: AuditService.diff({ image: previousImage }, { image: uploaded.downloadName }),
+      });
+      return true;
+    });
   }
 }

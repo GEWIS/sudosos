@@ -25,13 +25,12 @@
  * their leftover credit back; active members tend to just keep spending it.
  *
  * ### Two-phase commit
- * Creating a payout request does not move money. `POST /payoutrequests` saves a
+ * Creating a payout request does not move money. `POST /payout-requests` saves a
  * {@link PayoutRequest} with status {@link PayoutRequestState.CREATED | CREATED}; the
  * member is on the hook for nothing yet.
  *
- * Money moves only when a treasurer approves it. `POST /payoutrequests/{id}/status` with
- * `state = APPROVED` runs
- * {@link PayoutRequestService.updateStatus | updateStatus}, which creates a debit
+ * Money moves only when a treasurer approves it. `POST /payout-requests/{id}/approve` runs
+ * {@link PayoutRequestService.updateStatus | updateStatus} with `APPROVED`, which creates a debit
  * {@link transfers!Transfer | Transfer} (`from = requestedBy`, `to = null` because the
  * money leaves SudoSOS) and stamps `approvedBy`.
  *
@@ -45,11 +44,14 @@
  * - {@link PayoutRequestState.DENIED | DENIED} is terminal. The treasurer rejected the
  *   request, so no transfer is written.
  * - {@link PayoutRequestState.CANCELLED | CANCELLED} is terminal. The requester pulled it
- *   back, so no transfer is written.
+ *   back, or their account was deleted while the request was still open, so no transfer is
+ *   written.
  *
  * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus} guards the transitions:
  * any of the three terminal states locks out the other two, and a state cannot be applied
- * twice.
+ * twice. A request of a deleted user can still be denied, but not approved.
+ *
+ * Each status stores who set it in `changedBy`.
  *
  * ### Bank details on the entity
  * Unlike most money movement in SudoSOS, the destination here is outside the system, so
@@ -58,10 +60,12 @@
  * desync the printed PDF.
  *
  * ### Listing and PDFs
- * `GET /payoutrequests` paginates with filters (status, requestedBy, date range);
- * `GET /payoutrequests/{id}` returns the full status history.
- * `GET /payoutrequests/{id}/pdf` uses `PayoutRequestPdfService` to produce the
- * treasurer's printable receipt with the bank details on it.
+ * `GET /payout-requests` paginates with filters (status, requestedBy, date range) and lists
+ * the request with the most recent status change first;
+ * `GET /payout-requests/{id}` returns the full status history.
+ * `GET /payout-requests/{id}/pdf/download` answers the printable receipt with the bank
+ * details on it from `PayoutRequestPdfService`. Only an `APPROVED` request has one; any
+ * other state is refused with a `409`.
  *
  * ### Versus seller-payouts
  * Both modules share `BasePayout` (`requestedBy`, `amount`, `transfer`) and both debit a
@@ -76,10 +80,9 @@
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
+  Column, Entity, JoinColumn, ManyToOne, OneToMany,
 } from 'typeorm';
 import User from '../../user/user';
-// eslint-disable-next-line import/no-cycle
 import PayoutRequestStatus from './payout-request-status';
 import PayoutRequestPdf from '../../file/payout-request-pdf';
 import BasePayout from './base-payout';
@@ -100,10 +103,7 @@ export default class PayoutRequest extends BasePayout {
   @Column()
   public bankAccountName: string;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => PayoutRequestPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: PayoutRequestPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => PayoutRequestPdf, (pdf) => pdf.payoutRequest)
+  public pdfs?: PayoutRequestPdf[];
 }

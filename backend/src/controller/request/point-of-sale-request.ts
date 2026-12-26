@@ -19,14 +19,9 @@
  */
 
 /**
- * This is the module page of the point-of-sale-request.
- *
  * @module catalogue/point-of-sale
  */
 
-/**
- * Base parameters shared between point-of-sale create and update requests.
- */
 export interface BasePointOfSaleParams {
   containers: number[],
   name: string,
@@ -34,29 +29,26 @@ export interface BasePointOfSaleParams {
   cashierRoleIds?: number[],
 }
 
-/**
- * Parameters for creating a new `point of sale`.
- */
 export interface CreatePointOfSaleParams extends BasePointOfSaleParams {
   ownerId: number,
 }
 
-/**
- * Parameters for updating an existing `point of sale`.
- */
 export interface UpdatePointOfSaleParams extends BasePointOfSaleParams {
   id: number,
+}
+
+export interface UpdatePointOfSaleWithRevisionParams extends UpdatePointOfSaleParams {
+  revision: number,
 }
 
 /**
  * API Request for creating a `point of sale` entity.
  * @typedef {object} CreatePointOfSaleRequest
- * @property {string} name.required - Name of the POS
+ * @property {string} name.required - Name of the POS, trimmed, at most 64 characters
  * @property {boolean} useAuthentication.required - Whether this POS requires users to
  * authenticate themselves before making a transaction
- * @property {Array<integer>} containers.required -
- * IDs or Requests of the containers to add to the POS
- * @property {integer} ownerId.required - ID of the user who will own the POS.
+ * @property {Array<integer>} containers.required - IDs of the containers to add to the POS
+ * @property {integer} ownerId.required - ID of the organ that will own the POS.
  * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
  * can create transactions in this POS (but not open/close/edit it)
  */
@@ -67,13 +59,14 @@ export interface CreatePointOfSaleRequest extends BasePointOfSaleParams {
 /**
  * API Request for updating a `point of sale` entity.
  * @typedef {object} UpdatePointOfSaleRequest
- * @property {string} name.required - Name of the POS
+ * @property {string} name.required - Name of the POS, trimmed, at most 64 characters
  * @property {boolean} useAuthentication.required - Whether this POS requires users to
  * authenticate themselves before making a transaction
- * @property {Array<integer>} containers.required -
- * IDs or Requests of the containers to add to the POS
- * @property {integer} id.required - ID of the POS to update.
+ * @property {Array<integer>} containers.required - IDs of the containers the POS should have
  * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
  * can create transactions in this POS (but not open/close/edit it)
+ * @property {integer} revision.required - The revision the caller edited. The update is refused when the point of sale has a newer one
  */
-export type UpdatePointOfSaleRequest = BasePointOfSaleParams & { id: number };
+export interface UpdatePointOfSaleRequest extends BasePointOfSaleParams {
+  revision: number,
+}

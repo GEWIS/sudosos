@@ -33,11 +33,9 @@ describe('TokenHandler', (): void => {
   };
 
   beforeAll(async () => {
-    // Generate RSA keypair
     const { publicKey, privateKey } = await generateKeys();
 
     const expiry = 3600;
-    // Initialize context
     ctx = {
       expiry,
       handler: new TokenHandler({
@@ -63,7 +61,6 @@ describe('TokenHandler', (): void => {
         organs: [],
       }, '1');
 
-      // Verify that the token is signed properly
       const { publicKey } = ctx.handler.getOptions();
       const promise = util.promisify(jwt.verify).bind(null, token, publicKey)();
       await expect(promise).to.eventually.be.fulfilled;
@@ -77,7 +74,6 @@ describe('TokenHandler', (): void => {
         organs: [],
       }, '1', expiry);
 
-      // Verify that the token has longer expiry
       const { publicKey } = ctx.handler.getOptions();
       const payload = await util.promisify(jwt.verify).bind(null, token, publicKey)();
       const actualExpiry = payload.exp - payload.iat;
@@ -154,7 +150,6 @@ describe('TokenHandler', (): void => {
 
   describe('#refreshToken', () => {
     it('should be able to refresh valid token', async () => {
-      // Should be able to refresh
       const token1 = await ctx.handler.signToken({
         user: ctx.user,
         roles: [],
@@ -163,11 +158,9 @@ describe('TokenHandler', (): void => {
       const promise1 = ctx.handler.refreshToken(token1, '2');
       await expect(promise1).to.eventually.be.fulfilled;
 
-      // Should get different token
       const token2 = await promise1;
       expect(token2).to.not.equal(token1);
 
-      // New token should be valid
       const promise2 = ctx.handler.verifyToken(token2);
       await expect(promise2).to.eventually.be.fulfilled;
     });

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of mailer.
- *
  * @module internal/mailer
  */
 
@@ -32,6 +30,7 @@ import { ConnectionOptions, Queue } from 'bullmq';
 import Redis from 'ioredis';
 import createSMTPTransporter from './transporter';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { ConfigurationError } from '../errors';
 
 enum MailQueues {
   SendEmail = 'send-email',
@@ -47,12 +46,9 @@ export default class Mailer {
   private logger: Logger = log4js.getLogger('Mailer');
 
   /**
-   * Create a Mailer instance.
-   *
-   * When a Redis connection is provided, emails are queued via BullMQ (production
-   * behaviour). When no connection is provided the Mailer falls back to sending
-   * emails directly through the SMTP transporter – useful for local development
-   * where Redis may not be running.
+   * Queues emails through BullMQ when a Redis connection is provided.
+   * Without one, emails are sent directly through the SMTP transporter,
+   * for local development where Redis may not be running.
    */
   constructor(redisConnection?: Redis) {
     applyConfiguredLogLevel(this.logger);
@@ -76,7 +72,7 @@ export default class Mailer {
 
   static getInstance(): Mailer {
     if (this.instance === undefined) {
-      throw new Error('Mailer has not been initialized. Create an instance first using: new Mailer(redisConnection)');
+      throw new ConfigurationError('Mailer has not been initialized. Create an instance first using: new Mailer(redisConnection)');
     }
     return this.instance;
   }
@@ -94,7 +90,6 @@ export default class Mailer {
     };
 
     if (this.mailQueue) {
-      // Queued path – normal production behaviour.
       try {
         await this.mailQueue.add(MailQueues.SendEmail, mailOptions, {
           attempts: 5,
@@ -114,7 +109,6 @@ export default class Mailer {
         throw error;
       }
     } else {
-      // Direct-send fallback – no Redis available (e.g. local dev).
       try {
         await this.transporter.sendMail(mailOptions);
 
@@ -133,10 +127,14 @@ export default class Mailer {
     }
   }
 
+  async close(): Promise<void> {
+    if (this.mailQueue) {
+      await this.mailQueue.close();
+    }
+  }
+
   /**
-   * TEST-ONLY FUNCTION to reset the singleton.
-   * This is required in all test suites that use this object
-   * to make sure they have the correct stubs
+   * Test-only: resets the singleton so tests get fresh stubs.
    */
   static reset() {
     this.instance = undefined;

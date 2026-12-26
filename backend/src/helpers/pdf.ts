@@ -19,30 +19,33 @@
  */
 
 /**
- * This is the module page of the pdf.
- *
  * @module helpers
  */
 
 import { Report } from '../entity/report/report';
 import { IDocumentLineItem, IDocumentVatBand } from '../html/document.html';
-
-export const PDF_VAT_ZERO = 0;
-export const PDF_VAT_LOW = 9;
-export const PDF_VAT_HIGH = 21;
+import Pdf from '../entity/file/pdf-file';
 
 /**
- * Format a date to YYYYMMDD string format for use in PDF filenames and titles
- * @param date - The date to format
- * @returns Formatted date string in YYYYMMDD format
+ * Formats a date as YYYYMMDD.
  */
 export function formatTitleDate(date: Date): string {
   return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
 }
 
-/**
- * Enum for the type of user report (sales or purchases).
- */
+/** The pdf that shows the latest version of its document. */
+export function currentPdf<S extends Pdf>(pdfs: S[] | undefined): S | undefined {
+  let current: S | undefined;
+  for (const pdf of pdfs ?? []) {
+    if (!current
+      || pdf.documentVersion > current.documentVersion
+      || (pdf.documentVersion === current.documentVersion && pdf.id > current.id)) {
+      current = pdf;
+    }
+  }
+  return current;
+}
+
 export enum UserReportType {
   Sales = 'sales',
   Purchases = 'purchases',
@@ -104,7 +107,7 @@ export function reportToDocumentLines(report: Report): IReportDocumentLines {
 
 /**
  * File type a PDF-able document can be returned as: the compiled PDF, or the
- * raw HTML that is sent to pdf-compiler (useful for previews and debugging).
+ * raw HTML that is compiled into it (useful for previews and debugging).
  */
 export enum ReturnFileType {
   PDF = 'PDF',

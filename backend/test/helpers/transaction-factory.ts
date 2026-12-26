@@ -21,7 +21,7 @@
 import dinero from 'dinero.js';
 import { expect } from 'chai';
 import { ProductResponse } from '../../src/controller/response/product-response';
-import { DineroObjectRequest } from '../../src/controller/request/dinero-request';
+import { DineroObject } from '../../src/controller/response/dinero-object';
 import RevisionRequest from '../../src/controller/request/revision-request';
 import { ContainerWithProductsResponse } from '../../src/controller/response/container-response';
 import {
@@ -35,9 +35,10 @@ import PointOfSaleService from '../../src/service/point-of-sale-service';
 import TransactionService from '../../src/service/transaction-service';
 import Transaction from '../../src/entity/transactions/transaction';
 import { In } from 'typeorm';
-import { AppDataSource } from '../../src/database/database';
+import { AppDataSource } from '../../src/database/app-data-source';
 import { toMySQLString } from '../../src/helpers/timestamps';
 import ProductService from '../../src/service/product-service';
+import User from '../../src/entity/user/user';
 import ContainerService from '../../src/service/container-service';
 import VatGroup from '../../src/entity/vat-group';
 import ProductCategory from '../../src/entity/product/product-category';
@@ -55,7 +56,7 @@ function createValidSubTransactionRowRequest(
       amount: productRevision.priceInclVat.amount * amount,
       currency: productRevision.priceInclVat.currency,
       precision: productRevision.priceInclVat.precision,
-    } as DineroObjectRequest,
+    } as DineroObject,
     product: {
       id: productRevision.id,
       revision: productRevision.revision,
@@ -98,7 +99,7 @@ Promise<PointOfSaleWithContainersResponse> {
     },
   } })).filter((p) => p.containers.length > 0);
   const pointOfSale = wrapGet(posList, index ?? 0);
-  const [revisions] = await PointOfSaleService.getPointsOfSale(
+  const [revisions] = await new PointOfSaleService().getPointsOfSale(
     {
       pointOfSaleId: pointOfSale.pointOfSale.id,
       pointOfSaleRevision: pointOfSale.revision,
@@ -106,11 +107,11 @@ Promise<PointOfSaleWithContainersResponse> {
       returnProducts: true,
     },
   );
-  return PointOfSaleService.revisionToResponse(revisions[0]) as PointOfSaleWithContainersResponse;
+  return PointOfSaleService.asPointOfSaleResponse(revisions[0]) as PointOfSaleWithContainersResponse;
 }
 
-async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
-  const [revisions] = await PointOfSaleService.getPointsOfSale(
+export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
+  const [revisions] = await new PointOfSaleService().getPointsOfSale(
     {
       ownerId,
       returnContainers: true,
@@ -122,7 +123,7 @@ async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainers
     && r.containers[0].container.owner.id === ownerId
     && r.containers[0].products.length > 0);
   if (owned) {
-    return PointOfSaleService.revisionToResponse(owned) as PointOfSaleWithContainersResponse;
+    return PointOfSaleService.asPointOfSaleResponse(owned) as PointOfSaleWithContainersResponse;
   }
 
   const vatGroup = await VatGroup.findOne({ where: { deleted: false } });
@@ -131,44 +132,45 @@ async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainers
     throw new Error('Cannot create a POS for the seller: seed VAT groups and product categories first');
   }
 
-  const product = await ProductService.createProduct({
+  const product = await new ProductService().createProduct({
     ownerId,
     name: `Product of ${ownerId}`,
     priceInclVat: { amount: 100, currency: dinero.defaultCurrency, precision: dinero.defaultPrecision },
     vat: vatGroup.id,
     category: category.id,
     alcoholPercentage: 0,
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   if (!product) throw new Error(`Cannot create a product for user ${ownerId}`);
 
-  const container = await ContainerService.createContainer({
+  const container = await new ContainerService().createContainer({
     ownerId,
     name: `Container of ${ownerId}`,
     public: true,
     products: [product.productId],
-  });
-  const pos = await PointOfSaleService.createPointOfSale({
+  }, await User.findOneByOrFail({ id: ownerId }));
+  const pos = await new PointOfSaleService().createPointOfSale({
     ownerId,
     name: `POS of ${ownerId}`,
     containers: [container.containerId],
     useAuthentication: false,
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   if (!pos) throw new Error(`Cannot create a point of sale for user ${ownerId}`);
 
   // Reload so the response includes the containers and their products.
-  const [created] = await PointOfSaleService.getPointsOfSale({
+  const [created] = await new PointOfSaleService().getPointsOfSale({
     pointOfSaleId: pos.pointOfSaleId,
     returnContainers: true,
     returnProducts: true,
   });
-  return PointOfSaleService.revisionToResponse(created[0]) as PointOfSaleWithContainersResponse;
+  return PointOfSaleService.asPointOfSaleResponse(created[0]) as PointOfSaleWithContainersResponse;
 }
 
 /**
- * Function that generates a valid Transaction.
+ * Creates a valid transaction request for a point of sale.
  * @param byId - User who created the Transaction.
- * @param pointOfSale - Point of sale that was used.
+ * @param toId - User who receives the money of the SubTransaction.
  * @param rowAmount - Amount of SubTrans. rows.
+ * @param pointOfSale - Point of sale that was used.
  */
 export async function createValidTransactionRequestPOS(
   byId: number, toId: number, rowAmount: number, pointOfSale: PointOfSaleWithContainersResponse,
@@ -204,6 +206,9 @@ export async function createValidTransactionRequest(byId: number, toId: number) 
 export async function createTransactionRequest(debtorId: number,
   creditorId: number, transactionCount: number) {
   const transactions: TransactionRequest[] = [];
+  // Create the seller's POS once, before the requests run in parallel: creating it runs
+  // in a database transaction, and SQLite cannot run two transactions at once.
+  await getPOSOwnedBy(creditorId);
   await Promise.all(Array(transactionCount).fill(0, 0).map(async () => {
     const t = await createValidTransactionRequest(
       debtorId, creditorId,
@@ -215,13 +220,14 @@ export async function createTransactionRequest(debtorId: number,
 
 export async function requestToTransaction(
   transactionRequests: TransactionRequest[],
+  actor?: User,
 ) {
   const transactions: Array<{ tId: number; amount: number }> = [];
   let total = 0;
   await Promise.all(
     transactionRequests.map(async (t) => {
       const transactionService = new TransactionService();
-      const verification = await transactionService.verifyTransaction(t);
+      const verification = await transactionService.verifyTransaction(t, false, actor);
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in factory');
       }

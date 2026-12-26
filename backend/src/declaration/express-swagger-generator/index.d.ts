@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the express-swagger-generator.
- *
  * @module internal/swagger
  */
 

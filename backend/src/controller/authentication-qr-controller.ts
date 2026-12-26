@@ -41,6 +41,11 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import TokenHandler from '../authentication/token-handler';
 import QRService from '../service/qr-service';
 import { QRStatusResponse } from './response/authentication-qr-response';
+import {
+  InternalServerErrorResponse,
+  QRErrorResponse,
+  sendError,
+} from './response/error-response';
 
 export default class AuthenticationQRController extends BaseController {
   private logger: Logger = log4js.getLogger('AuthenticationQRController');
@@ -59,21 +64,18 @@ export default class AuthenticationQRController extends BaseController {
         POST: {
           policy: async () => true,
           handler: this.generateQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/:sessionId/status': {
         GET: {
           policy: async () => true,
           handler: this.getQRStatus.bind(this),
-          restrictions: { lesser: false },
         },
       },
       '/:sessionId/cancel': {
         POST: {
           policy: async () => true,
           handler: this.cancelQRCode.bind(this),
-          restrictions: { lesser: false },
         },
       },
     };
@@ -83,11 +85,11 @@ export default class AuthenticationQRController extends BaseController {
    * POST /authentication/qr/generate
    * @summary Generate a QR code for authentication at the calling point of sale
    * @operationId generateQRCode
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
-   * @return {QRCodeResponse} 200 - The QR code session information
-   * @return {string} 403 - The token does not belong to a point of sale
-   * @return {string} 500 - Internal server error
+   * @return {QRCodeResponse} 201 - The QR code session information
+   * @return {QRErrorResponse} 403 - The token does not belong to a point of sale (`NOT_POINT_OF_SALE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async generateQRCode(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('authentication.qr_generate');
@@ -96,15 +98,15 @@ export default class AuthenticationQRController extends BaseController {
       const service = new QRService();
       const pointOfSale = await service.getPointOfSaleOfUser(req.token.user.id);
       if (!pointOfSale) {
-        res.status(403).json('Only a point of sale can start a QR session.');
+        sendError<QRErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only a point of sale can start a QR session.');
         return;
       }
 
       const qr = await service.create(pointOfSale);
-      res.json(qr.response());
+      res.status(201).json(QRService.asQRCodeResponse(qr));
     } catch (error) {
       this.logger.error('authentication.qr_generate.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -112,12 +114,12 @@ export default class AuthenticationQRController extends BaseController {
    * GET /authentication/qr/{sessionId}/status
    * @summary Get the status of a QR authentication session and the point of sale that requested it
    * @operationId getQRStatus
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {string} sessionId.path.required - The session ID
    * @return {QRStatusResponse} 200 - The session status
-   * @return {string} 404 - Session not found
-   * @return {string} 500 - Internal server error
+   * @return {QRErrorResponse} 404 - Session not found (`SESSION_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async getQRStatus(req: RequestWithToken, res: Response): Promise<void> {
     const { sessionId } = req.params;
@@ -128,7 +130,7 @@ export default class AuthenticationQRController extends BaseController {
       const qr = await service.get(sessionId);
 
       if (!qr) {
-        res.status(404).json('Session not found.');
+        sendError<QRErrorResponse>(res, 404, 'SESSION_NOT_FOUND', 'Session not found.');
         return;
       }
 
@@ -143,7 +145,7 @@ export default class AuthenticationQRController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('authentication.qr_get_status.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
@@ -151,12 +153,12 @@ export default class AuthenticationQRController extends BaseController {
    * POST /authentication/qr/{sessionId}/cancel
    * @summary Cancel QR code authentication. Only the point of sale that started the session can cancel it.
    * @operationId cancelQRCode
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 204 - Successfully cancelled, or the session does not exist
-   * @return {string} 403 - The session belongs to another point of sale
-   * @return {string} 500 - Internal server error
+   * @return {QRErrorResponse} 403 - The session belongs to another point of sale (`SESSION_OWNER_MISMATCH`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelQRCode(req: RequestWithToken, res: Response): Promise<void> {
     const { sessionId } = req.params;
@@ -172,7 +174,9 @@ export default class AuthenticationQRController extends BaseController {
       }
 
       if (qr.pointOfSale.user.id !== req.token.user.id) {
-        res.status(403).json('Only the point of sale that started this session can cancel it.');
+        sendError<QRErrorResponse>(
+          res, 403, 'SESSION_OWNER_MISMATCH', 'Only the point of sale that started this session can cancel it.',
+        );
         return;
       }
 
@@ -180,7 +184,7 @@ export default class AuthenticationQRController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('authentication.qr_cancel.failed', error);
-      res.status(500).json('Internal server error.');
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 }

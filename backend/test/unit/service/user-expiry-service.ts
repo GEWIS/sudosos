@@ -28,6 +28,8 @@ import UserExpiryService from '../../../src/service/user-expiry-service';
 import Notifier from '../../../src/notifications';
 import { rootStubs } from '../../root-hooks';
 import Mailer from '../../../src/mailer';
+import AuditService from '../../../src/service/audit-service';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 describe('UserExpiryService', () => {
   let ctx: {
@@ -37,7 +39,6 @@ describe('UserExpiryService', () => {
   let sandbox: SinonSandbox;
   let notifyFake: SinonSpy;
 
-  // Helper to create a user with the given properties and save it.
   async function createUser(overrides: Partial<User> & { type: UserType }): Promise<User> {
     return User.save({
       firstName: 'Test',
@@ -50,7 +51,6 @@ describe('UserExpiryService', () => {
     } as User);
   }
 
-  // Returns a Date offset by the given number of days from now.
   function daysFromNow(days: number): Date {
     const d = new Date();
     d.setDate(d.getDate() + days);
@@ -160,6 +160,32 @@ describe('UserExpiryService', () => {
 
       expect(notifyFake.callCount).to.equal(0);
     });
+
+    it('should record a USER_UPDATE audit entry when deactivating a user', async () => {
+      const user = await createUser({ type: UserType.LOCAL_USER, expiryDate: daysFromNow(-1) });
+
+      await new UserExpiryService().deactivateExpiredUsers();
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: String(user.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.USER_EXPIRY);
+      expect(entry.changes).to.deep.equal({ active: { before: true, after: false } });
+    });
+
+    it('should roll back deactivation and skip the notification when writing the audit entry fails', async () => {
+      const user = await createUser({ type: UserType.LOCAL_USER, expiryDate: daysFromNow(-1) });
+      sandbox.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+
+      const result = await new UserExpiryService().deactivateExpiredUsers();
+
+      expect(result).to.be.empty;
+      const stored = await User.findOne({ where: { id: user.id } });
+      expect(stored.active).to.be.true;
+      expect(notifyFake.callCount).to.equal(0);
+    });
   });
 
   describe('notifyNearExpirationUsers', () => {
@@ -263,6 +289,20 @@ describe('UserExpiryService', () => {
 
       expect(result.map((u) => u.id)).to.deep.equal([notYetNotified.id]);
       expect(notifyFake.callCount).to.equal(1);
+    });
+
+    it('should record a USER_UPDATE audit entry when marking a user notified', async () => {
+      const user = await createUser({ type: UserType.LOCAL_USER, expiryDate: daysFromNow(15) });
+
+      await new UserExpiryService().notifyNearExpirationUsers();
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: String(user.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.USER_EXPIRY);
+      expect(entry.changes).to.deep.equal({ expiryNotificationSent: { before: false, after: true } });
     });
   });
 });

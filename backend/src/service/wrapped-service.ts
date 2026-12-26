@@ -19,7 +19,7 @@
  */
 import { EntityManager, EntityTarget, In, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import WrappedResponse from '../controller/response/wrapped-response';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import Wrapped, { WrappedProduct } from '../entity/wrapped';
 import User, { UserType } from '../entity/user/user';
 import Transaction from '../entity/transactions/transaction';
@@ -39,7 +39,9 @@ import UserFineGroup from '../entity/fine/userFineGroup';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Config from '../config';
 import { utcToDate } from '../helpers/timestamps';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
+import UserService from './user-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface UpdateWrappedParameters {
   ids?: number[],
@@ -138,25 +140,40 @@ export default class WrappedService extends WithManager {
   /**
    * Get the Wrapped of a user for the given year, or their most recent one.
    */
-  public async getWrappedForUser(userId: number, year?: number): Promise<Wrapped | null> {
-    return this.manager.findOne(Wrapped, {
+  public async getWrappedForUser(userId: number, year?: number): Promise<Wrapped | undefined> {
+    const wrapped = await this.manager.findOne(Wrapped, {
       where: { userId, year },
       order: { year: 'DESC' },
       relations: { organs: { organ: true } },
     });
+    return wrapped ?? undefined;
   }
 
   /**
    * Get the current Wrapped of a user, computing it when it does not exist yet.
-   * Returns null for users that cannot have a Wrapped.
+   * Returns undefined for users that cannot have a Wrapped.
+   * @param userId - The user whose Wrapped to get.
+   * @param actor - The user requesting the Wrapped, recorded in the audit log.
    */
-  public async ensureWrappedForUser(userId: number): Promise<Wrapped | null> {
+  public async ensureWrappedForUser(userId: number, actor: User): Promise<Wrapped | undefined> {
     const year = WrappedService.currentYear();
     const existing = await this.getWrappedForUser(userId, year);
     if (existing) return existing;
 
-    await this.updateWrapped({ ids: [userId], year });
-    return this.getWrappedForUser(userId, year);
+    return runInTransaction(this.manager, async (manager) => {
+      const service = new WrappedService(manager);
+      await service.updateWrapped({ ids: [userId], year });
+      const wrapped = await service.getWrappedForUser(userId, year);
+      if (wrapped) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.USER_COMPUTE_WRAPPED,
+          entityType: AuditEntityType.USER,
+          entityId: userId,
+          changes: { year },
+        });
+      }
+      return wrapped;
+    });
   }
 
   /**
@@ -207,7 +224,7 @@ export default class WrappedService extends WithManager {
       syncedTo: data.syncedTo.toISOString(),
       organs: (data.organs ?? []).map((member) => ({
         organId: member.organId,
-        organ: parseUserToBaseResponse(member.organ, false),
+        organ: UserService.asBaseUserResponse(member.organ, false),
         ordinalTransactionCreated: member.ordinalTransactionCreated,
         ordinalTurnoverCreated: member.ordinalTurnoverCreated,
         transactionsCreated: member.transactionsCreated,
@@ -227,7 +244,7 @@ export default class WrappedService extends WithManager {
     const period = WrappedService.getPeriod(params.year ?? WrappedService.currentYear());
     const scope = { year: period.year, ...(ids && { userId: In(ids) }) };
 
-    await this.manager.transaction(async (manager) => {
+    await runInTransaction(this.manager, async (manager) => {
       const service = new WrappedService(manager);
       const rows = await service.computeWrapped(period, ids);
       const organMembers = await service.computeOrganMembers(period, ids);
@@ -515,7 +532,9 @@ export default class WrappedService extends WithManager {
   }
 
   private async getCategoryNames(): Promise<Map<number, string>> {
+    // withDeleted: purchases from before a category was deleted still need its name.
     const categories = await this.manager.createQueryBuilder(ProductCategory, 'category')
+      .withDeleted()
       .select('category.id', 'id')
       .addSelect('category.name', 'name')
       .getRawMany<{ id: number, name: string }>();

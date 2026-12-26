@@ -19,17 +19,13 @@
  */
 
 /**
- * This is the module page of the seller-payout-request.
- *
  * @module seller-payouts
  */
 
-import { DineroObjectRequest } from './dinero-request';
-
 /**
  * @typedef {object} CreateSellerPayoutRequest
- * @property {integer} requestedById.required - The user to create the Seller Payout for
- * @property {string} reference.required - Reference of the seller payout
+ * @property {integer} requestedById.required - The organ to create the Seller Payout for
+ * @property {string} reference.required - Reference of the seller payout, at most 240 characters
  * @property {string} startDate.required - The lower bound of the range of transactions
  * to be paid out
  * @property {string} endDate.required - the upper bound of the range of transactions
@@ -44,8 +40,8 @@ export interface CreateSellerPayoutRequest {
 
 /**
  * @typedef {object} UpdateSellerPayoutRequest
- * @property {DineroObjectRequest} amount.required - The new total value of the Seller Payout
+ * @property {string} reference - The new reference, at most 240 characters. Kept when omitted.
  */
 export interface UpdateSellerPayoutRequest {
-  amount: DineroObjectRequest
+  reference?: string;
 }

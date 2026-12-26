@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the raw-body.
- *
  * @module helpers
  */
 
@@ -31,17 +29,11 @@ import { Request } from 'express';
  * Extend the Express Request object with a raw body attribute, which is used by Stripe
  * to validate incoming events
  */
-export interface RequestWithRawBody extends Request {
+export interface RequestWithRawBody extends Request<Record<string, string>> {
   rawBody: Buffer;
 }
 
-/**
- * Put the raw, unparsed body also in the request object
- * @param req
- * @param res
- * @param buf
- */
 export function extractRawBody(req: IncomingMessage, res: ServerResponse, buf: Buffer) {
-  // @ts-ignore
+  // @ts-expect-error - `IncomingMessage` has no `rawBody`. `RequestWithRawBody` declares it for the code that reads it
   req.rawBody = buf;
 }

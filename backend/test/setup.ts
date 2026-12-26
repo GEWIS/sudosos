@@ -21,7 +21,7 @@
 /**
  * Vitest setup file.
  *
- * Loaded once per test run via `setupFiles` in `vitest.config.mts`. This
+ * Loaded before every test file via `setupFiles` in `vitest.config.mts`. This
  * file is intentionally side-effect-only and must NOT be imported by
  * non-test code. Pure utilities (truncateAllTables, generateKeys) live in
  * `test/helpers/`.
@@ -38,11 +38,10 @@ import chaiAsPromised from 'chai-as-promised';
 import chaiSorted from 'chai-sorted';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import dinero from 'dinero.js';
-import log4js from 'log4js';
 import sinonChai from 'sinon-chai';
 import { config } from 'dotenv';
-import '../src/database/database';
 import Config from '../src/config';
+import { getConfiguredLogger } from '../src/helpers/logging';
 import initializeDiskStorage from '../src/files/initialize';
 
 // Root hooks (registers Vitest beforeAll/beforeEach/afterEach/afterAll globally)
@@ -55,7 +54,7 @@ use(sinonChai);
 use(chaiSorted);
 use(deepEqualInAnyOrder);
 
-config();
+config({ quiet: true });
 process.env.NODE_ENV = 'test';
 if (!process.env.LOG_LEVEL) {
   process.env.LOG_LEVEL = 'OFF';
@@ -101,7 +100,7 @@ if (!process.env.JWT_KEY_PATH) {
   process.env.JWT_KEY_PATH = jwtKeyPath;
 
   process.on('exit', () => {
-    try { fs.unlinkSync(jwtKeyPath); } catch { /* already removed */ }
+    try { fs.unlinkSync(jwtKeyPath); } catch { /* Already removed */ }
   });
 }
 if (!process.env.TYPEORM_CONNECTION || (process.env.TYPEORM_CONNECTION === 'better-sqlite3' && !(process.env.SKIP_SQLITE_DEFAULTS === 'true'))) {
@@ -112,18 +111,35 @@ if (!process.env.TYPEORM_CONNECTION || (process.env.TYPEORM_CONNECTION === 'bett
   process.env.TYPEORM_SYNCHRONIZE = 'true';
 }
 
+// With TYPEORM_TEST_WORKERS > 1 on MariaDB, give each Vitest fork slot its own database
+// (`<base>-w<poolId>`, created and migrated by test/helpers/prepare-worker-databases.ts).
+// Remember the base name on globalThis so re-running setup.ts across files under
+// `isolate: false` does not append `-w<poolId>` repeatedly.
+const TEST_DB_BASE_KEY = Symbol.for('sudosos.testDbBase');
+const globalState = globalThis as typeof globalThis & { [TEST_DB_BASE_KEY]?: string };
+const workerCount = Number(process.env.TYPEORM_TEST_WORKERS);
+if (
+  process.env.TYPEORM_CONNECTION === 'mariadb'
+  && Number.isInteger(workerCount) && workerCount > 1
+  && process.env.VITEST_POOL_ID
+  && process.env.TYPEORM_DATABASE
+) {
+  if (!globalState[TEST_DB_BASE_KEY]) {
+    globalState[TEST_DB_BASE_KEY] = process.env.TYPEORM_DATABASE;
+  }
+  process.env.TYPEORM_DATABASE = `${globalState[TEST_DB_BASE_KEY]}-w${process.env.VITEST_POOL_ID}`;
+}
+
 const originalEnv = process.env;
 process.env = new Proxy(originalEnv, {
   set(target, property, value) {
     Config.reset();
     // Node stores environment values as strings.
-    // eslint-disable-next-line no-param-reassign
     target[property as string] = value as string;
     return true;
   },
   deleteProperty(target, property) {
     Config.reset();
-    // eslint-disable-next-line no-param-reassign
     delete target[property as string];
     return true;
   },
@@ -137,6 +153,6 @@ dinero.defaultCurrency = 'EUR';
 dinero.defaultPrecision = 2;
 
 // Silent in-dependency logs, unless really wanted by the environment.
-const logger = log4js.getLogger('Console');
+const logger = getConfiguredLogger('Console');
 logger.level = process.env.LOG_LEVEL;
 console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);

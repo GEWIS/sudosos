@@ -21,10 +21,11 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import sinon from 'sinon';
+import Stripe from 'stripe';
+import { request } from '../../helpers/request';
 
-const { expect, request } = chai;
 import PaymentRequestController from '../../../src/controller/payment-request-controller';
 import UserController from '../../../src/controller/user-controller';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -33,6 +34,10 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
+import Mailer from '../../../src/mailer';
+import MailMessage, { Language } from '../../../src/mailer/mail-message';
+import { EmailChannel } from '../../../src/notifications/channels/mail-channel';
+import Config from '../../../src/config';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { PaymentRequestSeeder } from '../../seed';
@@ -42,6 +47,13 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { CreatePaymentRequestRequest } from '../../../src/controller/request/payment-request-request';
 import { BasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import UserService from '../../../src/service/user-service';
+import { StripeFactory } from '../../../src/service/stripe-service';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import Transfer from '../../../src/entity/transactions/transfer';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
@@ -85,14 +97,12 @@ describe('PaymentRequestController', (): void => {
     // so the "own vs all" relation checks are exercisable.
     const paymentRequests = await new PaymentRequestSeeder().seed([localUser], adminUser, 8);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -101,8 +111,8 @@ describe('PaymentRequestController', (): void => {
     const otherUserToken = await signTokenFor(otherUser, tokenHandler, 'nonce other');
 
     const controller = new PaymentRequestController({ specification, roleManager });
-    const userController = new UserController({ specification, roleManager }, tokenHandler);
-    app.use(json());
+    const userController = new UserController({ specification, roleManager });
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payment-requests', controller.getRouter());
     app.use('/users', userController.getRouter());
@@ -185,6 +195,31 @@ describe('PaymentRequestController', (): void => {
       expect(res.status).to.equal(400);
     });
 
+    it('should treat repeated status parameters as a union', async () => {
+      const res = await request(ctx.app)
+        .get('/payment-requests?status=PENDING&status=PAID')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const records = res.body.records as BasePaymentRequestResponse[];
+      const allowed = [PaymentRequestStatus.PENDING, PaymentRequestStatus.PAID];
+      expect(records.every((r) => allowed.includes(r.status as PaymentRequestStatus))).to.be.true;
+      const expected = ctx.paymentRequests.filter(
+        (p) => allowed.includes(p.status),
+      ).length;
+      expect(records.length).to.equal(expected);
+    });
+
+    it('should return 400 for comma-separated or lowercase statuses', async () => {
+      for (const status of ['PENDING,PAID', 'pending']) {
+        const res = await request(ctx.app)
+          .get('/payment-requests')
+          .query({ status })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      }
+    });
+
     it('should return 401 without bearer token', async () => {
       const res = await request(ctx.app).get('/payment-requests');
       expect(res.status).to.equal(401);
@@ -243,6 +278,8 @@ describe('PaymentRequestController', (): void => {
         .get('/users/999999/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+      expect(res.body.message).to.be.a('string');
     });
   });
 
@@ -269,6 +306,23 @@ describe('PaymentRequestController', (): void => {
         .get(`/payment-requests/${foreign.id}`)
         .set('Authorization', `Bearer ${ctx.otherUserToken}`);
       expect(res.status).to.equal(403);
+    });
+
+    it('should not let a forId in the body grant own access to someone else\'s request', async () => {
+      const foreign = ctx.paymentRequests[0];
+      const res = await request(ctx.app)
+        .get(`/payment-requests/${foreign.id}`)
+        .set('Authorization', `Bearer ${ctx.otherUserToken}`)
+        .send({ forId: ctx.otherUser.id });
+      expect(res.status).to.equal(403);
+
+      for (const action of ['cancel', 'start']) {
+        const write = await request(ctx.app)
+          .post(`/payment-requests/${foreign.id}/${action}`)
+          .set('Authorization', `Bearer ${ctx.otherUserToken}`)
+          .send({ forId: ctx.otherUser.id });
+        expect(write.status).to.equal(403);
+      }
     });
 
     it('should return 200 for admin regardless of ownership', async () => {
@@ -302,16 +356,102 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.for.id).to.equal(ctx.localUser.id);
       expect(res.body.amount.amount).to.equal(1250);
       expect(res.body.status).to.equal(PaymentRequestStatus.PENDING);
       expect(ctx.specification.validateModel(
-        'BasePaymentRequestResponse',
+        'CreatedPaymentRequestResponse',
         res.body,
         false,
         true,
       ).valid).to.be.true;
+    });
+
+    it('should return HTTP 500 when looking up the beneficiary fails', async () => {
+      const lookup = sinon.stub(UserService.prototype, 'getSingleUser').rejects(new Error('Connection lost'));
+      try {
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({
+            forId: ctx.localUser.id,
+            amount: { amount: 1250, precision: 2, currency: 'EUR' },
+            expiresAt: futureDate(),
+          });
+        expect(lookup.calledOnce).to.be.true;
+        expect(res.status).to.equal(500);
+        expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+      } finally {
+        lookup.restore();
+      }
+    });
+
+    describe('email to the beneficiary', () => {
+      let send: sinon.SinonStub;
+
+      beforeEach(() => {
+        send = sinon.stub().resolves();
+        sinon.stub(Mailer, 'getInstance').returns({ send } as unknown as Mailer);
+      });
+
+      afterEach(() => {
+        sinon.restore();
+      });
+
+      async function createFor(email: string) {
+        const beneficiary = await User.save({
+          firstName: 'Alumnus', type: UserType.MEMBER, active: false, email,
+        } as User);
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            forId: beneficiary.id,
+            amount: { amount: 1840, precision: 2, currency: 'EUR' },
+            expiresAt: futureDate(),
+            description: 'Remaining debt',
+          });
+        expect(res.status).to.equal(201);
+        return { beneficiary, res };
+      }
+
+      it('should send the payment link, also to an inactive user', async () => {
+        const { beneficiary, res } = await createFor('alumnus@example.test');
+
+        expect(res.body.emailSent).to.be.true;
+        expect(send.calledOnce).to.be.true;
+        const [to, message] = send.firstCall.args as [User, MailMessage<unknown>];
+        expect(to.id).to.equal(beneficiary.id);
+        const { text } = message.getOptions(to, Language.ENGLISH);
+        expect(text).to.include(`${Config.get().app.frontendUrl}/pay/${res.body.uuid}`);
+        expect(text).to.include('Remaining debt');
+      });
+
+      it('should create the request and report no email when the user has no address', async () => {
+        for (const empty of ['', '   ']) {
+          const { res } = await createFor(empty);
+
+          expect(res.body.emailSent).to.be.false;
+          expect(send.called).to.be.false;
+        }
+      });
+
+      it('should create the request and report no email when sending fails', async () => {
+        send.rejects(new Error('SMTP unavailable'));
+        const { res } = await createFor('unreachable@example.test');
+
+        expect(res.body.emailSent).to.be.false;
+        expect(await PaymentRequest.countBy({ id: res.body.uuid })).to.equal(1);
+      });
+
+      it('should still report emailSent true when logging the notification fails after sending', async () => {
+        sinon.stub(EmailChannel.prototype, 'log').rejects(new Error('log insert failed'));
+        const { res } = await createFor('logged-fail@example.test');
+
+        expect(res.body.emailSent).to.be.true;
+        expect(send.calledOnce).to.be.true;
+      });
     });
 
     it('should record the payment request id on the audit entry', async () => {
@@ -324,7 +464,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.PAYMENT_REQUEST_CREATE, entityId: res.body.uuid },
@@ -357,7 +497,7 @@ describe('PaymentRequestController', (): void => {
         .post('/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.for.id).to.equal(ctx.otherUser.id);
     });
 
@@ -385,6 +525,99 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_EXPIRES_AT');
+    });
+
+    describe('validation rejects without creating a request', () => {
+      const validBody = () => ({
+        forId: ctx.localUser.id,
+        amount: { amount: 500, precision: 2, currency: 'EUR' },
+        expiresAt: futureDate(),
+      });
+
+      const expectRejected = async (
+        body: object,
+        code: string,
+      ): Promise<void> => {
+        const before = await PaymentRequest.count();
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(body);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal(code);
+        expect(await PaymentRequest.count()).to.equal(before);
+      };
+
+      it('should reject a past expiry with INVALID_EXPIRES_AT', async () => {
+        await expectRejected({
+          ...validBody(),
+          expiresAt: new Date(Date.now() - 1000).toISOString(),
+        }, 'INVALID_EXPIRES_AT');
+      });
+
+      it('should reject invalid amounts with INVALID_AMOUNT', async () => {
+        const invalidAmounts = [
+          { amount: 0, precision: 2, currency: 'EUR' },
+          { amount: -100, precision: 2, currency: 'EUR' },
+          { amount: 1000, precision: 3, currency: 'EUR' },
+          { amount: 1000, precision: 2, currency: 'USD' },
+        ];
+        for (const amount of invalidAmounts) {
+          await expectRejected({ ...validBody(), amount }, 'INVALID_AMOUNT');
+        }
+      });
+
+      it('should answer 400 for a non-integer or malformed amount', async () => {
+        const malformedAmounts: unknown[] = [
+          { amount: 12.5, precision: 2, currency: 'EUR' },
+          { amount: '100', precision: 2, currency: 'EUR' },
+          null,
+        ];
+        for (const amount of malformedAmounts) {
+          const before = await PaymentRequest.count();
+          const res = await request(ctx.app)
+            .post('/payment-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...validBody(), amount });
+          expect(res.status).to.equal(400);
+          expect(await PaymentRequest.count()).to.equal(before);
+        }
+      });
+
+      it('should reject a description over 255 characters with DESCRIPTION_TOO_LONG', async () => {
+        await expectRejected({
+          ...validBody(),
+          description: 'x'.repeat(256),
+        }, 'DESCRIPTION_TOO_LONG');
+      });
+
+      it('should reject a soft-deleted beneficiary with INVALID_BENEFICIARY', async () => {
+        const beneficiary = await User.save({
+          firstName: 'Deleted Beneficiary',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: true,
+        } as User);
+        try {
+          await expectRejected({ ...validBody(), forId: beneficiary.id }, 'INVALID_BENEFICIARY');
+        } finally {
+          await User.delete(beneficiary.id);
+        }
+      });
+
+      it('should reject a POINT_OF_SALE beneficiary with INVALID_BENEFICIARY', async () => {
+        const beneficiary = await User.save({
+          firstName: 'POS Beneficiary',
+          type: UserType.POINT_OF_SALE,
+          active: true,
+        } as User);
+        try {
+          await expectRejected({ ...validBody(), forId: beneficiary.id }, 'INVALID_BENEFICIARY');
+        } finally {
+          await User.delete(beneficiary.id);
+        }
+      });
     });
   });
 
@@ -402,9 +635,66 @@ describe('PaymentRequestController', (): void => {
       .post('/payment-requests')
       .set('Authorization', `Bearer ${ctx.adminToken}`)
       .send(body);
-    expect(res.status).to.equal(200);
+    expect(res.status).to.equal(201);
     return res.body as BasePaymentRequestResponse;
   }
+
+  describe('POST /payment-requests/:id/start', () => {
+    it('should record the start with the signed-in user as actor', async () => {
+      const created = await createPendingRequest();
+      const create = sinon.stub().resolves({ id: 'pi_authenticated_start', client_secret: 'secret_test' });
+      // Only `paymentIntents.create` is exercised by a successful start.
+      const stripeClient = { paymentIntents: { create } } as unknown as Stripe;
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns(stripeClient);
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/start`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(res.status).to.equal(200);
+      } finally {
+        factoryStub.restore();
+      }
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_START, entityId: created.uuid },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(created.uuid);
+      expect(entry.actor.id).to.equal(ctx.localUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        stripeId: 'pi_authenticated_start',
+        amount: created.amount,
+      });
+    });
+  });
+
+  ['cancel', 'mark-fulfilled'].forEach((action) => {
+    it(`POST /payment-requests/:id/${action} should return 409 while a payment is processing`, async () => {
+      const created = await createPendingRequest();
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_processing_${action}`,
+        amount: DineroTransformer.Instance.from(900),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: created.uuid, paymentIntentId: intent.id });
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/${action}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ reason: 'bank transfer' });
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('PAYMENT_IN_PROGRESS');
+        expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
+    });
+  });
 
   // Seeder assigns statuses by `i % 4`: 0=PENDING, 1=PAID, 2=CANCELLED, 3=EXPIRED.
   // With count=8 we have two rows per status. We use indices explicitly (rather
@@ -460,6 +750,33 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+
+    it('should allow a beneficiary to cancel a request they created for themselves', async () => {
+      const created = await request(ctx.app)
+        .post('/payment-requests')
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({
+          forId: ctx.localUser.id,
+          amount: { amount: 900, precision: 2, currency: 'EUR' },
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+        });
+      expect(created.status).to.equal(201);
+
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${created.body.uuid}/cancel`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.status).to.equal(PaymentRequestStatus.CANCELLED);
+      expect(res.body.cancelledBy.id).to.equal(ctx.localUser.id);
+    });
+
+    it('should forbid a beneficiary from cancelling a request an admin made for them', async () => {
+      const created = await createPendingRequest();
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${created.uuid}/cancel`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
   });
 
   describe('POST /payment-requests/:id/mark-fulfilled', () => {
@@ -475,6 +792,14 @@ describe('PaymentRequestController', (): void => {
       // The admin performing the escape hatch is recorded for audit.
       expect(res.body.fulfilledBy).to.not.be.null;
       expect(res.body.fulfilledBy.id).to.equal(ctx.adminUser.id);
+      expect(res.body.for.id).to.equal(ctx.localUser.id);
+      expect(res.body.createdBy?.id).to.equal(ctx.adminUser.id);
+      expect(ctx.specification.validateModel(
+        'BasePaymentRequestResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
     });
 
     it('should record the reason in the audit log', async () => {
@@ -523,6 +848,76 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ reason: 'late fallback' });
       expect(res.status).to.equal(409);
+    });
+
+    it('should return 400 REASON_TOO_LONG when the reason does not fit the transfer description', async () => {
+      const created = await createPendingRequest();
+      const transferCountBefore = await Transfer.count();
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${created.uuid}/mark-fulfilled`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reason: 'x'.repeat(255) });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('REASON_TOO_LONG');
+      expect(await Transfer.count()).to.equal(transferCountBefore);
+      const reloaded = await PaymentRequest.findOneByOrFail({ id: created.uuid });
+      expect(reloaded.status).to.equal(PaymentRequestStatus.PENDING);
+    });
+
+    it('should return 409 USER_DELETED for a soft-deleted beneficiary without cancelling checkouts', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Deleted Mark Fulfilled',
+        type: UserType.MEMBER,
+        active: true,
+      } as User);
+      let requestId: string | undefined;
+      let intentId: number | undefined;
+      const stripe = stubStripeClient();
+      try {
+        const created = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            forId: beneficiary.id,
+            amount: { amount: 900, precision: 2, currency: 'EUR' },
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          });
+        expect(created.status).to.equal(201);
+        requestId = created.body.uuid;
+
+        const intent = await StripePaymentIntent.save({
+          stripeId: 'pi_deleted_beneficiary',
+          amount: DineroTransformer.Instance.from(900),
+        } as StripePaymentIntent);
+        intentId = intent.id;
+        await PaymentRequestAttempt.save({
+          paymentRequestUuid: requestId,
+          paymentIntentId: intent.id,
+        });
+        await User.update(beneficiary.id, { deleted: true });
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+
+        const transferCountBefore = await Transfer.count();
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${requestId}/mark-fulfilled`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ reason: 'bank transfer' });
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('USER_DELETED');
+        expect(await Transfer.count()).to.equal(transferCountBefore);
+        const reloaded = await PaymentRequest.findOneByOrFail({ id: requestId });
+        expect(reloaded.status).to.equal(PaymentRequestStatus.PENDING);
+        expect(stripe.paymentIntentsCancel.called).to.equal(false);
+        expect(stripe.paymentIntentsRetrieve.called).to.equal(false);
+      } finally {
+        stripe.factory.restore();
+        if (requestId) {
+          await PaymentRequestAttempt.delete({ paymentRequestUuid: requestId });
+          await PaymentRequest.delete({ id: requestId });
+        }
+        if (intentId !== undefined) await StripePaymentIntent.delete({ id: intentId });
+        await User.delete(beneficiary.id);
+      }
     });
   });
 });

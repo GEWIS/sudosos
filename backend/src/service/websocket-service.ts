@@ -29,7 +29,7 @@ import QRService from './qr-service';
 import AuthenticationResponse from '../controller/response/authentication-response';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
@@ -46,6 +46,7 @@ import { getTerminalPaymentRelation } from './websocket/terminal-payment-relatio
 import RoleManager from '../rbac/role-manager';
 import Config from '../config';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { ConfigurationError } from '../errors';
 
 const SYSTEM_ROOM = 'system';
 
@@ -54,17 +55,18 @@ interface SocketData {
   token: JsonWebToken;
 }
 
-/**
- * Options for WebSocketService constructor.
- */
+interface FreshUserAuth {
+  user: User;
+  roles: string[];
+  organs: User[];
+}
+
 export interface WebSocketServiceOptions {
   tokenHandler: TokenHandler;
   roleManager: RoleManager;
 }
 
 /**
- * This is the module page of the websocket-service.
- *
  * @module websocket
  */
 export default class WebSocketService {
@@ -87,10 +89,8 @@ export default class WebSocketService {
 
   private connectionHandlerRegistered: boolean = false;
 
-  /**
-   * Creates a new WebSocketService instance.
-   * @param options - The service options.
-   */
+  private subClient: Redis | undefined;
+
   constructor(options: WebSocketServiceOptions) {
     this.tokenHandler = options.tokenHandler;
     this.roleManager = options.roleManager;
@@ -100,13 +100,11 @@ export default class WebSocketService {
   }
 
   /**
-   * Gets the singleton instance of WebSocketService.
-   * @returns The WebSocketService instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static getInstance(): WebSocketService {
     if (!this.instance) {
-      throw new Error('WebSocketService has not been initialized. Create an instance first using: new WebSocketService({ tokenHandler, roleManager })');
+      throw new ConfigurationError('WebSocketService has not been initialized. Create an instance first using: new WebSocketService({ tokenHandler, roleManager })');
     }
     return this.instance;
   }
@@ -114,7 +112,7 @@ export default class WebSocketService {
   /**
    * Static getter for backward compatibility with tests.
    * @returns The Socket.IO server instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static get io(): Server {
     return this.getInstance().io;
@@ -123,7 +121,7 @@ export default class WebSocketService {
   /**
    * Static getter for backward compatibility with tests.
    * @returns The logger instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static get logger(): log4js.Logger {
     return this.getInstance().logger;
@@ -132,7 +130,7 @@ export default class WebSocketService {
   /**
    * Static getter for backward compatibility with tests.
    * @returns The HTTP server instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static get server(): ReturnType<typeof createServer> {
     return this.getInstance().server;
@@ -141,7 +139,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility with tests.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static initiateWebSocket(redisConnection?: Redis): void {
     this.getInstance().initiateWebSocket(redisConnection);
@@ -157,15 +155,16 @@ export default class WebSocketService {
    */
   private setupAdapter(redisConnection: Redis): void {
     const subClient = redisConnection.duplicate();
+    // Without a listener, an 'error' event (e.g. a Redis disconnect) crashes the process.
+    subClient.on('error', (err: Error) => {
+      this.logger.error('websocket.redis_sub_client_error', err);
+    });
+    this.subClient = subClient;
     this.io.adapter(createAdapter(redisConnection, subClient));
     this.logger.info('websocket.redis_adapter_initialized');
   }
 
-  /**
-   * Initializes room registrations and event handlers.
-   */
   private initializeRoomsAndHandlers(): void {
-    // Register POS transaction rooms
     this.registerRoom({
       pattern: 'pos:{id}:transactions',
       policy: async (context) => {
@@ -187,7 +186,6 @@ export default class WebSocketService {
       },
     });
 
-    // Register user transaction rooms
     this.registerRoom({
       pattern: 'user:{id}:transactions',
       policy: async (context) => {
@@ -205,7 +203,6 @@ export default class WebSocketService {
       },
     });
 
-    // Register global transaction room
     this.registerRoom({
       pattern: 'transactions:all',
       policy: async (context) => this.roleManager.can(
@@ -217,8 +214,6 @@ export default class WebSocketService {
       ),
     });
 
-
-    // Register transaction:created event handler
     this.eventRegistry.register<TransactionResponse>('transaction:created', {
       resolver: (transaction) => {
         const rooms: ResolvedRoom[] = [];
@@ -258,10 +253,9 @@ export default class WebSocketService {
       },
     });
 
-    // Register per-terminal-payment rooms. These are scoped to a single payment
-    // rather than to a point of sale, because a cancelled terminal payment no
-    // longer references a transaction and therefore has no point of sale to
-    // route updates by.
+    // These rooms are scoped to a single payment rather than to a point of sale,
+    // because a cancelled terminal payment has no transaction reference and
+    // therefore no point of sale to route updates by.
     this.registerRoom({
       pattern: 'terminal_payment:{id}:updates',
       policy: async (context) => {
@@ -279,7 +273,6 @@ export default class WebSocketService {
       },
     });
 
-    // Register terminal_payment:updated event handler
     this.eventRegistry.register<TerminalPaymentResponse>('terminal_payment:updated', {
       resolver: (terminalPayment) => [{
         roomName: `terminal_payment:${terminalPayment.id}:updates`,
@@ -289,13 +282,9 @@ export default class WebSocketService {
     });
   }
 
-  /**
-   * Registers a room with its policy.
-   * @param registration - The room registration.
-   */
   public registerRoom(registration: RoomRegistration): void {
-    // Validate pattern can be parsed (for patterns with {id}, this ensures they're valid)
     const parsedPattern = parseRoom(registration.pattern);
+    // The reserved room 'system' does not match a parseable pattern.
     if (!parsedPattern && registration.pattern !== 'system') {
       this.logger.warn('websocket.register_room.invalid_pattern', { pattern: registration.pattern });
       return;
@@ -311,7 +300,6 @@ export default class WebSocketService {
    */
   public initiateWebSocket(redisConnection?: Redis): void {
     const config = Config.get();
-    // Prevent multiple initializations
     if (this.connectionHandlerRegistered) {
       this.logger.trace('websocket.connection_handler_already_registered');
       return;
@@ -321,17 +309,16 @@ export default class WebSocketService {
 
     if (config.app.isProduction) {
       if (!redisConnection) {
-        throw new Error('Redis connection is required for WebSocket adapter in production');
+        throw new ConfigurationError('Redis connection is required for WebSocket adapter in production');
       }
       this.setupAdapter(redisConnection);
     }
 
-    // Only start listening if not already listening
     if (!this.server.listening) {
       this.server.listen(port, () => {
         this.logger.info('websocket.listening', { port });
       });
-      // Handle EADDRINUSE error gracefully (e.g., in tests where port might already be in use)
+      // EADDRINUSE is only a warning, e.g. in tests where the port may already be in use.
       this.server.on('error', (error: NodeJS.ErrnoException) => {
         if (error.code === 'EADDRINUSE') {
           this.logger.warn('websocket.port_in_use', { port });
@@ -350,17 +337,12 @@ export default class WebSocketService {
         .catch(() => next());
     });
 
-    // Register connection handler only once
     this.io.on('connection', (client: Socket) => {
       this.setupConnectionHandlers(client);
     });
     this.connectionHandlerRegistered = true;
   }
 
-  /**
-   * Authenticates a client connection using the provided token.
-   * @param client - The socket client to authenticate.
-   */
   private async handleAuthentication(client: Socket): Promise<void> {
     const auth = client.handshake.auth as Record<string, unknown> | undefined;
     const authToken = auth?.token;
@@ -385,9 +367,9 @@ export default class WebSocketService {
 
     try {
       const token = await this.tokenHandler.verifyToken(tokenString);
-      const user = await User.findOne(UserService.getOptions({ id: token.user.id, allowPos: true }));
+      const user = await new UserService().getSingleUser(token.user.id, { allowPos: true });
 
-      if (user) {
+      if (user && !(user.type === UserType.LOCAL_ADMIN && !user.active)) {
         client.data.user = user;
         client.data.token = token;
         this.logger.trace('websocket.client_connected', { clientId: client.id, authenticated: true, userId: user.id });
@@ -399,12 +381,8 @@ export default class WebSocketService {
     }
   }
 
-  /**
-   * Sets up all event handlers for a client connection.
-   * @param client - The socket client to set up handlers for.
-   */
   private setupConnectionHandlers(client: Socket): void {
-    client.on('subscribe', async (room: string) => {
+    client.on('subscribe', async (room: unknown) => {
       await this.handleSubscribe(client, room);
     });
 
@@ -413,7 +391,12 @@ export default class WebSocketService {
     });
 
     client.on('subscribe-qr-session', async (sessionId: unknown) => {
-      await this.handleQRSessionSubscribe(client, sessionId);
+      try {
+        await this.handleQRSessionSubscribe(client, sessionId);
+      } catch (error) {
+        this.logger.error('websocket.qr_session_subscribe.failed', { clientId: client.id }, error);
+        client.emit('error', { message: 'Failed to subscribe to the QR session.' });
+      }
     });
 
     client.on('unsubscribe-qr-session', (sessionId: string) => {
@@ -421,13 +404,13 @@ export default class WebSocketService {
     });
   }
 
-  /**
-   * Handles room subscription requests with authorization checks.
-   * @param client - The socket client requesting subscription.
-   * @param room - The room name to subscribe to.
-   */
-  private async handleSubscribe(client: Socket, room: string): Promise<void> {
-    // Public rooms don't require authentication
+  private async handleSubscribe(client: Socket, room: unknown): Promise<void> {
+    if (typeof room !== 'string') {
+      client.emit('error', { message: 'Room must be a string.' });
+      return;
+    }
+
+    // The system room is public and does not require authentication.
     if (room === SYSTEM_ROOM) {
       this.logger.trace('websocket.room_join', { clientId: client.id, room });
       await client.join(room);
@@ -435,7 +418,6 @@ export default class WebSocketService {
       return;
     }
 
-    // Find room registration
     const registration = this.roomPolicyRegistry.findRegistration(room);
     
     if (!registration) {
@@ -446,7 +428,6 @@ export default class WebSocketService {
 
     const socketData = client.data as Partial<SocketData>;
     
-    // Check if authentication is required (room has a policy)
     if (registration.policy) {
       if (!socketData.user || !socketData.token) {
         this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason: 'unauthenticated' });
@@ -454,17 +435,16 @@ export default class WebSocketService {
         return;
       }
 
-      // Parse room for context
-      const parsedRoom = parseRoom(room);
-      const context: WebSocketRequestContext = {
-        user: socketData.user,
-        token: socketData.token,
-        room,
-        parsedRoom: parsedRoom || undefined,
-      };
-
-      // Check policy
-      const authorized = await registration.policy(context);
+      let authorized = false;
+      try {
+        authorized = await this.isAuthorizedForRoom(socketData as SocketData, room, registration);
+      } catch (error) {
+        this.logger.error('websocket.subscribe.policy_failed', {
+          clientId: client.id, userId: socketData.user.id, room,
+        }, error);
+        client.emit('error', { message: 'Failed to check room authorization.' });
+        return;
+      }
       if (!authorized) {
         this.logger.warn('websocket.room_subscription_rejected', {
           clientId: client.id, userId: socketData.user.id, room, reason: 'policy',
@@ -479,7 +459,7 @@ export default class WebSocketService {
   }
 
   /**
-   * Handles system room subscription by sending current maintenance mode status.
+   * Broadcasts the current maintenance mode status to all clients in the system room.
    */
   private async handleSystemRoomSubscription(): Promise<void> {
     try {
@@ -490,27 +470,26 @@ export default class WebSocketService {
     }
   }
 
-  /**
-   * Handles room unsubscription requests.
-   * @param client - The socket client requesting unsubscription.
-   * @param room - The room name to unsubscribe from.
-   */
   private handleUnsubscribe(client: Socket, room: string): void {
     this.logger.trace('websocket.room_leave', { clientId: client.id, room });
     void client.leave(room);
   }
 
   /**
-   * Handles QR session subscription requests. Only a socket authenticated as the point of sale
-   * that started the session may join, and only while the session is pending, because the
-   * room receives the confirming user's token.
-   * @param client - The socket client requesting subscription.
-   * @param sessionId - The QR session ID to subscribe to.
+   * Only a socket authenticated as the point of sale that started the session may join,
+   * and only while the session is pending, because the room receives the confirming
+   * user's token.
    */
   private async handleQRSessionSubscribe(client: Socket, sessionId: unknown): Promise<void> {
     this.logger.trace('websocket.qr_session_subscribe', { clientId: client.id });
     const socketData = client.data as Partial<SocketData>;
     if (typeof sessionId !== 'string' || !socketData.user) {
+      client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
+      return;
+    }
+
+    if (!(await this.isSocketAuthValid(socketData))) {
+      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id, reason: 'expired' });
       client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
       return;
     }
@@ -525,11 +504,6 @@ export default class WebSocketService {
     await client.join(`qr-session-${sessionId}`);
   }
 
-  /**
-   * Handles QR session unsubscription requests.
-   * @param client - The socket client requesting unsubscription.
-   * @param sessionId - The QR session ID to unsubscribe from.
-   */
   private handleQRSessionUnsubscribe(client: Socket, sessionId: string): void {
     this.logger.trace('websocket.qr_session_unsubscribe', { clientId: client.id });
     void client.leave(`qr-session-${sessionId}`);
@@ -540,17 +514,36 @@ export default class WebSocketService {
    * @param qr - The QR authenticator containing the session ID.
    * @param token - The authentication response token to send.
    */
-  public emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): void {
+  public async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
     this.logger.info('websocket.emit_qr_confirmed', { userId: token.user.id ?? 'unknown' });
-    this.io.to(`qr-session-${qr.sessionId}`).emit('qr-confirmed', {
-      sessionId: qr.sessionId,
-      token,
-    });
+    const room = `qr-session-${qr.sessionId}`;
+    // The event carries a login token, so only sockets whose own login is still valid get it.
+    const sockets = await this.io.in(room).fetchSockets();
+    await Promise.all(sockets.map(async (socket) => {
+      if (await this.isSocketAuthValid(socket.data as Partial<SocketData>)) {
+        socket.emit('qr-confirmed', { sessionId: qr.sessionId, token });
+      } else {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socket.data?.user?.id, room });
+        void socket.leave(room);
+      }
+    }));
+  }
+
+  /**
+   * Sockets stay connected after their token expires, so every check must ask.
+   */
+  private static isTokenExpired(token: JsonWebToken): boolean {
+    return token.exp !== undefined && token.exp * 1000 <= Date.now();
+  }
+
+  private async isSocketAuthValid(socketData: Partial<SocketData>): Promise<boolean> {
+    if (!socketData.user || !socketData.token || WebSocketService.isTokenExpired(socketData.token)) return false;
+    const user = await new UserService().getSingleUser(socketData.user.id, { allowPos: true });
+    return !!user && !(user.type === UserType.LOCAL_ADMIN && !user.active);
   }
 
   /**
    * Sends maintenance mode status to all clients in the system room.
-   * @param enabled - Whether maintenance mode is enabled.
    */
   public emitMaintenanceMode(enabled: boolean): void {
     this.logger.info('websocket.emit_maintenance_mode', { enabled, room: SYSTEM_ROOM });
@@ -560,7 +553,7 @@ export default class WebSocketService {
   /**
    * Emits an event to the appropriate rooms using the event registry.
    * @param eventType - The event type (e.g., "transaction:created").
-   * @param eventData - The event data to emit.
+   * @param eventData - The payload passed to the event resolver, guards and sockets.
    */
   public async emit<T>(eventType: string, eventData: T): Promise<void> {
     const handler = this.eventRegistry.getHandler(eventType);
@@ -585,15 +578,121 @@ export default class WebSocketService {
     }
 
     this.logger.trace('websocket.emit', { eventType, rooms: Array.from(roomsToEmit) });
-    roomsToEmit.forEach(room => {
-      this.io.to(room).emit(eventType, eventData);
-    });
+    const contexts = new Map<number, Promise<FreshUserAuth | null>>();
+    for (const room of roomsToEmit) {
+      await this.emitToRoom(room, eventType, eventData, contexts);
+    }
   }
 
   /**
-   * Emits a transaction created event to the appropriate rooms.
-   * @param transaction - The transaction response to emit.
+   * Loads the user's current record, role names, and organ memberships, or null
+   * when the user does not exist, is deleted, or is an inactive local admin.
+   * Room policies check this instead of the token the socket connected with, so
+   * a role or organ membership that was removed after the socket connected does
+   * not grant access.
+   * @param userId - the authenticated user's id.
    */
+  private async loadFreshUserAuth(userId: number): Promise<FreshUserAuth | null> {
+    const user = await new UserService().getSingleUser(userId, { allowPos: true });
+    if (!user || (user.type === UserType.LOCAL_ADMIN && !user.active)) return null;
+    const organs = await this.roleManager.getUserOrgans(user);
+    const froles = await this.roleManager.getRoles(user, false, organs);
+    const roles = froles.filter((r) => r).map((r) => r.name);
+    return { user, roles, organs };
+  }
+
+  /**
+   * Combines a socket's own token claims (such as posId and exp) with the
+   * user's freshly loaded user record, roles, and organ memberships.
+   * @param socketData - the data of an authenticated socket.
+   * @param auth - the freshly loaded user authorization state.
+   */
+  private buildFreshSocketData(socketData: SocketData, auth: FreshUserAuth): SocketData {
+    return {
+      user: auth.user,
+      token: {
+        ...socketData.token,
+        user: auth.user,
+        roles: auth.roles,
+        organs: auth.organs,
+      },
+    };
+  }
+
+  /**
+   * Checks a room's policy for a socket against the socket user's current roles.
+   * @param socketData - the data of an authenticated socket.
+   * @param room - the room name.
+   * @param registration - the pattern and policy that match the room; without a policy, everyone passes.
+   * @param userAuth - the user's fresh authorization state, when already resolved.
+   */
+  private async isAuthorizedForRoom(
+    socketData: SocketData,
+    room: string,
+    registration: RoomRegistration,
+    userAuth?: Promise<FreshUserAuth | null>,
+  ): Promise<boolean> {
+    if (!registration.policy) return true;
+    if (WebSocketService.isTokenExpired(socketData.token)) return false;
+    const auth = await (userAuth ?? this.loadFreshUserAuth(socketData.user.id));
+    if (!auth) return false;
+    const fresh = this.buildFreshSocketData(socketData, auth);
+    const context: WebSocketRequestContext = {
+      user: fresh.user,
+      token: fresh.token,
+      room,
+      parsedRoom: parseRoom(room) || undefined,
+    };
+    return registration.policy(context);
+  }
+
+  /**
+   * Emits an event to a room. For a room with a policy, the policy is checked
+   * again for every socket in it, because a socket joins once but its user's
+   * roles can change afterwards. A socket that fails the policy is removed from
+   * the room instead of receiving the event; a policy error sends nothing and
+   * leaves the socket in place.
+   * @param room - the room name.
+   * @param eventType - name of the socket event that clients listen for.
+   * @param eventData - payload to send, the same for every socket.
+   * @param contexts - the fresh user auth per user id, shared between rooms of one emit.
+   */
+  private async emitToRoom<T>(
+    room: string, eventType: string, eventData: T, contexts: Map<number, Promise<FreshUserAuth | null>>,
+  ): Promise<void> {
+    const registration = this.roomPolicyRegistry.findRegistration(room);
+    if (!registration?.policy) {
+      this.io.to(room).emit(eventType, eventData);
+      return;
+    }
+
+    const sockets = await this.io.in(room).fetchSockets();
+    await Promise.all(sockets.map(async (socket) => {
+      const socketData = socket.data as Partial<SocketData>;
+      let authorized = false;
+      let policyError = false;
+      if (socketData.user && socketData.token) {
+        const userId = socketData.user.id;
+        if (!contexts.has(userId)) contexts.set(userId, this.loadFreshUserAuth(userId));
+        try {
+          authorized = await this.isAuthorizedForRoom(
+            socketData as SocketData, room, registration, contexts.get(userId),
+          );
+        } catch (error) {
+          policyError = true;
+          this.logger.error('websocket.emit.policy_failed', { room, clientId: socket.id }, error);
+        }
+      }
+
+      if (authorized) {
+        socket.emit(eventType, eventData);
+      } else if (!policyError) {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socketData.user?.id, room });
+        void socket.leave(room);
+      }
+    }));
+  }
+
   public async emitTransactionCreated(transaction: TransactionResponse): Promise<void> {
     await this.emit('transaction:created', transaction);
   }
@@ -604,7 +703,6 @@ export default class WebSocketService {
    * Callers must only emit after the database transaction that changed the
    * state has committed. A subscriber acts on `paid` by clearing the cart, so
    * reporting a state that later rolls back would lose a sale.
-   * @param terminalPayment - The terminal payment response to emit.
    */
   public async emitTerminalPaymentUpdated(terminalPayment: TerminalPaymentResponse): Promise<void> {
     await this.emit('terminal_payment:updated', terminalPayment);
@@ -613,16 +711,16 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
-  public static emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): void {
-    this.getInstance().emitQRConfirmed(qr, token);
+  public static async emitQRConfirmed(qr: QRAuthenticator, token: AuthenticationResponse): Promise<void> {
+    await this.getInstance().emitQRConfirmed(qr, token);
   }
 
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static emitMaintenanceMode(enabled: boolean): void {
     this.getInstance().emitMaintenanceMode(enabled);
@@ -631,7 +729,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static async emitTransactionCreated(transaction: TransactionResponse): Promise<void> {
     await this.getInstance().emitTransactionCreated(transaction);
@@ -640,7 +738,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static async emitTerminalPaymentUpdated(terminalPayment: TerminalPaymentResponse): Promise<void> {
     await this.getInstance().emitTerminalPaymentUpdated(terminalPayment);
@@ -651,6 +749,14 @@ export default class WebSocketService {
    * @returns Promise that resolves when the server is closed.
    */
   public async close(): Promise<void> {
+    await this.closeServer();
+    if (this.subClient) {
+      await this.subClient.quit();
+      this.subClient = undefined;
+    }
+  }
+
+  private async closeServer(): Promise<void> {
     return new Promise<void>((resolve) => {
       if (!this.server.listening) {
         resolve();
@@ -686,7 +792,7 @@ export default class WebSocketService {
   /**
    * Static method for backward compatibility.
    * Delegates to the singleton instance.
-   * @throws Error if WebSocketService has not been initialized.
+   * @throws ConfigurationError if WebSocketService has not been initialized.
    */
   public static async close(): Promise<void> {
     await this.getInstance().close();

@@ -3,14 +3,13 @@ import {
   AuthenticateApi,
   BalanceApi,
   BannersApi,
-  VouchergroupsApi,
   Configuration,
   ContainersApi,
   FilesApi,
   InvoicesApi,
   InactiveAdministrativeCostsApi,
   PayoutRequestsApi,
-  PointofsaleApi,
+  PointsOfSaleApi,
   ProductCategoriesApi,
   ProductsApi,
   RbacApi,
@@ -23,7 +22,7 @@ import {
   VatGroupsApi,
   DebtorsApi,
   SellerPayoutsApi,
-  WriteoffsApi,
+  WriteOffsApi,
   ServerSettingsApi,
   UserNotificationPreferencesApi,
   TermsOfServiceApi,
@@ -44,7 +43,7 @@ export class ApiService {
 
   private readonly _usersApi: UsersApi;
 
-  private readonly _posApi: PointofsaleApi;
+  private readonly _posApi: PointsOfSaleApi;
 
   private readonly _categoryApi: ProductCategoriesApi;
 
@@ -53,8 +52,6 @@ export class ApiService {
   private readonly _bannerApi: BannersApi;
 
   private readonly _rootApi: RootApi;
-
-  private readonly _voucherGroupApi: VouchergroupsApi;
 
   private readonly _containerApi: ContainersApi;
 
@@ -80,7 +77,7 @@ export class ApiService {
 
   private readonly _sellerPayoutsApi: SellerPayoutsApi;
 
-  private readonly _writeOffsApi: WriteoffsApi;
+  private readonly _writeOffsApi: WriteOffsApi;
 
   private readonly _serverSettingsApi: ServerSettingsApi;
 
@@ -112,13 +109,12 @@ export class ApiService {
     this._balanceApi = new BalanceApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._debtorsApi = new DebtorsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._usersApi = new UsersApi(withKeyConfiguration, basePath, this._axiosInstance);
-    this._posApi = new PointofsaleApi(withKeyConfiguration, basePath, this._axiosInstance);
+    this._posApi = new PointsOfSaleApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._categoryApi = new ProductCategoriesApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._transactionApi = new TransactionsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._bannerApi = new BannersApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._openBannerApi = new BannersApi(undefined, basePath, this._axiosInstance);
     this._rootApi = new RootApi(undefined, basePath, this._axiosInstance);
-    this._voucherGroupApi = new VouchergroupsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._containerApi = new ContainersApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._filesApi = new FilesApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._invoicesApi = new InvoicesApi(withKeyConfiguration, basePath, this._axiosInstance);
@@ -130,7 +126,7 @@ export class ApiService {
     this._terminalPaymentsApi = new TerminalPaymentsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._rbacApi = new RbacApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._sellerPayoutsApi = new SellerPayoutsApi(withKeyConfiguration, basePath, this._axiosInstance);
-    this._writeOffsApi = new WriteoffsApi(withKeyConfiguration, basePath, this._axiosInstance);
+    this._writeOffsApi = new WriteOffsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._auditLogsApi = new AuditLogsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._serverSettingsApi = new ServerSettingsApi(withKeyConfiguration, basePath, this._axiosInstance);
     this._userNotificationsApi = new UserNotificationPreferencesApi(
@@ -158,7 +154,7 @@ export class ApiService {
     return this._debtorsApi;
   }
 
-  get pos(): PointofsaleApi {
+  get pos(): PointsOfSaleApi {
     return this._posApi;
   }
 
@@ -176,10 +172,6 @@ export class ApiService {
 
   get rootApi(): RootApi {
     return this._rootApi;
-  }
-
-  get borrelkaart(): VouchergroupsApi {
-    return this._voucherGroupApi;
   }
 
   get container(): ContainersApi {
@@ -234,7 +226,7 @@ export class ApiService {
     return this._sellerPayoutsApi;
   }
 
-  get writeOffs(): WriteoffsApi {
+  get writeOffs(): WriteOffsApi {
     return this._writeOffsApi;
   }
 
