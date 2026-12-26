@@ -9,6 +9,7 @@ import {
   canManageServiceMessage,
   canManageWrapped,
   canOpenAccessControl,
+  canOpenApiKeys,
   canOpenAuditLog,
   canOpenBackoffice,
   canOpenCatalog,
@@ -238,7 +239,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     ).toBe(false);
   });
 
-  it('grants LOCAL_ADMIN (Super admin) access to backoffice and all 13 slices', () => {
+  it('grants LOCAL_ADMIN (Super admin) access to backoffice and all slices', () => {
     const check = checkerFor([...USER_ROLE, ...SUPER_ADMIN_PERMISSIONS]);
     expect(
       canOpenBackoffice({ user: { id: 1, type: 'LOCAL_ADMIN' }, token: fullToken, can: check }),
@@ -262,6 +263,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenTransactionsTransfers(check)).toBe(true);
     expect(canOpenFinancialReporting(check)).toBe(true);
     expect(canOpenAuditLog(check)).toBe(true);
+    expect(canOpenApiKeys(check)).toBe(true);
     expect(canOpenOperations(check)).toBe(true);
     expect(canPreviewUserSync(check)).toBe(true);
   });
@@ -283,6 +285,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenTransactionsTransfers(check)).toBe(true);
     expect(canOpenFinancialReporting(check)).toBe(false);
     expect(canOpenAuditLog(check)).toBe(false);
+    expect(canOpenApiKeys(check)).toBe(false);
     expect(canOpenOperations(check)).toBe(false);
     expect(canPreviewUserSync(check)).toBe(false);
   });
@@ -367,6 +370,21 @@ describe('per-slice narrow capability predicates', () => {
       { action: 'delete', relation: 'all', resource: 'Permission', attributes: ['*'] },
     ]);
     expect(canOpenAccessControl(organRead)).toBe(false);
+  });
+
+  it('gates API keys strictly on reading all of them', () => {
+    const reader = checkerFor([
+      { action: 'get', relation: 'all', resource: 'ApiKey', attributes: ['*'] },
+    ]);
+    expect(canOpenApiKeys(reader)).toBe(true);
+    expect(hasAnyBackofficeCapability(reader)).toBe(true);
+
+    const creator = checkerFor([
+      { action: 'create', relation: 'all', resource: 'ApiKey', attributes: ['*'] },
+      { action: 'get', relation: 'own', resource: 'ApiKey', attributes: ['*'] },
+    ]);
+    expect(canOpenApiKeys(creator)).toBe(false);
+    expect(hasAnyBackofficeCapability(creator)).toBe(false);
   });
 
   it('gates Catalog on Product/Container organ-or-all reads and ProductCategory all reads', () => {

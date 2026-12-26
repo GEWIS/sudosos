@@ -17,6 +17,7 @@ export const SUPER_ADMIN_PERMISSIONS: readonly PermissionEntry[] = [
   grant('override', 'all', 'Maintenance'),
   grant('update', 'all', 'Maintenance'),
   grant('get', 'all', 'AuditLog'),
+  ...adminGrants('ApiKey'),
   ...adminGrants('Authenticator'),
   ...adminGrants('Balance'),
   ...adminGrants('Banner'),

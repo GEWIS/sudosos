@@ -47,6 +47,10 @@ export function canOpenAccessControl(can: CanCheck): boolean {
   );
 }
 
+export function canOpenApiKeys(can: CanCheck): boolean {
+  return can('get', 'all', 'ApiKey', '*');
+}
+
 export function canOpenCatalog(can: CanCheck): boolean {
   return (
     can('get', ['organ', 'all'], 'Product', '*') ||
@@ -160,6 +164,7 @@ export function canOpenOperations(can: CanCheck): boolean {
 const BACKOFFICE_CAPABILITY_CHECKS = [
   canOpenUsers,
   canOpenAccessControl,
+  canOpenApiKeys,
   canOpenCatalog,
   canOpenPointsOfSale,
   canOpenInvoices,
