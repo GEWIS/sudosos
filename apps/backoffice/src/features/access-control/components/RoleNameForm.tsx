@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { RoleResponse } from '@sudosos/api';
-import { Alert, Button, FormField, Input } from '@sudosos/ui';
+import { Alert, Button, DialogFooter, FormField, Input } from '@sudosos/ui';
 import { LoaderCircle } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -88,7 +88,7 @@ export function RoleNameForm({
         <Alert variant="warning">{t('errors.changedConcurrently')}</Alert>
       ) : null}
 
-      <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+      <DialogFooter>
         <Button disabled={pending} onClick={onCancel} type="button" variant="outline">
           {t('actions.cancel')}
         </Button>
@@ -104,7 +104,7 @@ export function RoleNameForm({
           ) : null}
           {submitLabel}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

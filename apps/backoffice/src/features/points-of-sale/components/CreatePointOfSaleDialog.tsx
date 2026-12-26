@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -218,7 +219,7 @@ function CreatePointOfSaleForm({
         </Alert>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-5 flex justify-end gap-2 border-t border-border/70 bg-card px-5 py-4 sm:-mx-8 sm:px-8">
+      <DialogFooter sticky>
         <Button disabled={submitting} onClick={onCancel} variant="outline">
           {t('points-of-sale.actions.cancel')}
         </Button>
@@ -230,7 +231,7 @@ function CreatePointOfSaleForm({
             ? t('points-of-sale.actions.creating')
             : t('points-of-sale.actions.create')}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }
@@ -246,7 +247,7 @@ export function CreatePointOfSaleDialog({
   return (
     <Dialog busy={busy} onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        bodyClassName="pb-0 sm:pb-0"
+        bodyClassName="sm:p-6"
         className="sm:max-w-xl"
         closeLabel={t('app.close')}
         layout="sheet"

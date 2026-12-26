@@ -69,10 +69,12 @@ export {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
   type DialogContentProps,
+  type DialogFooterProps,
   type DialogProps,
   type DialogLayout,
 } from './components/Dialog';

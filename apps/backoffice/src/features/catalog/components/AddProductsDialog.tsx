@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Input,
@@ -236,20 +237,17 @@ export function AddProductsDialog({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3">
-              <ContainerProductStatus
-                editor={editor}
-                idleText={t('catalog.containers.productsCard.liveHint')}
-              />
-              <Button
-                className="h-11 shrink-0 sm:h-9"
-                onClick={() => handleOpenChange(false)}
-                size="sm"
-                type="button"
-              >
+            <DialogFooter>
+              <div className="sm:mr-auto">
+                <ContainerProductStatus
+                  editor={editor}
+                  idleText={t('catalog.containers.productsCard.liveHint')}
+                />
+              </div>
+              <Button onClick={() => handleOpenChange(false)} type="button">
                 {t('catalog.containers.products.doneButton')}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </DialogContent>

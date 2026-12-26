@@ -17,6 +17,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -239,7 +240,7 @@ export function CreatePayoutDialog({
             />
           </FormField>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button
               disabled={createMutation.isPending}
               onClick={() => handleOpenChange(false)}
@@ -255,7 +256,7 @@ export function CreatePayoutDialog({
             >
               {createMutation.isPending ? t('actions.creating') : t('actions.create')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

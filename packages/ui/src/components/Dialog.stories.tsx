@@ -8,6 +8,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -31,14 +32,14 @@ export const Interactive: Story = {
           <DialogTitle>Confirm balance payout</DialogTitle>
           <DialogDescription>This creates a payout transfer out of your SudoSOS balance.</DialogDescription>
         </DialogHeader>
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
           <DialogClose asChild>
             <Button>Approve</Button>
           </DialogClose>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   ),
@@ -189,6 +190,86 @@ export const CenteredCombobox: Story = {
     expect(list.contains(canvasElement.ownerDocument.elementFromPoint(left + 20, bottom - 20))).toBe(
       true,
     );
+  },
+};
+
+function FooterExample({ sticky }: { sticky?: boolean }) {
+  return (
+    <Dialog defaultOpen>
+      <DialogContent aria-describedby={undefined} className="animate-none!" closeLabel="Close">
+        <DialogHeader>
+          <DialogTitle>Edit container</DialogTitle>
+        </DialogHeader>
+        <ul className="grid gap-2">
+          {receiptLines.slice(0, sticky ? 30 : 2).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <DialogFooter sticky={sticky}>
+          <Button className="sm:mr-auto" variant="ghost">
+            Delete container
+          </Button>
+          <Button variant="outline">Cancel</Button>
+          <Button>Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function footerParts(canvasElement: HTMLElement) {
+  const dialog = within(canvasElement.ownerDocument.body).getByRole('dialog');
+  const box = (name: string) =>
+    within(dialog).getByRole('button', { name }).getBoundingClientRect();
+  return {
+    dialog: dialog.getBoundingClientRect(),
+    other: box('Delete container'),
+    cancel: box('Cancel'),
+    save: box('Save'),
+  };
+}
+
+export const FooterOnDesktop: Story = {
+  name: 'footer puts the action right and the way out beside it',
+  globals: { viewport: { value: 'desktop' } },
+  render: () => <FooterExample />,
+  play: async ({ canvasElement }) => {
+    const { dialog, other, cancel, save } = footerParts(canvasElement);
+    expect(save.right).toBeCloseTo(dialog.right - 25, 0);
+    expect(cancel.right).toBeCloseTo(save.left - 8, 0);
+    expect(other.left).toBeCloseTo(dialog.left + 25, 0);
+    for (const button of [other, cancel, save]) expect(button.height).toBe(40);
+  },
+};
+
+export const FooterOnPhone: Story = {
+  name: 'footer stacks full-width 44px buttons on a phone, action first',
+  globals: { viewport: { value: 'phone' } },
+  render: () => <FooterExample />,
+  play: async ({ canvasElement }) => {
+    const { other, cancel, save } = footerParts(canvasElement);
+    expect(save.bottom).toBeLessThan(cancel.top);
+    expect(cancel.bottom).toBeLessThan(other.top);
+    for (const button of [other, cancel, save]) {
+      expect(button.height).toBeGreaterThanOrEqual(44);
+      expect(button.width).toBe(save.width);
+    }
+  },
+};
+
+export const StickyFooter: Story = {
+  name: 'sticky footer stays in view while a long form scrolls',
+  globals: { viewport: { value: 'desktop' } },
+  render: () => <FooterExample sticky />,
+  play: async ({ canvasElement }) => {
+    const before = footerParts(canvasElement);
+    expect(before.save.bottom).toBeCloseTo(before.dialog.bottom - 25, 0);
+    const scroller =
+      canvasElement.ownerDocument.querySelector<HTMLElement>('[data-dialog-body]')!;
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    scroller.scrollTop = scroller.scrollHeight;
+    await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+    expect(footerParts(canvasElement).save.top).toBeCloseTo(before.save.top, 0);
   },
 };
 

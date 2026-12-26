@@ -12,6 +12,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -402,7 +403,7 @@ export function CreateProductForm({
 
       {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
-      <div className="sticky -bottom-6 -mb-6 flex justify-end gap-2 border-t border-border/70 bg-card pt-4 pb-6 max-sm:[&>button]:h-11">
+      <DialogFooter sticky>
         <Button disabled={submitting} onClick={onCancel} type="button" variant="outline">
           {cancelLabel ?? t('catalog.actions.cancel')}
         </Button>
@@ -412,7 +413,7 @@ export function CreateProductForm({
           ) : null}
           {submitting ? t('catalog.actions.creating') : (submitLabel ?? t('catalog.actions.create'))}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

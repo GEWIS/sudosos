@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -310,7 +311,7 @@ export function CreateAccountDialog({
             </Alert>
           ) : null}
 
-          <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+          <DialogFooter>
             <Button
               disabled={submitting}
               onClick={() => handleOpenChange(false)}
@@ -325,7 +326,7 @@ export function CreateAccountDialog({
               ) : null}
               {submitting ? t('users.create.submitting') : t('users.create.submit')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

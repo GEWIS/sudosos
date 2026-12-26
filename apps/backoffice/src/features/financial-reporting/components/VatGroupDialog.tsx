@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -139,14 +140,14 @@ export function VatGroupDialog({ group, onClose }: VatGroupDialogProps) {
             </div>
           </div>
           {error ? <Alert variant="destructive">{t(`vat.errors.${error}`)}</Alert> : null}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button disabled={isPending} onClick={onClose} type="button" variant="outline">
               {t('actions.cancel')}
             </Button>
             <Button aria-busy={isPending || undefined} disabled={isPending} type="submit">
               {isPending ? t('actions.saving') : t(group ? 'actions.save' : 'vat.form.create')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

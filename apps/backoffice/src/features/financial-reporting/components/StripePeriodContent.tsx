@@ -4,6 +4,7 @@ import {
   Button,
   cn,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   formatMoney,
@@ -243,19 +244,17 @@ export function StripePeriodContent({
           </>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button onClick={onReset} variant="ghost">
+      <DialogFooter>
+        <Button className="sm:mr-auto" onClick={onReset} variant="ghost">
           {t('stripePeriod.sameAsPeriod')}
         </Button>
-        <div className="flex gap-2">
-          <Button onClick={onCancel} variant="outline">
-            {t('actions.cancel')}
-          </Button>
-          <Button disabled={isReversed || totals.state !== 'loaded'} onClick={onApply}>
-            {t('actions.apply')}
-          </Button>
-        </div>
-      </div>
+        <Button onClick={onCancel} variant="outline">
+          {t('actions.cancel')}
+        </Button>
+        <Button disabled={isReversed || totals.state !== 'loaded'} onClick={onApply}>
+          {t('actions.apply')}
+        </Button>
+      </DialogFooter>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -418,14 +419,14 @@ function BannerFormDialog({
               ) : null}
             </DialogContent>
           </Dialog>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button disabled={saving} type="button" variant="outline" onClick={onClose}>
               {t('operations.banners.form.cancel')}
             </Button>
             <Button disabled={saving} type="submit">
               {saving ? t('operations.banners.form.saving') : t('operations.banners.form.save')}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

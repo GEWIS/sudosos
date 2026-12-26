@@ -6,6 +6,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -73,11 +74,11 @@ export function WalletFooter({ className, showTerms = true }: WalletFooterProps)
             </a>
           </div>
         </div>
-        <div className="flex justify-end pt-1">
+        <DialogFooter>
           <DialogClose asChild>
-            <Button size="sm">{t('app.ok')}</Button>
+            <Button className="h-11">{t('app.ok')}</Button>
           </DialogClose>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
