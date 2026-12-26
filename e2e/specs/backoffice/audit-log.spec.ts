@@ -291,9 +291,9 @@ test.describe('backoffice/audit-log', () => {
 
     await driver.chooseInMenu('Kinds', ['Select all', 'Terminal payment']);
     await expect(driver.rows()).toHaveCount(4);
-    await expect(driver.menuTrigger('Kinds')).toContainText('25 kinds');
+    await expect(driver.menuTrigger('Kinds')).toContainText('26 kinds');
     const kinds = log.queries.at(-1)!.getAll('entityType');
-    expect(kinds).toHaveLength(25);
+    expect(kinds).toHaveLength(26);
     expect(kinds).toContain('Task');
     expect(kinds).not.toContain('TerminalPayment');
     expect(log.queries.at(-1)!.get('automated')).toBeNull();

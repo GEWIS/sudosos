@@ -97,14 +97,14 @@ export function shortEntityId(entityId: string): string {
   return NUMBER.test(entityId) ? `#${entityId}` : entityId;
 }
 
-type ActorFields = Pick<AuditLogEntryResponse, 'action' | 'actor' | 'systemActor'>;
+type ActorFields = Pick<AuditLogEntryResponse, 'action' | 'actor' | 'apiKey' | 'systemActor'>;
 
 export function isRemovedAccount({ actor, systemActor }: ActorFields): boolean {
   return actor === undefined && systemActor === undefined;
 }
 
-export function actorLink({ action, actor }: ActorFields, can: CanCheck): PageLink | undefined {
+export function actorLink({ action, actor, apiKey }: ActorFields, can: CanCheck): PageLink | undefined {
   const mayBeTill = action.startsWith('terminal_payment.');
-  if (!actor || mayBeTill || !canReadPeople(can)) return undefined;
+  if (!actor || apiKey || mayBeTill || !canReadPeople(can)) return undefined;
   return userLink(actor.id);
 }

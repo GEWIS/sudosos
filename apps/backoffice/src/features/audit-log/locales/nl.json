@@ -62,7 +62,9 @@
     "automatic": "Automatisch",
     "removed": "Verwijderd account",
     "allOfObject": "Alle wijzigingen aan dit object",
-    "allOfPerson": "Alle wijzigingen door deze persoon"
+    "allOfPerson": "Alle wijzigingen door deze persoon",
+    "apiKey": "API-sleutel",
+    "allOfApiKey": "Alle wijzigingen met deze sleutel"
   },
   "systemActors": {
     "LDAP_SYNC": "LDAP-synchronisatie",
@@ -94,6 +96,7 @@
     "InactiveAdministrativeCostReport": "Rapport inactiviteitskosten",
     "PaymentRequest": "Betaalverzoek",
     "Role": "Rol",
+    "ApiKey": "API-sleutel",
     "User": "Account",
     "ServerSetting": "Serverinstelling",
     "Banner": "Banner",
@@ -194,6 +197,12 @@
       "delete_permission": "Recht van rol weggehaald",
       "assign": "Rol aan account toegekend",
       "unassign": "Rol van account weggehaald"
+    },
+    "api_key": {
+      "create": "API-sleutel aangemaakt",
+      "update": "API-sleutel gewijzigd",
+      "roll": "API-sleutel vernieuwd",
+      "delete": "API-sleutel ingetrokken"
     },
     "user": {
       "create": "Account aangemaakt",
@@ -324,6 +333,8 @@
       "totalExclVat": "Totaal excl. btw",
       "vatAmount": "Btw-bedrag",
       "vatPercentage": "Btw (%)",
+      "scopes": "Rechten",
+      "expiresOn": "Verloopt op",
       "permissions": "Rechten",
       "permission": "Recht",
       "entity": "Onderdeel",
