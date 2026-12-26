@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-route
 import { useTranslation } from 'react-i18next';
 import { canOpenActivity } from '../../../layouts/route-access.pure';
 import { createFeatureRouteApi } from '../../../route-trees';
-import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
+import { ActivityEntryDialog, readPageScrollY, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
 import { ActivityCard, type PeriodOption } from '../components/ActivityCard';
 import type { ActivityRouter } from '../routes';
 import {
@@ -60,7 +60,7 @@ function Activity({ id }: { id: number }) {
       state: {
         activityOrigin: entry
           ? origin
-          : { key, scrollY: window.scrollY, listScrollY: activityList.current?.scrollTop },
+          : { key, scrollY: readPageScrollY(), listScrollY: activityList.current?.scrollTop },
       },
       resetScroll: false,
     });

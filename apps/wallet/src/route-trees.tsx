@@ -28,7 +28,7 @@ function RootLayout() {
   useApplyTheme(resolvedTheme);
   return (
     <DocumentTitleProvider>
-      <div className="min-h-screen bg-background text-foreground">
+      <div className="min-h-dvh bg-background text-foreground">
         <Outlet />
       </div>
     </DocumentTitleProvider>

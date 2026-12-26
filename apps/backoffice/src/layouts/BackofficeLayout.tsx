@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  PageShell,
   Topbar,
 } from '@sudosos/ui';
 import { Outlet, useLocation } from '@tanstack/react-router';
@@ -27,6 +28,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   BackofficeAccessUnknownState,
+  BackofficeHydratingSidebar,
   BackofficeHydratingState,
   BackofficeNoAccessState,
 } from './AccessStates';
@@ -104,88 +106,96 @@ export function BackofficeShellFrame({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const showNavigation = view === 'ready';
 
-  return (
-    <div className="flex min-h-dvh flex-col lg:has-[[data-viewport-fit]]:h-dvh lg:has-[[data-viewport-fit]]:min-h-[45rem]">
-      <Topbar
-        brand={
-          <div className="flex items-center gap-2">
-            {showNavigation ? (
-              <Dialog onOpenChange={setDrawerOpen} open={drawerOpen}>
-                <DialogTrigger asChild>
-                  <Button
-                    aria-label={t('shell.nav.open')}
-                    className="size-11 px-0 text-inherit hover:bg-white/10 lg:hidden"
-                    variant="ghost"
-                  >
-                    <PanelLeft aria-hidden="true" className="size-5" />
-                  </Button>
-                </DialogTrigger>
-                <DialogContent
-                  bodyClassName="flex flex-col p-0"
-                  closeLabel={t('shell.nav.close')}
-                  layout="drawer"
-                >
-                  <DialogHeader className="border-b border-border px-4 py-3.5 pr-14">
-                    <DialogTitle>{t('shell.nav.drawerTitle')}</DialogTitle>
-                    <DialogDescription className="sr-only">
-                      {t('shell.nav.drawerDescription')}
-                    </DialogDescription>
-                  </DialogHeader>
-                  <BackofficeSidebar
-                    access={access}
-                    className="w-full flex-1 border-r-0"
-                    currentPathname={currentPathname}
-                    navItems={navItems}
-                    onNavigate={() => setDrawerOpen(false)}
-                  />
-                </DialogContent>
-              </Dialog>
-            ) : null}
-            <BackofficeBrandLink />
-          </div>
-        }
-        className="shrink-0"
-        containerClassName="max-w-none"
-        utilities={<BackofficeMenu user={user} />}
+  const contentClassName =
+    view === 'no-access' || view === 'access-unknown'
+      ? 'max-w-md justify-center px-4 py-6'
+      : view === 'maintenance-blocked'
+        ? 'max-w-5xl gap-6 px-4 py-6 sm:px-6'
+        : view === 'hydrating'
+          ? 'max-w-[90rem] gap-6 px-4 py-6 lg:px-8'
+          : 'max-w-[90rem] gap-6 px-4 py-6 lg:has-[[data-viewport-fit]]:min-h-0 lg:px-8';
+
+  const sidebar =
+    view === 'hydrating' ? (
+      <BackofficeHydratingSidebar />
+    ) : view === 'ready' ? (
+      <BackofficeSidebar
+        access={access}
+        className="hidden min-h-0 contain-size lg:flex"
+        currentPathname={currentPathname}
+        navItems={navItems}
       />
+    ) : null;
 
-      {view === 'ready' && maintenanceActive ? (
-        <MaintenanceNotice
-          className="sticky top-14 z-30 shrink-0"
+  return (
+    <PageShell
+      banner={
+        view === 'ready' && maintenanceActive ? (
+          <MaintenanceNotice className="shrink-0" containerClassName="max-w-none" layout="banner" />
+        ) : null
+      }
+      className="lg:has-[[data-viewport-fit]]:min-h-[45rem]"
+      contentClassName={contentClassName}
+      footer={<BackofficeFooter />}
+      header={
+        <Topbar
+          brand={
+            <div className="flex items-center gap-2">
+              {showNavigation ? (
+                <Dialog onOpenChange={setDrawerOpen} open={drawerOpen}>
+                  <DialogTrigger asChild>
+                    <Button
+                      aria-label={t('shell.nav.open')}
+                      className="size-11 px-0 text-inherit hover:bg-white/10 lg:hidden"
+                      variant="ghost"
+                    >
+                      <PanelLeft aria-hidden="true" className="size-5" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent
+                    bodyClassName="flex flex-col p-0"
+                    closeLabel={t('shell.nav.close')}
+                    layout="drawer"
+                  >
+                    <DialogHeader className="border-b border-border px-4 py-3.5 pr-14">
+                      <DialogTitle>{t('shell.nav.drawerTitle')}</DialogTitle>
+                      <DialogDescription className="sr-only">
+                        {t('shell.nav.drawerDescription')}
+                      </DialogDescription>
+                    </DialogHeader>
+                    <BackofficeSidebar
+                      access={access}
+                      className="w-full flex-1 border-r-0"
+                      currentPathname={currentPathname}
+                      navItems={navItems}
+                      onNavigate={() => setDrawerOpen(false)}
+                    />
+                  </DialogContent>
+                </Dialog>
+              ) : null}
+              <BackofficeBrandLink />
+            </div>
+          }
           containerClassName="max-w-none"
-          layout="banner"
+          utilities={<BackofficeMenu user={user} />}
         />
-      ) : null}
-
+      }
+      mainClassName={view === 'ready' ? 'lg:has-[[data-viewport-fit]]:overflow-visible' : undefined}
+      pageMain={view === 'ready'}
+      sidebar={sidebar}
+    >
       {view === 'no-access' ? (
         <BackofficeNoAccessState onSignOut={onSignOut} />
       ) : view === 'maintenance-blocked' ? (
-        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
-          <MaintenanceNotice />
-        </main>
+        <MaintenanceNotice />
       ) : view === 'access-unknown' ? (
         <BackofficeAccessUnknownState onRetry={onRetryHydration} onSignOut={onSignOut} />
       ) : view === 'hydrating' ? (
         <BackofficeHydratingState />
       ) : (
-        <div className="flex min-h-0 flex-1">
-          <BackofficeSidebar
-            access={access}
-            className="hidden min-h-0 contain-size lg:flex"
-            currentPathname={currentPathname}
-            navItems={navItems}
-          />
-          <main
-            className="mx-auto flex min-h-0 min-w-0 w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8"
-            data-sudosos-page-main=""
-          >
-            {children ?? <Outlet />}
-          </main>
-        </div>
+        (children ?? <Outlet />)
       )}
-
-      <BackofficeFooter className="shrink-0" />
-    </div>
+    </PageShell>
   );
 }
 

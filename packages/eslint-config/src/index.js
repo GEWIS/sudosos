@@ -203,6 +203,7 @@ export function createSudososConfig(options) {
         ...(isApp
           ? {
               'sudosos/no-cross-feature-imports': 'error',
+              'sudosos/no-raw-page-main': 'error',
             }
           : {}),
         ...(layer === 'auth'

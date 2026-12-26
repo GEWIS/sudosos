@@ -83,6 +83,7 @@ Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-
 | Hook files in `hooks/` must be `use*.ts` or `*.pure.ts` | ESLint (`@sudosos/eslint-config`) | Done |
 | No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
 | No code comments; only tool directives, and the rule cannot be disabled | ESLint (`@sudosos/eslint-config`) | Done |
+| Every wallet and backoffice page uses `PageShell` (pinned nav/footer, scrollable `<main>`) | ESLint (`@sudosos/eslint-config`) | Done |
 | Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |
 | No compatibility code for earlier versions of the new apps until `next` merges into `develop` | prose | Process / human review |
 | Acceptance scenarios have a plain title and use euros, not cents | prose | Process / human review |

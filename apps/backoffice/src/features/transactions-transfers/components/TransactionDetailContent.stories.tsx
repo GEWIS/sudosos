@@ -273,8 +273,10 @@ export const LongPurchaseOnPhoneScrollsThePage: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Snacks product 20')).toBeInTheDocument();
     const doc = document.documentElement;
-    await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
+    await expect(doc.scrollHeight).toBeLessThanOrEqual(doc.clientHeight);
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
+    const main = canvas.getByRole('main');
+    await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
     const products = canvas.getByTestId('transaction-products-column');
     await expect(products.scrollHeight).toBe(products.clientHeight);
   },

@@ -311,6 +311,37 @@ export const sudososPlugin = {
         };
       },
     },
+    'no-raw-page-main': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description:
+            'Require wallet and backoffice pages to render <main> through PageShell from @sudosos/ui so the header and footer stay pinned and only <main> scrolls.',
+        },
+        schema: [],
+        messages: {
+          rawMain:
+            'Do not render a raw <main> in wallet or backoffice. Use <PageShell> from @sudosos/ui so the header and footer stay pinned and only <main> scrolls.',
+        },
+      },
+      create(context) {
+        const normalized = normalizeSlashes(context.filename);
+        if (!/(?:^|\/)apps\/(?:wallet|backoffice)\/src\//.test(normalized)) {
+          return {};
+        }
+
+        return {
+          JSXOpeningElement(node) {
+            if (node.name?.type === 'JSXIdentifier' && node.name.name === 'main') {
+              context.report({
+                node,
+                messageId: 'rawMain',
+              });
+            }
+          },
+        };
+      },
+    },
     'no-comments': {
       meta: {
         type: 'problem',

@@ -117,4 +117,18 @@ describe('PreTosLayout', () => {
     expect(host.textContent).not.toContain('SudoSOS is in maintenance');
     expect(host.querySelector('[role="status"]')).toBeNull();
   });
+
+  it('pins the footer inside a viewport-height shell and scrolls only main', () => {
+    hooks.maintenance.mockReturnValue({ active: false, blocksSession: false, isPending: false });
+
+    renderLayout();
+
+    const shell = host.firstElementChild;
+    const main = host.querySelector('main');
+    const footer = host.querySelector('footer');
+    expect(shell?.className).toContain('h-dvh');
+    expect(main?.className).toContain('min-h-0');
+    expect(main?.className).toContain('overflow-y-auto');
+    expect(footer?.className).toContain('shrink-0');
+  });
 });

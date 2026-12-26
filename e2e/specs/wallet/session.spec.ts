@@ -130,6 +130,29 @@ test.describe('wallet/session', () => {
     await expect(driver.heading('1 Definitions')).toBeVisible();
     await expect(driver.button('Accept and continue')).toBeInViewport();
     await expect(driver.consentCheckbox()).toBeInViewport();
+    const footer = page.getByRole('contentinfo');
+    await expect(footer).toBeInViewport({ ratio: 1 });
+    const footerBefore = (await footer.boundingBox())!;
+    const main = page.getByRole('main');
+    const scrollMetrics = await main.evaluate((element) => {
+      element.scrollTop = 200;
+      return {
+        pageScrolls: document.documentElement.scrollHeight > window.innerHeight,
+        windowScrollY: window.scrollY,
+        mainScrollHeight: element.scrollHeight,
+        mainClientHeight: element.clientHeight,
+        mainScrollTop: element.scrollTop,
+      };
+    });
+    expect(scrollMetrics.pageScrolls).toBe(false);
+    expect(scrollMetrics.windowScrollY).toBe(0);
+    expect(scrollMetrics.mainScrollHeight).toBeGreaterThan(scrollMetrics.mainClientHeight);
+    expect(scrollMetrics.mainScrollTop).toBeGreaterThan(0);
+    expect((await footer.boundingBox())?.y).toBe(footerBefore.y);
+    await expect(driver.button('Accept and continue')).toBeInViewport();
+    await main.evaluate((element) => {
+      element.scrollTop = 0;
+    });
     await new AppShellDriver(page).saveProofScreenshot('session-s3-tos.png');
 
     const preAcceptToken = await driver.storedToken();

@@ -21,7 +21,7 @@ export function InvoiceTotalsCard({ totals, missing, busy, problem, onPreview, o
   const disabled = missing !== null || busy !== null;
 
   return (
-    <Card className="lg:sticky lg:top-20" data-testid="invoice-totals-card">
+    <Card className="lg:sticky lg:top-6" data-testid="invoice-totals-card">
       <CardHeader className="pb-3">
         <CardTitle>{t('totals.title')}</CardTitle>
       </CardHeader>

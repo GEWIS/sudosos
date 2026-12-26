@@ -4,7 +4,7 @@ import { describePage, LedgerList, LedgerListSkeleton, type LedgerKey } from '@s
 import { Alert, Button, Card, CardTitle, cn } from '@sudosos/ui';
 import { ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { ActivityEntryDialog, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
+import { ActivityEntryDialog, readPageScrollY, type ActivityOrigin } from '../../../components/activity/ActivityEntryDialog';
 import { Link } from '@tanstack/react-router';
 import { useDesktopLayout } from '../hooks/useDesktopLayout';
 
@@ -30,7 +30,7 @@ export function Activity({ id, activity, canOpenAll }: ActivityProps) {
   const hasListFooter = canOpenAll && (loading || visibleEntries.length > 0);
 
   function openEntry(key: LedgerKey) {
-    setOrigin({ key, scrollY: window.scrollY });
+    setOrigin({ key, scrollY: readPageScrollY() });
     setEntry(key);
   }
 

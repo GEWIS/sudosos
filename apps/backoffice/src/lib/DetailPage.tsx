@@ -169,7 +169,7 @@ export function DetailColumns({ rail, railLabel, children }: DetailColumnsProps)
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <div className="grid min-w-0 gap-6">{children}</div>
-      <aside aria-label={railLabel} className="grid min-w-0 gap-6 lg:sticky lg:top-20">
+      <aside aria-label={railLabel} className="grid min-w-0 gap-6 lg:sticky lg:top-6">
         {rail}
       </aside>
     </div>

@@ -431,7 +431,9 @@ export const EntriesOnPhoneScrollThePage: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Product 40')).toBeInTheDocument();
     const doc = document.documentElement;
-    await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
+    await expect(doc.scrollHeight).toBeLessThanOrEqual(doc.clientHeight);
+    const main = canvas.getByRole('main');
+    await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
     await noPageScroll();
     const rows = canvas.getByTestId('invoice-entries-rows');
     await expect(rows.scrollHeight).toBe(rows.clientHeight);

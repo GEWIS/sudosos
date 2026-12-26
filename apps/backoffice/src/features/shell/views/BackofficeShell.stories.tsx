@@ -22,7 +22,7 @@ import {
 import { SUPER_ADMIN_PERMISSIONS } from '@sudosos/api/testing';
 import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
-import { Button, GewisCrest } from '@sudosos/ui';
+import { Button, GewisCrest, PageShell } from '@sudosos/ui';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   createMemoryHistory,
@@ -549,21 +549,21 @@ export const LoadedNarrowRole: Story = {
 
 export const NormalLogin: Story = {
   render: () => (
-    <div className="flex min-h-screen flex-col">
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-4 py-6">
-        <BackofficeLoginPanel
-          hasGewisSso
-          maintenance={false}
-          ssoButton={
-            <Button className="w-full" size="lg">
-              <GewisCrest className="h-5 w-auto" />
-              Sign in with GEWIS
-            </Button>
-          }
-        />
-      </main>
-      <BackofficeFooter />
-    </div>
+    <PageShell
+      contentClassName="max-w-md justify-center gap-4 px-4 py-6"
+      footer={<BackofficeFooter />}
+    >
+      <BackofficeLoginPanel
+        hasGewisSso
+        maintenance={false}
+        ssoButton={
+          <Button className="w-full" size="lg">
+            <GewisCrest className="h-5 w-auto" />
+            Sign in with GEWIS
+          </Button>
+        }
+      />
+    </PageShell>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -583,12 +583,12 @@ export const NormalLogin: Story = {
 
 export const MaintenanceLogin: Story = {
   render: () => (
-    <div className="flex min-h-screen flex-col">
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-4 py-6">
-        <BackofficeLoginPanel hasGewisSso={false} maintenance />
-      </main>
-      <BackofficeFooter />
-    </div>
+    <PageShell
+      contentClassName="max-w-md justify-center gap-4 px-4 py-6"
+      footer={<BackofficeFooter />}
+    >
+      <BackofficeLoginPanel hasGewisSso={false} maintenance />
+    </PageShell>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -602,12 +602,12 @@ export const MaintenanceLogin: Story = {
 
 export const UnconfiguredGewisWebLogin: Story = {
   render: () => (
-    <div className="flex min-h-screen flex-col">
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-4 py-6">
-        <BackofficeLoginPanel hasGewisSso={false} maintenance={false} />
-      </main>
-      <BackofficeFooter />
-    </div>
+    <PageShell
+      contentClassName="max-w-md justify-center gap-4 px-4 py-6"
+      footer={<BackofficeFooter />}
+    >
+      <BackofficeLoginPanel hasGewisSso={false} maintenance={false} />
+    </PageShell>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
