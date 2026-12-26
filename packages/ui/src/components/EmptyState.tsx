@@ -3,11 +3,19 @@ import { cn } from '../lib/cn';
 
 export interface EmptyStateProps extends Omit<ComponentProps<'div'>, 'title'> {
   title: ReactNode;
+  titleAs?: 'p' | 'h1' | 'h2';
   description?: ReactNode;
   action?: ReactNode;
 }
 
-export function EmptyState({ title, description, action, className, ...props }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  titleAs: Title = 'p',
+  description,
+  action,
+  className,
+  ...props
+}: EmptyStateProps) {
   return (
     <div
       className={cn(
@@ -16,7 +24,7 @@ export function EmptyState({ title, description, action, className, ...props }: 
       )}
       {...props}
     >
-      <p className="text-base font-semibold text-foreground">{title}</p>
+      <Title className="text-base font-semibold text-foreground">{title}</Title>
       {description ? <p className="max-w-sm text-sm text-muted-foreground">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

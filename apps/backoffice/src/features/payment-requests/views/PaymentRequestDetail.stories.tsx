@@ -39,7 +39,18 @@ export const Pending: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('button', { name: 'Mark paid' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Cancel request' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Copy payment link' })).toBeVisible();
+    await expect(canvas.queryByText('Actions')).toBeNull();
+  },
+};
+
+export const AccountLoading: Story = {
+  args: { ...READY, accountState: 'loading' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: 'Mark paid' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Cancel request' })).toBeEnabled();
   },
 };
 
@@ -55,6 +66,7 @@ export const MarkedPaid: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Marked paid by Ada Treasurer')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Mark paid' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Cancel request' })).toBeNull();
   },
 };

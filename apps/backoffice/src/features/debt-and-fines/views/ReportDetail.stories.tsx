@@ -119,6 +119,7 @@ export const Cancelled: Story = {
     await expect(await canvas.findByText('Cancelled on May 3, 2025')).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Edit reference' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Cancel report' })).toBeNull();
+    await expect(canvas.getByRole('button', { name: 'Download PDF' })).toBeVisible();
   },
 };
 
@@ -151,7 +152,7 @@ export const LoadingToLoadedStability: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByTestId('report-detail-loading')).toBeVisible();
     const boxes = () =>
-      ['report-details', 'report-figures-card', 'report-actions', 'report-pdf-versions'].map(
+      ['report-details', 'report-figures-card', 'report-pdf-versions'].map(
         (testId) => {
           const { left, top, width, height } = canvas.getByTestId(testId).getBoundingClientRect();
           return [left, top, width, height].map(Math.round);

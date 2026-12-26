@@ -90,9 +90,9 @@ Each account has one **billing mode**: *Manual* (default), *Monthly statement* (
   - List: beneficiary name (with an "Inactive" badge when `for.active` is false), amount, status badge, expiry, creator, created date. Filters `status` (one value on screen), beneficiary, creator, and a creation date range. Pagination `take`/`skip`. All in typed URL search params. Newest first; the backend order is fixed to `createdAt DESC, id DESC`.
   - Create dialog: beneficiary picker, amount in euros (prefilled with the debt when the balance is negative), expiry date and time (the shared `DatePicker`, `dd/mm/yyyy hh:mm`), optional description; on success the share link with a copy button.
   - Automatic debt links: an "Automatic" badge and a Manual/Automatic filter, enabled once `BE-payment-request-automation` ships.
-  - Detail: every field of `BasePaymentRequestResponse`, the share link while `PENDING`, how it was settled (online or marked paid, and by whom), who cancelled it, and the Cancel and Mark paid actions.
+  - Detail: a full-width request card with every field of `BasePaymentRequestResponse` in three columns from `lg`, the share link while `PENDING`, how it was settled (online or marked paid, and by whom), and who cancelled it. While pending, Cancel and Mark paid are page-header actions; Mark paid stays disabled until the beneficiary account is checked and disappears with a warning under the header when that account failed to load or is deleted.
   - Cancel with confirmation. Mark paid with a required reason and a confirmation that names the euro amount and the beneficiary.
-  - Loading, empty, failed, not-enabled, refetching and loaded states; skeletons match loaded row geometry.
+  - Loading, empty, failed, not-enabled, refetching and loaded states; the loading detail card matches the loaded card geometry and skeletons match loaded row geometry.
 - **Out of scope:**
   - The public checkout at `/pay/:id` and starting a Stripe session (`wallet/public-pay`). The backoffice never calls `POST /payment-requests/:id/start`.
   - A member's own requests in the wallet.
@@ -141,7 +141,7 @@ Run every scenario under `NODE_ENV=test` with Stripe enabled, except `S11`. Unle
 - **Actor:** treasurer (`MEMBER` with `SudoSOS - BAC PM`).
 - **Precondition (Scenario CLI):** the S1 set, plus one request paid online (credit with no `fulfilledBy`), and one marked paid by a second admin with reason "Bank transfer 12 March".
 - **Action:** Opens each request from the list and by direct URL.
-- **Visible outcome:** Detail shows beneficiary, amount, description, status, created and expiry dates and creator. Pending shows the share link and the Cancel and Mark paid actions. Cancelled shows who cancelled and when. Paid online shows "Paid online" with the date. Marked paid shows "Marked paid by <admin>" with the date. Expired, cancelled and paid show no actions and no share link. An unknown uuid shows a not-found state.
+- **Visible outcome:** Detail shows beneficiary, amount, description, status, created and expiry dates and creator. Pending shows the share link and the Cancel and Mark paid actions in the page header. Cancelled shows who cancelled and when. Paid online shows "Paid online" with the date. Marked paid shows "Marked paid by <admin>" with the date. Expired, cancelled and paid show no actions and no share link. An unknown uuid shows a not-found state.
 - **Backend side effect:** `GET /payment-requests/:id` per open; `404 PAYMENT_REQUEST_NOT_FOUND` for the unknown uuid. No writes.
 
 ### S6: A treasurer cancels a pending request, which closes its open checkouts, and a request settled meanwhile is not cancelled

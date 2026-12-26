@@ -105,7 +105,6 @@
   },
   "detail": {
     "requestCard": "Request",
-    "actionsCard": "Actions",
     "beneficiary": "Beneficiary",
     "inactiveBadge": "Inactive",
     "deletedBadge": "Deleted",

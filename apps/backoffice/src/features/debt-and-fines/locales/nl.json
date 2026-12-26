@@ -519,7 +519,6 @@
         "administrativeCosts": "Rapport administratiekosten"
       },
       "figures": "Cijfers",
-      "actions": "Acties",
       "loadError": "Kon dit rapport niet laden.",
       "backToList": "Terug naar rapporten",
       "notFound": {

@@ -8,16 +8,22 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  EmptyState,
   Money,
-  PageHeader,
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
+import { Ban, CheckCircle2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
 import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import {
   effectiveStatus,
   formatDateTime,
@@ -38,7 +44,7 @@ export interface PaymentRequestDetailReadyProps {
   accountState: AccountState;
   account?: UserResponse;
   notice?: ReactNode;
-  onAction: (action: RequestAction) => void;
+  onAction: (action: RequestAction, trigger?: HTMLButtonElement) => void;
   onRetryAccount: () => void;
   refreshFailed?: boolean;
   onRetryRefresh?: () => void;
@@ -60,6 +66,8 @@ const FIELDS = [
   'version',
   'reference',
 ] as const;
+
+const FIELD_GRID = 'grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -84,101 +92,83 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
 
   if (props.state === 'loading') {
     return (
-      <div aria-busy="true" className="grid gap-6">
-        <div className="grid gap-2">
-          <BackofficeBreadcrumb fallback={fallback} isLoading />
-          <PageHeader
-            badge={<Skeleton className="h-6 w-20 rounded-full" />}
-            title={t('title')}
-          />
-        </div>
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-          <Card data-testid="payment-request-card">
-            <CardHeader>
-              <CardTitle>{t('detail.requestCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <dl className="grid gap-x-6 sm:grid-cols-2">
-                {FIELDS.map((field) => (
-                  <Field key={field} label={t(`detail.${field}`)}>
-                    <Skeleton className="h-5 w-40" />
-                  </Field>
-                ))}
-              </dl>
-              <div className="mt-3 border-t border-border pt-1">
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <div className="text-xs font-medium text-muted-foreground">
-                      {t('share.label')}
-                    </div>
-                    <Skeleton className="mt-0.5 h-5 w-64" />
+      <DetailPage
+        breadcrumb={<BackofficeBreadcrumb fallback={fallback} isLoading />}
+        busy
+        title={<DetailTitleSkeleton label={t('title')} />}
+        badge={<Skeleton className="h-6 w-20 rounded-full" />}
+      >
+        <Card data-testid="payment-request-card">
+          <CardHeader>
+            <CardTitle>{t('detail.requestCard')}</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <dl className={FIELD_GRID}>
+              {FIELDS.map((field) => (
+                <Field key={field} label={t(`detail.${field}`)}>
+                  <Skeleton className="h-5 w-40" />
+                </Field>
+              ))}
+            </dl>
+            <div className="mt-3 border-t border-border pt-1">
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <div>
+                  <div className="text-xs font-medium text-muted-foreground">
+                    {t('share.label')}
                   </div>
-                  <Skeleton className="h-8 w-20" />
+                  <Skeleton className="mt-0.5 h-5 w-64" />
                 </div>
+                <Skeleton className="h-8 w-20" />
               </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('detail.actionsCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-2.5 pt-0">
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-9 w-full" />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </div>
+          </CardContent>
+        </Card>
+      </DetailPage>
     );
   }
 
   if (props.state !== 'ready') {
-    let body: ReactNode;
-    if (props.state === 'maintenance') body = <MaintenanceNotice />;
-    else if (props.state === 'notEnabled') {
-      body = (
-        <Card>
-          <CardContent className="p-8">
-            <EmptyState
-              action={back}
-              description={t('notEnabled.description')}
-              title={t('notEnabled.title')}
-            />
-          </CardContent>
-        </Card>
-      );
-    } else if (props.state === 'failed') {
-      body = (
-        <Card>
-          <CardContent className="flex flex-col items-start gap-4 p-6">
-            <Alert className="w-full" role="alert" variant="destructive">
-              {t('detail.loadError')}
-            </Alert>
-            <Button onClick={props.onRetry} type="button" variant="outline">
-              {t('actions.retry')}
-            </Button>
-          </CardContent>
-        </Card>
-      );
-    } else {
-      const notFound = props.state === 'notFound';
-      body = (
-        <Card>
-          <CardContent className="p-8">
-            <EmptyState
-              action={back}
-              description={t(notFound ? 'detail.notFoundDescription' : 'noAccess.description')}
-              title={t(notFound ? 'detail.notFoundTitle' : 'noAccess.title')}
-            />
-          </CardContent>
-        </Card>
+    const breadcrumb = <BackofficeBreadcrumb current={t('title')} fallback={fallback} />;
+
+    if (props.state === 'maintenance') {
+      return (
+        <div className="grid gap-4">
+          {breadcrumb}
+          <MaintenanceNotice />
+        </div>
       );
     }
+
+    if (props.state === 'failed') {
+      return (
+        <DetailPageFailed
+          breadcrumb={breadcrumb}
+          message={t('detail.loadError')}
+          onRetry={props.onRetry}
+          title={t('title')}
+        />
+      );
+    }
+
+    if (props.state === 'notEnabled') {
+      return (
+        <DetailPageUnavailable
+          back={back}
+          breadcrumb={breadcrumb}
+          description={t('notEnabled.description')}
+          title={t('notEnabled.title')}
+        />
+      );
+    }
+
+    const notFound = props.state === 'notFound';
     return (
-      <div className="grid gap-4">
-        <BackofficeBreadcrumb current={t('title')} fallback={fallback} />
-        {body}
-      </div>
+      <DetailPageUnavailable
+        back={back}
+        breadcrumb={breadcrumb}
+        description={t(notFound ? 'detail.notFoundDescription' : 'noAccess.description')}
+        title={t(notFound ? 'detail.notFoundTitle' : 'noAccess.title')}
+      />
     );
   }
 
@@ -197,15 +187,60 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
   const name = formatUserName(request.for);
   const settled = settlement(request);
   const pending = status === 'PENDING';
-  const accountKnown =
-    accountState === 'unavailable' || (accountState === 'loaded' && !account?.deleted);
+  const accountDeleted = accountState === 'loaded' && Boolean(account?.deleted);
+  const canMarkPaid = pending && canUpdate && accountState !== 'error' && !accountDeleted;
+  const actions: DetailAction[] = [
+    ...(canMarkPaid
+      ? [
+          {
+            id: 'markPaid',
+            label: t('actions.markPaid'),
+            icon: CheckCircle2,
+            tone: 'primary' as const,
+            disabled: accountState === 'loading',
+            onSelect: (trigger: HTMLButtonElement) => onAction('markPaid', trigger),
+          },
+        ]
+      : []),
+    ...(pending && canUpdate
+      ? [
+          {
+            id: 'cancel',
+            label: t('actions.cancel'),
+            icon: Ban,
+            tone: 'destructive' as const,
+            onSelect: (trigger: HTMLButtonElement) => onAction('cancel', trigger),
+          },
+        ]
+      : []),
+  ];
+
+  let accountWarning: ReactNode = null;
+  if (pending && canUpdate) {
+    if (accountState === 'error') {
+      accountWarning = (
+        <Alert role="alert" variant="warning">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>{t('detail.accountError')}</span>
+            <Button onClick={onRetryAccount} size="sm" type="button" variant="outline">
+              {t('actions.retry')}
+            </Button>
+          </div>
+        </Alert>
+      );
+    } else if (accountDeleted) {
+      accountWarning = <Alert variant="warning">{t('detail.deletedHint')}</Alert>;
+    }
+  }
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-2">
-        <BackofficeBreadcrumb current={name} fallback={fallback} />
-        <PageHeader badge={<PaymentRequestStatusBadge status={status} />} title={name} />
-      </div>
+    <DetailPage
+      actions={actions}
+      badge={<PaymentRequestStatusBadge status={status} />}
+      breadcrumb={<BackofficeBreadcrumb current={name} fallback={fallback} />}
+      title={name}
+    >
+      {accountWarning}
 
       {refreshFailed && onRetryRefresh ? (
         <RefreshFailed message={t('detail.refreshError')} onRetry={onRetryRefresh} />
@@ -215,107 +250,76 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
 
       {status === 'EXPIRED' ? <Alert variant="info">{t('detail.expiredHint')}</Alert> : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <Card data-testid="payment-request-card">
-          <CardHeader>
-            <CardTitle>{t('detail.requestCard')}</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <dl className="grid gap-x-6 sm:grid-cols-2">
-              <Field label={t('detail.beneficiary')}>
-                <span>{name}</span>
-                {account?.deleted ? (
-                  <Badge variant="destructive">{t('detail.deletedBadge')}</Badge>
-                ) : account && !account.active ? (
-                  <Badge variant="neutral">{t('detail.inactiveBadge')}</Badge>
-                ) : null}
-              </Field>
-              <Field label={t('detail.amount')}>
-                <Money cents={request.amount.amount} locale={locale} />
-              </Field>
-              <Field label={t('detail.description')}>
-                {request.description || t('detail.noDescription')}
-              </Field>
-              <Field label={t('detail.creator')}>{formatUserName(request.createdBy)}</Field>
-              <Field label={t('detail.createdAt')}>
-                <time dateTime={request.createdAt}>
-                  {formatDateTime(request.createdAt, i18n.language)}
-                </time>
-              </Field>
-              <Field label={t('detail.expiresAt')}>
-                <time dateTime={request.expiresAt}>
-                  {formatDateTime(request.expiresAt, i18n.language)}
-                </time>
-              </Field>
-              <Field label={t('detail.updatedAt')}>
-                <time dateTime={request.updatedAt}>
-                  {formatDateTime(request.updatedAt, i18n.language)}
-                </time>
-              </Field>
-              <Field label={t('detail.version')}>{request.version ?? '-'}</Field>
-              <Field label={t('detail.reference')}>
-                <span className="break-all font-mono" data-proof-mask="">
-                  {request.uuid}
-                </span>
-              </Field>
-            </dl>
+      <Card data-testid="payment-request-card">
+        <CardHeader>
+          <CardTitle>{t('detail.requestCard')}</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <dl className={FIELD_GRID}>
+            <Field label={t('detail.beneficiary')}>
+              <span>{name}</span>
+              {account?.deleted ? (
+                <Badge variant="destructive">{t('detail.deletedBadge')}</Badge>
+              ) : account && !account.active ? (
+                <Badge variant="neutral">{t('detail.inactiveBadge')}</Badge>
+              ) : null}
+            </Field>
+            <Field label={t('detail.amount')}>
+              <Money cents={request.amount.amount} locale={locale} />
+            </Field>
+            <Field label={t('detail.description')}>
+              {request.description || t('detail.noDescription')}
+            </Field>
+            <Field label={t('detail.creator')}>{formatUserName(request.createdBy)}</Field>
+            <Field label={t('detail.createdAt')}>
+              <time dateTime={request.createdAt}>
+                {formatDateTime(request.createdAt, i18n.language)}
+              </time>
+            </Field>
+            <Field label={t('detail.expiresAt')}>
+              <time dateTime={request.expiresAt}>
+                {formatDateTime(request.expiresAt, i18n.language)}
+              </time>
+            </Field>
+            <Field label={t('detail.updatedAt')}>
+              <time dateTime={request.updatedAt}>
+                {formatDateTime(request.updatedAt, i18n.language)}
+              </time>
+            </Field>
+            <Field label={t('detail.version')}>{request.version ?? '-'}</Field>
+            <Field label={t('detail.reference')}>
+              <span className="break-all font-mono" data-proof-mask="">
+                {request.uuid}
+              </span>
+            </Field>
+          </dl>
 
-            {settled || request.cancelledAt ? (
-              <div className="mt-3 border-t border-border pt-3 text-sm">
-                <p className="font-semibold">
-                  {settled === 'online'
-                    ? t('detail.paidOnline')
-                    : settled === 'marked' && request.fulfilledBy
-                      ? t('detail.markedPaid', { name: formatUserName(request.fulfilledBy) })
-                      : request.cancelledBy
-                        ? t('detail.cancelledBy', { name: formatUserName(request.cancelledBy) })
-                        : t('detail.cancelled')}
-                </p>
-                <p className="tabular-nums text-muted-foreground">
-                  <time dateTime={request.paidAt ?? request.cancelledAt ?? undefined}>
-                    {formatDateTime(request.paidAt ?? request.cancelledAt, i18n.language)}
-                  </time>
-                </p>
-              </div>
-            ) : null}
+          {settled || request.cancelledAt ? (
+            <div className="mt-3 border-t border-border pt-3 text-sm">
+              <p className="font-semibold">
+                {settled === 'online'
+                  ? t('detail.paidOnline')
+                  : settled === 'marked' && request.fulfilledBy
+                    ? t('detail.markedPaid', { name: formatUserName(request.fulfilledBy) })
+                    : request.cancelledBy
+                      ? t('detail.cancelledBy', { name: formatUserName(request.cancelledBy) })
+                      : t('detail.cancelled')}
+              </p>
+              <p className="tabular-nums text-muted-foreground">
+                <time dateTime={request.paidAt ?? request.cancelledAt ?? undefined}>
+                  {formatDateTime(request.paidAt ?? request.cancelledAt, i18n.language)}
+                </time>
+              </p>
+            </div>
+          ) : null}
 
-            {pending ? (
-              <div className="mt-3 border-t border-border pt-1">
-                <ShareLink uuid={request.uuid} />
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        {pending && canUpdate ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('detail.actionsCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-2.5 pt-0">
-              {accountKnown ? (
-                <Button onClick={() => onAction('markPaid')} type="button">
-                  {t('actions.markPaid')}
-                </Button>
-              ) : accountState === 'loading' ? (
-                <Skeleton className="h-9 w-full" />
-              ) : accountState === 'error' ? (
-                <>
-                  <Alert variant="warning">{t('detail.accountError')}</Alert>
-                  <Button onClick={onRetryAccount} type="button" variant="outline">
-                    {t('actions.retry')}
-                  </Button>
-                </>
-              ) : (
-                <Alert variant="warning">{t('detail.deletedHint')}</Alert>
-              )}
-              <Button onClick={() => onAction('cancel')} type="button" variant="outline">
-                {t('actions.cancel')}
-              </Button>
-            </CardContent>
-          </Card>
-        ) : null}
-      </div>
-    </div>
+          {pending ? (
+            <div className="mt-3 border-t border-border pt-1">
+              <ShareLink uuid={request.uuid} />
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+    </DetailPage>
   );
 }

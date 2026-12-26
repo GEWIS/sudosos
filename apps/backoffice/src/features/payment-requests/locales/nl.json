@@ -105,7 +105,6 @@
   },
   "detail": {
     "requestCard": "Verzoek",
-    "actionsCard": "Acties",
     "beneficiary": "Begunstigde",
     "inactiveBadge": "Inactief",
     "deletedBadge": "Verwijderd",

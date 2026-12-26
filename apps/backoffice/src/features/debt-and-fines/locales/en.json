@@ -519,7 +519,6 @@
         "administrativeCosts": "Administrative cost report"
       },
       "figures": "Figures",
-      "actions": "Actions",
       "loadError": "Could not load this report.",
       "backToList": "Back to reports",
       "notFound": {
