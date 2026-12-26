@@ -81,11 +81,37 @@ const components: Components = {
     ),
 };
 
-export default function MarkdownContent({ source, headingLevel = 2, className }: MarkdownProps) {
+const CompactHeading: Components['h1'] = ({ node: _node, children }) => (
+  <p className="font-semibold">{children}</p>
+);
+
+const compactComponents: Components = {
+  ...components,
+  h1: CompactHeading,
+  h2: CompactHeading,
+  h3: CompactHeading,
+  h4: CompactHeading,
+  h5: CompactHeading,
+  h6: CompactHeading,
+};
+
+export default function MarkdownContent({
+  source,
+  headingLevel = 2,
+  className,
+  compact = false,
+}: MarkdownProps) {
   return (
-    <div className={cn('flex flex-col gap-3 text-sm leading-relaxed text-foreground', className)}>
+    <div
+      className={cn(
+        'flex flex-col text-sm text-foreground',
+        compact ? 'gap-1 leading-snug wrap-anywhere' : 'gap-3 leading-relaxed',
+        className,
+      )}
+    >
       <ReactMarkdown
-        components={components}
+        components={compact ? compactComponents : components}
+        disallowedElements={compact ? ['img'] : undefined}
         remarkPlugins={[remarkGfm, [remarkHeadingLevel, headingLevel]]}
         urlTransform={safeUrlTransform}
       >

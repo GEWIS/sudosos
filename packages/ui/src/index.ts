@@ -134,6 +134,10 @@ export {
   type SelectLabelProps,
   type SelectTriggerProps,
 } from './components/Select';
+export {
+  ServiceMessageAlert,
+  type ServiceMessageAlertProps,
+} from './components/ServiceMessageAlert';
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
 export { SlidingPillTrack, type SlidingPillTrackProps } from './components/SlidingPillTrack';
 export { Stepper, type StepperProps, type StepperStep } from './components/Stepper';
@@ -157,6 +161,7 @@ export {
   type TabsTriggerProps,
   type TabsVariant,
 } from './components/Tabs';
+export { Textarea, type TextareaProps } from './components/Textarea';
 export { cn } from './lib/cn';
 export { useCountdown, useLatest, useRepeat } from './lib/use-countdown';
 export { useFlight, type FlightTarget } from './lib/use-flight';

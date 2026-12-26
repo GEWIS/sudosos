@@ -6,6 +6,7 @@ import { Checkbox } from './Checkbox';
 import { FormField } from './FormField';
 import { Input } from './Input';
 import { Label } from './Label';
+import { Textarea } from './Textarea';
 
 const meta: Meta = {
   title: 'Primitives/Forms',
@@ -72,6 +73,21 @@ export const FieldWithError: Story = {
     const input = canvas.getByLabelText('Password');
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect(input).toHaveAccessibleDescription('Use at least 8 characters. Password is required');
+  },
+};
+
+export const MultiLineField: Story = {
+  render: () => (
+    <FormField className="max-w-sm" description="Use Markdown." id="field-message" label="Message">
+      <Textarea />
+    </FormField>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const textarea = canvas.getByRole('textbox', { name: 'Message' });
+    await expect(textarea).toHaveAccessibleDescription('Use Markdown.');
+    await userEvent.type(textarea, 'First{Enter}Second');
+    await expect(textarea).toHaveValue('First\nSecond');
   },
 };
 

@@ -80,7 +80,7 @@ export function Alert({
   return (
     <div className={cn(alertVariants({ variant: tone }), className)} role={resolvedRole} {...props}>
       <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', iconClassName)} />
-      <div className="flex flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1">
         {title ? <p className="font-semibold leading-tight">{title}</p> : null}
         {children ? <div className="text-foreground">{children}</div> : null}
       </div>
