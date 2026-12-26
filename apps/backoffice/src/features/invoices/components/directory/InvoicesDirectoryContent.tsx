@@ -6,7 +6,6 @@ import {
   Card,
   CardContent,
   cn,
-  DataTable,
   Input,
   Label,
   Money,
@@ -16,7 +15,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
@@ -30,7 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
 import { ClearFiltersButton } from '../../../../lib/ClearFiltersButton';
 import { DayInput } from '../../../../lib/DayInput';
-import { PaginationFooter } from '../../../../lib/PaginationFooter';
+import { ROW_LINK_CLASS, TableCard } from '../../../../lib/TableCard';
 import { formatDate } from '../../hooks/days.pure';
 import { isInvoiceOverdue } from '../../hooks/invoice-state.pure';
 import { recipientName } from '../../hooks/recipient.pure';
@@ -64,7 +62,6 @@ export interface InvoicesDirectoryContentProps {
   onSelectInvoice: (invoiceId: number) => void;
 }
 
-const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const STATES: readonly InvoiceState[] = ['CREATED', 'SENT', 'PAID', 'DELETED'];
 
 export function InvoicesDirectoryContent({
@@ -94,13 +91,18 @@ export function InvoicesDirectoryContent({
   const showTabs = canSeeTodo && (canList || canCreate);
   const activeTab: InvoicesDirectoryTab = showTabs ? search.tab : 'all';
 
+  function handleClear() {
+    setClearCount((count) => count + 1);
+    onClearFilters();
+  }
+
   const columns: ColumnDef<BaseInvoiceResponse>[] = [
     {
       id: 'reference',
       header: t('invoices.table.reference'),
       cell: ({ row }) => (
         <Link
-          className="block max-w-48 truncate font-medium text-foreground underline-offset-4 group-hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={cn('block max-w-48 truncate', ROW_LINK_CLASS)}
           params={{ invoiceId: String(row.original.id) }}
           state={breadcrumbLinkState(trail)}
           title={row.original.reference}
@@ -162,22 +164,13 @@ export function InvoicesDirectoryContent({
     },
     {
       id: 'total',
-      header: () => <span className="block text-right">{t('invoices.table.total')}</span>,
+      header: t('invoices.table.total'),
       cell: ({ row }) => (
-        <span className="block whitespace-nowrap text-right">
+        <span className="whitespace-nowrap">
           <Money cents={row.original.totalInclVat.amount} />
         </span>
       ),
     },
-  ];
-
-  const skeletonColumns = [
-    { key: 'reference', label: t('invoices.table.reference'), width: 'w-28' },
-    { key: 'recipient', label: t('invoices.table.recipient'), width: 'w-36' },
-    { key: 'description', label: t('invoices.table.description'), width: 'w-44' },
-    { key: 'date', label: t('invoices.table.date'), width: 'w-24' },
-    { key: 'state', label: t('invoices.table.state'), width: 'w-16' },
-    { key: 'total', label: t('invoices.table.total'), width: 'ml-auto w-16' },
   ];
 
   const allInvoicesContent = canList ? (
@@ -260,13 +253,7 @@ export function InvoicesDirectoryContent({
             />
 
             <div className="flex h-10 items-center justify-end">
-              <ClearFiltersButton
-                disabled={!showClear}
-                onClick={() => {
-                  setClearCount((count) => count + 1);
-                  onClearFilters();
-                }}
-              >
+              <ClearFiltersButton disabled={!showClear} onClick={handleClear}>
                 {t('invoices.actions.clearFilters')}
               </ClearFiltersButton>
             </div>
@@ -276,76 +263,39 @@ export function InvoicesDirectoryContent({
 
       {driftBanner}
 
-      <Card
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ total: 'text-right' }}
+        columns={columns}
         data-testid="invoices-directory-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div className="min-h-0 overflow-auto lg:flex-1">
-            {state === 'loading' ? (
-              <div aria-busy="true" className="w-full" data-testid="invoices-loading-table">
-                <table className="w-full caption-bottom text-sm">
-                  <thead className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-xs">
-                    <tr>
-                      {skeletonColumns.map((column) => (
-                        <th
-                          className={`h-9 whitespace-nowrap px-4 align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground ${column.key === 'total' ? 'text-right' : 'text-left'}`}
-                          key={column.key}
-                        >
-                          {column.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border bg-card">
-                    {SKELETON_ROWS.map((rowIndex) => (
-                      <tr key={rowIndex}>
-                        {skeletonColumns.map((column) => (
-                          <td className="px-4 py-2.5 align-middle" key={column.key}>
-                            <Skeleton className={`h-5 ${column.width}`} />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : state === 'error' ? (
-              <div
-                className="flex h-full min-h-48 flex-col items-start justify-center gap-4 p-6"
-                data-testid="invoices-error-state"
-              >
-                <Alert className="w-full" variant="destructive">
-                  {t('invoices.table.loadError')}
-                </Alert>
-                <Button onClick={onRetry} type="button" variant="outline">
-                  {t('invoices.actions.retry')}
-                </Button>
-              </div>
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={invoices as BaseInvoiceResponse[]}
-                dense
-                emptyMessage={t(showClear ? 'invoices.table.noMatches' : 'invoices.table.empty')}
-                onRowClick={(invoice) => onSelectInvoice(invoice.id)}
-                stickyHeader
-              />
-            )}
-          </div>
-
-          <PaginationFooter
-            data-testid="invoices-pagination"
-            onPageChange={(page) => onSearchChange({ page })}
-            onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
-            page={search.page}
-            pageSize={search.pageSize}
-            state={state}
-            totalCount={totalCount}
-          />
-        </CardContent>
-      </Card>
+        empty={{
+          title: t(showClear ? 'invoices.table.noMatches' : 'invoices.table.empty'),
+          action: showClear ? (
+            <ClearFiltersButton onClick={handleClear}>
+              {t('invoices.actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={t('invoices.table.loadError')}
+        onRetry={onRetry}
+        onRowClick={(invoice) => onSelectInvoice(invoice.id)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        rows={invoices}
+        skeletonClassNames={{
+          reference: 'w-28',
+          recipient: 'w-36',
+          description: 'w-44',
+          date: 'w-24',
+          state: 'w-16',
+          total: 'w-16',
+        }}
+        state={state}
+      />
     </>
   ) : (
     <Alert variant="info">{t('invoices.table.noAccess')}</Alert>

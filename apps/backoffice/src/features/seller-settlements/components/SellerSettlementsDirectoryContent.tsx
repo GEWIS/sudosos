@@ -4,7 +4,7 @@ import {
   Button,
   Card,
   CardContent,
-  DataTable,
+  cn,
   EmptyState,
   Input,
   Label,
@@ -15,7 +15,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
@@ -32,7 +31,7 @@ import {
 } from '../../../layouts/breadcrumb.pure';
 import { ClearFiltersButton } from '../../../lib/ClearFiltersButton';
 import { DayInput } from '../../../lib/DayInput';
-import { PaginationFooter } from '../../../lib/PaginationFooter';
+import { ROW_LINK_CLASS, TableCard } from '../../../lib/TableCard';
 import {
   formatOrganName,
   formatSellerPayoutNumber,
@@ -57,6 +56,7 @@ export interface SellerSettlementsDirectoryContentProps {
   isOrganScoped: boolean;
   readyOrgans?: readonly BalanceResponse[];
   readyLoading?: boolean;
+  readyFailed?: boolean;
   organFilter?: ReactNode;
   trail: readonly BreadcrumbCrumb[];
   onTabChange: (tab: SellerSettlementTab) => void;
@@ -66,25 +66,7 @@ export interface SellerSettlementsDirectoryContentProps {
   onSelectPayout: (id: number) => void;
   onNewSettlement: () => void;
   onSettleOrgan: (organId: number) => void;
-}
-
-const SKELETON_ROWS = 5;
-
-function DirectoryLoadingTable() {
-  return (
-    <div className="divide-y divide-border" data-testid="seller-settlements-loading-table">
-      {Array.from({ length: SKELETON_ROWS }, (_, idx) => (
-        <div className="grid grid-cols-6 items-center gap-4 px-4 py-3" key={idx}>
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-4 w-36" />
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="ml-auto h-4 w-16" />
-        </div>
-      ))}
-    </div>
-  );
+  onRetryReady?: () => void;
 }
 
 export function SellerSettlementsDirectoryContent({
@@ -97,6 +79,7 @@ export function SellerSettlementsDirectoryContent({
   isOrganScoped,
   readyOrgans = [],
   readyLoading = false,
+  readyFailed = false,
   organFilter,
   trail,
   onTabChange,
@@ -106,6 +89,7 @@ export function SellerSettlementsDirectoryContent({
   onSelectPayout,
   onNewSettlement,
   onSettleOrgan,
+  onRetryReady,
 }: SellerSettlementsDirectoryContentProps) {
   const id = useId();
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'seller-settlements' });
@@ -129,6 +113,13 @@ export function SellerSettlementsDirectoryContent({
   }
 
   const showClear = hasActiveDirectoryFilters(search, isOrganScoped);
+  const tableState = state === 'failed' ? 'error' : state === 'loading' ? 'loading' : 'loaded';
+  const readyState = readyFailed ? 'error' : readyLoading ? 'loading' : 'loaded';
+
+  function handleClear() {
+    setClearCount((count) => count + 1);
+    onClearFilters();
+  }
 
   const columns: ColumnDef<SellerPayoutResponse>[] = [
     {
@@ -138,7 +129,7 @@ export function SellerSettlementsDirectoryContent({
         const number = formatSellerPayoutNumber(row.original.id);
         return (
           <Link
-            className="font-medium text-foreground hover:underline"
+            className={cn('block whitespace-nowrap tabular-nums', ROW_LINK_CLASS)}
             onClick={(event) => event.stopPropagation()}
             params={{ settlementId: String(row.original.id) }}
             state={breadcrumbLinkState(trail)}
@@ -152,13 +143,15 @@ export function SellerSettlementsDirectoryContent({
     {
       id: 'organ',
       header: t('table.organ'),
-      cell: ({ row }) => formatOrganName(row.original.requestedBy),
+      cell: ({ row }) => (
+        <span className="block max-w-xs truncate">{formatOrganName(row.original.requestedBy)}</span>
+      ),
     },
     {
       id: 'reference',
       header: t('table.reference'),
       cell: ({ row }) => (
-        <span className="line-clamp-1 max-w-xs text-foreground">{row.original.reference}</span>
+        <span className="block max-w-xs truncate text-foreground">{row.original.reference}</span>
       ),
     },
     {
@@ -177,11 +170,11 @@ export function SellerSettlementsDirectoryContent({
     },
     {
       id: 'amount',
-      header: () => <div className="text-right">{t('table.amount')}</div>,
+      header: t('table.amount'),
       cell: ({ row }) => (
-        <div className="text-right font-medium">
+        <span className="whitespace-nowrap font-medium">
           <Money cents={row.original.amount.amount} locale={locale} />
-        </div>
+        </span>
       ),
     },
   ];
@@ -192,7 +185,9 @@ export function SellerSettlementsDirectoryContent({
       header: t('table.organ'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          <span className="font-medium text-foreground">{formatOrganName(row.original)}</span>
+          <span className="whitespace-nowrap font-medium text-foreground">
+            {formatOrganName(row.original)}
+          </span>
           {row.original.active === false ? (
             <Badge variant="neutral">{t('create.inactiveBadge')}</Badge>
           ) : null}
@@ -201,30 +196,28 @@ export function SellerSettlementsDirectoryContent({
     },
     {
       id: 'balance',
-      header: () => <div className="text-right">{t('table.balance')}</div>,
+      header: t('table.balance'),
       cell: ({ row }) => (
-        <div className="text-right font-medium">
+        <span className="whitespace-nowrap font-medium">
           <Money cents={row.original.amount.amount} locale={locale} />
-        </div>
+        </span>
       ),
     },
     {
       id: 'action',
-      header: () => <div className="text-right">{t('table.action')}</div>,
+      header: () => <span className="sr-only">{t('table.action')}</span>,
       cell: ({ row }) => (
-        <div className="text-right">
-          <Button
-            onClick={(event) => {
-              event.stopPropagation();
-              onSettleOrgan(row.original.id);
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {t('actions.settle')}
-          </Button>
-        </div>
+        <Button
+          onClick={(event) => {
+            event.stopPropagation();
+            onSettleOrgan(row.original.id);
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {t('actions.settle')}
+        </Button>
       ),
     },
   ];
@@ -300,13 +293,7 @@ export function SellerSettlementsDirectoryContent({
             />
 
             <div className="flex h-10 items-center justify-end">
-              <ClearFiltersButton
-                disabled={!showClear}
-                onClick={() => {
-                  setClearCount((count) => count + 1);
-                  onClearFilters();
-                }}
-              >
+              <ClearFiltersButton disabled={!showClear} onClick={handleClear}>
                 {t('actions.clearFilters')}
               </ClearFiltersButton>
             </div>
@@ -314,52 +301,39 @@ export function SellerSettlementsDirectoryContent({
         </CardContent>
       </Card>
 
-      <Card
-        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      <TableCard
+        columnClassNames={{ amount: 'text-right' }}
+        columns={columns}
         data-testid="seller-settlements-directory-card"
-      >
-        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
-          <div className="min-h-0 overflow-auto lg:flex-1">
-            {state === 'failed' ? (
-              <div className="p-6">
-                <EmptyState
-                  action={
-                    <Button onClick={onRetry} type="button" variant="outline">
-                      {t('actions.retry')}
-                    </Button>
-                  }
-                  description={t('states.failedDescription')}
-                  title={t('states.failedTitle')}
-                />
-              </div>
-            ) : state === 'loading' ? (
-              <DirectoryLoadingTable />
-            ) : (
-              <DataTable
-                className="overflow-visible rounded-none border-0"
-                columns={columns}
-                data={payouts as SellerPayoutResponse[]}
-                dense
-                emptyMessage={t(showClear ? 'table.noMatches' : 'table.empty')}
-                onRowClick={(payout) => onSelectPayout(payout.id)}
-                stickyHeader
-              />
-            )}
-          </div>
-
-          {state !== 'failed' ? (
-            <PaginationFooter
-              data-testid="seller-settlements-pagination"
-              onPageChange={(page) => onSearchChange({ page })}
-              onPageSizeChange={(pageSize) => onSearchChange({ pageSize, page: 1 })}
-              page={search.page}
-              pageSize={search.pageSize}
-              state={state === 'loading' ? 'loading' : 'loaded'}
-              totalCount={totalCount}
-            />
-          ) : null}
-        </CardContent>
-      </Card>
+        empty={{
+          title: t(showClear ? 'table.noMatches' : 'table.empty'),
+          action: showClear ? (
+            <ClearFiltersButton onClick={handleClear}>
+              {t('actions.clearFilters')}
+            </ClearFiltersButton>
+          ) : undefined,
+        }}
+        errorMessage={t('states.failedTitle')}
+        onRetry={onRetry}
+        onRowClick={(payout) => onSelectPayout(payout.id)}
+        pagination={{
+          page: search.page,
+          pageSize: search.pageSize,
+          totalCount,
+          onPageChange: (page) => onSearchChange({ page }),
+          onPageSizeChange: (pageSize) => onSearchChange({ pageSize, page: 1 }),
+        }}
+        rows={payouts}
+        skeletonClassNames={{
+          number: 'w-24',
+          organ: 'w-28',
+          reference: 'w-36',
+          period: 'w-32',
+          status: 'w-20',
+          amount: 'w-16',
+        }}
+        state={tableState}
+      />
     </>
   );
 
@@ -403,31 +377,29 @@ export function SellerSettlementsDirectoryContent({
             {allTabBody}
           </TabsContent>
           <TabsContent className="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1" value="ready">
-            <Card
-              className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+            <TableCard
+              columnClassNames={{ balance: 'text-right', action: 'text-right' }}
+              columns={readyColumns}
               data-testid="seller-settlements-ready-card"
-            >
-              <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
-                <p className="shrink-0 border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+              empty={{ title: t('table.readyEmpty') }}
+              errorMessage={t('states.failedTitle')}
+              header={
+                <p className="shrink-0 border-b border-border px-6 py-2.5 text-xs text-muted-foreground">
                   {t('table.readyNote')}
                 </p>
-                <div className="min-h-0 overflow-auto lg:flex-1">
-                  {readyLoading ? (
-                    <DirectoryLoadingTable />
-                  ) : (
-                    <DataTable
-                      className="overflow-visible rounded-none border-0"
-                      columns={readyColumns}
-                      data={readyOrgans as BalanceResponse[]}
-                      dense
-                      emptyMessage={t('table.readyEmpty')}
-                      onRowClick={(organ) => onSettleOrgan(organ.id)}
-                      stickyHeader
-                    />
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+              }
+              onRetry={onRetryReady ?? onRetry}
+              onRowClick={(organ) => onSettleOrgan(organ.id)}
+              rows={readyOrgans}
+              skeletonClassNames={{
+                organ: 'w-36',
+                balance: 'w-20',
+                action: 'w-28',
+              }}
+              skeletonRows={5}
+              state={readyState}
+              tallRows
+            />
           </TabsContent>
         </Tabs>
       ) : (

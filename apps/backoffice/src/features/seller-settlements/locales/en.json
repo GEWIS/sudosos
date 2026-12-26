@@ -38,11 +38,7 @@
     "empty": "No seller settlements have been recorded yet.",
     "noMatches": "No seller settlements match the current filters.",
     "readyEmpty": "No organs currently have a positive balance ready to settle.",
-    "readyNote": "Non-deleted organs with a positive balance, including deactivated organs awaiting final settlement.",
-    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} total)",
-    "pageSize": "Rows",
-    "paginationNav": "Seller settlements pagination",
-    "goToPage": "Go to page {{page}}"
+    "readyNote": "Non-deleted organs with a positive balance, including deactivated organs awaiting final settlement."
   },
   "actions": {
     "close": "Close",
@@ -50,8 +46,6 @@
     "settle": "Settle",
     "clearFilters": "Clear filters",
     "retry": "Try again",
-    "previous": "Previous",
-    "next": "Next",
     "backToList": "Back to seller settlements",
     "downloadPdf": "Download PDF",
     "downloadingPdf": "Downloading PDF...",
