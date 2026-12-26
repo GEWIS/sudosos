@@ -300,6 +300,24 @@ describe('points of sale views', () => {
     expect(container.textContent).toContain('Point of sale not found');
   });
 
+  it('stops editing a cached till once a refresh says it is gone or forbidden', async () => {
+    for (const status of [403, 404]) {
+      api.usePointOfSale.mockReturnValue({ ...failed(status), data: POS });
+      await open('/points-of-sale/7');
+      expect(container.textContent).toContain('Point of sale not found');
+      expect(container.textContent).not.toContain('Save changes');
+    }
+  });
+
+  it('leads back from a page past the end of the list', async () => {
+    api.usePointsOfSaleList.mockReturnValue(page([], 45));
+    const router = await open('/points-of-sale?page=9');
+    expect(button('Next').disabled).toBe(true);
+    expect(button('Previous').disabled).toBe(false);
+    await click(button('Previous'));
+    expect(router.state.location.search).toMatchObject({ page: '3' });
+  });
+
   it('offers a retry when the till cannot be loaded', async () => {
     const query = failed(500);
     api.usePointOfSale.mockReturnValue(query);

@@ -204,7 +204,7 @@ async function mountRouted(initialEntry: string, session: AuthenticationResponse
       </I18nextProvider>,
     );
   });
-  return { container, router };
+  return { container, queryClient, router };
 }
 
 function PdfHookHarness() {
@@ -342,6 +342,50 @@ describe('SellerSettlements views and components', () => {
     expect(requestedUrls.some((u) => u.includes('/users'))).toBe(false);
     expect(requestedUrls.some((u) => u.includes('requestedById=10'))).toBe(true);
     expect(findButton(scoped.container, 'New settlement')).toBeUndefined();
+  });
+
+  it('keeps the ready organs on screen when a refresh fails', async () => {
+    let offline = false;
+    let failures = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (!requestUrl(input).includes('/balances/all')) {
+          return Response.json({ records: [], _pagination: { take: 20, skip: 0, count: 0 } });
+        }
+        if (offline) {
+          failures += 1;
+          return Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 });
+        }
+        return Response.json({
+          records: [
+            {
+              id: 10,
+              firstName: 'BAC',
+              lastName: '',
+              active: true,
+              amount: { amount: 14550, currency: 'EUR', precision: 2 },
+            },
+          ],
+          _pagination: { take: 100, skip: 0, count: 1 },
+        });
+      }),
+    );
+    const { container, queryClient } = await mountRouted('/seller-settlements?tab=ready', makeSession(1, FULL_PERMS));
+    await vi.waitFor(() => expect(findButton(container, 'Settle')).toBeDefined());
+    offline = true;
+    await act(async () => {
+      await queryClient.refetchQueries({ type: 'active' });
+    });
+    expect(failures).toBeGreaterThan(0);
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .some((query) => query.state.status === 'error'),
+    ).toBe(true);
+    expect(findButton(container, 'Settle')).toBeDefined();
+    expect(findButton(container, 'Try again')).toBeUndefined();
   });
 
   it('reconciles drift, reverses settlement, handles 404/403/500, and downloads PDFs', async () => {

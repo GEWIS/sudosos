@@ -234,7 +234,7 @@ export function PointsOfSaleDirectoryContent({
       </Card>
 
       <TableCard
-        columnClassNames={{ containers: 'text-right' }}
+        columnClassNames={{ owner: 'hidden sm:table-cell', containers: 'text-right' }}
         columns={columns}
         data-testid="points-of-sale-directory-card"
         empty={{
@@ -273,7 +273,7 @@ export function PointsOfSaleDirectoryContent({
         refreshing={refreshing}
         rows={pointsOfSale}
         skeletonClassNames={{
-          name: 'w-40',
+          name: 'h-9 w-40 sm:h-5',
           owner: 'w-24',
           mode: 'w-24',
           containers: 'w-8',

@@ -46,11 +46,11 @@ export function PaginationFooter({
         {state === 'loading' ? (
           <Skeleton className="h-5 w-48" />
         ) : (
-          <p className="text-sm tabular-nums text-muted-foreground">
-            {state === 'loaded'
-              ? t('table.pageSummary', { page: shownPage, totalPages, count: totalCount })
-              : null}
-          </p>
+          state === 'loaded' && (
+            <p className="text-sm tabular-nums text-muted-foreground">
+              {t('table.pageSummary', { page: shownPage, totalPages, count: totalCount })}
+            </p>
+          )
         )}
         {onPageSizeChange ? (
           <div className="flex items-center gap-2">
@@ -86,8 +86,8 @@ export function PaginationFooter({
       <nav aria-label={t('table.navigation')} className="flex flex-wrap items-center gap-1.5">
         <Button
           className="tabular-nums hover:shadow-xs"
-          disabled={state !== 'loaded' || shownPage <= 1}
-          onClick={() => onPageChange(shownPage - 1)}
+          disabled={state !== 'loaded' || page <= 1}
+          onClick={() => onPageChange(Math.min(page - 1, totalPages))}
           size="sm"
           type="button"
           variant="outline"
@@ -106,16 +106,16 @@ export function PaginationFooter({
                 </span>
               ) : (
                 <Button
-                  aria-current={item === shownPage ? 'page' : undefined}
+                  aria-current={item === page ? 'page' : undefined}
                   aria-label={t('table.goToPage', { page: item })}
                   className="min-w-8 px-2 tabular-nums hover:shadow-xs"
                   key={item}
                   onClick={() => {
-                    if (item !== shownPage) onPageChange(item);
+                    if (item !== page) onPageChange(item);
                   }}
                   size="sm"
                   type="button"
-                  variant={item === shownPage ? 'primary' : 'outline'}
+                  variant={item === page ? 'primary' : 'outline'}
                 >
                   {item}
                 </Button>

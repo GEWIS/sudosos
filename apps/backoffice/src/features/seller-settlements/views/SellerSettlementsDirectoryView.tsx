@@ -144,7 +144,7 @@ export function SellerSettlementsDirectoryView() {
         onTabChange={(tab) => handleSearchChange({ tab, page: 1 })}
         organFilter={organFilterNode}
         payouts={list.data?.records ?? []}
-        readyFailed={readyBalances.isError}
+        readyFailed={readyBalances.isError && readyBalances.data === undefined}
         readyLoading={readyBalances.isPending && readyBalances.data === undefined}
         readyOrgans={readyBalances.data?.records ?? []}
         search={search}

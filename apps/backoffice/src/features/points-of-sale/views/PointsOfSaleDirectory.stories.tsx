@@ -112,6 +112,13 @@ export const ReadOnly: Story = {
 
 export const PhoneShowsOwnerUnderName: Story = {
   globals: { viewport: { value: 'phone' } },
+  play: async ({ canvas }) => {
+    const row = (await canvas.findByRole('link', { name: 'GEWIS Kiosk' })).closest('tr')!;
+    const owners = within(row)
+      .getAllByText('BAC')
+      .filter((owner) => owner.checkVisibility());
+    await expect(owners).toHaveLength(1);
+  },
 };
 
 export const DarkDutch: Story = {

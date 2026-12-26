@@ -84,7 +84,7 @@ export function TableCard<TRow>({
         ) : (
           <div
             className={cn(
-              'relative min-h-64 transition-opacity motion-reduce:transition-none lg:min-h-0 lg:flex-1',
+              '@container relative min-h-64 transition-opacity motion-reduce:transition-none lg:min-h-0 lg:flex-1',
               state === 'loading' ? 'overflow-hidden' : 'overflow-auto',
               refreshing && 'opacity-60',
             )}
@@ -100,12 +100,14 @@ export function TableCard<TRow>({
               columns={columns}
               data={rows as TRow[]}
               emptyMessage={
-                <EmptyState
-                  action={empty.action}
-                  className="border-0 bg-transparent"
-                  description={empty.description}
-                  title={empty.title}
-                />
+                <div className="sticky left-0 w-[100cqw]">
+                  <EmptyState
+                    action={empty.action}
+                    className="border-0 bg-transparent"
+                    description={empty.description}
+                    title={empty.title}
+                  />
+                </div>
               }
               inCard
               isRowClickable={isRowClickable}
