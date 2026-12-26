@@ -137,6 +137,18 @@ A deleted seller payout is **reversed**, not removed: the payout stays visible w
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 
+## The SudoSOS balance in the BAC books
+
+The BAC treasurer (BAC PM) records the total SudoSOS balance as **one balance post** in the BAC books. The treasurer reconciles this post with SudoSOS during the year. The Financial Audit Committee repeats the check annually. SudoSOS keeps periods open, so a late seller payout can change a past balance.
+
+**Compare the balances.** Call `GET /balances/summary` with `date` and `includeDeleted=true` for each end of the period. Add `totalPositive.amount` and `totalNegative.amount` in cents. The negative total already carries its sign. Including closed accounts keeps a later account closure from changing a past balance. The summary excludes point of sale accounts.
+
+**Check the change.** Opening balance + credit − debit = closing balance. Use the categories from `GET /transfers/summary`. Its overall `total` also includes transfers between accounts. Those transfers and purchases move money within SudoSOS, so they leave the total balance unchanged.
+
+**Count seller payouts in the period they cover.** `SellerPayoutService.createSellerPayout` dates the transfer at the end of the payout range. For June, that is 1 July at 00:00 Dutch time. Compare the balances at midnight on 1 June and 1 July. The balance includes entries at that instant. The transfer query includes `fromDate` and excludes `tillDate`, so set both bounds one millisecond after the corresponding midnight. This counts June’s payout once, in June. A reversal leaves the original payout in June and credits the seller on the reversal date.
+
+**Allow for Stripe payout delays.** SudoSOS records top-ups, terminal payments and payment requests before fees. The BAC books record the Stripe payout days later. At each boundary, subtract payments already in SudoSOS that the books do not yet include. For example, a €20 top-up on 30 June that Stripe pays out in July reduces the expected June closing balance in the books by €20. A payment request marked as fulfilled externally also counts in the payment request category, but never reaches Stripe.
+
 ## Fine reports (stored snapshots)
 
 A **fine report** is a stored snapshot of fines handed out and fines waived over a period (`[fromDate, toDate)`). A report that is not cancelled covers fines whose transfer falls in the period and waivers whose waiver transfers do. Reports are numbered `SDS-FR-####` (four padded digits) and carry the treasurer's `reference`.
