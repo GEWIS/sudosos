@@ -8,6 +8,7 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 - **Keep `backend/src/` off `next` and never mask Tier 1 backend defects in UI:** Log every discovered backend bug, wrong Swagger type, or missing server-side check in [specs/BACKEND_ISSUES.md](../specs/BACKEND_ISSUES.md) and as an `App: backend` Draft card on [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14). Fix Tier 1 blockers in a separate PR targeting `develop` (then merge `develop -> next` and run `pnpm generate:api`) instead of adding casts or workaround slop in `apps/` or `packages/`. Only Scenario CLI helpers belong directly on `next`: add a slice's fixtures as `backend/cli/scenario/<app>-<slice>.ts` exporting `register(program)`.
 - **Two-agent Stage A:** Before opening any Stage A spec PR, run a fresh read-only Nuance Auditor on the draft spec with the prompt in [docs/nuance-auditor-prompt.md](../docs/nuance-auditor-prompt.md). The [`nuance-audit` skill](../.agents/skills/nuance-audit/SKILL.md) has the steps.
 - **Permission rows are field allowlists:** `permission.attributes` is a JSON field array or `["*"]` and `can()` checks one field at a time (`packages/api/src/rbac.ts`); actions include non-CRUD verbs (`acceptToS`, `authenticate`, `override`, `notify`, `approve`) and the `SudoSOS - *` roles are DB-only rows, some with zero permissions. See [docs/backend-nuance-audit.md §4](../docs/backend-nuance-audit.md#4-production-role--permission-shape).
+- **No backwards compatibility until `next` merges into `develop`:** Until [that merge](../docs/frontend-architecture.md#6-trunk-sync--cutover) the new apps have no users, so nobody has old links, bookmarks or stored data from an earlier version of them. When you rename a search param, route, storage key or component prop, replace it everywhere and delete the old one. Do not add redirects, aliases, fallbacks, migrations or tests for the old form, and do not describe in a PR or spec what happens to it. Bridges from the legacy dashboard, such as `/admin` to `/backoffice`, are not covered by this rule.
 
 ## Repo map
 
@@ -83,6 +84,7 @@ Promote any repeated `prose` rule into architecture, types, or `@sudosos/eslint-
 | No `@ts-ignore`, no `as any`, every `eslint-disable` requires a description | ESLint (`@sudosos/eslint-config`) | Done |
 | No code comments; only tool directives, and the rule cannot be disabled | ESLint (`@sudosos/eslint-config`) | Done |
 | Never read legacy `frontend/` when writing specs or feature code | prose | Process / human review |
+| No compatibility code for earlier versions of the new apps until `next` merges into `develop` | prose | Process / human review |
 | Acceptance scenarios have a plain title and use euros, not cents | prose | Process / human review |
 | Data views have a story per state and loading keeps the loaded size | prose | Storybook test per view |
 | Money and POS queries in `packages/api` must use `staleTime: 0` | prose | Unit test in `packages/api` |
