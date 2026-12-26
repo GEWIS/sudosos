@@ -118,6 +118,15 @@ it('replaces the editable amount once a refused payment shows that the account i
   expect(button('Top up')?.disabled).toBe(false);
 });
 
+it('says that a payout request blocks the payment, and loads the account again', async () => {
+  hooks.deposit.mockRejectedValue(new ApiError(409, '', { code: 'PAYOUT_REQUEST_OPEN' }));
+  render(-833);
+  await press('Top up');
+  expect(host.textContent).toContain('You cannot top up while your payout request is open.');
+  expect(host.textContent).not.toContain('Payment not confirmed');
+  expect(refetchUser).toHaveBeenCalledOnce();
+});
+
 it('reopens the unpaid payment of an inactive account, because the server refuses a second one', async () => {
   hooks.user.mockReturnValue(account(false));
   render(-833);
