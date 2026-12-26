@@ -74,12 +74,12 @@ All `/v1/seller-payouts*` endpoints are mounted behind `TokenMiddleware` (`backe
      - Reference input (required, trimmed, max 240 chars so `Seller payout: <reference>` fits `Transfer.description`'s 255-char column).
      - Primary `Create settlement` CTA (disabled on invalid input, future range, overlap, or EUR 0.00 sales). Redirects to `/backoffice/seller-settlements/$newId`.
 3. **Seller settlement detail workspace (`/backoffice/seller-settlements/$settlementId`):**
-   - `BackofficeBreadcrumb`: `Seller settlements > SDS-SP-XXXX`.
-   - Header styled like the invoice detail header: `SDS-SP-XXXX`, status badge (`Settled` or `Reversed` with `reversedAt` timestamp), and action buttons:
-     - `Download PDF` (authenticated download of the current disbursement PDF, `BE-seller-payout-pdf-download`).
-     - `Reconcile / Edit` (`PATCH /v1/seller-payouts/:id`, shown only when active and `can('update', 'all', 'SellerPayout', '*')`; handles `409 USER_DELETED` cleanly because `SellerPayoutResponse.requestedBy` is `BaseUserResponse` and omits `deleted` unless fetched via `User:get:all`).
-     - `Reverse settlement` (`DELETE /v1/seller-payouts/:id`, destructive confirmation dialog, shown only when active and `can('delete', 'all', 'SellerPayout', '*')`; pre-disabled only if secondary `User` lookup confirms `deleted === true`, and always handles `409 USER_DELETED`).
-   - **Drift callout:** On active settlements, compares `payout.amount` against the live report total (`GET /v1/seller-payouts/:id/report`). When they differ, shows a warning banner with `Settled amount`, `Live window sales`, and `Difference`, plus a one-click `Reconcile` shortcut.
+   - Shared detail frame (`DetailPage`): `BackofficeBreadcrumb` (`Seller settlements > SDS-SP-XXXX`), title `SDS-SP-XXXX`, status badge (`Settled` or `Reversed` with `reversedAt` timestamp), and all record actions in the header:
+     - `Download PDF` (`safe`; authenticated download of the current disbursement PDF, `BE-seller-payout-pdf-download`; disabled while generating, with `Downloading PDF...` in the reserved status line and the label kept).
+     - `Reconcile` (`primary`; `PATCH /v1/seller-payouts/:id`, shown only when active and `can('update', 'all', 'SellerPayout', '*')`; handles `409 USER_DELETED` cleanly because `SellerPayoutResponse.requestedBy` is `BaseUserResponse` and omits `deleted` unless fetched via `User:get:all`).
+     - `Reverse settlement` (`destructive`; `DELETE /v1/seller-payouts/:id`, confirmation dialog, shown only when active and `can('delete', 'all', 'SellerPayout', '*')`; pre-disabled only if secondary `User` lookup confirms `deleted === true`, and always handles `409 USER_DELETED`).
+   - Loading keeps the same frame with a title skeleton and the permitted actions shown disabled; action and PDF errors show directly under the header. Not found, no access and failed loads use the shared unavailable/failed states, with the not-found title shown once.
+   - **Drift callout:** On active settlements, compares `payout.amount` against the live report total (`GET /v1/seller-payouts/:id/report`). When they differ, shows a warning banner with `Settled amount`, `Live window sales`, and `Difference`; the `Reconcile` action stays in the header.
    - **Tabs (`Overview` default, `Sales breakdown`), synced to `?tab=sales`** and fitted to the window on desktop (`data-viewport-fit`), so the breakdown table scrolls inside its card. The header and drift callout stay above both tabs.
    - **Summary & metadata card (`Overview`):** Organ (link to `/users/$organId` when `User:get:all` granted; `Inactive` or `Deleted` badge when secondary `User` lookup is permitted), Organ current balance (when `Balance:get` granted), Reference, Period (`startDate` to `endDate`), Settled amount (incl. VAT), Created at, Updated at, Reversed at (when reversed).
    - **Sales breakdown card (`Sales breakdown`, with its own tabs):** `Products` (keyed by `(product.id, product.revision)`, with `Qty`, `Excl. VAT`, `Incl. VAT`), `VAT`, `Categories`, `Points of sale`, `Containers` (`Excl. VAT`, `Incl. VAT`, with top-level `transactionCount`). On reversed settlements, displays a clear notice explaining that sales were unlinked on reversal and points to the preserved historical PDF version(s) (`N5`).
@@ -129,7 +129,7 @@ Every scenario maps 1-to-1 to a Playwright test in `e2e/specs/backoffice/seller-
 - **Actor:** `treasurer`
 - **Precondition (Scenario CLI):** An active settlement for `BAC` over May 2026 whose snapshotted amount is EUR 100.00 while an unlinked sale of EUR 12.50 exists in the same window (creating EUR 12.50 live drift), with a product sold across two revisions.
 - **Action:** Open `/backoffice/seller-settlements/<id>`, inspect metadata, switch across `Products` (verifying both product revisions render cleanly), `VAT`, `Categories`, `Points of sale`, and `Containers` breakdown tabs, and inspect the drift warning banner. Also navigate to `/backoffice/seller-settlements/999999`.
-- **Visible outcome:** Drift banner shows settled EUR 100.00 vs. live EUR 112.50 (+EUR 12.50) with a `Reconcile` action; all five report tabs render accurate EUR figures; unknown ID renders the not-found state.
+- **Visible outcome:** Drift banner shows settled EUR 100.00 vs. live EUR 112.50 (+EUR 12.50) with `Reconcile` in the header; all five report tabs render accurate EUR figures; unknown ID renders the not-found state.
 - **Backend side effect:** Read-only.
 
 ### Story S6: A treasurer reconciles a drifted settlement and verifies the updated transfer and new PDF version
@@ -197,7 +197,7 @@ Every scenario maps 1-to-1 to a Playwright test in `e2e/specs/backoffice/seller-
   - Default monthly reference generator (`Payout <Month> <Year>` / `Uitbetaling <maand> <jaar>`).
   - Drift calculator (`liveTotalInclVat - payout.amount.amount`).
   - Typed TanStack Router search params parser/serializer (`organId`, `q`, `status`, `from`, `till`, `page`, `pageSize`).
-- **Shared UI reused (no new `@sudosos/ui` primitives required):** `PageHeader`, `Card`, `DataTable`, `Badge`, `Money`, `Tabs`, `Combobox`, `Dialog`, `Alert`, `EmptyState`, `Skeleton`, `Button`, `FormField`, `Input`, `Select`, `PaginationFooter`, `BackofficeBreadcrumb`, `UnsavedChangesGuard`.
+- **Shared UI reused (no new `@sudosos/ui` primitives required):** `DetailPage` (frame, actions, unavailable/failed states), `PageHeader`, `Card`, `DataTable`, `Badge`, `Money`, `Tabs`, `Combobox`, `Dialog`, `Alert`, `EmptyState`, `Skeleton`, `Button`, `FormField`, `Input`, `Select`, `PaginationFooter`, `BackofficeBreadcrumb`, `UnsavedChangesGuard`.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 

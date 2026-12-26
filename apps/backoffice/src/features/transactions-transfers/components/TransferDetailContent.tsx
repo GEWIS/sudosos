@@ -7,9 +7,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  EmptyState,
   Money,
-  PageHeader,
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
@@ -21,6 +19,13 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import { formatDateOnly, formatDateTime, userFullName } from '../../../lib/format.pure';
 import {
   canDeleteTransfer,
@@ -36,6 +41,7 @@ export type TransferDetailState = 'loading' | 'notFound' | 'failed' | 'loaded';
 export interface TransferDetailContentProps {
   state: TransferDetailState;
   transfer?: TransferResponse;
+  breadcrumb: ReactNode;
   trail: readonly BreadcrumbCrumb[];
   auditState: HistoryState;
   auditEntries: readonly AuditLogEntryResponse[];
@@ -51,19 +57,51 @@ export interface TransferDetailContentProps {
   onOpenDelete: () => void;
 }
 
-function DetailSkeleton({ canDownloadPdf }: { canDownloadPdf: boolean }) {
+function DetailSkeleton({
+  breadcrumb,
+  canDownloadPdf,
+  canDelete,
+}: {
+  breadcrumb: ReactNode;
+  canDownloadPdf: boolean;
+  canDelete: boolean;
+}) {
   const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
+  const actions: DetailAction[] = [
+    ...(canDownloadPdf
+      ? [
+          {
+            id: 'download-pdf',
+            label: t('actions.downloadPdf'),
+            icon: Download,
+            tone: 'safe' as const,
+            disabled: true,
+            onSelect: () => undefined,
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            id: 'delete-transfer',
+            label: t('transferDetail.delete'),
+            icon: Trash2,
+            tone: 'destructive' as const,
+            disabled: true,
+            onSelect: () => undefined,
+          },
+        ]
+      : []),
+  ];
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="transfer-detail-skeleton">
-      <PageHeader
-        actions={canDownloadPdf ? <Skeleton className="h-10 w-38.5" /> : null}
-        title={
-          <>
-            <span className="sr-only">{t('transferDetail.heading', { id: '' })}</span>
-            <Skeleton aria-hidden="true" className="h-9 w-48" />
-          </>
-        }
-      />
+    <DetailPage
+      actions={actions}
+      breadcrumb={breadcrumb}
+      busy
+      data-testid="transfer-detail-skeleton"
+      status=""
+      title={<DetailTitleSkeleton label={t('transferDetail.heading', { id: '' })} />}
+    >
       <Card>
         <CardHeader>
           <Skeleton className="h-6 w-36" />
@@ -77,7 +115,7 @@ function DetailSkeleton({ canDownloadPdf }: { canDownloadPdf: boolean }) {
           ))}
         </CardContent>
       </Card>
-    </div>
+    </DetailPage>
   );
 }
 
@@ -301,6 +339,7 @@ function categoryLabelKey(category: TransferCategoryKey): string {
 export function TransferDetailContent({
   state,
   transfer,
+  breadcrumb,
   trail,
   auditState,
   auditEntries,
@@ -317,28 +356,41 @@ export function TransferDetailContent({
 }: TransferDetailContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
 
-  if (state === 'loading') return <DetailSkeleton canDownloadPdf={canDownloadPdf} />;
+  if (state === 'loading') {
+    return (
+      <DetailSkeleton
+        breadcrumb={breadcrumb}
+        canDelete={canDelete}
+        canDownloadPdf={canDownloadPdf}
+      />
+    );
+  }
   if (state === 'notFound') {
     return (
-      <div className="flex flex-col gap-4" data-testid="transfer-detail-not-found">
-        <PageHeader title={t('detail.notFoundTitle')} />
-        <EmptyState description={t('detail.notFoundDescription')} title={t('detail.notFoundTitle')} />
-      </div>
+      <DetailPageUnavailable
+        back={
+          <Button asChild variant="outline">
+            <Link search={{ tab: 'transfers' }} to="/transactions-transfers">
+              {t('actions.backToList')}
+            </Link>
+          </Button>
+        }
+        breadcrumb={breadcrumb}
+        data-testid="transfer-detail-not-found"
+        description={t('detail.notFoundDescription')}
+        title={t('detail.notFoundTitle')}
+      />
     );
   }
   if (state === 'failed' || !transfer) {
     return (
-      <div className="flex flex-col gap-4" data-testid="transfer-detail-failed">
-        <PageHeader title={t('title')} />
-        <Alert variant="destructive">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>{t('transfers.loadError')}</span>
-            <Button onClick={onRetry} size="sm" variant="outline">
-              {t('actions.retry')}
-            </Button>
-          </div>
-        </Alert>
-      </div>
+      <DetailPageFailed
+        breadcrumb={breadcrumb}
+        data-testid="transfer-detail-failed"
+        message={t('transfers.loadError')}
+        onRetry={onRetry}
+        title={t('title')}
+      />
     );
   }
 
@@ -346,32 +398,43 @@ export function TransferDetailContent({
   const showDelete = canDelete && canDeleteTransfer(transfer);
   const showPdf = canDownloadPdf && !isReversal(transfer);
 
-  return (
-    <div className="flex flex-col gap-4" data-testid="transfer-detail-ready">
-      <PageHeader
-        actions={
-          showDelete || showPdf ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {showPdf ? (
-                <Button disabled={pdfPending} onClick={onDownloadPdf} variant="outline">
-                  <Download aria-hidden="true" className="size-4" />
-                  {pdfPending ? t('actions.downloading') : t('actions.downloadPdf')}
-                </Button>
-              ) : null}
-              {showDelete ? (
-                <Button onClick={onOpenDelete} variant="outline">
-                  <Trash2 aria-hidden="true" className="size-4 text-destructive" />
-                  {t('transferDetail.delete')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null
-        }
-        title={
-          <span data-proof-mask="fixed">{t('transferDetail.heading', { id: transfer.id })}</span>
-        }
-      />
+  const actions: DetailAction[] = [
+    ...(showPdf
+      ? [
+          {
+            id: 'download-pdf',
+            label: t('actions.downloadPdf'),
+            icon: Download,
+            tone: 'safe' as const,
+            disabled: pdfPending,
+            onSelect: onDownloadPdf,
+          },
+        ]
+      : []),
+    ...(showDelete
+      ? [
+          {
+            id: 'delete-transfer',
+            label: t('transferDetail.delete'),
+            icon: Trash2,
+            tone: 'destructive' as const,
+            onSelect: onOpenDelete,
+          },
+        ]
+      : []),
+  ];
+  const status = pdfPending ? t('actions.downloading') : '';
 
+  return (
+    <DetailPage
+      actions={actions}
+      breadcrumb={breadcrumb}
+      data-testid="transfer-detail-ready"
+      status={status}
+      title={
+        <span data-proof-mask="fixed">{t('transferDetail.heading', { id: transfer.id })}</span>
+      }
+    >
       {pdfFailed ? <Alert variant="destructive">{t('pdfFailed')}</Alert> : null}
 
       <Card>
@@ -422,6 +485,6 @@ export function TransferDetailContent({
       {canListAudit ? (
         <HistoryCard entries={auditEntries} names={historyNames} onRetry={onRetryAudit} state={auditState} />
       ) : null}
-    </div>
+    </DetailPage>
   );
 }

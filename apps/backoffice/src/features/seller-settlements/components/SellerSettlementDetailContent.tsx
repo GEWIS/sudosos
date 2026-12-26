@@ -12,7 +12,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  EmptyState,
   Money,
   Skeleton,
   Tabs,
@@ -31,6 +30,13 @@ import {
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
+import {
+  DetailPage,
+  DetailPageFailed,
+  DetailPageUnavailable,
+  DetailTitleSkeleton,
+  type DetailAction,
+} from '../../../lib/DetailPage';
 import {
   formatDateTime,
   formatEuroCents,
@@ -87,28 +93,45 @@ function SummaryItem({ label, children }: { label: string; children: ReactNode }
 
 function DetailSkeleton({
   fallbackCrumb,
+  canDelete,
 }: {
   fallbackCrumb: BreadcrumbCrumb;
+  canDelete?: boolean;
 }) {
+  const { t } = useTranslation(undefined, { keyPrefix: 'seller-settlements' });
+  const actions: DetailAction[] = [
+    {
+      id: 'download-pdf',
+      label: t('actions.downloadPdf'),
+      icon: Download,
+      tone: 'safe' as const,
+      disabled: true,
+      onSelect: () => undefined,
+    },
+    ...(canDelete
+      ? [
+          {
+            id: 'reverse',
+            label: t('actions.reverse'),
+            icon: Undo2,
+            tone: 'destructive' as const,
+            disabled: true,
+            onSelect: () => undefined,
+          },
+        ]
+      : []),
+  ];
   return (
-    <div
-      className="flex flex-col gap-3 lg:min-h-0 lg:flex-1"
+    <DetailPage
+      actions={actions}
+      badge={<Skeleton className="h-6 w-16 rounded-full" />}
+      breadcrumb={<BackofficeBreadcrumb fallback={fallbackCrumb} isLoading />}
+      busy
       data-testid="seller-settlement-detail-loading"
-      data-viewport-fit=""
+      fit
+      status=""
+      title={<DetailTitleSkeleton label={t('title')} />}
     >
-      <BackofficeBreadcrumb fallback={fallbackCrumb} isLoading />
-      <div className="flex shrink-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
-        <div className="flex items-center gap-3 sm:min-h-10 lg:flex-1 lg:basis-72">
-          <div className="text-2xl leading-tight sm:text-3xl">
-            <Skeleton className="h-[1lh] w-48" />
-          </div>
-          <Skeleton className="h-6 w-16 rounded-full" />
-        </div>
-        <div className="flex flex-wrap gap-2 lg:mb-5">
-          <Skeleton className="h-10 w-38.5 shrink-0 rounded-lg" />
-          <Skeleton className="h-10 w-46 shrink-0 rounded-lg" />
-        </div>
-      </div>
       <div>
         <div className="flex h-[42px] items-center gap-7 border-b border-border px-3.5">
           <Skeleton className="h-4 w-16" />
@@ -130,7 +153,7 @@ function DetailSkeleton({
           </Card>
         </div>
       </div>
-    </div>
+    </DetailPage>
   );
 }
 
@@ -140,68 +163,52 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   const fallbackCrumb: BreadcrumbCrumb = { label: t('title'), to: '/seller-settlements' };
 
   if (props.state === 'loading') {
-    return <DetailSkeleton fallbackCrumb={fallbackCrumb} />;
+    return (
+      <DetailSkeleton
+        canDelete={props.canDelete}
+        fallbackCrumb={fallbackCrumb}
+      />
+    );
   }
 
   if (props.state === 'noAccess') {
     return (
-      <div className="grid gap-6">
-        <BackofficeBreadcrumb fallback={fallbackCrumb} />
-        <Card>
-          <CardContent className="p-6">
-            <EmptyState
-              description={t('states.noAccessDescription')}
-              title={t('states.noAccessTitle')}
-            />
-          </CardContent>
-        </Card>
-      </div>
+      <DetailPageUnavailable
+        back={
+          <Button asChild variant="outline">
+            <Link to="/seller-settlements">{t('actions.backToList')}</Link>
+          </Button>
+        }
+        breadcrumb={<BackofficeBreadcrumb fallback={fallbackCrumb} />}
+        description={t('states.noAccessDescription')}
+        title={t('states.noAccessTitle')}
+      />
     );
   }
 
   if (props.state === 'notFound') {
     return (
-      <div className="grid gap-6">
-        <BackofficeBreadcrumb fallback={fallbackCrumb} />
-        <Card>
-          <CardContent className="p-6">
-            <EmptyState
-              action={
-                <Link to="/seller-settlements">
-                  <Button type="button" variant="outline">
-                    {t('actions.backToList')}
-                  </Button>
-                </Link>
-              }
-              description={t('states.notFoundDescription')}
-              title={t('states.notFoundTitle')}
-            />
-          </CardContent>
-        </Card>
-      </div>
+      <DetailPageUnavailable
+        back={
+          <Button asChild variant="outline">
+            <Link to="/seller-settlements">{t('actions.backToList')}</Link>
+          </Button>
+        }
+        breadcrumb={<BackofficeBreadcrumb fallback={fallbackCrumb} />}
+        description={t('states.notFoundDescription')}
+        title={t('states.notFoundTitle')}
+      />
     );
   }
 
   if (props.state === 'failed' || !props.payout) {
     return (
-      <div className="grid gap-6">
-        <BackofficeBreadcrumb fallback={fallbackCrumb} />
-        <Card>
-          <CardContent className="p-6">
-            <EmptyState
-              action={
-                props.onRetry ? (
-                  <Button onClick={props.onRetry} type="button" variant="outline">
-                    {t('actions.retry')}
-                  </Button>
-                ) : undefined
-              }
-              description={t('states.failedDescription')}
-              title={t('states.failedTitle')}
-            />
-          </CardContent>
-        </Card>
-      </div>
+      <DetailPageFailed
+        breadcrumb={<BackofficeBreadcrumb fallback={fallbackCrumb} />}
+        message={t('states.failedDescription')}
+        onRetry={props.onRetry}
+        title={t('states.failedTitle')}
+      />
     );
   }
 
@@ -253,64 +260,63 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
     setConfirmAction(null);
   }
 
-  return (
-    <div
-      className="flex flex-col gap-3 lg:min-h-0 lg:flex-1"
-      data-testid="seller-settlement-detail-ready"
-      data-viewport-fit=""
-    >
-      <BackofficeBreadcrumb
-        current={number}
-        currentKey={crumbKey(currentCrumb)}
-        fallback={fallbackCrumb}
-        proofMask
-      />
-      <header className="flex shrink-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10 lg:flex-1 lg:basis-72">
-          <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
-            <span data-proof-mask="fixed">{number}</span>
-          </h1>
-          <SettlementStatusBadge reversed={reversed} />
-        </div>
-        <div className="flex max-w-full shrink-0 flex-col gap-1 lg:ml-auto lg:items-end">
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-            {canDownloadCurrent && pdf ? (
-              <Button
-                disabled={pdf.pending}
-                onClick={() => void pdf.downloadCurrent(payout.id)}
-                variant="outline"
-              >
-                <Download aria-hidden="true" className="size-4" />
-                {t('actions.downloadPdf')}
-              </Button>
-            ) : null}
-            {canReconcileNow ? (
-              <Button
-                disabled={busyAction !== null}
-                onClick={() => setConfirmAction('reconcile')}
-                variant="primary"
-              >
-                <RefreshCw aria-hidden="true" className="size-4" />
-                {t('actions.reconcile')}
-              </Button>
-            ) : null}
-            {canReverseNow ? (
-              <Button
-                disabled={busyAction !== null}
-                onClick={() => setConfirmAction('reverse')}
-                variant="outline"
-              >
-                <Undo2 aria-hidden="true" className="size-4 text-destructive" />
-                {t('actions.reverse')}
-              </Button>
-            ) : null}
-          </div>
-          <p className="min-h-4 text-xs text-muted-foreground" role="status">
-            {pdf?.pending ? t('actions.downloadingPdf') : ''}
-          </p>
-        </div>
-      </header>
+  const actions: DetailAction[] = [
+    ...(canDownloadCurrent && pdf
+      ? [
+          {
+            id: 'download-pdf',
+            label: t('actions.downloadPdf'),
+            icon: Download,
+            tone: 'safe' as const,
+            disabled: pdf.pending,
+            onSelect: () => void pdf.downloadCurrent(payout.id),
+          },
+        ]
+      : []),
+    ...(canReconcileNow
+      ? [
+          {
+            id: 'reconcile',
+            label: t('actions.reconcile'),
+            icon: RefreshCw,
+            tone: 'primary' as const,
+            disabled: busyAction !== null,
+            onSelect: () => setConfirmAction('reconcile'),
+          },
+        ]
+      : []),
+    ...(canReverseNow
+      ? [
+          {
+            id: 'reverse',
+            label: t('actions.reverse'),
+            icon: Undo2,
+            tone: 'destructive' as const,
+            disabled: busyAction !== null,
+            onSelect: () => setConfirmAction('reverse'),
+          },
+        ]
+      : []),
+  ];
+  const status = pdf?.pending ? t('actions.downloadingPdf') : '';
 
+  return (
+    <DetailPage
+      actions={actions}
+      badge={<SettlementStatusBadge reversed={reversed} />}
+      breadcrumb={
+        <BackofficeBreadcrumb
+          current={number}
+          currentKey={crumbKey(currentCrumb)}
+          fallback={fallbackCrumb}
+          proofMask
+        />
+      }
+      data-testid="seller-settlement-detail-ready"
+      fit
+      status={status}
+      title={<span data-proof-mask="fixed">{number}</span>}
+    >
       {actionError ? (
         <Alert className="shrink-0" role="alert" variant="destructive">
           {t(`errors.${actionError}`)}
@@ -329,29 +335,13 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
         </Alert>
       ) : hasDrift && liveCents !== undefined ? (
         <Alert className="shrink-0" variant="warning">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold">{t('detail.driftTitle')}</div>
-              <div className="text-xs">
-                {t('detail.driftBody', {
-                  settled: formatEuroCents(settledCents, locale),
-                  live: formatEuroCents(liveCents, locale),
-                  diff: `${driftCents > 0 ? '+' : ''}${formatEuroCents(driftCents, locale)}`,
-                })}
-              </div>
-            </div>
-            {canReconcileNow ? (
-              <Button
-                disabled={busyAction !== null}
-                onClick={() => setConfirmAction('reconcile')}
-                size="sm"
-                type="button"
-                variant="primary"
-              >
-                <RefreshCw aria-hidden="true" className="size-3.5" />
-                {t('actions.reconcileToLive')}
-              </Button>
-            ) : null}
+          <div className="font-semibold">{t('detail.driftTitle')}</div>
+          <div className="text-xs">
+            {t('detail.driftBody', {
+              settled: formatEuroCents(settledCents, locale),
+              live: formatEuroCents(liveCents, locale),
+              diff: `${driftCents > 0 ? '+' : ''}${formatEuroCents(driftCents, locale)}`,
+            })}
           </div>
         </Alert>
       ) : null}
@@ -524,6 +514,6 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
         organName={organName}
         settledFormatted={formatEuroCents(settledCents, locale)}
       />
-    </div>
+    </DetailPage>
   );
 }

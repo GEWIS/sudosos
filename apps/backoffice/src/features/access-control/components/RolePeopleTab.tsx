@@ -1,7 +1,7 @@
 import type { RoleResponse } from '@sudosos/api';
 import { Alert, Badge, Button, Card, CardContent, Skeleton } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { UserPlus } from 'lucide-react';
+import { Trash2, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import {
@@ -214,8 +214,9 @@ export function RolePeopleTab({
                                     onClick={() => onRemove(person)}
                                     size="sm"
                                     type="button"
-                                    variant="ghost"
+                                    variant="outline"
                                   >
+                                    <Trash2 aria-hidden="true" className="size-3.5 text-destructive" />
                                     {t('actions.remove')}
                                   </Button>
                                 ) : null}

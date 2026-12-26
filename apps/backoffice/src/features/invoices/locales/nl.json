@@ -185,8 +185,8 @@
     "actions": {
       "download": "PDF downloaden",
       "mark": {
-        "SENT": "Verstuurd",
-        "PAID": "Betaald"
+        "SENT": "Markeer als verzonden",
+        "PAID": "Markeer als betaald"
       },
       "cancel": "Annuleren",
       "saveFirst": "Sla je wijzigingen eerst op of maak ze ongedaan."

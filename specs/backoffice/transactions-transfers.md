@@ -90,7 +90,7 @@
 
 ### 3a. Layout and navigation
 
-Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `PageHeader` with no subtext, right-aligned tabular `Money`, URL-synced state and size-matched loading skeletons.
+Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `PageHeader` with no subtext, right-aligned tabular `Money`, URL-synced state and size-matched loading states (list skeletons; detail pages show a title skeleton with the permitted actions disabled).
 
 **Workspace (`/backoffice/transactions-transfers`)**
 
@@ -109,18 +109,19 @@ Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `P
 
 **Transaction detail (`/backoffice/transactions-transfers/transactions/$transactionId`)**
 
-- `BackofficeBreadcrumb` (`apps/backoffice/src/layouts/BackofficeBreadcrumb.tsx`): list rows link with `breadcrumbLinkState(extendBreadcrumbTrail(...))` carrying the list and its search params, so the crumb returns to the same filters; a direct visit falls back to the plain list. Heading `"Transaction #<id>"`. The transfer detail does the same.
+- Shared detail frame (`DetailPage`) with `BackofficeBreadcrumb` (`apps/backoffice/src/layouts/BackofficeBreadcrumb.tsx`): list rows link with `breadcrumbLinkState(extendBreadcrumbTrail(...))` carrying the list and its search params, so the crumb returns to the same filters; a direct visit falls back to the plain list. Heading `"Transaction #<id>"`. The transfer detail does the same.
 - Summary card: date, buyer (linked to `/backoffice/users/$id` when `canOpenUsers`), cashier, point of sale name and revision, total, `"Paid by card"` when `paidByTerminal`.
 - One card per seller: container name and revision, seller, rows (product, quantity, unit price, line total, VAT percentage) and the seller's subtotal. Reuse `@sudosos/ledger` purchase receipt parts where they fit; do not fork them.
 - Fits the window from `lg` (`data-viewport-fit`): the heading and summary stay in view. From `xl` the seller cards and a rail with the invoices and history sit side by side and scroll separately; between `lg` and `xl` they stack and scroll together under the summary. Below `lg` the page scrolls. Without a rail the seller cards take the full width.
 - Invoices card when `can('get', 'all', 'Invoice', '*')`: `GET /transactions/:id/invoices`, each linked to `backoffice/invoices` once that slice exists.
 - History card when `can('get', 'all', 'AuditLog', '*')`: `GET /audit-logs?entityType=Transaction&entityId=<id>`, showing actor, time and changed fields. Fields have translated labels, amounts are in euros and only products whose quantity changed are listed (`Cola 2 → 1`). The entry holds IDs, so names the purchase does not carry are looked up (`GET /products?productId=&productRevision=`, `GET /users/:id`) when permitted; a name that cannot be found shows as `Product #<id>` or `User #<id>`.
-- `"Download PDF"` (`GET /transactions/:id/pdf`).
-- Actions in the page header, to the right of `"Download PDF"`, each shown only when permitted and possible:
+- Actions in the page header, ordered `"Download PDF"` (`safe`), `"Correct"` (`primary`), `"Delete"` (`destructive`), each shown only when permitted and possible:
+  - `"Download PDF"` (`GET /transactions/:id/pdf`; disabled while generating, with `Downloading...` in the reserved status line and the label kept).
   - `"Correct"` when `can('update', 'all', 'Transaction', '*')` and `can('get', 'all', 'PointOfSale', '*')`, the transaction is not paid by card and its till revision loads. It is disabled while the revision loads.
   - `"Delete"` when `can('delete', 'all', 'Transaction', '*')`, not paid by card, and no row has an `invoiceId`. The confirmation names the buyer refund and each seller debit.
   - No explanatory notes for unavailable actions.
   - Seller payout notice (`N1`): when `can('get', 'all', 'SellerPayout', '*')`, call `GET /seller-payouts?requestedById=<seller>` per seller with `fromDate`/`tillDate` around the purchase time. Both filters test window overlap (`service/seller-payout-service.ts:203`, `controller/seller-payout-controller.ts:117-118`). Payouts with `reversedAt` are ignored. Warn under the page header and in both dialogs that the payout has to be deleted before the purchase can change. The actions stay visible, because window overlap does not prove that the rows are in the payout.
+- Loading keeps the same frame with a title skeleton and the permitted actions shown disabled; not found and failed loads use the shared unavailable/failed states, with the not-found title shown once.
 
 **Correction dialog (`PATCH /transactions/:id`)**
 
@@ -145,13 +146,13 @@ Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `P
 
 **Transfer detail (`/backoffice/transactions-transfers/transfers/$transferId`)**
 
-- Heading `"Transfer #<id>"`. Amount, from, to (`"Outside SudoSOS"` for an empty side), description, date, VAT group when set, category.
+- Heading `"Transfer #<id>"` in the shared `DetailPage` frame with record actions in the header, ordered `"Download PDF"` (`safe`) and `"Delete transfer"` (`destructive`). Amount, from, to (`"Outside SudoSOS"` for an empty side), description, date, VAT group when set, category.
 - Source card for linked transfers, naming the record and linking to its detail page (for a terminal payment, the paid transaction's detail here; for administrative costs, their list). The links extend the breadcrumb trail, so the record leads back to this transfer.
 - History card from `GET /audit-logs?entityType=Transfer&entityId=<id>` when `can('get', 'all', 'AuditLog', '*')`.
-- `"Download PDF"` (`GET /transfers/:id/pdf`) for every transfer type except reversals, which have no document (`400 DECORATED_TRANSFER`); `TransferPdfService` renders the generic balance-transfer receipt for linked transfers too.
+- `"Download PDF"` (`GET /transfers/:id/pdf`; disabled while generating, with `Downloading...` in the reserved status line and the label kept) for every transfer type except reversals, which have no document (`400 DECORATED_TRANSFER`); `TransferPdfService` renders the generic balance-transfer receipt for linked transfers too.
 - The source card links a reversed transfer to its reversal and a reversal to its original.
 - `"Delete transfer"` only for manual transfers that are not reversed when `can('delete', 'all', 'Transfer', '*')`, placed in the page header to the right of `"Download PDF"` on the same row, with a confirmation saying that the transfer stays and an opposite transfer is added, naming both balances that change and saying that cleared fines do not come back. No hint text is shown when delete is unavailable.
-- A `403` on a detail route is shown as `"Not found or not permitted"`, because `getRelation` answers `all` for a missing id.
+- Loading keeps the same frame with a title skeleton and the permitted actions shown disabled; not found and failed loads use the shared unavailable/failed states, with the not-found title shown once. A `403` on a detail route is shown as `"Not found or not permitted"`, because `getRelation` answers `all` for a missing id.
 
 **New transfer dialog (`POST /transfers`)**
 
@@ -250,7 +251,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/transactions-transfers
 - **Actor:** `LOCAL_USER` with a custom role holding only `get:all:Transaction:*`; and a `LOCAL_USER` without ledger permissions.
 - **Precondition (Scenario CLI):** `arrange-custom-role`; the S1 purchases.
 - **Action:** The first opens the slice, filters by period and opens a purchase. The second opens `/backoffice/transactions-transfers` directly. A slow-response run compares the loading and loaded sizes.
-- **Visible outcome:** The first sees only the transactions tab with period and number filters, no account, till or product pickers, and a read-only detail. The second gets no sidebar entry and the shell's no-access screen. Skeletons keep the loaded size.
+- **Visible outcome:** The first sees only the transactions tab with period and number filters, no account, till or product pickers, and a read-only detail. The second gets no sidebar entry and the shell's no-access screen. Loading keeps the loaded size, and detail pages show a title skeleton with the permitted actions disabled.
 - **Backend side effect:** No requests to `/users`, `/pointsofsale`, `/products`, `/audit-logs` or `/transfers` from the first user. Zero `403`s. Direct `GET /transactions` and `GET /transfers` with the second user's token return `403`.
 
 Proof screenshots: S1 (filtered list, light and dark, `1280x800`), S3 (correction dialog), S7 (selected and category-filtered transfers), S10 (committee view), and narrow widths (`768x900`, `390x844`).

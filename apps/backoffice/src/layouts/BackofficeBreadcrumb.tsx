@@ -78,6 +78,7 @@ export function BackofficeBreadcrumb({
           <li className="inline-flex min-w-0 items-center gap-1" key={crumbKey(crumb)}>
             {index > 0 ? <Separator /> : null}
             <Link
+              activeOptions={{ exact: true }}
               className={cn(
                 'max-w-[14rem] truncate rounded-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 !showsCurrent && index === trail.length - 1 && 'font-medium text-foreground/85',

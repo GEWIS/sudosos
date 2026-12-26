@@ -102,7 +102,7 @@ export class BackofficeSellerSettlementsDriver extends BackofficeDriver {
   }
 
   public reconcileBannerButton(): Locator {
-    return this.settlementsPage.getByRole('button', { name: 'Reconcile to live total', exact: true });
+    return this.settlementsPage.getByRole('button', { name: 'Reconcile', exact: true });
   }
 
   public reverseButton(): Locator {

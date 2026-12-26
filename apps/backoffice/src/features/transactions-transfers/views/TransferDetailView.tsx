@@ -61,18 +61,21 @@ export function TransferDetailView() {
     search: { tab: 'transfers' },
   };
   const trail = useBackofficeBreadcrumbTrail(fallbackCrumb, currentCrumbKey);
+  const breadcrumb = (
+    <BackofficeBreadcrumb
+      current={state === 'loaded' ? t('transferDetail.heading', { id: transferId }) : undefined}
+      currentKey={currentCrumbKey}
+      fallback={fallbackCrumb}
+      isLoading={state === 'loading'}
+      proofMask
+    />
+  );
 
   return (
     <>
-      <BackofficeBreadcrumb
-        current={state === 'loaded' ? t('transferDetail.heading', { id: transferId }) : undefined}
-        currentKey={currentCrumbKey}
-        fallback={fallbackCrumb}
-        isLoading={state === 'loading'}
-        proofMask
-      />
       <TransferDetailContent
         auditEntries={auditEntries}
+        breadcrumb={breadcrumb}
         auditState={auditQuery.isError ? 'error' : auditQuery.isSuccess && !history.isLoading ? 'loaded' : 'loading'}
         canDelete={canDelete}
         canDownloadPdf

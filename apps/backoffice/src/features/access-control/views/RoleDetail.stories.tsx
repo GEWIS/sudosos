@@ -223,7 +223,7 @@ export const LoadingToLoadedStability: Story = {
     await expect(canvas.getByTestId('role-detail-skeleton')).toBeVisible();
 
     const measure = () => ({
-      header: canvas.getByTestId('role-detail-header').getBoundingClientRect(),
+      header: canvasElement.querySelector('header')!.getBoundingClientRect(),
       tabs: canvas.getByRole('tablist').getBoundingClientRect(),
       card: canvas.getByTestId('role-permissions-card').getBoundingClientRect(),
       row: canvasElement.querySelector('tbody tr:nth-child(2)')!.getBoundingClientRect(),

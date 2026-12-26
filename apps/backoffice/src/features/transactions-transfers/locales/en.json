@@ -24,6 +24,7 @@
     "createTransfer": "Create transfer",
     "downloadPdf": "Download PDF",
     "downloading": "Downloading...",
+    "backToList": "Back to transactions & transfers",
     "remove": "Remove",
     "previous": "Previous",
     "next": "Next"

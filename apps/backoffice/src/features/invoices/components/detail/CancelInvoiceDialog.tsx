@@ -5,58 +5,49 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   formatMoney,
 } from '@sudosos/ui';
 import type { InvoiceResponse } from '@sudosos/api';
-import { Ban } from 'lucide-react';
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { recipientName } from '../../hooks/recipient.pure';
 
 export interface CancelInvoiceDialogProps {
   invoice: InvoiceResponse;
-  cancellable: boolean;
-  disabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   pending: boolean;
-  fallbackFocusRef: RefObject<HTMLElement | null>;
+  titleRef: RefObject<HTMLElement | null>;
+  triggerRef: RefObject<HTMLElement | null>;
   onConfirm: () => Promise<boolean>;
 }
 
 export function CancelInvoiceDialog({
   invoice,
-  cancellable,
-  disabled,
+  open,
+  onOpenChange,
   pending,
-  fallbackFocusRef,
+  titleRef,
+  triggerRef,
   onConfirm,
 }: CancelInvoiceDialogProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-
   const cancelledRef = useRef(false);
 
   async function confirm() {
     cancelledRef.current = await onConfirm();
-    setOpen(false);
+    onOpenChange(false);
   }
 
   return (
-    <Dialog onOpenChange={(next) => (pending ? undefined : setOpen(next))} open={open}>
-      {cancellable ? (
-        <DialogTrigger asChild>
-          <Button disabled={disabled} variant="outline">
-            <Ban aria-hidden="true" className="size-4 text-destructive" />
-            {t('invoices.detail.actions.cancel')}
-          </Button>
-        </DialogTrigger>
-      ) : null}
+    <Dialog onOpenChange={(next) => (pending ? undefined : onOpenChange(next))} open={open}>
       <DialogContent
         closeLabel={t('invoices.detail.cancelDialog.close')}
         onCloseAutoFocus={(event) => {
-          if (cancellable && !cancelledRef.current) return;
           event.preventDefault();
-          fallbackFocusRef.current?.focus();
+          const target = cancelledRef.current ? titleRef.current : triggerRef.current;
+          cancelledRef.current = false;
+          target?.focus();
         }}
       >
         <DialogHeader>
@@ -69,7 +60,7 @@ export function CancelInvoiceDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap justify-end gap-2 border-t border-border/70 pt-4">
-          <Button disabled={pending} onClick={() => setOpen(false)} size="sm" variant="outline">
+          <Button disabled={pending} onClick={() => onOpenChange(false)} size="sm" variant="outline">
             {t('invoices.detail.cancelDialog.keep')}
           </Button>
           <Button disabled={pending} onClick={() => void confirm()} size="sm" variant="destructive">
