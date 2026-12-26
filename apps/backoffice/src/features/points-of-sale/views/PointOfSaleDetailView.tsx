@@ -10,6 +10,7 @@ import {
   useUnpairPointOfSale,
   useUpdatePointOfSale,
   type PointOfSaleWithContainersResponse,
+  type UpdatePointOfSaleRequest,
 } from '@sudosos/api';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
@@ -42,12 +43,69 @@ interface TabProps {
 function OverviewTab({
   pointOfSale,
   trail,
+  canEdit,
+  canOpenUsers,
+  isDeleting,
+  isSaving,
   openContainerIds,
   onToggleContainer,
+  onSave,
 }: TabProps & {
+  canEdit: boolean;
+  canOpenUsers: boolean;
+  isDeleting: boolean;
+  isSaving: boolean;
   openContainerIds: readonly number[];
   onToggleContainer: (id: number) => void;
+  onSave: (body: UpdatePointOfSaleRequest) => Promise<unknown>;
 }) {
+  const { can, user, organs } = useSession();
+  const canPickRoles = canListRoles(can);
+  const rolesQuery = useRoles({ enabled: canEdit && canPickRoles });
+
+  return (
+    <PosOverviewTab
+      canEdit={canEdit}
+      canEditContainer={(ownerId) =>
+        can('update', posRelation(ownerId, user?.id, organs), 'Container', '*')
+      }
+      canListContainers={can('get', 'all', 'Container', '*')}
+      canOpenProducts={can('get', 'all', 'Product', '*')}
+      canOpenUsers={canOpenUsers}
+      canPickRoles={canPickRoles}
+      isDeleting={isDeleting}
+      isSaving={isSaving}
+      key={pointOfSale.id}
+      onSave={onSave}
+      onToggleContainer={onToggleContainer}
+      openContainerIds={openContainerIds}
+      pointOfSale={pointOfSale}
+      roles={(rolesQuery.data ?? []).filter((role) => !role.systemDefault)}
+      rolesState={toListState(rolesQuery)}
+      trail={trail}
+    />
+  );
+}
+
+interface LoadedDetailProps {
+  pointOfSale: PointOfSaleWithContainersResponse;
+  search: PosDetailSearch;
+  tabs: readonly PosDetailTab[];
+  canOpenUsers: boolean;
+  onTabChange: (tab: PosDetailTab) => void;
+  onRetry: () => void;
+  openSearch: (patch: Partial<PosDetailSearch>, replace?: boolean) => void;
+}
+
+function LoadedPointOfSaleDetail({
+  pointOfSale,
+  search,
+  tabs,
+  canOpenUsers,
+  onTabChange,
+  onRetry,
+  openSearch,
+}: LoadedDetailProps) {
   const { can, user, organs } = useSession();
   const navigate = useNavigate();
   const update = useUpdatePointOfSale(pointOfSale.id);
@@ -55,36 +113,71 @@ function OverviewTab({
   const remove = useDeletePointOfSale(pointOfSale.id);
   const relation = posRelation(pointOfSale.owner.id, user?.id, organs);
   const canEdit = can('update', relation, 'PointOfSale', '*');
-  const canPickRoles = canListRoles(can);
-  const rolesQuery = useRoles({ enabled: canEdit && canPickRoles });
+  const canDelete = can('delete', relation, 'PointOfSale', '*');
   const path = { id: pointOfSale.id };
 
+  function renderTab(
+    tab: PosDetailTab,
+    trail: readonly BreadcrumbCrumb[],
+    deleting: boolean,
+  ) {
+    if (tab === 'associates') return <AssociatesTab pointOfSale={pointOfSale} trail={trail} />;
+    if (tab === 'transactions') {
+      return (
+        <>
+          <TransactionsTab
+            onOpen={(transaction) => openSearch({ tpage: search.tpage, transaction }, true)}
+            onPageChange={(tpage) => openSearch({ tab: 'transactions', tpage })}
+            page={search.tpage}
+            pointOfSale={pointOfSale}
+            trail={trail}
+          />
+          {search.transaction !== undefined ? (
+            <OpenTransaction
+              onClose={() => openSearch({ tpage: search.tpage }, true)}
+              pointOfSale={pointOfSale}
+              trail={trail}
+              transactionId={search.transaction}
+            />
+          ) : null}
+        </>
+      );
+    }
+    return (
+      <OverviewTab
+        canEdit={canEdit}
+        canOpenUsers={canOpenUsers}
+        isDeleting={deleting}
+        isSaving={update.isPending}
+        key={pointOfSale.id}
+        onSave={(body) => update.mutateAsync({ path, body })}
+        onToggleContainer={(id) => openSearch({ open: toggleId(search.open, id) }, true)}
+        openContainerIds={search.open}
+        pointOfSale={pointOfSale}
+        trail={trail}
+      />
+    );
+  }
+
   return (
-    <PosOverviewTab
-      canDelete={can('delete', relation, 'PointOfSale', '*')}
+    <PointOfSaleDetailContent
+      canDelete={canDelete}
       canEdit={canEdit}
-      canListContainers={can('get', 'all', 'Container', '*')}
-      canOpenProducts={can('get', 'all', 'Product', '*')}
-      canEditContainer={(ownerId) =>
-        can('update', posRelation(ownerId, user?.id, organs), 'Container', '*')
-      }
-      canPickRoles={canPickRoles}
       isDeleting={remove.isPending}
       isSaving={update.isPending}
       isUnpairing={unpair.isPending}
-      key={pointOfSale.id}
       onDelete={async () => {
         await remove.mutateAsync({ path });
         await navigate({ to: '/points-of-sale' });
       }}
-      onSave={(body) => update.mutateAsync({ path, body })}
-      onToggleContainer={onToggleContainer}
+      onRetry={onRetry}
+      onTabChange={onTabChange}
       onUnpair={() => unpair.mutateAsync({ path })}
-      openContainerIds={openContainerIds}
       pointOfSale={pointOfSale}
-      roles={(rolesQuery.data ?? []).filter((role) => !role.systemDefault)}
-      rolesState={toListState(rolesQuery)}
-      trail={trail}
+      renderTab={renderTab}
+      search={search}
+      state="loaded"
+      tabs={tabs}
     />
   );
 }
@@ -197,47 +290,27 @@ export function PointOfSaleDetailView() {
     });
   }
 
-  function renderTab(tab: PosDetailTab, trail: readonly BreadcrumbCrumb[]) {
-    if (!pointOfSale) return null;
-    if (tab === 'associates') return <AssociatesTab pointOfSale={pointOfSale} trail={trail} />;
-    if (tab === 'transactions') {
-      return (
-        <>
-          <TransactionsTab
-            onOpen={(transaction) => openSearch({ tpage: search.tpage, transaction }, true)}
-            onPageChange={(tpage) => openSearch({ tab: 'transactions', tpage })}
-            page={search.tpage}
-            pointOfSale={pointOfSale}
-            trail={trail}
-          />
-          {search.transaction !== undefined ? (
-            <OpenTransaction
-              onClose={() => openSearch({ tpage: search.tpage }, true)}
-              pointOfSale={pointOfSale}
-              trail={trail}
-              transactionId={search.transaction}
-            />
-          ) : null}
-        </>
-      );
-    }
+  if (pointOfSale) {
     return (
-      <OverviewTab
-        onToggleContainer={(id) => openSearch({ open: toggleId(search.open, id) }, true)}
-        openContainerIds={search.open}
+      <LoadedPointOfSaleDetail
+        canOpenUsers={canOpenUsers(can)}
+        key={pointOfSale.id}
+        onRetry={() => void query.refetch()}
+        onTabChange={(tab) => openSearch({ tab })}
+        openSearch={openSearch}
         pointOfSale={pointOfSale}
-        trail={trail}
+        search={search}
+        tabs={tabs}
       />
     );
   }
 
   return (
     <PointOfSaleDetailContent
-      canOpenUsers={canOpenUsers(can)}
       onRetry={() => void query.refetch()}
       onTabChange={(tab) => openSearch({ tab })}
       pointOfSale={pointOfSale}
-      renderTab={renderTab}
+      renderTab={() => null}
       search={search}
       state={state}
       tabs={tabs}

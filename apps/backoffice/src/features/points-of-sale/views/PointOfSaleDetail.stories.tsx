@@ -31,11 +31,12 @@ const SEARCH = { tab: 'overview', tpage: 1, open: [] } as const;
 const onRetry = fn();
 const onSave = fn(async () => undefined);
 const onUnpair = fn(async () => undefined);
+const onDelete = fn(async () => undefined);
 
 const OVERVIEW: PosOverviewTabProps = {
   pointOfSale: POINT_OF_SALE,
   canEdit: true,
-  canDelete: true,
+  canOpenUsers: true,
   canListContainers: true,
   canOpenProducts: true,
   canEditContainer: () => true,
@@ -47,10 +48,17 @@ const OVERVIEW: PosOverviewTabProps = {
   trail: [],
   isSaving: false,
   isDeleting: false,
-  isUnpairing: false,
   onSave,
+};
+
+const PAGE: Partial<PointOfSaleDetailContentProps> = {
+  canEdit: true,
+  canDelete: true,
+  isSaving: false,
+  isDeleting: false,
+  isUnpairing: false,
   onUnpair,
-  onDelete: fn(async () => undefined),
+  onDelete,
 };
 
 const ASSOCIATES_TAB: PosAssociatesTabProps = {
@@ -102,9 +110,18 @@ function openTransaction(
   };
 }
 
-function overview(patch: Partial<PosOverviewTabProps> = {}): Partial<PointOfSaleDetailContentProps> {
+function overview(
+  patch: Partial<PosOverviewTabProps> = {},
+  page: Partial<PointOfSaleDetailContentProps> = {},
+): Partial<PointOfSaleDetailContentProps> {
   const props = { ...OVERVIEW, ...patch };
-  return { pointOfSale: props.pointOfSale, renderTab: () => <PosOverviewTab {...props} /> };
+  return {
+    ...page,
+    canEdit: props.canEdit,
+    isSaving: props.isSaving,
+    pointOfSale: props.pointOfSale,
+    renderTab: (_tab, _trail, deleting) => <PosOverviewTab {...props} isDeleting={deleting} />,
+  };
 }
 
 function associates(
@@ -145,15 +162,16 @@ const meta: Meta<typeof PointOfSaleDetailContent> = {
     state: 'loaded',
     search: SEARCH,
     tabs: ['overview', 'associates', 'transactions'],
-    canOpenUsers: true,
     onTabChange: fn(),
     onRetry,
+    ...PAGE,
     ...overview(),
   },
   beforeEach: async () => {
     onRetry.mockClear();
     onSave.mockClear();
     onUnpair.mockClear();
+    onDelete.mockClear();
     await storyI18n.changeLanguage('en');
     return stubContainers();
   },
@@ -317,12 +335,12 @@ export const ReadOnly: Story = {
   args: {
     ...overview({
       canEdit: false,
-      canDelete: false,
+      canOpenUsers: false,
       canPickRoles: false,
       canListContainers: false,
       canOpenProducts: false,
     }),
-    canOpenUsers: false,
+    canDelete: false,
     tabs: ['overview', 'associates'],
   },
   play: async ({ canvas }) => {
@@ -334,7 +352,7 @@ export const ReadOnly: Story = {
 };
 
 export const NarrowEditor: Story = {
-  args: overview({ canPickRoles: false, canListContainers: false, canDelete: false }),
+  args: overview({ canPickRoles: false, canListContainers: false }, { canDelete: false }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/permission to change cashier roles/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Remove Snacks' })).toBeVisible();
@@ -379,7 +397,7 @@ export const Unpaired: Story = {
 };
 
 export const Unpairing: Story = {
-  args: overview({ isUnpairing: true }),
+  args: overview({}, { isUnpairing: true }),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole('button', { name: 'Unpair all devices' }),
@@ -388,7 +406,7 @@ export const Unpairing: Story = {
 };
 
 export const UnpairFailed: Story = {
-  args: overview({ onUnpair: () => Promise.reject(new Error('offline')) }),
+  args: overview({}, { onUnpair: () => Promise.reject(new Error('offline')) }),
   play: async ({ canvas }) => {
     const dialog = await openUnpairDialog(canvas);
     await userEvent.click(dialog.getByRole('button', { name: 'Unpair all' }));

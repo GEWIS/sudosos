@@ -622,10 +622,7 @@ test.describe('backoffice/users', () => {
     );
 
     await expect(driver.heading('S5Ada Admin', { level: 1 })).toBeVisible();
-    await expect(driver.link('Manage your own profile in Wallet')).toHaveAttribute(
-      'href',
-      '/profile',
-    );
+    await expect(driver.link('Open my profile')).toHaveAttribute('href', '/profile');
     await expect(driver.button('Delete account')).toBeDisabled();
     await expect(
       page.getByText('You cannot delete your own account.', { exact: true }),
@@ -1158,7 +1155,9 @@ test.describe('backoffice/users', () => {
     await expect(driver.saveChangesButton()).toHaveCount(0);
     await expect(driver.balanceSection()).toHaveCount(0);
     await expect(driver.tab('Ledger')).toHaveCount(0);
-    await expect(driver.heading('Account actions')).toHaveCount(0);
+    await expect(driver.button('Delete account')).toHaveCount(0);
+    await expect(driver.button('Convert to Local user')).toHaveCount(0);
+    await expect(driver.link('Open my profile')).toHaveCount(0);
 
     await driver.openTab('Access & credentials');
     await expect(driver.heading('Terms of Service')).toBeVisible();

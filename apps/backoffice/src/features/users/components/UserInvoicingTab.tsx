@@ -26,6 +26,7 @@ import {
   Label,
   Skeleton,
 } from '@sudosos/ui';
+import { Trash2 } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -140,13 +141,8 @@ function ClearDetailsDialog({
     <Dialog onOpenChange={(next) => (pending ? undefined : setOpen(next))} open={open}>
       {clearable ? (
         <DialogTrigger asChild>
-          <Button
-            className="mr-auto text-destructive"
-            disabled={disabled}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
+          <Button className="mr-auto" disabled={disabled} size="sm" type="button" variant="outline">
+            <Trash2 aria-hidden="true" className="size-4 text-destructive" />
             {t('users.invoicing.clear')}
           </Button>
         </DialogTrigger>

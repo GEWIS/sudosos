@@ -25,15 +25,6 @@ const mocks = vi.hoisted(() => ({
   updateMutateAsync: vi.fn(),
   updateReset: vi.fn(),
   updateState: { isPending: false, isError: false } as MutationState,
-  patchTypeMutateAsync: vi.fn(),
-  patchTypeReset: vi.fn(),
-  patchTypeState: { isPending: false, isError: false },
-  deleteMutateAsync: vi.fn(),
-  deleteReset: vi.fn(),
-  deleteState: { isPending: false, isError: false },
-  reopenMutateAsync: vi.fn(),
-  reopenReset: vi.fn(),
-  reopenState: { isPending: false, isError: false } as MutationState,
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -50,23 +41,6 @@ vi.mock('@sudosos/api', async (original) => ({
     isPending: mocks.updateState.isPending,
     isError: mocks.updateState.isError,
     error: mocks.updateState.error,
-  }),
-  usePatchUserType: () => ({
-    mutateAsync: mocks.patchTypeMutateAsync,
-    reset: mocks.patchTypeReset,
-    isPending: mocks.patchTypeState.isPending,
-    isError: mocks.patchTypeState.isError,
-  }),
-  useDeleteUser: () => ({
-    mutateAsync: mocks.deleteMutateAsync,
-    reset: mocks.deleteReset,
-    isPending: mocks.deleteState.isPending,
-    isError: mocks.deleteState.isError,
-  }),
-  useReopenUser: () => ({
-    mutateAsync: mocks.reopenMutateAsync,
-    reset: mocks.reopenReset,
-    ...mocks.reopenState,
   }),
 }));
 
@@ -174,16 +148,8 @@ function makeUser(overrides: Partial<UserResponse> = {}): UserResponse {
 function makeOverviewProps(overrides: Partial<UserOverviewTabProps> = {}): UserOverviewTabProps {
   return {
     user: makeUser(),
-    relation: 'all',
-    balance: makeBalance({ amount: { amount: 0, currency: 'EUR', precision: 2 } }),
-    canReadBalance: true,
-    isSelf: false,
     canUpdateField: () => true,
-    canConvertType: true,
-    canDelete: true,
-    canReopen: false,
-    onDeleted: vi.fn(),
-    onOutdated: vi.fn(),
+    suppressLeaveGuard: false,
     ...overrides,
   };
 }
@@ -193,14 +159,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   mocks.waiveState = { isPending: false, isError: false };
   mocks.updateState = { isPending: false, isError: false };
-  mocks.patchTypeState = { isPending: false, isError: false };
-  mocks.deleteState = { isPending: false, isError: false };
-  mocks.reopenState = { isPending: false, isError: false };
   mocks.waiveMutateAsync.mockResolvedValue(undefined);
   mocks.updateMutateAsync.mockResolvedValue(makeUser());
-  mocks.patchTypeMutateAsync.mockResolvedValue(makeUser({ type: 'MEMBER' }));
-  mocks.deleteMutateAsync.mockResolvedValue(undefined);
-  mocks.reopenMutateAsync.mockResolvedValue(undefined);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -576,8 +536,6 @@ describe('UserOverviewTab', () => {
       <UserOverviewTab
         {...makeOverviewProps({
           canUpdateField,
-          canConvertType: false,
-          canDelete: false,
         })}
       />,
     );
@@ -587,7 +545,6 @@ describe('UserOverviewTab', () => {
     expect(host.querySelectorAll('input:not([type="checkbox"])')).toHaveLength(0);
     expect(findSwitchByLabel('18+', host).disabled).toBe(true);
     expect(findSwitchByLabel('Active', host).disabled).toBe(false);
-    expect(host.textContent).not.toContain('Account actions');
 
     const saveButton = findButton('Save changes', host);
     expect(saveButton.disabled).toBe(true);
@@ -682,157 +639,6 @@ describe('UserOverviewTab', () => {
     expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
   });
 
-  it('gates and confirms MEMBER to LOCAL_USER and LOCAL_USER to MEMBER conversions', async () => {
-    const memberWithoutEmail = makeUser({
-      type: 'MEMBER',
-      email: '',
-      memberId: 7702,
-      expiryDate: '2027-01-01T00:00:00.000Z',
-    });
-    render(<UserOverviewTab {...makeOverviewProps({ user: memberWithoutEmail })} />);
-
-    expect(host.querySelector('input[placeholder="dd/mm/yyyy"]')).toBeNull();
-    expect(findButton('Convert to Local user', host).disabled).toBe(true);
-    expect(host.textContent).toContain('Add an email address before converting the account type.');
-
-    const memberWithEmail = makeUser({
-      type: 'MEMBER',
-      email: 'member@gewis.nl',
-      memberId: 7702,
-    });
-    render(<UserOverviewTab {...makeOverviewProps({ user: memberWithEmail })} />);
-
-    act(() => {
-      findButton('Convert to Local user', host).click();
-    });
-    const toLocalDialog = document.body.querySelector('[role="dialog"]')!;
-    expect(toLocalDialog.textContent).toContain('from Member to Local user');
-
-    await act(async () => {
-      findButton('Convert to Local user', toLocalDialog).click();
-    });
-    expect(mocks.patchTypeMutateAsync).toHaveBeenCalledWith({
-      path: { id: 42 },
-      body: { userType: 'LOCAL_USER' },
-    });
-
-    const unlinkedLocal = makeUser({
-      type: 'LOCAL_USER',
-      email: 'local@sudosos.nl',
-      memberId: undefined,
-    });
-    render(<UserOverviewTab {...makeOverviewProps({ user: unlinkedLocal })} />);
-
-    expect(findButton('Convert to Member', host).disabled).toBe(true);
-    expect(host.textContent).toContain('No GEWIS member number is linked to this account.');
-
-    const linkedLocal = makeUser({
-      type: 'LOCAL_USER',
-      email: 'local@sudosos.nl',
-      memberId: 7702,
-    });
-    render(<UserOverviewTab {...makeOverviewProps({ user: linkedLocal })} />);
-
-    act(() => {
-      findButton('Convert to Member', host).click();
-    });
-    const toMemberDialog = document.body.querySelector('[role="dialog"]')!;
-    expect(toMemberDialog.textContent).toContain('Any local password will be removed.');
-
-    await act(async () => {
-      findButton('Convert to Member', toMemberDialog).click();
-    });
-    expect(mocks.patchTypeMutateAsync).toHaveBeenCalledWith({
-      path: { id: 42 },
-      body: { userType: 'MEMBER' },
-    });
-  });
-
-  it('gates deletion on self, unknown balance, non-zero balance, and confirms zero-balance deletion via DELETE', async () => {
-    render(<UserOverviewTab {...makeOverviewProps({ isSelf: true })} />);
-    expect(findButton('Delete account', host).disabled).toBe(true);
-    expect(host.textContent).toContain('You cannot delete your own account.');
-
-    render(
-      <UserOverviewTab
-        {...makeOverviewProps({
-          isSelf: false,
-          canReadBalance: false,
-          balance: undefined,
-        })}
-      />,
-    );
-    expect(findButton('Delete account', host).disabled).toBe(true);
-    expect(host.textContent).toContain('Check that balance is EUR 0.00 before deleting.');
-
-    render(
-      <UserOverviewTab
-        {...makeOverviewProps({
-          isSelf: false,
-          canReadBalance: true,
-          balance: makeBalance({ amount: { amount: 500, currency: 'EUR', precision: 2 } }),
-        })}
-      />,
-    );
-    expect(findButton('Delete account', host).disabled).toBe(true);
-    expect(host.textContent).toContain('Balance must be EUR 0.00 before deleting.');
-
-    const onDeleted = vi.fn();
-    render(
-      <UserOverviewTab
-        {...makeOverviewProps({
-          isSelf: false,
-          canReadBalance: true,
-          balance: makeBalance({ amount: { amount: 0, currency: 'EUR', precision: 2 } }),
-          onDeleted,
-        })}
-      />,
-    );
-
-    const deleteTrigger = findButton('Delete account', host);
-    expect(deleteTrigger.disabled).toBe(false);
-    act(() => {
-      deleteTrigger.click();
-    });
-
-    const deleteDialog = document.body.querySelector('[role="dialog"]')!;
-    expect(deleteDialog.textContent).toContain('Delete Ada "Ace" Lovelace?');
-
-    await act(async () => {
-      findButton('Delete account', deleteDialog).click();
-    });
-
-    expect(mocks.deleteMutateAsync).toHaveBeenCalledWith({
-      path: { id: 42 },
-    });
-    expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
-    expect(onDeleted).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the delete and convert dialogs open while their request runs', () => {
-    const props = makeOverviewProps({ user: makeUser({ memberId: 7702 }) });
-    const dialog = () => document.body.querySelector('[role="dialog"]');
-    const pressClose = () =>
-      act(() => dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
-
-    render(<UserOverviewTab {...props} />);
-    act(() => findButton('Delete account', host).click());
-    mocks.deleteState = { isPending: true, isError: false };
-    render(<UserOverviewTab {...props} />);
-    pressClose();
-    expect(dialog()).not.toBeNull();
-    mocks.deleteState = { isPending: false, isError: false };
-    render(<UserOverviewTab {...props} />);
-    pressClose();
-    expect(dialog()).toBeNull();
-
-    act(() => findButton('Convert to Member', host).click());
-    mocks.patchTypeState = { isPending: true, isError: false };
-    render(<UserOverviewTab {...props} />);
-    pressClose();
-    expect(dialog()).not.toBeNull();
-  });
-
   it('validates required firstName and email format on LOCAL_USER and surfaces save errors', async () => {
     render(<UserOverviewTab {...makeOverviewProps()} />);
 
@@ -874,70 +680,6 @@ describe('UserOverviewTab', () => {
       'It becomes active again when the request is cancelled or denied',
     );
     expect(host.textContent).not.toContain('Could not save changes.');
-  });
-
-  describe('reopening a deleted account', () => {
-    const deleted = makeUser({ type: 'MEMBER', active: false, deleted: true });
-    const props = makeOverviewProps({
-      user: deleted,
-      canUpdateField: () => false,
-      canConvertType: false,
-      canDelete: false,
-      canReopen: true,
-    });
-    const dialog = () => document.body.querySelector('[role="dialog"]')!;
-
-    it('says what comes back, sends nothing on cancel and reports the open account', async () => {
-      render(<UserOverviewTab {...props} />);
-      act(() => findButton('Reopen account', host).click());
-      expect(dialog().textContent).toContain('Reopen Ada "Ace" Lovelace?');
-      expect(dialog().textContent).toContain('The account comes back inactive.');
-      expect(dialog().textContent).toContain('at the next GEWIS sign-in, at the nightly sync');
-      expect(dialog().textContent).toContain('Going into debt stays off.');
-      expect(dialog().textContent).toContain('An NFC card has to be linked again.');
-
-      act(() => findButton('Cancel', dialog()).click());
-      expect(dialog()).toBeNull();
-      expect(mocks.reopenMutateAsync).not.toHaveBeenCalled();
-
-      act(() => findButton('Reopen account', host).click());
-      await act(async () => findButton('Reopen account', dialog()).click());
-      expect(mocks.reopenMutateAsync).toHaveBeenCalledWith({ path: { id: 42 } });
-      expect(dialog()).toBeNull();
-
-      const open = { ...props, canReopen: false };
-      render(<UserOverviewTab {...open} user={{ ...deleted, deleted: false }} />);
-      expect(host.textContent).toContain('The account is open again. It is still inactive.');
-      expect(queryButton('Reopen account')).toBeUndefined();
-
-      render(<UserOverviewTab {...open} user={{ ...deleted, deleted: false, active: true }} />);
-      expect(host.textContent).not.toContain('The account is open again.');
-    });
-
-    it('stays open while the request runs', () => {
-      render(<UserOverviewTab {...props} />);
-      act(() => findButton('Reopen account', host).click());
-      mocks.reopenState = { isPending: true, isError: false };
-      render(<UserOverviewTab {...props} />);
-      expect(findButton('Reopening...', dialog()).disabled).toBe(true);
-      act(() => dialog().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
-      expect(dialog()).not.toBeNull();
-    });
-
-    it('loads the account again when someone else already reopened it', async () => {
-      const error = new ApiError(409, 'Refused.', { code: 'USER_NOT_DELETED' });
-      const onOutdated = vi.fn();
-      mocks.reopenMutateAsync.mockRejectedValueOnce(error);
-      render(<UserOverviewTab {...props} onOutdated={onOutdated} />);
-      act(() => findButton('Reopen account', host).click());
-      await act(async () => findButton('Reopen account', dialog()).click());
-      expect(onOutdated).toHaveBeenCalledOnce();
-
-      mocks.reopenState = { isPending: false, isError: true, error };
-      render(<UserOverviewTab {...props} canReopen={false} user={{ ...deleted, deleted: false }} />);
-      expect(dialog().textContent).toContain('This account is already open.');
-      expect(findButton('Reopen account', dialog()).disabled).toBe(true);
-    });
   });
 
   it('validates max field lengths, clears field errors on edit, and resets updateUser error state', async () => {
@@ -1076,8 +818,6 @@ describe('UserOverviewTab', () => {
             updatedAt: undefined,
           }),
           canUpdateField: () => false,
-          canConvertType: false,
-          canDelete: false,
         })}
       />,
     );
@@ -1098,130 +838,10 @@ describe('UserOverviewTab', () => {
             productSelfService: true,
           }),
           canUpdateField: () => false,
-          canConvertType: false,
-          canDelete: false,
         })}
       />,
     );
 
     expect(findSwitchByLabel('Organ product self-service', host).disabled).toBe(true);
-  });
-
-  it('handles convert error, cancel reset, success status, and hides delete action when canDelete is false', async () => {
-    const memberUser = makeUser({
-      id: 70,
-      type: 'MEMBER',
-      email: 'member@gewis.nl',
-      memberId: 7702,
-    });
-    render(
-      <UserOverviewTab
-        {...makeOverviewProps({
-          user: memberUser,
-          canConvertType: true,
-          canDelete: false,
-        })}
-      />,
-    );
-
-    expect(queryButton('Delete account', host)).toBeUndefined();
-
-    act(() => {
-      findButton('Convert to Local user', host).click();
-    });
-    const dialog = document.body.querySelector('[role="dialog"]')!;
-    act(() => {
-      findButton('Cancel', dialog).click();
-    });
-    expect(mocks.patchTypeReset).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-
-    mocks.patchTypeMutateAsync.mockRejectedValueOnce(new Error('convert failed'));
-    act(() => {
-      findButton('Convert to Local user', host).click();
-    });
-    const errorDialog = document.body.querySelector('[role="dialog"]')!;
-    await act(async () => {
-      findButton('Convert to Local user', errorDialog).click();
-    });
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-
-    mocks.patchTypeState.isError = true;
-    render(
-      <UserOverviewTab
-        {...makeOverviewProps({
-          user: memberUser,
-          canConvertType: true,
-          canDelete: false,
-        })}
-      />,
-    );
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Could not change account type. Try again.',
-    );
-
-    act(() => {
-      findButton('Cancel', document.body.querySelector('[role="dialog"]')!).click();
-    });
-    expect(mocks.patchTypeReset).toHaveBeenCalledTimes(2);
-
-    mocks.patchTypeState.isError = false;
-    mocks.patchTypeMutateAsync.mockResolvedValueOnce(makeUser({ id: 70, type: 'LOCAL_USER' }));
-    render(
-      <UserOverviewTab
-        {...makeOverviewProps({
-          user: memberUser,
-          canConvertType: true,
-          canDelete: false,
-        })}
-      />,
-    );
-    act(() => {
-      findButton('Convert to Local user', host).click();
-    });
-    await act(async () => {
-      findButton('Convert to Local user', document.body.querySelector('[role="dialog"]')!).click();
-    });
-    expect(host.textContent).toContain('Account type updated.');
-  });
-
-  it('handles delete error and resets delete mutation state on cancel', async () => {
-    const onDeleted = vi.fn();
-    const props = makeOverviewProps({
-      canConvertType: false,
-      canDelete: true,
-      onDeleted,
-    });
-    render(<UserOverviewTab {...props} />);
-
-    act(() => {
-      findButton('Delete account', host).click();
-    });
-    act(() => {
-      findButton('Cancel', document.body.querySelector('[role="dialog"]')!).click();
-    });
-    expect(mocks.deleteReset).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-
-    mocks.deleteMutateAsync.mockRejectedValueOnce(new Error('delete failed'));
-    act(() => {
-      findButton('Delete account', host).click();
-    });
-    await act(async () => {
-      findButton('Delete account', document.body.querySelector('[role="dialog"]')!).click();
-    });
-    expect(onDeleted).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-
-    mocks.deleteState.isError = true;
-    render(<UserOverviewTab {...props} />);
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Could not delete this account. Ensure the balance is EUR 0.00 and try again.',
-    );
-
-    act(() => {
-      findButton('Cancel', document.body.querySelector('[role="dialog"]')!).click();
-    });
-    expect(mocks.deleteReset).toHaveBeenCalledTimes(2);
   });
 });

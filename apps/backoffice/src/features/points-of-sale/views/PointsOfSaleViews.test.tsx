@@ -385,6 +385,10 @@ describe('points of sale views', () => {
     expect(field('Name').value).toBe('Terrace');
     expect(update).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/points-of-sale/7');
+    await act(async () => {
+      button('Associates').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+    expect(document.body.textContent).toContain('Leave without saving?');
   });
 
   it('cannot close the create, delete and unpair dialogs while their request runs', async () => {

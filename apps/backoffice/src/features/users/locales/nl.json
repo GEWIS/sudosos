@@ -13,7 +13,6 @@
     "next": "Volgende",
     "close": "Sluiten",
     "waiveFines": "Boetes kwijtschelden",
-    "convertType": "Accounttype omzetten",
     "deleteAccount": "Account verwijderen",
     "reopenAccount": "Account heropenen",
     "manageInAccessControl": "Beheren in Toegangsbeheer"
@@ -104,7 +103,7 @@
     "notFoundTitle": "Account niet gevonden",
     "notFoundBody": "Dit account bestaat niet.",
     "deletedNotice": "Dit account is verwijderd en wordt alleen-lezen weergegeven.",
-    "ownAccountLink": "Beheer je eigen profiel in Wallet",
+    "ownAccountLink": "Open mijn profiel",
     "syncMember": "Dit lid wordt elke nacht gesynchroniseerd vanuit GEWISDB. Naam, e-mail, 18+-status en actieve status kunnen worden overschreven.",
     "syncOrgan": "Dit orgaan wordt gesynchroniseerd vanuit AD/LDAP. Naam, actieve status, schuldinstelling en leden worden door AD beheerd.",
     "syncIntegration": "Dit integratieaccount wordt gesynchroniseerd vanuit AD/LDAP. Naam, actieve status en schuldinstelling worden door AD beheerd.",
@@ -166,7 +165,6 @@
     "saveError": "Kan wijzigingen niet opslaan. Controleer de velden en probeer opnieuw.",
     "emailInUseError": "Dit e-mailadres is al in gebruik bij een ander lokaal account.",
     "payoutRequestOpenError": "Er is niets opgeslagen. Dit account blijft inactief zolang er een uitbetalingsverzoek openstaat. Het wordt weer actief als het verzoek wordt geannuleerd of afgewezen, tenzij het voor het verzoek al inactief was.",
-    "actionsTitle": "Accountacties",
     "convertHint": "Wissel tussen een GEWIS-lid en een lokaal gebruikersaccount.",
     "convertToLocal": "Omzetten naar Lokale gebruiker",
     "convertToMember": "Omzetten naar Lid",
@@ -176,7 +174,6 @@
     "convertToMemberConfirm": "{{name}} omzetten van Lokale gebruiker naar Lid? Een eventueel lokaal wachtwoord wordt verwijderd.",
     "convertSuccess": "Accounttype bijgewerkt.",
     "convertError": "Kan het accounttype niet wijzigen. Probeer opnieuw.",
-    "deleteRowTitle": "Account archiveren",
     "deleteHint": "Sluit dit account. Het saldo moet EUR 0,00 zijn.",
     "deleteSelfBlocked": "Je kunt je eigen account niet verwijderen.",
     "deleteNonZeroBlocked": "Het saldo moet EUR 0,00 zijn voordat je kunt verwijderen.",
@@ -187,8 +184,6 @@
     "deleteError": "Kan dit account niet verwijderen. Controleer of het saldo EUR 0,00 is en probeer opnieuw."
   },
   "reopen": {
-    "rowTitle": "Account heropenen",
-    "hint": "Opent dit verwijderde account opnieuw.",
     "confirmTitle": "{{name}} heropenen?",
     "confirmBody": "Het account komt inactief terug.",
     "activation": {
