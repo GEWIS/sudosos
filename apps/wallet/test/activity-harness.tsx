@@ -16,6 +16,7 @@ const hooks = vi.hoisted(() => ({
   search: vi.fn(),
   enabled: vi.fn(),
   preview: vi.fn(),
+  serviceMessage: vi.fn<() => { data?: { message: string } }>(() => ({})),
 }));
 export const mock = hooks;
 vi.mock('@sudosos/api', async (original) => ({
@@ -32,6 +33,7 @@ vi.mock('@sudosos/api', async (original) => ({
   useMaintenance: () => ({ active: true }),
   useWrappedEnabled: hooks.enabled,
   useWrappedPreview: hooks.preview,
+  useServiceMessage: hooks.serviceMessage,
 }));
 vi.mock('../src/route-trees', () => ({ createFeatureRouteApi: () => () => ({ useSearch: hooks.search }) }));
 vi.mock('@tanstack/react-router', async (original) => ({
