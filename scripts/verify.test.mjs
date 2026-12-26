@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { needsBackendWithoutStripe, resolveWorkerCount } from './verify.mjs';
+import { getFreePort, needsBackendWithoutStripe, resolveWorkerCount } from './verify.mjs';
+
+test('getFreePort never hands out a port twice or one that listen(0) could take', async () => {
+  const ports = await Promise.all(Array.from({ length: 200 }, () => getFreePort()));
+  assert.equal(new Set(ports).size, ports.length);
+  assert.ok(ports.every((port) => port >= 1024 && port < 32_768));
+});
 
 test('resolveWorkerCount respects doctor mode, CLI flags, env var, CI, and CPU defaults', () => {
   assert.equal(resolveWorkerCount({ doctorOnly: true, pwArgs: ['--workers=4'], env: {}, cpuCount: 16 }), 1);
