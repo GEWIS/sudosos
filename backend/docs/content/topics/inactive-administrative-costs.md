@@ -10,7 +10,7 @@ The date of the last activity is the newest purchase or transfer of the user. Th
 
 ## Rules
 
-| Step | Who |
+| Step | Rule |
 |---|---|
 | Warn by email | No activity for two years, and not warned since |
 | First charge | No activity for three years, and warned at least one year ago |
@@ -20,7 +20,7 @@ The date of the last activity is the newest purchase or transfer of the user. Th
 - New activity starts the cycle again, with a new warning.
 - The backend locks the users and checks the rules again when it warns or charges. Running it twice charges nobody twice.
 - A warning counts only when its email was sent. If the email keeps failing, its [task](/general/4-external-integrations) has to be retried. A new request does not send a second one.
-- An administrator can charge one user by hand. That works for every type of account and skips the rules about activity and warnings. It still needs a positive balance, and sends no email.
+- Warning users needs `notify:all:InactiveAdministrativeCost`. Charging users, including by hand, needs `create:all:InactiveAdministrativeCost`. A manual charge works for every type of account, skips the rules about activity and warnings, still needs a positive balance, and sends no email.
 - A cost in a [stored report](/topics/stored-reports) or of a deleted user cannot be deleted.
 
 ## Why it works this way
