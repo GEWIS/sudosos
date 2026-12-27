@@ -27,6 +27,7 @@ import { ContainerWithProductsResponse } from './container-response';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 import RoleResponse from './rbac/role-response';
+import { OpeningCategoriesResponse } from './server-settings-response';
 
 /**
  * Minimal API Response for the `point of sale` entity, carrying only the id and revision.
@@ -66,6 +67,8 @@ export interface BasePointOfSaleResponse extends BaseResponse {
  * @property {string} themeOverride.required - Key of the theme picked for this POS, or null when its theme is
  * picked automatically - json:{"nullable":true}
  * @property {integer} containerCount.required - The number of containers in this POS
+ * @property {OpeningCategoriesResponse} openingCategories.required - The product categories every POS
+ * opens on, from the server settings
  */
 export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   owner: BaseUserResponse,
@@ -76,6 +79,7 @@ export interface PointOfSaleResponse extends BasePointOfSaleResponse {
   theme: string | null;
   themeOverride: string | null;
   containerCount: number;
+  openingCategories: OpeningCategoriesResponse;
 }
 
 /**

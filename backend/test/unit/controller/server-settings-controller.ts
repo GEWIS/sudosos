@@ -33,6 +33,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import WebSocketService from '../../../src/service/websocket-service';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
+import ProductCategory from '../../../src/entity/product/product-category';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('ServerSettingsController', () => {
@@ -372,6 +373,116 @@ describe('ServerSettingsController', () => {
       expect(entries[0].actor.id).to.equal(ctx.admin.id);
       expect(entries[0].changes).to.deep.equal({
         serviceMessage: { before: 'Old message', after: 'New message' },
+      });
+    });
+  });
+
+  describe('opening categories', () => {
+    const none = { beforeAlcoholTimeId: null as number, fromAlcoholTimeId: null as number };
+    let categories: ProductCategory[];
+
+    const setCategories = (body: object, token = ctx.adminToken) => request(ctx.app)
+      .put('/server-settings/opening-categories')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+    const storedCategories = () => ServerSettingsStore.getInstance().getSettingFromDatabase('openingCategories');
+
+    beforeAll(async () => {
+      categories = await ProductCategory.save([
+        { name: 'Opening soda' }, { name: 'Opening beer' }, { name: 'Opening deleted' },
+      ] as ProductCategory[]);
+      await ProductCategory.softRemove(categories[2]);
+    });
+
+    beforeEach(async () => {
+      await ServerSettingsStore.getInstance().setSetting('openingCategories', none);
+    });
+
+    describe('GET /server-settings/opening-categories', () => {
+      const getCategories = (token: string) => request(ctx.app)
+        .get('/server-settings/opening-categories')
+        .set('Authorization', `Bearer ${token}`);
+
+      it('should return no categories by default', async () => {
+        const res = await getCategories(ctx.adminToken);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.deep.equal(none);
+      });
+      it('should return the stored categories to any user', async () => {
+        const stored = { beforeAlcoholTimeId: categories[0].id, fromAlcoholTimeId: categories[1].id };
+        await ServerSettingsStore.getInstance().setSetting('openingCategories', stored);
+        const res = await getCategories(ctx.userToken);
+        expect(res.status).to.equal(200);
+        expect(res.body).to.deep.equal(stored);
+        expect(ctx.specification.validateModel('OpeningCategoriesResponse', res.body, false, true).valid).to.be.true;
+      });
+      it('should return 500 if database error', async () => {
+        const stub = sinon.stub(ServerSettingsStore.prototype, 'getSettingFromDatabase')
+          .rejects(new Error('Mock database error'));
+        try {
+          const res = await getCategories(ctx.adminToken);
+          expect(res.status).to.equal(500);
+          expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+        } finally {
+          stub.restore();
+        }
+      });
+    });
+
+    describe('PUT /server-settings/opening-categories', () => {
+      it('should return 204 and store both categories', async () => {
+        const body = { beforeAlcoholTimeId: categories[0].id, fromAlcoholTimeId: categories[1].id };
+        const res = await setCategories(body);
+        expect(res.status).to.equal(204);
+        expect(await storedCategories()).to.deep.equal(body);
+      });
+      it('should accept the same category twice and clear a category with null', async () => {
+        const { id } = categories[0];
+        expect((await setCategories({ beforeAlcoholTimeId: id, fromAlcoholTimeId: id })).status).to.equal(204);
+        expect((await setCategories({ beforeAlcoholTimeId: null, fromAlcoholTimeId: id })).status).to.equal(204);
+        expect(await storedCategories()).to.deep.equal({ beforeAlcoholTimeId: null, fromAlcoholTimeId: id });
+      });
+      it('should return 400 if a category does not exist or is deleted', async () => {
+        for (const id of [999999, 0, categories[2].id]) {
+          const res = await setCategories({ beforeAlcoholTimeId: null, fromAlcoholTimeId: id });
+          expect(res.status, String(id)).to.equal(400);
+          expect(res.body.code).to.equal('PRODUCT_CATEGORY_NOT_FOUND');
+        }
+        expect(await storedCategories()).to.deep.equal(none);
+      });
+      it('should return 400 if a category is missing or not an integer', async () => {
+        for (const body of [{}, { beforeAlcoholTimeId: null }, { beforeAlcoholTimeId: null, fromAlcoholTimeId: 'beer' }]) {
+          expect((await setCategories(body)).status, JSON.stringify(body)).to.equal(400);
+        }
+        expect(await storedCategories()).to.deep.equal(none);
+      });
+      it('should return 403 if not admin', async () => {
+        const res = await setCategories({ beforeAlcoholTimeId: null, fromAlcoholTimeId: categories[1].id }, ctx.userToken);
+        expect(res.status).to.equal(403);
+        expect(await storedCategories()).to.deep.equal(none);
+      });
+      it('should return 500 if database error', async () => {
+        const stub = sinon.stub(ServerSettingsStore.prototype, 'updateSetting')
+          .rejects(new Error('Mock database error'));
+        try {
+          const res = await setCategories(none);
+          expect(res.status).to.equal(500);
+          expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+        } finally {
+          stub.restore();
+        }
+      });
+      it('should record the change in the audit log', async () => {
+        await AuditLogEntry.clear();
+        const after = { beforeAlcoholTimeId: categories[0].id, fromAlcoholTimeId: categories[1].id };
+        await setCategories(after);
+        const entries = await AuditLogEntry.find({
+          where: { entityType: AuditEntityType.SERVER_SETTING, entityId: 'openingCategories' },
+        });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(ctx.admin.id);
+        expect(entries[0].changes).to.deep.equal({ openingCategories: { before: none, after } });
       });
     });
   });

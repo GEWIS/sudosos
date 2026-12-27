@@ -34,13 +34,18 @@
  * - `wrappedEnabled`: whether the frontends show {@link entity/wrapped | Wrapped}.
  * - `serviceMessage`: warning that the wallet shows to everyone, also before login. Empty when
  *   there is nothing to show.
+ * - `openingCategories`: the product categories a point of sale opens on before and from alcohol
+ *   time, as {@link OpeningCategories}. A point of sale opens on all products when the category is
+ *   not set or when it sells nothing in that category.
  *
  * ### Reading and writing
  * {@link ServerSettingsStore} loads all settings at startup and inserts missing defaults. Values
- * are stored as JSON. `maintenanceMode`, `wrappedEnabled` and `serviceMessage` are read from the
- * database on each request. Other keys need a restart after a direct database change.
+ * are stored as JSON. `maintenanceMode`, `wrappedEnabled`, `serviceMessage` and
+ * `openingCategories` are read from the database on each request. Other keys need a restart after
+ * a direct database change.
  *
- * Only `maintenanceMode`, `wrappedEnabled` and `serviceMessage` can be changed through the API.
+ * Only `maintenanceMode`, `wrappedEnabled`, `serviceMessage` and `openingCategories` can be changed
+ * through the API.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/serverSettings).
  *
@@ -50,6 +55,11 @@
 
 import { Column, Entity } from 'typeorm';
 import BaseEntity from './base-entity';
+
+export interface OpeningCategories {
+  beforeAlcoholTimeId: number | null;
+  fromAlcoholTimeId: number | null;
+}
 
 export interface ISettings {
   highVatGroupId: number;
@@ -61,6 +71,7 @@ export interface ISettings {
   strictPosToken: boolean;
   wrappedEnabled: boolean;
   serviceMessage: string;
+  openingCategories: OpeningCategories;
 }
 
 @Entity()
