@@ -12,7 +12,7 @@ hero:
   actions:
     - theme: brand
       text: SudoSOS 101
-      link: /general/0-overview
+      link: /general/overview
     - theme: alt
       text: Documentation
       link: /documentation

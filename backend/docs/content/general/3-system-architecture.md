@@ -2,7 +2,7 @@
 
 This page gives you a mental map of the backend: what it talks to, what it owns, and where the rules are enforced.
 
-**After reading this page, you should know** how the backend is structured, and where the rules from **[Core Concepts](/general/1-core-concepts)** are enforced.
+**After reading this page, you should know** how the backend is structured, and where the rules from **[Core Concepts](/general/core-concepts)** are enforced.
 
 ## System context
 
