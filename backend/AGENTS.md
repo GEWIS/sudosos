@@ -4,7 +4,7 @@
 
 This file documents backend-specific patterns. For general project guidelines see [../AGENTS.md](../AGENTS.md).
 
-The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you change money, transactions, locks, audit entries or Stripe, also read "Audit log" and "Where correctness is enforced" in [3-system-architecture.md](./docs/content/general/3-system-architecture.md).
+The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you change money, transactions, locks, audit entries or Stripe, also read [Audit log](./docs/content/technical/audit-log.md) and "Where correctness is enforced" in [3-system-architecture.md](./docs/content/general/3-system-architecture.md).
 
 ---
 
