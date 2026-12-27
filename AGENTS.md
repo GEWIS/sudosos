@@ -33,7 +33,7 @@ Dev logins (from `pnpm bootstrap`'s seed): `admin@sudosos.nl` / `admin` / PIN `0
 
 ## What is SudoSOS?
 
-SudoSOS is GEWIS' point-of-sale and internal financial system. It records purchases, deposits, invoices, payouts, and the audit trail around them. Full domain documentation lives in `backend/docs/content/general/`.
+SudoSOS is GEWIS' point-of-sale and internal financial system. It records purchases, deposits, invoices, payouts, and the audit trail around them. Full domain documentation lives in `backend/docs/content/`.
 
 ---
 

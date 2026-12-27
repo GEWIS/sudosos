@@ -66,7 +66,7 @@ In development, `src/maintenance.ts` runs maintenance tasks that are normally cr
 
 - Put the rule in the relevant service.
 - Ensure it is covered by a test (ideally a failing test first).
-- Update the relevant “concept” in **[Core Concepts](/general/1-core-concepts)** if the rule changes how the system should be understood.
+- Update the relevant page in `docs/content/topics/`, or add one if it is a new topic.
 
 ### Change catalogue behaviour (products/containers/POS)
 
@@ -74,4 +74,4 @@ Remember that revisions are immutable. If you need to change what is offered or 
 
 ## Next step
 
-If you are changing behaviour, keep the relevant General docs in sync.
+If you are changing behaviour, keep the relevant topic page in sync.
