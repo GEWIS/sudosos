@@ -8,6 +8,8 @@ export const serviceMessageFormSchema = z.object({
 
 export type ServiceMessageFormValues = z.infer<typeof serviceMessageFormSchema>;
 
+import type { OpeningCategoriesResponse } from '@sudosos/api';
+
 export type SettingsReadState = 'loading' | 'error' | 'loaded';
 export type MaintenanceHint = 'permission' | 'override';
 
@@ -51,4 +53,22 @@ export function settingsErrorMessage(error: unknown, fallback: string): string {
     return error.message;
   }
   return fallback;
+}
+
+export interface CategoryOption {
+  id: number;
+  name: string;
+}
+
+export function changeOpeningCategories(
+  current: OpeningCategoriesResponse,
+  change: Partial<OpeningCategoriesResponse>,
+  options: CategoryOption[],
+): OpeningCategoriesResponse {
+  const existing = (id: number | null) => (options.some((option) => option.id === id) ? id : null);
+  const next = { ...current, ...change };
+  return {
+    beforeAlcoholTimeId: existing(next.beforeAlcoholTimeId),
+    fromAlcoholTimeId: existing(next.fromAlcoholTimeId),
+  };
 }

@@ -120,13 +120,23 @@
       "save": "Bericht opslaan",
       "permissionHint": "Je hebt geen rechten om het servicebericht te wijzigen."
     },
+    "openingCategories": {
+      "title": "Kassa's openen op",
+      "description": "De productcategorie die elke kassa als eerste toont. Bemande kassa's gebruiken altijd die vanaf alcoholtijd. Een kassa toont alle producten als het er hoogstens 15 zijn, of als er niets uit de categorie wordt verkocht.",
+      "before": "Voor alcoholtijd",
+      "from": "Vanaf alcoholtijd",
+      "all": "Alles",
+      "deleted": "Verwijderde categorie",
+      "permissionHint": "Je hebt geen rechten om de openingscategorieën te wijzigen."
+    },
     "status": {
       "maintenanceEnabled": "Onderhoudsmodus ingeschakeld.",
       "maintenanceDisabled": "Onderhoudsmodus uitgeschakeld.",
       "wrappedEnabled": "Wrapped zichtbaar.",
       "wrappedDisabled": "Wrapped verborgen.",
       "serviceMessageSaved": "Servicebericht opgeslagen.",
-      "serviceMessageRemoved": "Servicebericht verwijderd."
+      "serviceMessageRemoved": "Servicebericht verwijderd.",
+      "openingCategoriesSaved": "Openingscategorieën opgeslagen."
     },
     "errors": {
       "loadMaintenance": "Onderhoudsmodus kon niet worden geladen.",
@@ -134,7 +144,9 @@
       "loadServiceMessage": "Servicebericht kon niet worden geladen.",
       "saveServiceMessage": "Servicebericht kon niet worden opgeslagen.",
       "saveMaintenance": "Onderhoudsmodus kon niet worden opgeslagen.",
-      "saveWrapped": "Wrapped-instelling kon niet worden opgeslagen."
+      "saveWrapped": "Wrapped-instelling kon niet worden opgeslagen.",
+      "loadOpeningCategories": "Openingscategorieën konden niet worden geladen.",
+      "saveOpeningCategories": "Openingscategorieën konden niet worden opgeslagen."
     }
   },
   "userSync": {

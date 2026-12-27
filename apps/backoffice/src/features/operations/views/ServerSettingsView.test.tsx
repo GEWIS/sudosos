@@ -23,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   saveWrapped: vi.fn(),
   serviceMessage: vi.fn(),
   saveServiceMessage: vi.fn(),
+  opening: vi.fn(),
+  categories: vi.fn(),
+  refetchOpening: vi.fn(),
+  refetchCategories: vi.fn(),
+  saveOpening: vi.fn(),
   maintenancePending: false,
   wrappedPending: false,
 }));
@@ -34,6 +39,9 @@ vi.mock('@sudosos/api', async (original) => ({
   useWrappedEnabled: () => mocks.wrapped(),
   useServiceMessage: () => mocks.serviceMessage(),
   useSetServiceMessage: () => ({ mutateAsync: mocks.saveServiceMessage, isPending: false }),
+  useOpeningCategories: () => mocks.opening(),
+  useProductCategories: () => mocks.categories(),
+  useSetOpeningCategories: () => ({ mutateAsync: mocks.saveOpening, isPending: false }),
   useSetMaintenanceMode: () => ({
     mutateAsync: mocks.saveMaintenance,
     isPending: mocks.maintenancePending,
@@ -123,10 +131,52 @@ async function saveMessage() {
   await flushMicrotasks();
 }
 
+const CATEGORIES = [
+  { id: 4, name: 'Alcoholic' },
+  { id: 3, name: 'Non-alcoholic' },
+];
+
+function openingQuery(
+  data: { beforeAlcoholTimeId: number | null; fromAlcoholTimeId: number | null } | undefined,
+  patch: Record<string, unknown> = {},
+) {
+  return { data, isError: false, isFetching: false, error: null, refetch: mocks.refetchOpening, ...patch };
+}
+
+function categoriesQuery(data: typeof CATEGORIES | undefined, patch: Record<string, unknown> = {}) {
+  return { data, isError: false, isFetching: false, error: null, refetch: mocks.refetchCategories, ...patch };
+}
+
+function openingCard(): HTMLElement {
+  return host.querySelector<HTMLElement>('[data-testid="opening-categories-card"]')!;
+}
+
+function categorySelect(label: string): HTMLButtonElement {
+  const id = [...openingCard().querySelectorAll('label')].find(
+    (candidate) => candidate.textContent === label,
+  )!.htmlFor;
+  return document.getElementById(id) as HTMLButtonElement;
+}
+
+async function pick(label: string, option: string) {
+  await act(async () => {
+    categorySelect(label).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (candidate) => candidate.textContent === option,
+  )!;
+  await act(async () => {
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await flushMicrotasks();
+}
+
 function setPermissions(
   options: {
     maintenance?: boolean;
     wrapped?: boolean;
+    opening?: boolean;
     banner?: boolean;
     serviceMessage?: boolean;
   } = {},
@@ -135,6 +185,7 @@ function setPermissions(
   const wrapped = options.wrapped ?? true;
   const banner = options.banner ?? false;
   const serviceMessage = options.serviceMessage ?? false;
+  const opening = options.opening ?? true;
   mocks.can.mockImplementation((action: string, _relation: unknown, resource: string, attribute?: string) => {
     if (action === 'get' && resource === 'Banner' && attribute === '*') return banner;
     if (action === 'update' && resource === 'Maintenance' && attribute === '*') return maintenance;
@@ -143,6 +194,9 @@ function setPermissions(
     }
     if (action === 'update' && resource === 'ServerSettings' && attribute === 'serviceMessage') {
       return serviceMessage;
+    }
+    if (action === 'update' && resource === 'ServerSettings' && attribute === 'openingCategories') {
+      return opening;
     }
     return false;
   });
@@ -164,6 +218,9 @@ beforeEach(() => {
   mocks.wrapped.mockReturnValue(wrappedQuery({ enabled: false }));
   mocks.serviceMessage.mockReturnValue(serviceMessageQuery(''));
   mocks.saveServiceMessage.mockResolvedValue(undefined);
+  mocks.opening.mockReturnValue(openingQuery({ beforeAlcoholTimeId: 3, fromAlcoholTimeId: null }));
+  mocks.categories.mockReturnValue(categoriesQuery(CATEGORIES));
+  mocks.saveOpening.mockResolvedValue(undefined);
   mocks.saveMaintenance.mockResolvedValue(undefined);
   mocks.saveWrapped.mockResolvedValue(undefined);
   host = document.createElement('div');
@@ -179,7 +236,7 @@ afterEach(() => {
 
 describe('ServerSettingsView', () => {
   it('shows a no-access alert without fetching when the session lacks both update grants', () => {
-    setPermissions({ maintenance: false, wrapped: false, banner: true });
+    setPermissions({ maintenance: false, wrapped: false, opening: false, banner: true });
     render(<ServerSettingsView />);
 
     expect(host.textContent).toContain('No access to server settings');
@@ -379,6 +436,68 @@ describe('service message', () => {
     render(<ServerSettingsView />);
     expect(messageField().disabled).toBe(true);
     expect(messageCard().textContent).toContain('You do not have permission to change the service message.');
+  });
+});
+
+describe('opening categories', () => {
+  it('shows the stored categories, and All where none is set', () => {
+    render(<ServerSettingsView />);
+    expect(categorySelect('Before alcohol time').textContent).toBe('Non-alcoholic');
+    expect(categorySelect('From alcohol time').textContent).toBe('All');
+  });
+
+  it('saves a picked category together with the other one', async () => {
+    render(<ServerSettingsView />);
+    await pick('From alcohol time', 'Alcoholic');
+    expect(mocks.saveOpening).toHaveBeenCalledWith({ beforeAlcoholTimeId: 3, fromAlcoholTimeId: 4 });
+    expect(host.textContent).toContain('Opening categories saved.');
+  });
+
+  it('clears a category with All', async () => {
+    render(<ServerSettingsView />);
+    await pick('Before alcohol time', 'All');
+    expect(mocks.saveOpening).toHaveBeenCalledWith({ beforeAlcoholTimeId: null, fromAlcoholTimeId: null });
+  });
+
+  it('says that a stored category was deleted, and drops it with the next save', async () => {
+    mocks.opening.mockReturnValue(openingQuery({ beforeAlcoholTimeId: 99, fromAlcoholTimeId: null }));
+    render(<ServerSettingsView />);
+    expect(categorySelect('Before alcohol time').textContent).toBe('Deleted category');
+    await pick('From alcohol time', 'Alcoholic');
+    expect(mocks.saveOpening).toHaveBeenCalledWith({ beforeAlcoholTimeId: null, fromAlcoholTimeId: 4 });
+  });
+
+  it('offers to repeat a failed save', async () => {
+    mocks.saveOpening.mockRejectedValueOnce(new Error('Request failed with status 500'));
+    render(<ServerSettingsView />);
+    await pick('From alcohol time', 'Alcoholic');
+    expect(openingCard().textContent).toContain('Could not save the opening categories.');
+    act(() => buttonByText('Retry', openingCard())?.click());
+    await flushMicrotasks();
+    expect(mocks.saveOpening).toHaveBeenCalledTimes(2);
+    expect(mocks.saveOpening).toHaveBeenLastCalledWith({ beforeAlcoholTimeId: 3, fromAlcoholTimeId: 4 });
+    expect(openingCard().textContent).not.toContain('Could not save');
+  });
+
+  it('shows no choice while loading or when the categories cannot load', () => {
+    mocks.categories.mockReturnValue(categoriesQuery(undefined));
+    render(<ServerSettingsView />);
+    expect(openingCard().getAttribute('aria-busy')).toBe('true');
+    expect(openingCard().querySelector('[role="combobox"]')).toBeNull();
+
+    mocks.categories.mockReturnValue(categoriesQuery(undefined, { isError: true, error: new Error('No access') }));
+    render(<ServerSettingsView />);
+    expect(openingCard().textContent).toContain('No access');
+    act(() => buttonByText('Retry', openingCard())?.click());
+    expect(mocks.refetchOpening).toHaveBeenCalledTimes(1);
+    expect(mocks.refetchCategories).toHaveBeenCalledTimes(1);
+  });
+
+  it('is read-only without the permission', () => {
+    setPermissions({ opening: false });
+    render(<ServerSettingsView />);
+    expect(categorySelect('Before alcohol time').disabled).toBe(true);
+    expect(openingCard().textContent).toContain('You do not have permission to change the opening categories.');
   });
 });
 

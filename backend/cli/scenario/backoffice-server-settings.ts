@@ -20,16 +20,31 @@
 
 import type { Command } from 'commander';
 import ServerSettingsStore from '../../src/server-settings/server-settings-store';
+import ProductCategory from '../../src/entity/product/product-category';
 import { emitJson, withBackend } from './core';
 
 async function readServerSettings() {
   const maintenanceMode = (await ServerSettingsStore.getSettingFromDatabase('maintenanceMode')) === true;
   const wrappedEnabled = (await ServerSettingsStore.getSettingFromDatabase('wrappedEnabled')) === true;
   const serviceMessage = await ServerSettingsStore.getSettingFromDatabase('serviceMessage');
-  return { ok: true, maintenanceMode, wrappedEnabled, serviceMessage };
+  const openingCategories = await ServerSettingsStore.getSettingFromDatabase('openingCategories');
+  return {
+    ok: true, maintenanceMode, wrappedEnabled, serviceMessage, openingCategories,
+  };
 }
 
-/** `backoffice/operations/server-settings`: maintenance and Wrapped toggles and the service message. */
+/** Set the categories tills open on, by name. A name left out clears that category. */
+export async function setOpeningCategories(names: { before?: string; from?: string }) {
+  const idOf = async (name?: string) => (
+    name === undefined ? null : (await ProductCategory.findOneOrFail({ where: { name } })).id
+  );
+  await ServerSettingsStore.getInstance().setSetting('openingCategories', {
+    beforeAlcoholTimeId: await idOf(names.before),
+    fromAlcoholTimeId: await idOf(names.from),
+  });
+}
+
+/** `backoffice/operations/server-settings`: maintenance and Wrapped toggles, the service message and the opening categories. */
 export function register(program: Command): void {
   program
     .command('set-wrapped-enabled')
@@ -58,8 +73,20 @@ export function register(program: Command): void {
     });
 
   program
+    .command('set-opening-categories')
+    .description('Set the product categories tills open on, or clear the ones left out')
+    .option('--before <name>', 'Category before alcohol time')
+    .option('--from <name>', 'Category from alcohol time')
+    .action(async (opts: { before?: string; from?: string }) => {
+      emitJson(await withBackend(async () => {
+        await setOpeningCategories(opts);
+        return readServerSettings();
+      }));
+    });
+
+  program
     .command('inspect-server-settings')
-    .description('Show the stored maintenanceMode, wrappedEnabled and serviceMessage server settings')
+    .description('Show the stored maintenanceMode, wrappedEnabled, serviceMessage and openingCategories server settings')
     .action(async () => {
       const result = await withBackend(async () => readServerSettings());
       emitJson(result);

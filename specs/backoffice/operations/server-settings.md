@@ -25,6 +25,7 @@
 - [ ] During maintenance, non-override sessions are blocked while an override administrator can still manage both settings and turn maintenance off (`S9`)
 - [ ] An administrator writes a service message in Markdown, sees it exactly as the wallet will show it, publishes it and removes it again (`S10`)
 - [ ] A role that may only change the service message can change nothing else, and a role without that permission sees the message read-only (`S11`)
+- [x] An administrator picks the product categories tills open on before and from alcohol time (`S12`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -67,6 +68,7 @@
   - Exact permission gating: `canOpenServerSettings` for the nav/route, `canManageMaintenance` for the maintenance switch, `canManageWrapped` for the Wrapped switch. A page visitor with only one update permission sees the other value read-only with a clear explanation instead of a control that fails with 403.
   - API domain wrapper `packages/api/src/domains/server-settings.ts` around the generated `ping`, `getWrappedEnabled`, `setWrappedEnabled` and `setMaintenanceMode` operations, including query keys/invalidation and permission helpers exported from `packages/api/src/index.ts`.
   - Scenario CLI fixtures for arranging and inspecting both settings, Playwright coverage for the scenarios below, unit tests for pure logic and API hooks, view Storybook states, and EN/NL locale parity.
+  - **Tills open on** (added 2026-12-27) reads and writes `GET`/`PUT /server-settings/opening-categories` (`{ beforeAlcoholTimeId, fromAlcoholTimeId }`, each a product category ID or `null` for All). Any login may read; writing needs `update:all:ServerSettings:openingCategories`, which also opens the page. Each choice saves at once and sends both values, and the card is disabled while saving. A stored category that was deleted shows as "Deleted category" and is dropped with the next save, because the backend refuses it (`PRODUCT_CATEGORY_NOT_FOUND`). Staffed tills always open on the category from alcohol time, and the card says so. How a till uses them is in [`pos/checkout`](../../pos/checkout.md).
 - **Out of scope:**
   - Rendering or consuming the Wrapped flag inside `apps/wallet` (`wallet/wrapped`) or any future dashboard; this slice only owns the stored flag and the backoffice control.
   - Showing the service message in the wallet (`wallet/balance-and-topup`).
@@ -154,6 +156,13 @@
 - **Action:** The first opens Server settings and saves a message. The second opens the same page.
 - **Visible outcome:** The first can save the message, and both switches are disabled. The second sees the message in a disabled field.
 - **Backend side effect:** `PUT /server-settings/wrapped-enabled` by the first and `PUT /server-settings/service-message` by the second return `403`, and the stored values do not change.
+
+### S12: An administrator picks the categories tills open on, and every till gets them
+- **Actor:** `LOCAL_ADMIN` (`Super admin`).
+- **Precondition (Scenario CLI):** two product categories (`arrange-product-category`) and a point of sale (`arrange-pos`); no opening categories set.
+- **Action:** Picks a category before and from alcohol time, reloads, then sets the first back to All.
+- **Visible outcome:** Both start on All. Each choice stays after it is saved, and a status message says so. The reload shows the stored choice.
+- **Backend side effect:** `server_setting.openingCategories` follows each choice, and `GET /points-of-sale/{id}` returns it. Teardown clears it.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 

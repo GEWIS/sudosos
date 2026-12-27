@@ -120,13 +120,23 @@
       "save": "Save message",
       "permissionHint": "You do not have permission to change the service message."
     },
+    "openingCategories": {
+      "title": "Tills open on",
+      "description": "The product category each till shows first. Staffed tills always use the one from alcohol time. A till shows all products when it has at most 15, or when it sells nothing in the category.",
+      "before": "Before alcohol time",
+      "from": "From alcohol time",
+      "all": "All",
+      "deleted": "Deleted category",
+      "permissionHint": "You do not have permission to change the opening categories."
+    },
     "status": {
       "maintenanceEnabled": "Maintenance mode enabled.",
       "maintenanceDisabled": "Maintenance mode disabled.",
       "wrappedEnabled": "Wrapped visible.",
       "wrappedDisabled": "Wrapped hidden.",
       "serviceMessageSaved": "Service message saved.",
-      "serviceMessageRemoved": "Service message removed."
+      "serviceMessageRemoved": "Service message removed.",
+      "openingCategoriesSaved": "Opening categories saved."
     },
     "errors": {
       "loadMaintenance": "Could not load maintenance mode.",
@@ -134,7 +144,9 @@
       "loadServiceMessage": "Could not load the service message.",
       "saveServiceMessage": "Could not save the service message.",
       "saveMaintenance": "Could not save maintenance mode.",
-      "saveWrapped": "Could not save Wrapped setting."
+      "saveWrapped": "Could not save Wrapped setting.",
+      "loadOpeningCategories": "Could not load the opening categories.",
+      "saveOpeningCategories": "Could not save the opening categories."
     }
   },
   "userSync": {

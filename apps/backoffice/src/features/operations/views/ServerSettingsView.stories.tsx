@@ -8,6 +8,7 @@ import {
   type ServerSettingsContentProps,
   type SettingsCardModel,
 } from '../components/ServerSettingsContent';
+import type { OpeningCategoriesCardProps } from '../components/OpeningCategoriesCard';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 
@@ -32,6 +33,34 @@ const onModel: SettingsCardModel = {
   value: true,
   fetching: false,
   loadError: null,
+};
+
+const onOpeningChange = fn();
+const onRetryOpening = fn();
+const onRetryOpeningSave = fn();
+
+const openingModel: OpeningCategoriesCardProps = {
+  state: 'loaded',
+  value: { beforeAlcoholTimeId: 3, fromAlcoholTimeId: 4 },
+  options: [
+    { id: 4, name: 'Alcoholic' },
+    { id: 3, name: 'Non-alcoholic' },
+    { id: 5, name: 'Snacks' },
+  ],
+  loadError: null,
+  canManage: true,
+  saving: false,
+  saveError: null,
+  onChange: onOpeningChange,
+  onRetryLoad: onRetryOpening,
+  onRetrySave: onRetryOpeningSave,
+};
+
+const openingLoading: OpeningCategoriesCardProps = {
+  ...openingModel,
+  state: 'loading',
+  value: null,
+  options: [],
 };
 
 const onMaintenanceChange = fn();
@@ -78,6 +107,7 @@ function StabilitySwapHarness(props: ServerSettingsContentProps) {
         {...props}
         serviceMessage={loaded ? serviceMessage : loadingServiceMessage}
         maintenance={loaded ? offModel : loadingModel}
+        openingCategories={loaded ? openingModel : openingLoading}
         wrapped={loaded ? offModel : loadingModel}
       />
     </div>
@@ -88,6 +118,7 @@ const defaultArgs: ServerSettingsContentProps = {
   maintenance: offModel,
   wrapped: offModel,
   serviceMessage,
+  openingCategories: openingModel,
   canManageMaintenance: true,
   overrideMaintenance: true,
   canManageWrapped: true,
@@ -121,6 +152,9 @@ const meta: Meta<typeof ServerSettingsContent> = {
   args: defaultArgs,
   beforeEach: async () => {
     onMaintenanceChange.mockClear();
+    onOpeningChange.mockClear();
+    onRetryOpening.mockClear();
+    onRetryOpeningSave.mockClear();
     onWrappedChange.mockClear();
     onRetryMaintenance.mockClear();
     onRetryWrapped.mockClear();
@@ -136,7 +170,12 @@ export default meta;
 type Story = StoryObj<typeof ServerSettingsContent>;
 
 export const Loading: Story = {
-  args: { maintenance: loadingModel, wrapped: loadingModel, serviceMessage: loadingServiceMessage },
+  args: {
+    maintenance: loadingModel,
+    wrapped: loadingModel,
+    serviceMessage: loadingServiceMessage,
+    openingCategories: openingLoading,
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Server settings', level: 1 })).toBeVisible();
@@ -359,6 +398,61 @@ export const ServiceMessageSaveFailed: Story = {
     const card = within(within(canvasElement).getByTestId('service-message-card'));
     await expect(card.getByRole('alert')).toHaveTextContent('Could not save the service message.');
     await expect(card.getByRole('textbox', { name: 'Message' })).toHaveValue('Old');
+  },
+};
+
+export const OpeningCategoryPicked: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const before = canvas.getByRole('combobox', { name: 'Before alcohol time' });
+    await expect(before).toHaveTextContent('Non-alcoholic');
+    await userEvent.click(before);
+    await userEvent.click(within(document.body).getByRole('option', { name: 'Snacks' }));
+    await expect(onOpeningChange).toHaveBeenCalledWith({
+      beforeAlcoholTimeId: 5,
+      fromAlcoholTimeId: 4,
+    });
+  },
+};
+
+export const OpeningCategoryDeleted: Story = {
+  args: {
+    openingCategories: { ...openingModel, value: { beforeAlcoholTimeId: 99, fromAlcoholTimeId: null } },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('combobox', { name: 'Before alcohol time' })).toHaveTextContent(
+      'Deleted category',
+    );
+    await expect(canvas.getByRole('combobox', { name: 'From alcohol time' })).toHaveTextContent('All');
+  },
+};
+
+export const OpeningCategoriesFailed: Story = {
+  args: {
+    openingCategories: {
+      ...openingModel,
+      state: 'error',
+      value: null,
+      loadError: 'Request failed with status 500',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByTestId('opening-categories-card'));
+    await expect(card.getByRole('alert')).toHaveTextContent('Could not load the opening categories.');
+    await userEvent.click(card.getByRole('button', { name: 'Retry' }));
+    await expect(onRetryOpening).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const OpeningCategoriesReadOnly: Story = {
+  args: { openingCategories: { ...openingModel, canManage: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('combobox', { name: 'From alcohol time' })).toBeDisabled();
+    await expect(
+      canvas.getByText('You do not have permission to change the opening categories.'),
+    ).toBeVisible();
   },
 };
 

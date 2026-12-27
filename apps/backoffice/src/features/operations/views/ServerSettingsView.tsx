@@ -3,15 +3,20 @@ import { useTranslation } from 'react-i18next';
 import {
   canManageMaintenance as hasMaintenancePermission,
   canManageServiceMessage,
+  canManageOpeningCategories,
   canManageWrapped as hasWrappedPermission,
   canOpenServerSettings as canSeeServerSettings,
+  useOpeningCategories,
   usePing,
   useServiceMessage,
+  useProductCategories,
   useSession,
   useSetMaintenanceMode,
   useSetServiceMessage,
+  useSetOpeningCategories,
   useSetWrappedEnabled,
   useWrappedEnabled,
+  type OpeningCategoriesResponse,
 } from '@sudosos/api';
 import { Alert, ConfirmDialog } from '@sudosos/ui';
 import { ServerSettingsContent, type SettingsCardModel } from '../components/ServerSettingsContent';
@@ -22,11 +27,19 @@ interface SaveFailure {
   attempted: boolean;
 }
 
+interface OpeningCategoriesFailure {
+  message: string;
+  attempted: OpeningCategoriesResponse;
+}
+
 function ServerSettingsAdmin() {
   const { t } = useTranslation();
   const session = useSession();
   const ping = usePing();
   const wrapped = useWrappedEnabled();
+  const opening = useOpeningCategories();
+  const categories = useProductCategories();
+  const openingMutation = useSetOpeningCategories();
   const maintenanceMutation = useSetMaintenanceMode();
   const wrappedMutation = useSetWrappedEnabled();
   const serviceMessage = useServiceMessage();
@@ -35,6 +48,7 @@ function ServerSettingsAdmin() {
   const [maintenanceSaveError, setMaintenanceSaveError] = useState<SaveFailure | null>(null);
   const [wrappedSaveError, setWrappedSaveError] = useState<SaveFailure | null>(null);
   const [serviceMessageSaveError, setServiceMessageSaveError] = useState<string | null>(null);
+  const [openingSaveError, setOpeningSaveError] = useState<OpeningCategoriesFailure | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
   const canManageMaintenance = hasMaintenancePermission(session.can);
@@ -128,6 +142,24 @@ function ServerSettingsAdmin() {
     }
   };
 
+  const openingLoadFailure = opening.error ?? categories.error;
+  const saveOpening = async (attempted: OpeningCategoriesResponse) => {
+    setOpeningSaveError(null);
+    setAnnouncement('');
+    try {
+      await openingMutation.mutateAsync(attempted);
+      setAnnouncement(t('operations.serverSettings.status.openingCategoriesSaved'));
+    } catch (error) {
+      setOpeningSaveError({
+        message: settingsErrorMessage(
+          error,
+          t('operations.serverSettings.errors.saveOpeningCategories'),
+        ),
+        attempted,
+      });
+    }
+  };
+
   const onMaintenanceChange = (enabled: boolean) => {
     if (enabled) {
       setMaintenanceSaveError(null);
@@ -155,6 +187,31 @@ function ServerSettingsAdmin() {
           if (wrappedSaveError) void performWrappedToggle(wrappedSaveError.attempted);
         }}
         onWrappedChange={(enabled) => void performWrappedToggle(enabled)}
+        openingCategories={{
+          state: settingsReadState({
+            hasValue: opening.data !== undefined && categories.data !== undefined,
+            isError: opening.isError || categories.isError,
+          }),
+          value: opening.data ?? null,
+          options: categories.data ?? [],
+          loadError: openingLoadFailure
+            ? settingsErrorMessage(
+                openingLoadFailure,
+                t('operations.serverSettings.errors.loadOpeningCategories'),
+              )
+            : null,
+          canManage: canManageOpeningCategories(session.can),
+          saving: openingMutation.isPending,
+          saveError: openingSaveError?.message ?? null,
+          onChange: (next) => void saveOpening(next),
+          onRetryLoad: () => {
+            void opening.refetch();
+            void categories.refetch();
+          },
+          onRetrySave: () => {
+            if (openingSaveError) void saveOpening(openingSaveError.attempted);
+          },
+        }}
         overrideMaintenance={session.overrideMaintenance}
         savingMaintenance={maintenanceMutation.isPending}
         savingWrapped={wrappedMutation.isPending}

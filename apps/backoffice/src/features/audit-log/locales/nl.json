@@ -371,6 +371,9 @@
       "strictPosToken": "Strikte kassa-aanmelding",
       "wrappedEnabled": "Wrapped",
       "serviceMessage": "Servicebericht",
+      "beforeAlcoholTimeId": "Voor alcoholtijd",
+      "fromAlcoholTimeId": "Vanaf alcoholtijd",
+      "openingCategories": "Kassa's openen op",
       "closeAccount": "Account sluiten"
     },
     "options": {

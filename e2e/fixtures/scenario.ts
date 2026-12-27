@@ -310,6 +310,7 @@ export interface ServerSettingsResult {
   maintenanceMode: boolean;
   wrappedEnabled: boolean;
   serviceMessage: string;
+  openingCategories: { beforeAlcoholTimeId: number | null; fromAlcoholTimeId: number | null };
 }
 
 export interface ArrangedSyncLdapUserResult {
@@ -549,6 +550,10 @@ export const scenario = {
 
   setServiceMessage(message: string) {
     return runScenario<ServerSettingsResult>(['set-service-message', '--message', message]);
+  },
+
+  clearOpeningCategories() {
+    return runScenario<ServerSettingsResult>(['set-opening-categories']);
   },
 
   inspectServerSettings() {
@@ -838,12 +843,18 @@ export const scenario = {
   },
 
   arrangeCheckout(
-    params: { selfService?: boolean; earlierSales?: boolean; lowBalance?: boolean } = {},
+    params: {
+      selfService?: boolean;
+      earlierSales?: boolean;
+      lowBalance?: boolean;
+      drinks?: boolean;
+    } = {},
   ) {
     const args = ['arrange-checkout'];
     if (params.selfService) args.push('--self-service');
     if (params.earlierSales) args.push('--earlier-sales');
     if (params.lowBalance) args.push('--low-balance');
+    if (params.drinks) args.push('--drinks');
     return runScenario<ArrangedCheckoutResult>(args);
   },
 
