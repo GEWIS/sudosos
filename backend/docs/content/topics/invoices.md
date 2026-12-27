@@ -17,7 +17,7 @@ Creating an invoice makes a transfer from outside SudoSOS to the user, for the t
 
 ### Creating
 
-- Members, local users, local admins and invoice accounts can get an invoice.
+- Members, local users, local admins and invoice accounts can get an invoice. Issuing, editing and cancelling one need `create:all:Invoice`, `update:all:Invoice` and `delete:all:Invoice`; `INVOICE` accounts can only read their own.
 - An invoice holds whole purchases of that user, and its amount is exactly their total.
 - A purchase can be on one invoice at a time. A purchase that was paid by card at a till cannot be invoiced.
 - The list of purchases that can be invoiced comes in pages. A client has to fetch them all before it adds up a total.
