@@ -11,7 +11,7 @@ A purchase takes money from one buyer and gives it to one or more sellers. The c
 ### Making a purchase
 
 - Everyone involved must be active and must have accepted the terms of service if their account needs that. This holds for the buyer, the person who rings it up and the sellers.
-- Organs, integrations and points of sale cannot buy. The one exception is a guest who pays by card.
+- Organs, integrations and points of sale cannot buy. The one exception is a guest who [pays by card](/topics/terminal-payments).
 - A buyer cannot be one of the sellers.
 - The total in the request must match the prices of the product revisions in it.
 - The products must be in the containers, and the containers must be at the point of sale. An older revision is accepted, unless the point of sale, or a container or product in the purchase, was deleted.
