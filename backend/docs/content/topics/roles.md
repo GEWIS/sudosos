@@ -1,6 +1,6 @@
 # Roles
 
-A role is a named set of permissions (see [Core Concepts](/general/1-core-concepts)), and a user can do what any of their roles allows.
+A role is a named set of permissions (see [Core Concepts](/general/core-concepts)), and a user can do what any of their roles allows.
 
 ## What it is
 

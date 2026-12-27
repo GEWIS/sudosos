@@ -10,7 +10,7 @@ The catalogue is what can be sold: products, the containers that hold them, and 
 | Container | Which products are sold together. **Its owner is the seller and gets the money.** |
 | Point of sale | Which containers are offered, and how people buy there |
 
-Each part has revisions, which [Core Concepts](/general/1-core-concepts) explains. This page is about how a change spreads.
+Each part has revisions, which [Core Concepts](/general/core-concepts) explains. This page is about how a change spreads.
 
 ## Rules
 

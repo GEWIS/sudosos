@@ -4,7 +4,7 @@ A purchase takes money from one buyer and gives it to one or more sellers. The c
 
 ## What it is
 
-[Core Concepts](/general/1-core-concepts) describes how a purchase is built up: one transaction, a sub-transaction per container, and a row per product.
+[Core Concepts](/general/core-concepts) describes how a purchase is built up: one transaction, a sub-transaction per container, and a row per product.
 
 ## Rules
 

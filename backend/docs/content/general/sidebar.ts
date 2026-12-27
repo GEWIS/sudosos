@@ -2,9 +2,8 @@ export default [
   {
     text: 'General',
     items: [
-      { text: 'Overview', link: '/general/0-overview' },
-      { text: 'Core Concepts', link: '/general/1-core-concepts' },
-      { text: 'Key Workflows', link: '/general/2-key-workflows' },
+      { text: 'Overview', link: '/general/overview' },
+      { text: 'Core Concepts', link: '/general/core-concepts' },
       { text: 'Understanding the Codebase', link: '/general/5-understanding-codebase' },
     ],
   },

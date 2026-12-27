@@ -3,8 +3,8 @@
 This section is the **generated reference** for SudoSOS Back-end, built from TypeDoc.
 
 If you are new to the domain, start with the General docs:
-- **[Overview](/general/0-overview)**
-- **[Core Concepts](/general/1-core-concepts)**
+- **[Overview](/general/overview)**
+- **[Core Concepts](/general/core-concepts)**
 
 ## How this reference is organised
 

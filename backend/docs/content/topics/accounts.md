@@ -1,6 +1,6 @@
 # Accounts
 
-An account is a person, organ or system with a balance, of one of the types in [Core Concepts](/general/1-core-concepts).
+An account is a person, organ or system with a balance, of one of the types in [Core Concepts](/general/core-concepts).
 
 ## What it is
 
