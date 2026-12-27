@@ -3376,6 +3376,37 @@ export type ExportedPaymentRequestResponseStatusEnum = typeof ExportedPaymentReq
 /**
  * 
  * @export
+ * @interface ExportedQuickBuySpotResponse
+ */
+export interface ExportedQuickBuySpotResponse {
+    /**
+     * The point of sale of the dock
+     * @type {number}
+     * @memberof ExportedQuickBuySpotResponse
+     */
+    'pointOfSaleId': number;
+    /**
+     * The product
+     * @type {number}
+     * @memberof ExportedQuickBuySpotResponse
+     */
+    'productId': number;
+    /**
+     * The last spot of the product, from 0 on the left
+     * @type {number}
+     * @memberof ExportedQuickBuySpotResponse
+     */
+    'spot': number;
+    /**
+     * Whether the product was on the dock at the last purchase
+     * @type {boolean}
+     * @memberof ExportedQuickBuySpotResponse
+     */
+    'onDock': boolean;
+}
+/**
+ * 
+ * @export
  * @interface FinancialMutationPaginationResult
  */
 export interface FinancialMutationPaginationResult {
@@ -6619,6 +6650,50 @@ export const QRStatusResponseStatusEnum = {
 
 export type QRStatusResponseStatusEnum = typeof QRStatusResponseStatusEnum[keyof typeof QRStatusResponseStatusEnum];
 
+/**
+ * 
+ * @export
+ * @interface QuickBuyResponse
+ */
+export interface QuickBuyResponse {
+    /**
+     * Whether the user\'s own purchases were used. False for the popular products of the point of sale
+     * @type {boolean}
+     * @memberof QuickBuyResponse
+     */
+    'personal': boolean;
+    /**
+     * The filled spots from left to right. A spot that is missing is empty
+     * @type {Array<QuickBuySpotResponse>}
+     * @memberof QuickBuyResponse
+     */
+    'spots': Array<QuickBuySpotResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface QuickBuySpotResponse
+ */
+export interface QuickBuySpotResponse {
+    /**
+     * The spot on the dock, from 0 on the left to 5
+     * @type {number}
+     * @memberof QuickBuySpotResponse
+     */
+    'spot': number;
+    /**
+     * The container to buy the product from
+     * @type {number}
+     * @memberof QuickBuySpotResponse
+     */
+    'containerId': number;
+    /**
+     * The product in this spot
+     * @type {number}
+     * @memberof QuickBuySpotResponse
+     */
+    'productId': number;
+}
 /**
  * `VALIDATION_ERROR` comes from the request body validation and is a `ValidationResponse`, which also carries `valid` and `errors`.
  * @export
@@ -9952,6 +10027,12 @@ export interface UserDataExportResponse {
      */
     'wrapped': Array<WrappedResponse>;
     /**
+     * Where the user\'s usual products are on their quick-buy docks
+     * @type {Array<ExportedQuickBuySpotResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'quickBuySpots': Array<ExportedQuickBuySpotResponse>;
+    /**
      * Notifications sent to the user, newest first
      * @type {Array<ExportedNotificationLogResponse>}
      * @memberof UserDataExportResponse
@@ -10016,7 +10097,8 @@ export const UserErrorResponseCodeEnum = {
     RoleEscalation: 'ROLE_ESCALATION',
     RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT',
     ReportedWaiver: 'REPORTED_WAIVER',
-    PosNotFound: 'POS_NOT_FOUND'
+    PosNotFound: 'POS_NOT_FOUND',
+    QuickBuyForbidden: 'QUICK_BUY_FORBIDDEN'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -33097,6 +33179,51 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get the products a user usually buys at a point of sale, each in a fixed spot. Only for the user who signed in at that point of sale. Without consent to extensive data processing, it returns the popular products of the point of sale
+         * @param {number} id The id of the user
+         * @param {number} pointOfSaleId The point of sale the user signed in at
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getQuickBuy: async (id: number, pointOfSaleId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getQuickBuy', 'id', id)
+            // verify required parameter 'pointOfSaleId' is not null or undefined
+            assertParamExists('getQuickBuy', 'pointOfSaleId', pointOfSaleId)
+            const localVarPath = `/users/{id}/quick-buy`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (pointOfSaleId !== undefined) {
+                localVarQueryParameter['pointOfSaleId'] = pointOfSaleId;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -34908,6 +35035,20 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get the products a user usually buys at a point of sale, each in a fixed spot. Only for the user who signed in at that point of sale. Without consent to extensive data processing, it returns the popular products of the point of sale
+         * @param {number} id The id of the user
+         * @param {number} pointOfSaleId The point of sale the user signed in at
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getQuickBuy(id: number, pointOfSaleId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<QuickBuyResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getQuickBuy(id, pointOfSaleId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getQuickBuy']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -35539,6 +35680,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
+         * @summary Get the products a user usually buys at a point of sale, each in a fixed spot. Only for the user who signed in at that point of sale. Without consent to extensive data processing, it returns the popular products of the point of sale
+         * @param {UsersApiGetQuickBuyRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getQuickBuy(requestParameters: UsersApiGetQuickBuyRequest, options?: RawAxiosRequestConfig): AxiosPromise<QuickBuyResponse> {
+            return localVarFp.getQuickBuy(requestParameters.id, requestParameters.pointOfSaleId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
          * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -36145,6 +36296,27 @@ export interface UsersApiGetOrganSettingsRequest {
      * @memberof UsersApiGetOrganSettings
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for getQuickBuy operation in UsersApi.
+ * @export
+ * @interface UsersApiGetQuickBuyRequest
+ */
+export interface UsersApiGetQuickBuyRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiGetQuickBuy
+     */
+    readonly id: number
+
+    /**
+     * The point of sale the user signed in at
+     * @type {number}
+     * @memberof UsersApiGetQuickBuy
+     */
+    readonly pointOfSaleId: number
 }
 
 /**
@@ -37281,6 +37453,18 @@ export class UsersApi extends BaseAPI {
      */
     public getOrganSettings(requestParameters: UsersApiGetOrganSettingsRequest, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).getOrganSettings(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get the products a user usually buys at a point of sale, each in a fixed spot. Only for the user who signed in at that point of sale. Without consent to extensive data processing, it returns the popular products of the point of sale
+     * @param {UsersApiGetQuickBuyRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getQuickBuy(requestParameters: UsersApiGetQuickBuyRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getQuickBuy(requestParameters.id, requestParameters.pointOfSaleId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
