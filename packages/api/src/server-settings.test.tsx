@@ -7,10 +7,13 @@ import { configureApiClient } from './client-setup';
 import {
   invalidateMaintenanceQuery,
   invalidateWrappedEnabledQuery,
+  openingCategoriesOptions,
+  saveOpeningCategories,
   setMaintenanceModeEnabled,
   setWrappedEnabledValue,
   useServiceMessage,
   useSetMaintenanceMode,
+  useSetOpeningCategories,
   useSetServiceMessage,
   useSetWrappedEnabled,
   useWrappedEnabled,
@@ -18,10 +21,15 @@ import {
 } from './domains/server-settings';
 import type { ApiError } from './http';
 import {
+  getOpeningCategoriesQueryKey,
   getWrappedEnabledQueryKey,
   pingQueryKey,
 } from './generated/@tanstack/react-query.gen';
-import type { ServiceMessageResponse, WrappedEnabledResponse } from './generated/types.gen';
+import type {
+  OpeningCategoriesResponse,
+  ServiceMessageResponse,
+  WrappedEnabledResponse,
+} from './generated/types.gen';
 import { createSudososQueryClient } from './query-client';
 import { SudososApiProvider } from './session';
 
@@ -83,6 +91,21 @@ describe('server settings API domain', () => {
     expect(calls[1]!.method).toBe('PUT');
     expect(new URL(calls[1]!.url).pathname).toBe('/server-settings/wrapped-enabled');
     expect(calls[1]!.body).toEqual({ enabled: false });
+  });
+
+  it('reads and writes the opening categories', async () => {
+    const categories = { beforeAlcoholTimeId: 3, fromAlcoholTimeId: null };
+    respond(200, categories);
+    const data = await createSudososQueryClient().fetchQuery(openingCategoriesOptions());
+    expect(data).toEqual(categories);
+    expect(calls[0]!.method).toBe('GET');
+    expect(new URL(calls[0]!.url).pathname).toBe('/server-settings/opening-categories');
+
+    respond(204);
+    await saveOpeningCategories(categories);
+    expect(calls[1]!.method).toBe('PUT');
+    expect(new URL(calls[1]!.url).pathname).toBe('/server-settings/opening-categories');
+    expect(calls[1]!.body).toEqual(categories);
   });
 
   it('maps backend errors to ApiError with the real status', async () => {
@@ -182,6 +205,29 @@ describe('server settings React hooks', () => {
       ['PUT', '/server-settings/service-message', { message: 'Saved, but the answer got lost' }],
       ['GET', '/public/service-message', undefined],
     ]);
+  });
+
+  it.each([204, 500])('reads the opening categories again after a save that answers %i', async (status) => {
+    respond(status, { message: 'Internal server error.' });
+    const client = createSudososQueryClient();
+    const key = getOpeningCategoriesQueryKey();
+    let save!: UseMutationResult<void, ApiError, OpeningCategoriesResponse>;
+    function Probe() {
+      save = useSetOpeningCategories();
+      return null;
+    }
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+    client.setQueryData(key, { beforeAlcoholTimeId: null, fromAlcoholTimeId: null });
+    await act(async () => {
+      await save.mutateAsync({ beforeAlcoholTimeId: 3, fromAlcoholTimeId: 4 }).catch(() => undefined);
+    });
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('reads wrapped-enabled and invalidates each query after success and failure', async () => {

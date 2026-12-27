@@ -17,6 +17,7 @@ export {
   canOpenInvoices,
   canManageMaintenance,
   canManageServiceMessage,
+  canManageOpeningCategories,
   canManageWrapped,
   canOpenMemberPayouts,
   canOpenOperations,
@@ -211,6 +212,8 @@ export {
   useServiceMessage,
   useSetMaintenanceMode,
   useSetServiceMessage,
+  useOpeningCategories,
+  useSetOpeningCategories,
   useSetWrappedEnabled,
   useWrappedEnabled,
   wrappedEnabledOptions,
@@ -407,6 +410,7 @@ export type {
   PointOfSaleAssociateResponse,
   PointOfSaleAssociateUsersResponse,
   PointOfSaleResponse,
+  OpeningCategoriesResponse,
   PointOfSaleWithContainersResponse,
   UpdatePointOfSaleRequest,
 } from './generated/types.gen';
@@ -728,6 +732,7 @@ export {
   type HomeTillInfo,
   type StoredHomeTill,
 } from './domains/home-till';
+export { useAlcoholTime, type AlcoholTime, type InfoschermAnswer } from './domains/alcohol-time';
 export {
   resolvePosSession,
   TILL_PING_INTERVAL_MS,
