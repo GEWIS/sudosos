@@ -27,7 +27,7 @@ A dock belongs to one point of sale. There are two kinds:
 ### Which spot
 
 - A product keeps its spot while it is one of the best six.
-- A product that returns gets its old spot back if that spot is free. Other new products fill the free spots from the left.
+- Equal scores prefer a product already on the dock, then the lower product id. A product that returns gets its old spot back if that spot is free; contested and remaining free spots are assigned in ranked score order from the left.
 - The spots are saved after a purchase that a user makes for themselves at a self-service point of sale. That purchase itself does not count until the next time. If saving fails, the purchase still stands.
 
 ### Access and removal
