@@ -14,6 +14,7 @@ export default [
       { text: 'Purchases', link: '/topics/purchases' },
       { text: 'Points of sale', link: '/topics/points-of-sale' },
       { text: 'Terminal payments', link: '/topics/terminal-payments' },
+      { text: 'Catalogue', link: '/topics/catalogue' },
       { text: 'Deposits', link: '/topics/deposits' },
       { text: 'Invoices', link: '/topics/invoices' },
       { text: 'Payment requests', link: '/topics/payment-requests' },
