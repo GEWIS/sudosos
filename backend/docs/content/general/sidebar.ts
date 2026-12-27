@@ -36,6 +36,7 @@ export default [
     items: [
       { text: 'System Architecture', link: '/general/3-system-architecture' },
       { text: 'External Integrations', link: '/general/4-external-integrations' },
+      { text: 'Sessions', link: '/technical/sessions' },
       { text: 'Audit log', link: '/technical/audit-log' },
     ],
   },
