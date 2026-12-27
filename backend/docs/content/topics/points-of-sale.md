@@ -50,7 +50,7 @@ Every point of sale has its own account of type `POINT_OF_SALE`. The till signs 
 
 ## Why it works this way
 
-- **A staffed till needs a cashier:** the account of the till cannot buy for itself, except for guest card terminal payments. Every other purchase therefore has a person who made it.
+- **A staffed till needs a cashier:** the account of the till cannot buy for itself, except for guest card [terminal payments](/topics/terminal-payments). Every other purchase therefore has a person who made it.
 - **The code is not in the link:** a forwarded link alone pairs nothing. Only enter a code from a till that is in front of you, because anyone can start a pairing session.
 - **The till gets its own sign-in:** with a code, the account of the person who pairs it never reaches the device.
 - **Unpairing exists for lost or stolen tills.**

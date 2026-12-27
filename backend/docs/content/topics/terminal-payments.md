@@ -19,9 +19,9 @@ Until the payment succeeds, the order is a temporary transaction. It becomes a r
 
 ### Declined or cancelled
 
-- After a declined card, the cashier can send the same payment to a reader again or cancel it.
+- A declined card leaves the payment open, so a late Stripe success still books and pays it. Otherwise the cashier can send the same payment to a reader again or cancel it.
 - If the guest cancels on the reader, the payment is cancelled.
-- If the reader loses its connection, the payment stays open until the cashier cancels it.
+- If the reader loses its connection or Stripe returns an unknown failure code, the payment stays open: a late Stripe success still books and pays it, or the cashier can cancel it (or restart it on a reader).
 - A payment cannot be cancelled when the card was already charged or is being charged. The till then has to look up the current state.
 
 ### After the card is charged
