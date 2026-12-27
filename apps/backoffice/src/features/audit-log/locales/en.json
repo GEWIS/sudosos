@@ -371,6 +371,9 @@
       "strictPosToken": "Strict till sign-in",
       "wrappedEnabled": "Wrapped",
       "serviceMessage": "Service message",
+      "beforeAlcoholTimeId": "Before alcohol time",
+      "fromAlcoholTimeId": "From alcohol time",
+      "openingCategories": "Tills open on",
       "closeAccount": "Close the account"
     },
     "options": {

@@ -40,6 +40,24 @@ export class BackofficeServerSettingsDriver extends BackofficeDriver {
     return this.settingsPage.getByTestId('wrapped-settings-card');
   }
 
+  public openingCategoriesCard(): Locator {
+    return this.settingsPage.getByTestId('opening-categories-card');
+  }
+
+  public openingCategory(when: 'Before alcohol time' | 'From alcohol time'): Locator {
+    return this.openingCategoriesCard().getByRole('combobox', { name: when });
+  }
+
+  public async pickOpeningCategory(
+    when: 'Before alcohol time' | 'From alcohol time',
+    name: string,
+  ): Promise<void> {
+    await this.openingCategory(when).click();
+    await this.settingsPage.getByRole('option', { name, exact: true }).click();
+    await expect(this.openingCategory(when)).toHaveText(name);
+    await expect(this.openingCategory(when)).toBeEnabled();
+  }
+
   public maintenanceSwitch(): Locator {
     return this.maintenanceCard().getByRole('switch', { name: 'Maintenance mode active' });
   }

@@ -192,7 +192,7 @@ Later, outside these waves: putting all admin access behind Keycloak, see [admin
 | Ledger & Accounting | `backoffice/financial-reporting` | Financial overview: SudoSOS balance and its change per transfer category, to compare with the BAC books; VAT group management. | `balance`, `transfer` (read), `vat-group` |
 | Operations | `backoffice/audit-log` | Audit log viewer: who changed what, and what it was before. | `audit` |
 | Operations | `backoffice/operations/banners` | Banners CRUD + images. | `banner`, `simple-file` |
-| Operations | `backoffice/operations/server-settings` | Maintenance & Wrapped toggles, service message for the wallet. | `server-settings` |
+| Operations | `backoffice/operations/server-settings` | Maintenance & Wrapped toggles, service message for the wallet, and the categories tills open on. | `server-settings` |
 | Operations | `backoffice/operations/user-sync` | User sync preview. | `sync` |
 
 ## 5. Multi-Contributor & Multi-Agent Flow

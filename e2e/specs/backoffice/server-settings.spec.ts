@@ -83,6 +83,7 @@ test.describe('backoffice/server-settings', () => {
   test.afterEach(async () => {
     await scenario.setMaintenance(false);
     await scenario.setWrappedEnabled(false);
+    await scenario.clearOpeningCategories();
   });
 
   test('S1: An administrator opens Server settings and sees both settings with clear effects and load states', async ({
@@ -824,5 +825,35 @@ test.describe('backoffice/server-settings', () => {
     } finally {
       await scenario.setServiceMessage('');
     }
+  });
+
+  test('S12: An administrator picks the categories tills open on, and every till gets them', async ({ page }) => {
+    const admin = await arrangeAdmin('e2e-server-settings-s12-admin@sudosos.test');
+    const soda = (await scenario.arrangeProductCategory({ name: 'S12 Soda' })).category;
+    const beer = (await scenario.arrangeProductCategory({ name: 'S12 Beer' })).category;
+    await scenario.arrangeCatalogOrgan({ name: 'S12 Organ' });
+    const { pos } = await scenario.arrangePos({ name: 'S12 Till', organName: 'S12 Organ' });
+    const driver = new BackofficeServerSettingsDriver(page);
+    const token = await driver.loginToServerSettings(admin.credentials.email, admin.credentials.password);
+    await expect(driver.openingCategory('Before alcohol time')).toHaveText('All');
+    await expect(driver.openingCategory('From alcohol time')).toHaveText('All');
+
+    await driver.pickOpeningCategory('Before alcohol time', 'S12 Soda');
+    await driver.pickOpeningCategory('From alcohol time', 'S12 Beer');
+    await expect(driver.status('Opening categories saved.')).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-server-settings-s12-opening-categories.png');
+
+    const stored = { beforeAlcoholTimeId: soda.id, fromAlcoholTimeId: beer.id };
+    expect((await scenario.inspectServerSettings()).openingCategories).toEqual(stored);
+    const till = await api(`/points-of-sale/${pos.id}`, token);
+    expect(await till.json()).toMatchObject({ openingCategories: stored });
+
+    await page.reload();
+    await expect(driver.openingCategory('Before alcohol time')).toHaveText('S12 Soda');
+    await driver.pickOpeningCategory('Before alcohol time', 'All');
+    expect((await scenario.inspectServerSettings()).openingCategories).toEqual({
+      ...stored,
+      beforeAlcoholTimeId: null,
+    });
   });
 });

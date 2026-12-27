@@ -19,6 +19,7 @@ import {
   type SettingsReadState,
 } from '../hooks/server-settings.pure';
 import { ServiceMessageCard, type ServiceMessageCardProps } from './ServiceMessageCard';
+import { OpeningCategoriesCard, type OpeningCategoriesCardProps } from './OpeningCategoriesCard';
 
 export interface SettingsCardModel {
   state: SettingsReadState;
@@ -31,6 +32,7 @@ export interface ServerSettingsContentProps {
   maintenance: SettingsCardModel;
   wrapped: SettingsCardModel;
   serviceMessage: ServiceMessageCardProps;
+  openingCategories: OpeningCategoriesCardProps;
   canManageMaintenance: boolean;
   overrideMaintenance: boolean;
   canManageWrapped: boolean;
@@ -178,6 +180,7 @@ export function ServerSettingsContent({
   maintenance,
   wrapped,
   serviceMessage,
+  openingCategories,
   canManageMaintenance,
   overrideMaintenance,
   canManageWrapped,
@@ -254,6 +257,7 @@ export function ServerSettingsContent({
           title={t('operations.serverSettings.wrapped.title')}
         />
         <ServiceMessageCard {...serviceMessage} />
+        <OpeningCategoriesCard {...openingCategories} />
       </div>
     </div>
   );
