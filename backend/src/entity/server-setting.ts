@@ -32,13 +32,15 @@
  * - `allowGewisSyncDelete`: whether the GEWISDB sync may close the accounts of former members.
  * - `strictPosToken`: how strictly `POSTokenVerifier` checks point-of-sale tokens.
  * - `wrappedEnabled`: whether the frontends show {@link entity/wrapped | Wrapped}.
+ * - `serviceMessage`: warning that the wallet shows to everyone, also before login. Empty when
+ *   there is nothing to show.
  *
  * ### Reading and writing
  * {@link ServerSettingsStore} loads all settings at startup and inserts missing defaults. Values
- * are stored as JSON. `maintenanceMode` and `wrappedEnabled` are read from the database on each
- * request. Other keys need a restart after a direct database change.
+ * are stored as JSON. `maintenanceMode`, `wrappedEnabled` and `serviceMessage` are read from the
+ * database on each request. Other keys need a restart after a direct database change.
  *
- * Only `maintenanceMode` and `wrappedEnabled` can be changed through the API.
+ * Only `maintenanceMode`, `wrappedEnabled` and `serviceMessage` can be changed through the API.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/serverSettings).
  *
@@ -58,6 +60,7 @@ export interface ISettings {
   allowGewisSyncDelete: boolean;
   strictPosToken: boolean;
   wrappedEnabled: boolean;
+  serviceMessage: string;
 }
 
 @Entity()

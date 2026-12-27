@@ -29,8 +29,10 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import WebSocketService from '../service/websocket-service';
-import { InternalServerErrorResponse, sendError } from './response/error-response';
+import { InternalServerErrorResponse, ServerSettingsErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
+
+const SERVICE_MESSAGE_MAX_LENGTH = 500;
 
 /**
  * @typedef {object} UpdateMaintenanceModeRequest
@@ -54,6 +56,14 @@ interface UpdateWrappedEnabledRequest {
  */
 interface WrappedEnabledResponse {
   enabled: boolean;
+}
+
+/**
+ * @typedef {object} UpdateServiceMessageRequest
+ * @property {string} message.required - Warning to show to all users, at most 500 characters. Surrounding whitespace is removed; an empty message removes the warning
+ */
+interface UpdateServiceMessageRequest {
+  message: string;
 }
 
 export default class ServerSettingsController extends BaseController {
@@ -83,6 +93,13 @@ export default class ServerSettingsController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ServerSettings', ['wrappedEnabled']),
           handler: this.setWrappedEnabled.bind(this),
           body: { modelName: 'UpdateWrappedEnabledRequest' },
+        },
+      },
+      '/service-message': {
+        PUT: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ServerSettings', ['serviceMessage']),
+          handler: this.setServiceMessage.bind(this),
+          body: { modelName: 'UpdateServiceMessageRequest' },
         },
       },
     };
@@ -177,6 +194,41 @@ export default class ServerSettingsController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('server_settings.update_wrapped_enabled.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * PUT /server-settings/service-message
+   * @summary Set or clear the service message
+   * @operationId setServiceMessage
+   * @tags serverSettings - Operations of the server settings controller
+   * @security JWT
+   * @param {UpdateServiceMessageRequest} request.body.required
+   * @return 204 - Success.
+   * @return {ValidationResponse|ServerSettingsErrorResponse} 400 - Validation error (`INVALID_SERVICE_MESSAGE`).
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
+   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`).
+   */
+  public async setServiceMessage(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('server_settings.update_service_message');
+
+    const message = (req.body as UpdateServiceMessageRequest).message.trim();
+    if (message.length > SERVICE_MESSAGE_MAX_LENGTH) {
+      sendError<ServerSettingsErrorResponse>(
+        res, 400, 'INVALID_SERVICE_MESSAGE', `The service message can be at most ${SERVICE_MESSAGE_MAX_LENGTH} characters.`,
+      );
+      return;
+    }
+
+    try {
+      await ServerSettingsStore.getInstance().updateSetting('serviceMessage', message, req.token.user);
+
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('server_settings.update_service_message.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
