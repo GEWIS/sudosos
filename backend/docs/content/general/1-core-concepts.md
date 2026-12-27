@@ -105,27 +105,6 @@ A new revision propagates upwards. A new product revision gives every container 
 
 A new point of sale must be owned by an organ. A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale. Making a public container private removes it from the points of sale of other owners: each of those gets a new revision without the container.
 
-## Seller payouts (settling sellers and recording VAT)
-
-A **seller payout** is a payout transfer for a seller over a time range:
-
-- pick a seller (`requestedById`) and a date range (`startDate` → `endDate`)
-- take all sales in that range for that seller (across all transactions)
-- link those sales to the payout (`SubTransaction.sellerPayoutId`)
-- create a **User → void** transfer for the total amount (`description: Seller payout: <reference>`)
-
-Only an organ that is not deleted can get a seller payout, and only over a range with sales. The amount is always the total of the linked sales, also after `PATCH /seller-payouts/:id`, so it cannot be set by hand. The `PATCH` can also change the reference, which is printed in the PDF and the description of the transfer.
-
-The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, `GET /seller-payouts/:id/report/pdf/download` returns the current one, and `GET /seller-payouts/:id/report` is the live report over the window, with the totals of the linked sales in `linkedSales`. A reversed payout keeps its stored PDFs, but has no live report. The PDF prints the first and last day of the window in Dutch time.
-
-A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version.
-
-`GET /seller-payouts/preview` shows what a payout over a range would settle before it is created: the sales report over that range, and the days with sales. Each day (in Dutch time) has the number of transactions and the total, split into sales that are already paid out and sales that are not.
-
-A deleted seller payout is **reversed**, not removed: the payout stays visible with `reversedAt`, and a transfer dated now returns the money to the seller. Its sales are unlinked, so they can be corrected or refunded, and the same range can be paid out again with a new number and PDF. The reversed payout keeps the PDFs it already had, but no PDF is made for the reversal, and none is made for a payout that was reversed before it had one.
-
-This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
-
 ## The SudoSOS balance in the BAC books
 
 The BAC treasurer (BAC PM) records the total SudoSOS balance as **one balance post** in the BAC books. The treasurer reconciles this post with SudoSOS during the year. The Financial Audit Committee repeats the check annually. SudoSOS keeps periods open, so a late seller payout can change a past balance.
