@@ -34,6 +34,7 @@ import TerminalPayment from '../entity/transactions/terminal/terminal-payment';
 import AuditLogEntry from '../entity/audit/audit-log-entry';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import Wrapped from '../entity/wrapped';
+import QuickBuySpot from '../entity/point-of-sale/quick-buy-spot';
 import StripeDeposit from '../entity/stripe/stripe-deposit';
 import NotificationLog from '../entity/notifications/notification-log';
 import ApiKey from '../entity/api-key';
@@ -267,7 +268,7 @@ export default class UserDataExportService extends WithManager {
       termsOfService, authenticators, organs, settings,
       notificationPreferences, transactions, createdTransactions, sales,
       transfers, payoutRequests, paymentRequests, auditLog, createdPaymentRequests, wrapped,
-      balance, deposits, notifications, apiKeys,
+      balance, deposits, notifications, apiKeys, quickBuySpots,
     ] = await Promise.all([
       new TermsOfServiceService(this.manager).getUserTosResponse(user),
       new UserService(this.manager).getAuthenticatorStatus(user.id),
@@ -295,6 +296,10 @@ export default class UserDataExportService extends WithManager {
       }),
       this.getNotifications(user),
       this.getCreatedApiKeys(user),
+      this.manager.find(QuickBuySpot, {
+        where: { userId: user.id },
+        order: { pointOfSaleId: 'ASC', spot: 'ASC', id: 'ASC' },
+      }),
     ]);
 
     const response: UserDataExportResponse = {
@@ -317,6 +322,11 @@ export default class UserDataExportService extends WithManager {
       auditLog,
       createdPaymentRequests,
       wrapped: wrapped.map((w) => WrappedService.asWrappedResponse(w)),
+      quickBuySpots: quickBuySpots.map(({
+        pointOfSaleId, productId, spot, onDock,
+      }) => ({
+        pointOfSaleId, productId, spot, onDock,
+      })),
       notifications,
       apiKeys,
     };

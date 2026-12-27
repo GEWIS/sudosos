@@ -124,6 +124,20 @@ export interface ExportedNotificationLogResponse {
 }
 
 /**
+ * @typedef {object} ExportedQuickBuySpotResponse
+ * @property {integer} pointOfSaleId.required - The point of sale of the dock
+ * @property {integer} productId.required - The product
+ * @property {integer} spot.required - The last spot of the product, from 0 on the left
+ * @property {boolean} onDock.required - Whether the product was on the dock at the last purchase
+ */
+export interface ExportedQuickBuySpotResponse {
+  pointOfSaleId: number;
+  productId: number;
+  spot: number;
+  onDock: boolean;
+}
+
+/**
  * All personal data SudoSOS holds about one user, for a GDPR access request.
  * Secrets (passwords, PINs, NFC codes, keys) are never included: only whether
  * each authentication method is configured.
@@ -148,6 +162,7 @@ export interface ExportedNotificationLogResponse {
  * @property {Array<ExportedAuditLogEntryResponse>} auditLog.required - Financial mutations performed by the user, newest first (without `changes`)
  * @property {Array<ExportedPaymentRequestResponse>} createdPaymentRequests.required - Payment requests created by the user for someone else, newest first
  * @property {Array<WrappedResponse>} wrapped.required - The user's Wrapped of every year, newest first
+ * @property {Array<ExportedQuickBuySpotResponse>} quickBuySpots.required - Where the user's usual products are on their quick-buy docks
  * @property {Array<ExportedNotificationLogResponse>} notifications.required - Notifications sent to the user, newest first
  * @property {Array<ExportedApiKeyResponse>} apiKeys.required - API keys created by the user that are not revoked, newest first
  */
@@ -171,6 +186,7 @@ export interface UserDataExportResponse {
   auditLog: ExportedAuditLogEntryResponse[];
   createdPaymentRequests: ExportedPaymentRequestResponse[];
   wrapped: WrappedResponse[];
+  quickBuySpots: ExportedQuickBuySpotResponse[];
   notifications: ExportedNotificationLogResponse[];
   apiKeys: ExportedApiKeyResponse[];
 }

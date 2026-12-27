@@ -48,6 +48,7 @@ import ProductRevision from '../entity/product/product-revision';
 import ContainerRevision from '../entity/container/container-revision';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
+import QuickBuySpot from '../entity/point-of-sale/quick-buy-spot';
 import BalancePeriod from '../entity/transactions/balance-period';
 import BalancePeriodState from '../entity/transactions/balance-period-state';
 import InvoiceUser from '../entity/user/invoice-user';
@@ -213,6 +214,7 @@ import { PointOfSaleThemeOverride1798900000019 } from '../migrations/17989000000
 import { BalancePeriods1798900000021 } from '../migrations/1798900000021-balance-periods';
 import ApiKey from '../entity/api-key';
 import { ApiKey1798900000022 } from '../migrations/1798900000022-api-key';
+import { QuickBuySpots1798900000023 } from '../migrations/1798900000023-quick-buy-spots';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -316,6 +318,7 @@ function getDataSourceOptions(): DataSourceOptions {
       TaskQueue1798900000020,
       BalancePeriods1798900000021,
       ApiKey1798900000022,
+      QuickBuySpots1798900000023,
     ],
     extra: {
       authPlugins: {
@@ -370,6 +373,7 @@ function getDataSourceOptions(): DataSourceOptions {
       LDAPAuthenticator,
       Banner,
       ProductOrdering,
+      QuickBuySpot,
       BalancePeriod,
       BalancePeriodState,
       InvoiceUser,

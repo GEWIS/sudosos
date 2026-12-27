@@ -53,6 +53,7 @@ import SettingsDefaults from '../server-settings/setting-defaults';
 import { OpeningCategories } from '../entity/server-setting';
 import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
+import QuickBuyService from './quick-buy-service';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import { ConflictError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
@@ -599,7 +600,7 @@ export default class PointOfSaleService extends WithManager {
   /**
    * (Soft) delete a point of sale, increment its token version and close the user it acts as.
    * That revokes the tokens of the point of sale and lesser tokens scoped to it at once. Its API
-   * key and product order are removed, its open QR login sessions are cancelled and its approved
+   * key, product order and quick-buy spots are removed, its open QR login sessions are cancelled and its approved
    * till pairing sessions are closed. The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
@@ -626,6 +627,7 @@ export default class PointOfSaleService extends WithManager {
       await new AuthenticationService(m).deleteKeyAuthenticator(user.id, actor);
       await new QRService(m).cancelOpenSessions(pointOfSaleId);
       await m.delete(ProductOrdering, { posId: pointOfSaleId });
+      await new QuickBuyService(m).deleteSpotsOfPointOfSale(pointOfSaleId);
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_DELETE,
         entityType: AuditEntityType.POINT_OF_SALE,

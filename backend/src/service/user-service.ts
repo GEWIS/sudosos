@@ -58,6 +58,7 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import WrappedService from './wrapped-service';
+import QuickBuyService from './quick-buy-service';
 import StripeService from './stripe-service';
 import PaymentRequestService from './payment-request-service';
 import PayoutRequestService from './payout-request-service';
@@ -614,6 +615,7 @@ export default class UserService extends WithManager {
       await this.assertNoOpenDeposits(userId, resolvedIntentIds);
       await new PayoutRequestService(manager).cancelOpenPayoutRequests(userId, actor);
       await manager.delete(NfcAuthenticator, userId);
+      await new QuickBuyService(manager).deleteSpotsOfUser(userId);
     }
 
     user.deleted = deleted;
@@ -684,7 +686,7 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal. Nothing is
+   * Apply the supplied account fields, including the cleanup of Wrapped and the quick-buy spots on consent withdrawal. Nothing is
    * written when no field differs. A new email address of a local account cancels its password reset
    * links and is reported to the old address. A change of capitals alone is not a new address.
    * @param userId - The user to update.
@@ -722,6 +724,7 @@ export default class UserService extends WithManager {
 
       if (changes.extensiveDataProcessing === false) {
         await new WrappedService(manager).deleteWrappedForUser(userId);
+        await new QuickBuyService(manager).deleteSpotsOfUser(userId);
       }
 
       const diff = UserService.diffForAudit(before, after);
@@ -810,6 +813,7 @@ export default class UserService extends WithManager {
       });
       if (withdrawsConsent) {
         await new WrappedService(manager).deleteWrappedForUser(userId);
+        await new QuickBuyService(manager).deleteSpotsOfUser(userId);
       }
       await new AuditService(manager).log(user, {
         action: AuditAction.USER_ACCEPT_TOS,
