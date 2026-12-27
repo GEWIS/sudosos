@@ -80,32 +80,6 @@ The signed-in user picks the point of sale and confirms the code at `POST /authe
 
 The till collects its `POINT_OF_SALE` token at `POST /authentication/till-pairing/sessions/:sessionId/claim` with the device secret. The user's token never reaches the till. A wrong code counts toward five attempts; the fifth closes the session. After approval the till may claim its token again with the same secret. Unpairing or deleting the point of sale closes approved sessions.
 
-## Deposit (Stripe top-up)
-
-**Trigger + actor**
-- Member tops up their balance via Stripe.
-
-**API surface**
-- `POST /stripe/deposits` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment, except for a debt under €0.50, which Stripe cannot charge. The balance cap still applies. A 409 `USER_INACTIVE` means that the account may not start this payment now (see the checks below).
-- `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
-- Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
-- `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
-- `GET /stripe/public` (frontend fetches Stripe public key and return URL)
-
-**Entities touched**
-- Stripe payment intent records (backend-owned representation)
-- a top-up transfer (void → user) that credits the user when the payment succeeds
-- the user's balance (computed from transfers)
-
-**Critical checks**
-- webhook event authenticity (signature verification)
-- inactive accounts: an inactive account can only pay off its exact debt, by top-up or payment link, and never adds money. `PaymentStartService.assertMayStart` checks this with the user locked, before the payment intent is created and again when it is saved. It answers 409 `USER_INACTIVE` for any other amount, at a balance of €0.00 or more, and while another deposit or payment-link intent of the account is open. Repeating a start with the same `Idempotency-Key`, or resuming the same payment link, does not count as another payment. An unpaid checkout of more than an hour old does not count either: it is cancelled at Stripe before the next payment starts
-- waiting payout requests: no deposit or payment link can start for an account with a payout request in state `CREATED`, active or not (409 `USER_INACTIVE`). Repeating or resuming a start that can still be paid is refused too
-- event routing: only accept events intended for this service
-- idempotency: the same Stripe event may be delivered multiple times
-- a success that cannot be booked: the credit and the `SUCCEEDED` status roll back together, the webhook answers 500 and Stripe delivers the event again. `StripePaymentIntent.settlementFailedAt` holds the first failure until a delivery books the payment, and the audit log gets one `stripe_deposit.settle_failed`, `terminal_payment.settle_failed` or `payment_request.settle_failed` with the Stripe id. A success after a stored cancellation is recorded the same way, but it answers 204 and is never booked, so it needs a manual refund in Stripe
-- account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits and payment-link intents at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit or payment-link intent that is still open, such as one started since. A processing or paid deposit or payment-link intent blocks `DELETE /users/{id}` and `POST /write-offs` with 409 `DEPOSIT_PENDING`. `POST /write-offs` checks the account, its balance and the high VAT group first, so a write-off refused for one of those cancels no deposits or intents. A deposit payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund; a payment-link payment that races the deletion is not credited (see payment requests).
-
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
 - A customer wants to perform an (anonymous) transaction and pay for it directly by card at a staffed till (the guest card-reader exception in the purchase checkout policy).
