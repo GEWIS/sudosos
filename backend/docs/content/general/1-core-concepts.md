@@ -13,14 +13,6 @@ In practice, this means:
 - the seller of a sub-transaction is a `User` (often an organ)
 - invoice recipients are `User`s as well (including dedicated invoice users)
 
-Local accounts (`LOCAL_USER` and `LOCAL_ADMIN`) sign in with their email address, and a `LOCAL_USER` can also request a password reset through it. These rules therefore apply to that address, but not to the address of a member:
-
-- no other local account can use it (`409 EMAIL_ALREADY_IN_USE`)
-- users who change their own address send their current password along, if they have one (`403 CURRENT_PASSWORD_REQUIRED` or `INVALID_CURRENT_PASSWORD`)
-- a change cancels open password reset links and is reported to the old address
-
-Capitals do not count: changing only those is not a change of address.
-
 ## Money representation (Dinero)
 
 Amounts are handled as integers via Dinero (no floating-point money). When you see fields like `amountInclVat` or `priceInclVat`, they are integer amounts including VAT.
@@ -158,18 +150,6 @@ Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middlewa
 SudoSOS keeps financial history. Deletion is therefore conservative:
 - many models are soft-deleted (or have a `deleted` flag)
 - invoices and payouts keep records even when cancelled/deleted
-
-A deleted user can be reopened with `POST /users/{id}/reopen`. This takes the permission `delete` on `User` with relation `all`. The relation `organ` is not enough, because a token issued before an organ was deleted still lists that organ.
-- find deleted users with `GET /users?deleted=true`, which also takes `search`
-- the account comes back with `active: false` and `canGoIntoDebt: false`. A current member becomes active by signing in through GEWIS Web or in the nightly sync; an administrator has to activate a local user
-- directly assigned roles work again, so check them; the NFC card has to be linked again
-- payment links that could still be paid are cancelled
-- an account closed by a write-off can be reopened too. The write-off stays, so the debt does not come back
-- an organ that the LDAP sync closed comes back without members, and the sync no longer updates it
-- the module page of `src/entity/user/user.ts` describes the rest under "Reopening an account"
-- a user that is not deleted answers `409 USER_NOT_DELETED`, and a local account whose email address is now used by another local account answers `409 EMAIL_ALREADY_IN_USE`
-- the user of a point of sale cannot be reopened (`400 INVALID_USER_TYPE`), because it is deleted together with its point of sale
-- the nightly GEWISDB sync closes the account again when the membership has ended, the balance is zero and the `allowGewisSyncDelete` server setting is on
 
 When in doubt, prefer “make it inactive” over “remove it from the database”.
 
