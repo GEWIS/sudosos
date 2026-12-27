@@ -43,7 +43,7 @@ Three permission names look alike:
 | The same for a cashier role | At once, for selling at a staffed point of sale |
 | The permission to work during maintenance | When their token is refreshed |
 
-A normal token is refreshed after half an hour of use at the earliest. Signing in again works at once. The token of a till can take up to two weeks. [Sessions](/general/3-system-architecture) explains why.
+A normal token is refreshed after half an hour of use at the earliest. Signing in again works at once. The token of a till can take up to two weeks. [Sessions](/technical/sessions) explains why.
 
 ## Why it works this way
 
