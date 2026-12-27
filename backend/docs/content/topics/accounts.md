@@ -1,6 +1,6 @@
 # Accounts
 
-An account is a person, organ or system with a balance. [Core Concepts](/general/1-core-concepts) lists the types. This page is about how accounts change, close and come back.
+An account is a person, organ or system with a balance, of one of the types in [Core Concepts](/general/1-core-concepts).
 
 ## What it is
 
@@ -18,7 +18,7 @@ Accounts are never removed from the database, so old purchases keep their buyer.
 
 Local users and local admins sign in with their email address. These rules do not hold for members, who sign in through GEWIS.
 
-- Two local accounts cannot share an address. Capitals make no difference.
+- Two open (non-deleted) local accounts cannot share an address. Capitals make no difference.
 - Users who change their own address give their current password, if they have one.
 - A change cancels open password reset links, and the old address gets an email about it.
 
