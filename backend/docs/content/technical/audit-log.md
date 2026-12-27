@@ -39,7 +39,7 @@ For a sign-in that creates or updates an account, or a password reset, the owner
 - New purchases. Correcting or deleting one is recorded.
 - Each status that Stripe reports for a payment, which has its own table. Starting, cancelling and booking a payment are recorded.
 - Signing in.
-- Changes that nobody decided: the time of the last sign-in, a PIN hash that is renewed, default notification preferences, the balance cache and the nightly Wrapped.
+- Changes that nobody decided: the time of the last sign-in, a PIN hash that is renewed, default notification preferences, the balance cache, the [quick-buy](/topics/quick-buy) spots and the nightly Wrapped.
 
 ### Reading it
 
