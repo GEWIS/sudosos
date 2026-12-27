@@ -17,10 +17,11 @@ There are three kinds of tasks: sending a notification, the nightly user sync an
 
 ### The queue
 
-- A worker holds a task for one minute at a time and keeps renewing that. If the worker stops, another one takes over.
+- A worker holds a task for one minute at a time and keeps renewing that. If the lease expires, the lost lease counts as a failed attempt, retries after the normal backoff, and fails the task on the fifth attempt.
 - After a failed attempt, the task waits 2, 4, 8 and then 16 seconds.
-- An administrator can retry a failed notification. A failed sync needs a new run.
-- The contents of a task are never shown in the API, the logs or the audit log, because they can hold personal data.
+- With `get:all:Task` and `retry:all:Task`, an administrator can retry a failed notification; two concurrent retries can only schedule it once. A failed sync needs a new run.
+- The payload is removed on completion and discarded when a sync fails, but kept on a failed notification for manual retry. Its contents are never shown in the API, the logs or the audit log, because they can hold personal data.
+- Committed task changes are published to `tasks:all` as `task:updated`.
 
 ### Running it
 
@@ -32,11 +33,11 @@ There are three kinds of tasks: sending a notification, the nightly user sync an
 - The sync runs every night at 01:11, Dutch time. It asks GEWISDB about each member and LDAP about each account with an LDAP sign-in, and updates the account.
 - An administrator can start a preview. It shows what the sync would do and changes nothing. Its results are kept for 24 hours.
 - Two syncs of the same kind cannot run at once.
-- If a source limits the number of requests, the sync waits when that source says for how long, up to ten minutes in total. After that it goes on without that source. The next night starts with the first user that was not checked.
+- If a source limits the number of requests, the sync waits as requested up to 60 seconds per wait, three retries (four tries total) per call, and ten minutes in total per run. If no wait time is given or a limit is reached, it goes on without that source. The next night starts with the first user that was not checked.
 
 ### Other scheduled jobs
 
-`cron.ts` starts them. They do not use the queue. Every night they update the balance cache, notification preferences and expired accounts, and in December [Wrapped](/topics/wrapped). Every 15 minutes they fetch organs, their members and roles from LDAP.
+`cron.ts` starts them directly rather than as task-queue entries, though the expiry jobs enqueue notification tasks. Every night they update the balance cache, notification preferences, expired accounts and near-expiration warnings, and in December (plus 1 January) [Wrapped](/topics/wrapped). Every hour they expire old sync previews, and every 15 minutes they fetch organs, their members and roles from LDAP.
 
 ## Why it works this way
 
