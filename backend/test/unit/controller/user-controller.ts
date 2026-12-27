@@ -6679,6 +6679,56 @@ describe('UserController', (): void => {
       '39',
     );
 
+    describe('GET /users/:id/quick-buy', () => {
+      const getQuickBuy = (token: string, userId: number, query: object = { pointOfSaleId: 1 }) => request(ctx.app)
+        .get(`/users/${userId}/quick-buy`)
+        .query(query)
+        .set('Authorization', `Bearer ${token}`);
+
+      it('should return the dock to the user who signed in at the point of sale', async () => {
+        const { id } = await User.save({
+          firstName: 'Active', type: UserType.MEMBER, active: true, tosRequired: false,
+        } as User);
+        const res = await getQuickBuy(await lesserToken(id), id);
+
+        expect(res.status).to.equal(200);
+        expect(ctx.specification.validateModel('QuickBuyResponse', res.body, false, true).valid).to.be.true;
+      });
+
+      it('should refuse a full token, another user and another point of sale', async () => {
+        const [user, other] = ctx.users;
+        const token = await lesserToken(user.id);
+
+        const full = await getQuickBuy(ctx.adminToken, user.id);
+        expect(full.status).to.equal(403);
+        expect(full.body.code).to.equal('QUICK_BUY_FORBIDDEN');
+        const otherUser = await getQuickBuy(token, other.id);
+        expect(otherUser.status).to.equal(403);
+        expect(otherUser.body.code).to.equal('LESSER_TOKEN_OWN_ONLY');
+        const otherTill = await getQuickBuy(token, user.id, { pointOfSaleId: 2 });
+        expect(otherTill.status).to.equal(403);
+        expect(otherTill.body.code).to.equal('QUICK_BUY_FORBIDDEN');
+      });
+
+      it('should refuse an inactive user', async () => {
+        const { id } = await User.save({
+          firstName: 'Inactive', type: UserType.MEMBER, active: false, tosRequired: false,
+        } as User);
+        const res = await getQuickBuy(await lesserToken(id), id);
+
+        expect(res.status).to.equal(403);
+        expect(res.body.code).to.equal('QUICK_BUY_FORBIDDEN');
+      });
+
+      it('should require a valid point of sale', async () => {
+        const { id } = ctx.users[0];
+        const token = await lesserToken(id);
+
+        expect((await getQuickBuy(token, id, {})).status).to.equal(400);
+        expect((await getQuickBuy(token, id, { pointOfSaleId: 'bar' })).status).to.equal(400);
+      });
+    });
+
     it('should reject lesser tokens on the PIN reset endpoint', async () => {
       const token = await lesserToken(ctx.users[0].id);
       const res = await request(ctx.app)
