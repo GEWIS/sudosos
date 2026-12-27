@@ -27,7 +27,7 @@ Only `POSTED` means that the money was added. A client must not conclude that fr
 
 - An inactive user can only pay off their exact debt, with a deposit or a [payment request](/topics/payment-requests).
 - They can have one open payment at a time. An unpaid one older than an hour does not count. It is cancelled when the next one starts.
-- While a payout request of a user waits for a decision, no new payment can start for them.
+- While a [payout request](/topics/payout-requests) of a user waits for a decision, no new payment can start for them.
 
 ### When Stripe reports back
 

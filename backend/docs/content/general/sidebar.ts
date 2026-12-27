@@ -14,6 +14,7 @@ export default [
       { text: 'Deposits', link: '/topics/deposits' },
       { text: 'Invoices', link: '/topics/invoices' },
       { text: 'Payment requests', link: '/topics/payment-requests' },
+      { text: 'Payout requests', link: '/topics/payout-requests' },
       { text: 'Fines', link: '/topics/fines' },
       { text: 'Inactive administrative costs', link: '/topics/inactive-administrative-costs' },
       { text: 'Stored reports', link: '/topics/stored-reports' },
