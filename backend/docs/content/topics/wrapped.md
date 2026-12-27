@@ -27,7 +27,7 @@ It is about the current calendar year. In January it is about the year before. T
 
 ## Why it works this way
 
-- **Days start at 06:00:** a purchase after midnight belongs to the evening before. The server must therefore run in Dutch time (`TZ=Europe/Amsterdam`).
+- **Days start at 06:00:** a purchase between midnight and 06:00 belongs to the evening before. The server must therefore run in Dutch time (`TZ=Europe/Amsterdam`).
 
 ## Where the code is
 
