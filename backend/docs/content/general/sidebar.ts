@@ -4,7 +4,6 @@ export default [
     items: [
       { text: 'Overview', link: '/general/overview' },
       { text: 'Core Concepts', link: '/general/core-concepts' },
-      { text: 'Understanding the Codebase', link: '/general/5-understanding-codebase' },
     ],
   },
   {
@@ -34,12 +33,12 @@ export default [
   {
     text: 'Technical',
     items: [
-      { text: 'System Architecture', link: '/general/3-system-architecture' },
-      { text: 'External Integrations', link: '/general/4-external-integrations' },
+      { text: 'Architecture', link: '/technical/architecture' },
       { text: 'Sessions', link: '/technical/sessions' },
       { text: 'Audit log', link: '/technical/audit-log' },
       { text: 'WebSockets', link: '/technical/websockets' },
       { text: 'Background tasks', link: '/technical/background-tasks' },
+      { text: 'Integrations', link: '/technical/integrations' },
     ],
   },
 ];

@@ -64,7 +64,7 @@ A transfer has no type. Its category follows from the record that points to it, 
 
 A balance is not a stored fact. It is the sum of everything a user bought, sold, received and paid.
 
-To keep this fast, `balance_period` holds the totals of closed days and months. It is a cache and can always be built again. Code that changes or removes an existing transaction or transfer has to clear it. [Architecture](/general/3-system-architecture) explains how.
+To keep this fast, `balance_period` holds the totals of closed days and months. It is a cache and can always be built again. Code that changes or removes an existing transaction or transfer has to clear it. [Architecture](/technical/architecture) explains how.
 
 ## Revisions
 
