@@ -25,6 +25,13 @@ export type WrappedEnabledResponse = {
     enabled: boolean;
 };
 
+export type UpdateServiceMessageRequest = {
+    /**
+     * Warning to show to all users, at most 500 characters. Surrounding whitespace is removed; an empty message removes the warning
+     */
+    message: string;
+};
+
 export type FileUpload = {
     /**
      * The name of the file
@@ -1973,6 +1980,17 @@ export type RootErrorResponse = {
     message: string;
 };
 
+export type ServerSettingsErrorResponse = {
+    /**
+     * Reason the server setting update was rejected
+     */
+    code: 'INVALID_SERVICE_MESSAGE';
+    /**
+     * Human-readable error message
+     */
+    message: string;
+};
+
 export type SyncErrorResponse = {
     /**
      * Reason the sync operation was rejected
@@ -2856,6 +2874,13 @@ export type ServerStatusResponse = {
      * Whether the server is in maintenance mode
      */
     maintenanceMode: boolean;
+};
+
+export type ServiceMessageResponse = {
+    /**
+     * Warning to show to all users. Empty when there is nothing to show
+     */
+    message: string;
 };
 
 export type ReadinessResponse = {
@@ -9368,6 +9393,31 @@ export type GetAllOpenBannersResponses = {
 
 export type GetAllOpenBannersResponse = GetAllOpenBannersResponses[keyof GetAllOpenBannersResponses];
 
+export type GetServiceMessageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/public/service-message';
+};
+
+export type GetServiceMessageErrors = {
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetServiceMessageError = GetServiceMessageErrors[keyof GetServiceMessageErrors];
+
+export type GetServiceMessageResponses = {
+    /**
+     * The service message, empty when there is none
+     */
+    200: ServiceMessageResponse;
+};
+
+export type GetServiceMessageResponse = GetServiceMessageResponses[keyof GetServiceMessageResponses];
+
 export type PingData = {
     body?: never;
     path?: never;
@@ -9950,6 +10000,47 @@ export type SetWrappedEnabledResponses = {
 };
 
 export type SetWrappedEnabledResponse = SetWrappedEnabledResponses[keyof SetWrappedEnabledResponses];
+
+export type SetServiceMessageData = {
+    body: UpdateServiceMessageRequest;
+    path?: never;
+    query?: never;
+    url: '/server-settings/service-message';
+};
+
+export type SetServiceMessageErrors = {
+    /**
+     * Validation error (`INVALID_SERVICE_MESSAGE`).
+     */
+    400: ValidationResponse | ServerSettingsErrorResponse;
+    /**
+     * Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
+     */
+    401: TokenErrorResponse;
+    /**
+     * Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+     */
+    403: PolicyErrorResponse;
+    /**
+     * Internal server error.
+     */
+    500: InternalServerErrorResponse;
+    /**
+     * Maintenance mode (`MAINTENANCE_MODE`).
+     */
+    503: RestrictionErrorResponse;
+};
+
+export type SetServiceMessageError = SetServiceMessageErrors[keyof SetServiceMessageErrors];
+
+export type SetServiceMessageResponses = {
+    /**
+     * Success.
+     */
+    204: void;
+};
+
+export type SetServiceMessageResponse = SetServiceMessageResponses[keyof SetServiceMessageResponses];
 
 export type CreateFileData = {
     /**

@@ -14,6 +14,10 @@ export const zWrappedEnabledResponse = z.object({
     enabled: z.boolean()
 });
 
+export const zUpdateServiceMessageRequest = z.object({
+    message: z.string()
+});
+
 export const zFileUpload = z.object({
     name: z.string(),
     file: z.string()
@@ -1058,6 +1062,11 @@ export const zRootErrorResponse = z.object({
     message: z.string()
 });
 
+export const zServerSettingsErrorResponse = z.object({
+    code: z.enum(['INVALID_SERVICE_MESSAGE']),
+    message: z.string()
+});
+
 export const zSyncErrorResponse = z.object({
     code: z.enum([
         'INVALID_SERVICE',
@@ -1233,6 +1242,10 @@ export const zSalesDayResponse = z.object({
 
 export const zServerStatusResponse = z.object({
     maintenanceMode: z.boolean()
+});
+
+export const zServiceMessageResponse = z.object({
+    message: z.string()
 });
 
 export const zReadinessResponse = z.object({
@@ -4049,6 +4062,11 @@ export const zGetAllOpenBannersQuery = z.object({
 export const zGetAllOpenBannersResponse = zPaginatedBannerResponse;
 
 /**
+ * The service message, empty when there is none
+ */
+export const zGetServiceMessageResponse = zServiceMessageResponse;
+
+/**
  * Success
  */
 export const zPingResponse = zServerStatusResponse;
@@ -4186,6 +4204,13 @@ export const zSetWrappedEnabledBody = zUpdateWrappedEnabledRequest;
  * Success.
  */
 export const zSetWrappedEnabledResponse = z.void();
+
+export const zSetServiceMessageBody = zUpdateServiceMessageRequest;
+
+/**
+ * Success.
+ */
+export const zSetServiceMessageResponse = z.void();
 
 /**
  * simple file
