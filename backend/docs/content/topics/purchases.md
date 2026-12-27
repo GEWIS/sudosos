@@ -4,7 +4,7 @@ A purchase takes money from one buyer and gives it to one or more sellers. The c
 
 ## What it is
 
-[Core Concepts](/general/1-core-concepts) describes how a purchase is built up: one transaction, a sub-transaction per container, and a row per product. This page covers making, correcting and deleting one.
+[Core Concepts](/general/1-core-concepts) describes how a purchase is built up: one transaction, a sub-transaction per container, and a row per product.
 
 ## Rules
 
@@ -23,8 +23,8 @@ A client can check a purchase before it makes one. That check does not look at t
 ### Sending a purchase twice
 
 - A client can send an `Idempotency-Key` with a purchase. If the same order comes in again with the same key, the backend returns the first purchase and does not charge anyone again.
-- The key belongs to the point of sale, not to the person. Someone else at the same till can repeat the request.
-- The repeat works even if the balance is used up or the catalogue has changed. If the purchase was corrected, the answer is the corrected one.
+- The key belongs to the point of sale, not to the person. Someone else at the same till can repeat the request, as long as they resend the exact same body (including `createdBy`). RBAC, body validation and, for lesser POS tokens, the POS-token check still run before the replay.
+- The repeat works even if the balance is used up, the catalogue has changed, or the buyer or `createdBy` cashier was deactivated (a deleted caller or deactivated local admin still cannot authenticate). If the purchase was corrected, the answer is the corrected one.
 - The same key with another order is refused. So is a repeat of a purchase that was deleted.
 - A refused purchase does not use up its key.
 
