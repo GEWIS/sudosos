@@ -1,6 +1,6 @@
 # Architecture
 
-This page shows what the backend talks to, how a request is handled, and how the money stays correct.
+The backend API owns every money decision, talks to the systems below, and handles each request through a fixed chain of checks.
 
 ## What it is
 
@@ -11,6 +11,7 @@ flowchart LR
   API --> DB[(MariaDB)]
   Cron[Scheduled jobs] --> DB
   Cron --> LDAP
+  Cron -->|health check| GEWISDB
   API --> Redis[(Redis)]
   API --> Stripe
   API --> Mail[Mail server]
@@ -54,7 +55,7 @@ Clients look at `code`, never at the text of `message`.
 ### Keeping the money correct
 
 - Everything that belongs together is saved in one database transaction.
-- Before a balance or state is checked, its row is locked. Two requests at once can then not both pass.
+- Before a balance or state that is then changed is checked, its row is locked. Two requests at once can then not both pass.
 - Do not call Stripe while a transaction is open. A service calls Stripe first and then saves. If saving fails, it cancels the payment at Stripe. One place still breaks this rule: when a guest cancels on the card reader.
 - Events and emails go out after the transaction is saved (`afterCommit`).
 
@@ -62,7 +63,7 @@ Clients look at `code`, never at the text of `message`.
 
 - `balance_period` holds the change per user for each closed day and month. A nightly job fills it.
 - A read adds everything that the job has not counted yet, also rows with an older date.
-- A read cannot see that an old row was changed or deleted. The service that does that calls `BalanceService.clearBalanceCache` with the users and the date of the row.
+- A read never writes and cannot see that an old row was changed or deleted. The service that does that calls `BalanceService.clearBalanceCache(userIds, createdAt)`. The nightly job stores id watermarks in `balance_period_state`. Do not add a `User.balance` column.
 
 ### Logging
 
