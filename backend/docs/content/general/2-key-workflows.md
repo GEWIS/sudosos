@@ -227,28 +227,6 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 - The denial email gives the address in `FINANCIAL_RESPONSIBLE` for questions. Without that setting it names the treasurer without an address.
 - The email is sent after the commit. A failed email, or a requester without an email address, does not undo the approval or denial.
 
-## Inactive administrative costs (yearly charge on idle accounts)
-
-**Trigger + actor**
-- An admin with the `notify` and `create` permissions on `InactiveAdministrativeCost` warns and charges members and local users that stopped using their account, usually once a year.
-
-**Flow**
-- Activity is the user's newest purchase or transfer. The transfer of an `InactiveAdministrativeCost` does not count.
-- **Warn:** `GET /inactive-administrative-costs/eligible-users?notification=true` lists users without activity for 2 years or more that were not warned since. `POST /inactive-administrative-costs/notify` emails them and stores the date in `User.inactiveNotificationSentAt`. A user whose email cannot be sent or queued does not count as warned, and stays in the list.
-- **Charge:** `GET /inactive-administrative-costs/eligible-users` lists users without activity for 3 years or more that were warned at least a year ago and not charged in the last year. `POST /inactive-administrative-costs/handout` charges and emails them.
-- After the first charge, the user is charged every year until the balance is 0 EUR, without a new warning.
-- New activity starts the cycle over: the user is warned again before the next charge.
-- Both emails say how to avoid the costs. An active user can buy something or top up. An inactive account can do neither, so its email says to ask the treasurer for a payout.
-
-**Entities touched**
-- `InactiveAdministrativeCost`, `User`
-- the charge's transfer (user → void)
-
-**Critical checks**
-- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged. `GET /inactive-administrative-costs/eligible-users` returns the setting as `administrativeCostValue`, and the balance, last activity and capped fee (`chargeAmount`) of each user, so the admin sees what will be charged
-- both `POST` endpoints check eligibility again with the users locked, and skip users that are not eligible, so a second run charges nobody twice
-- `POST /inactive-administrative-costs` charges one user by hand: it skips the inactivity and warning checks, but refuses a user without a positive balance with `409 INSUFFICIENT_BALANCE`
-
 ## Personal data export (GDPR access request)
 
 **Trigger + actor**

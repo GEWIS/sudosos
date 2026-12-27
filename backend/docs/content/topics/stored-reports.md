@@ -7,7 +7,7 @@ A stored report is a fixed record of money over a period, made for the bookkeepi
 | Report | Number | Covers |
 |---|---|---|
 | Fine report | `SDS-FR-####` | [Fines](/topics/fines) and waivers with a transfer in the period |
-| Inactive administrative cost report | `SDS-IC-####` | Administrative costs with a transfer in the period |
+| Inactive administrative cost report | `SDS-IC-####` | [Administrative costs](/topics/inactive-administrative-costs) with a transfer in the period |
 
 A period includes its start and excludes its end. A preview shows the same figures without storing anything.
 
