@@ -88,8 +88,7 @@ Practical implications:
 - do not add a “balance” column to `User`
 - money-changing features must update the event tables correctly; balances follow from that
 - a feature that hard-deletes or edits a transaction or transfer must call `clearBalanceCache` with the event's `createdAt`
-- deleting a fine also lowers the waiver of its `UserFineGroup` to the total of the fines that are left, or deletes the waiver with the last fine; if the fines that are left are then waived in full, `currentFines` is cleared
-- the fines and inactivity fees of a deleted user cannot be deleted (`409 USER_DELETED`), because that would credit a closed account; one deleted user blocks the deletion of the whole fine round, but the other fines in it can still be deleted one by one
+- the inactivity fees of a deleted user cannot be deleted (`409 USER_DELETED`), because that would credit a closed account
 
 ## Revisions (historical truth)
 
