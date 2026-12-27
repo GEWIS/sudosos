@@ -1,6 +1,6 @@
 # SudoSOS Backend — Agent Patterns & Conventions
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-27
 
 This file documents backend-specific patterns. For general project guidelines see [../AGENTS.md](../AGENTS.md).
 
@@ -10,15 +10,9 @@ The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you c
 
 ## Domain Recap
 
-Full documentation lives in `docs/content/general/`. Read those for the complete picture — this is just a cheat sheet.
+Full documentation lives in `docs/content/`. Read it for the complete picture, this is just a cheat sheet. [sidebar.ts](./docs/content/general/sidebar.ts) lists the pages.
 
-**Key docs:**
-- [0-overview.md](./docs/content/general/0-overview.md) — what SudoSOS is, who uses it, glossary
-- [1-core-concepts.md](./docs/content/general/1-core-concepts.md) — domain model: transactions, transfers, balance, revisions, invoices, RBAC
-- [2-key-workflows.md](./docs/content/general/2-key-workflows.md) — purchase, invoice, deposit (Stripe), payout flows
-- [3-system-architecture.md](./docs/content/general/3-system-architecture.md) — request lifecycle, where correctness is enforced
-- [4-external-integrations.md](./docs/content/general/4-external-integrations.md) — GEWISDB, LDAP, Stripe, mail
-- [5-understanding-codebase.md](./docs/content/general/5-understanding-codebase.md) — file map, common task checklists
+Each topic has one page in `docs/content/topics/`. When you change a rule, change its page in the same PR. Follow [documentation-writing.md](./docs/content/documentation-writing.md) for the page template and the limits.
 
 **Domain essentials:**
 

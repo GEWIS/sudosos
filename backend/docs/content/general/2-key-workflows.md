@@ -168,49 +168,6 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 2. Balance is topped up with the amount to be paid for that transaction.
 3. Temporary transaction is transformed into an actual transaction. Temporary transaction is removed.
 
-## Payment request (shareable payment link)
-
-**Trigger + actor**
-- Treasurer (or a user for themself) creates a fixed-amount top-up request with an expiry. The recipient opens a share link (no login), pays via Stripe, and the money is credited to the linked user's balance.
-
-**API surface**
-- `POST /payment-requests` (create and email the link to the beneficiary; admin can create for anyone, regular users only for themselves)
-- `GET /payment-requests` (admin only: list all)
-- `GET /users/:id/payment-requests` (admin for any user, regular users only for themselves)
-- `GET /payment-requests/:id` (read a single request; admin sees all, user sees own)
-- `POST /payment-requests/:id/cancel` (cancel a PENDING request; admin can cancel any, regular users can only cancel requests they created themselves)
-- `POST /payment-requests/:id/start` (authenticated: start a Stripe session)
-- `POST /payment-requests/:id/mark-fulfilled` (admin escape hatch for out-of-band payment)
-- `GET /public/payment-requests/:id` (unauthenticated: fetch a trimmed view via share link; the beneficiary is shown as first name and initial, e.g. `John D.`, also in the Stripe description)
-- `POST /public/payment-requests/:id/start` (unauthenticated: start a Stripe session via share link)
-
-**Entities touched**
-- `PaymentRequest` (UUID pk, immutable amount, derived status)
-- `PaymentRequestAttempt` (join table) links a `PaymentRequest` to each `StripePaymentIntent` it spawned — one request can have many intents (retries)
-- Each credit records its source in `Transfer.paymentRequest`. A request is credited once. Requests closed before this rule may have two credits: one from an external fulfilment and one from a later Stripe payment. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
-
-**Lifecycle (derived status)**
-- `PENDING` → `PAID` when a linked Stripe intent succeeds.
-- `PENDING` → `CANCELLED` when an authorized user cancels.
-- `PENDING` → `EXPIRED` when `expiresAt` passes without payment.
-- Status is derived from `paidAt` / `cancelledAt` / `expiresAt`; precedence is `PAID` > `CANCELLED` > `EXPIRED` > `PENDING`.
-
-**Critical checks**
-- amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
-- the amount must be at least 0.50 euro, the smallest charge Stripe accepts, and in the system currency and precision (`400 INVALID_AMOUNT`)
-- a request for an inactive user must be for their exact debt, when it is created and each time its payment starts. A link that no longer matches the debt answers `409 USER_INACTIVE`, and so does every link while a payout request of the beneficiary waits. The deposit checks above have the full rule. Marking a request fulfilled does not start a payment, so it is not limited
-- a request of a deleted user cannot be marked fulfilled (`409 USER_DELETED`), because that would credit a closed account
-- the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
-- `startPayment` rejects non-`PENDING` requests. Starting again returns the checkout that is still open, on any device, so a request has one payable intent; while a payment is processing it answers `409 PAYMENT_IN_PROGRESS`.
-- cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
-- once a Stripe payment settles the request, its other open checkouts are cancelled at Stripe
-- a Stripe payment that succeeds after the request was paid or cancelled, or after its beneficiary was deleted, is not credited. It is logged as `payment_request.settle.already_closed` or, when the beneficiary is deleted, `payment_request.settle.deleted_beneficiary`, and recorded in the audit log as `payment_request.settle_refused`, both with the Stripe id, and needs a manual refund in Stripe
-- expired-but-settled requests are credited and become `PAID` (the money arrived, the clock is secondary)
-
-**Invoices vs. payment requests**
-- Invoices create their own credit transfer on behalf of the user (a "paper-trail top-up").
-- Payment requests do not pre-create a credit transfer — the Stripe deposit is the single settlement event. A future "invoice via payment link" flow will compose by leaving the settlement to the payment request.
-
 ## Payout request (withdraw balance)
 
 **Trigger + actor**
