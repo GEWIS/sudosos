@@ -73,7 +73,7 @@ What shaped the rest:
   - Sounds, the fly-to-order animation, banners on the locked self-service screen.
 - **Out of scope**
   - Building the ranked buyer search ([issue 26](https://github.com/GEWIS/sudosos/issues/26), `BE-pos-user-search`). This slice uses it.
-  - Guessing the buyer from the products ([issue 21](https://github.com/GEWIS/sudosos/issues/21)) and suggesting products ([issue 22](https://github.com/GEWIS/sudosos/issues/22)).
+  - Guessing the buyer from the products ([issue 21](https://github.com/GEWIS/sudosos/issues/21)) and suggesting products, which [`pos/quick-buy-dock`](./quick-buy-dock.md) covers.
   - Correcting or deleting a sale on the till. That needs a full token and happens in `backoffice/transactions-transfers`.
   - Topping up on the till.
   - Selling while offline.
