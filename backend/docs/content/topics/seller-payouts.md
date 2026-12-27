@@ -30,7 +30,7 @@ A sale here is a sub-transaction: the part of a purchase that one seller sold.
 
 - Deleting a payout reverses it. The payout stays visible, and a new transfer with today's date returns the money to the seller.
 - The sales are free again. They can be corrected, or paid out in a new payout with a new number.
-- A reversed payout keeps its PDFs and gets no new ones. It cannot be changed or reversed again.
+- A reversed payout keeps its PDFs, gets no new ones and has no live report. It cannot be changed or reversed again.
 - A payout of a deleted organ cannot be changed or reversed.
 
 ## Why it works this way
