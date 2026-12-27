@@ -108,7 +108,7 @@ Two resources look alike but guard different things:
 
 Editing the permissions of a role is guarded by the separate `Permission` resource.
 
-An API key has its own permissions, called scopes. They do not come from the roles of the person who made it. See “API keys” in [System Architecture](/general/3-system-architecture).
+An API key has its own permissions, called scopes. They do not come from the roles of the person who made it. See [API keys](/topics/api-keys).
 
 ## Deletion and audit trail
 

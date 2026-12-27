@@ -255,19 +255,6 @@ A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role
 
 `TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. Unpairing a point of sale increments its `tokenVersion`, so tokens of the till and lesser tokens scoped to it are refused with `401 INVALID_TOKEN`, also over WebSocket; tokens signed before token versions existed count as version 0 and keep working until the first unpair. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
 
-**API keys.** Another system can call the API with an API key instead of a JWT. An administrator makes one with `POST /api-keys` and gives the secret, which starts with `sudosos_`, to that system. It is sent as is on every request:
-
-```bash
-curl -H 'Authorization: Bearer sudosos_...' https://sudosos.gewis.nl/api/v1/invoices
-```
-
-- A key can do what its scopes say, whatever its creator may do. A scope is a permission with relation `all`, stored on a private role, so the controller policies check a key like any other caller.
-- `src/rbac/api-key-scopes.ts` lists the scopes a key may have. That is every permission except those that give someone access (changing accounts, authenticators, roles or points of sale, and everything on API keys), those that belong to whoever is signed in (sales, top-ups, accepting the terms), and `SimpleFile`. A new permission stays out until it is added there, and a test asks for that decision.
-- Nobody can give a key a scope they do not have. Rolling a key shows a new secret, so it needs every scope of the key.
-- `TokenMiddleware` looks the key up on every request. Revoking, rolling, changed scopes and `override:all:Maintenance` therefore apply to the next request. There is no `Set-Authorization` header. An unknown, revoked or replaced secret gets `401 INVALID_TOKEN`, an expired key `401 API_KEY_EXPIRED`.
-- `RefuseApiKeyMiddleware` answers `403 API_KEY_FORBIDDEN` on `/api-keys` and on every `/authentication` route that needs a token, because those hand out keys and tokens. WebSocket rooms only accept a JWT.
-- Each key acts as a hidden account of type `API_KEY` with the same id. `UserService.getOptions` leaves these accounts out unless `allowApiKey` is set. Responses that name such an account hold `apiKey` with the id and name of the key.
-
 **Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403 TOS_NOT_ACCEPTED` on every route with a login, except `POST /users/accept-tos`, `GET /users/:id/tos`, `GET /balances`, `GET /authentication/refresh-token`, `PUT /server-settings/maintenance-mode` and the routes that let them ask for their money back: `POST /payout-requests`, `GET /payout-requests/:id`, `POST /payout-requests/:id/cancel` and `GET /users/:id/payout-requests`. Those last four set `restrictions.ownBeforeTOS`, so they only open for the user's own records, also when a role grants `all`; a record that does not exist gets the same answer as someone else's. `restrictions.acceptedTOS: false` skips the check for everyone. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
 
 **Maintenance.** Maintenance mode is read from the database on every request (`ServerSettingsStore.getSettingFromDatabase`). Authenticated routes return `503` unless the token has `overrideMaintenance`. Routes mounted before `TokenMiddleware` have no token, so they ignore `overrideMaintenance`: in maintenance only `POST /authentication/local` and `POST /authentication/gewis/ldap` still answer there. A login in maintenance succeeds, but a token without `overrideMaintenance` cannot be used.

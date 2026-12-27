@@ -26,6 +26,7 @@ export default [
       { text: 'SudoSOS in the BAC books', link: '/topics/bac-balance' },
       { text: 'Accounts', link: '/topics/accounts' },
       { text: 'Roles', link: '/topics/roles' },
+      { text: 'API keys', link: '/topics/api-keys' },
     ],
   },
   {
