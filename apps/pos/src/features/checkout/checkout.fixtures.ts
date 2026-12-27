@@ -66,6 +66,7 @@ export function pointOfSale(
     theme: null,
     themeOverride: null,
     containerCount: containers.length,
+    openingCategories: { beforeAlcoholTimeId: null, fromAlcoholTimeId: null },
     containers,
   };
 }

@@ -32,6 +32,17 @@ export type UpdateServiceMessageRequest = {
     message: string;
 };
 
+export type UpdateOpeningCategoriesRequest = {
+    /**
+     * ID of the category to open on before alcohol time, or null to open on all products
+     */
+    beforeAlcoholTimeId: number | null;
+    /**
+     * ID of the category to open on from alcohol time, or null to open on all products
+     */
+    fromAlcoholTimeId: number | null;
+};
+
 export type FileUpload = {
     /**
      * The name of the file
@@ -1984,7 +1995,7 @@ export type ServerSettingsErrorResponse = {
     /**
      * Reason the server setting update was rejected
      */
-    code: 'INVALID_SERVICE_MESSAGE';
+    code: 'INVALID_SERVICE_MESSAGE' | 'PRODUCT_CATEGORY_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -2579,6 +2590,7 @@ export type PointOfSaleResponse = BasePointOfSaleResponse & {
      * The number of containers in this POS
      */
     containerCount: number;
+    openingCategories: OpeningCategoriesResponse;
 };
 
 /**
@@ -2867,6 +2879,21 @@ export type SellerPayoutPreviewResponse = ReportResponse & {
      * The days in the window with sales, oldest first
      */
     days: Array<SalesDayResponse>;
+};
+
+/**
+ * The product categories every point of sale opens on. A point of sale opens on all products when
+ * the category is null or when it sells nothing in that category.
+ */
+export type OpeningCategoriesResponse = {
+    /**
+     * ID of the category to open on before alcohol time
+     */
+    beforeAlcoholTimeId: number | null;
+    /**
+     * ID of the category to open on from alcohol time
+     */
+    fromAlcoholTimeId: number | null;
 };
 
 export type ServerStatusResponse = {
@@ -10041,6 +10068,72 @@ export type SetServiceMessageResponses = {
 };
 
 export type SetServiceMessageResponse = SetServiceMessageResponses[keyof SetServiceMessageResponses];
+
+export type GetOpeningCategoriesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/server-settings/opening-categories';
+};
+
+export type GetOpeningCategoriesErrors = {
+    /**
+     * Internal server error.
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetOpeningCategoriesError = GetOpeningCategoriesErrors[keyof GetOpeningCategoriesErrors];
+
+export type GetOpeningCategoriesResponses = {
+    /**
+     * Success.
+     */
+    200: OpeningCategoriesResponse;
+};
+
+export type GetOpeningCategoriesResponse = GetOpeningCategoriesResponses[keyof GetOpeningCategoriesResponses];
+
+export type SetOpeningCategoriesData = {
+    body: UpdateOpeningCategoriesRequest;
+    path?: never;
+    query?: never;
+    url: '/server-settings/opening-categories';
+};
+
+export type SetOpeningCategoriesErrors = {
+    /**
+     * Validation error (`PRODUCT_CATEGORY_NOT_FOUND`).
+     */
+    400: ValidationResponse | ServerSettingsErrorResponse;
+    /**
+     * Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
+     */
+    401: TokenErrorResponse;
+    /**
+     * Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+     */
+    403: PolicyErrorResponse;
+    /**
+     * Internal server error.
+     */
+    500: InternalServerErrorResponse;
+    /**
+     * Maintenance mode (`MAINTENANCE_MODE`).
+     */
+    503: RestrictionErrorResponse;
+};
+
+export type SetOpeningCategoriesError = SetOpeningCategoriesErrors[keyof SetOpeningCategoriesErrors];
+
+export type SetOpeningCategoriesResponses = {
+    /**
+     * Success.
+     */
+    204: void;
+};
+
+export type SetOpeningCategoriesResponse = SetOpeningCategoriesResponses[keyof SetOpeningCategoriesResponses];
 
 export type CreateFileData = {
     /**

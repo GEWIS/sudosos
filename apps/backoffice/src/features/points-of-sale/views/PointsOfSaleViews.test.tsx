@@ -68,6 +68,7 @@ const POS: PointOfSaleWithContainersResponse = {
   useAuthentication: false,
   theme: null,
   themeOverride: null,
+  openingCategories: { beforeAlcoholTimeId: null, fromAlcoholTimeId: null },
   containerCount: 1,
   cashierRoles: [{ id: 5, name: 'Bartender', systemDefault: false }],
   containers: [{ id: 1, name: 'Drinks', revision: 1, public: false, owner: BAC, products: [] }],
