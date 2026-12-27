@@ -170,6 +170,7 @@ export const SAMPLE_POS_REVISION: PointOfSaleWithContainersResponse = {
   cashierRoles: [],
   theme: null,
   themeOverride: null,
+  openingCategories: { beforeAlcoholTimeId: null, fromAlcoholTimeId: null },
   containerCount: 2,
   containers: [
     {

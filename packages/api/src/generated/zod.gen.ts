@@ -18,6 +18,11 @@ export const zUpdateServiceMessageRequest = z.object({
     message: z.string()
 });
 
+export const zUpdateOpeningCategoriesRequest = z.object({
+    beforeAlcoholTimeId: z.int().nullable(),
+    fromAlcoholTimeId: z.int().nullable()
+});
+
 export const zFileUpload = z.object({
     name: z.string(),
     file: z.string()
@@ -1063,7 +1068,7 @@ export const zRootErrorResponse = z.object({
 });
 
 export const zServerSettingsErrorResponse = z.object({
-    code: z.enum(['INVALID_SERVICE_MESSAGE']),
+    code: z.enum(['INVALID_SERVICE_MESSAGE', 'PRODUCT_CATEGORY_NOT_FOUND']),
     message: z.string()
 });
 
@@ -1238,6 +1243,15 @@ export const zSalesDayResponse = z.object({
     date: z.string(),
     paid: zSalesDayTotalResponse,
     unpaid: zSalesDayTotalResponse
+});
+
+/**
+ * The product categories every point of sale opens on. A point of sale opens on all products when
+ * the category is null or when it sells nothing in that category.
+ */
+export const zOpeningCategoriesResponse = z.object({
+    beforeAlcoholTimeId: z.int().nullable(),
+    fromAlcoholTimeId: z.int().nullable()
 });
 
 export const zServerStatusResponse = z.object({
@@ -2448,7 +2462,8 @@ export const zPointOfSaleResponse = zBasePointOfSaleResponse.and(z.object({
     cashierRoles: z.array(zRoleResponse),
     theme: z.string().nullable(),
     themeOverride: z.string().nullable(),
-    containerCount: z.int()
+    containerCount: z.int(),
+    openingCategories: zOpeningCategoriesResponse
 }));
 
 /**
@@ -4211,6 +4226,18 @@ export const zSetServiceMessageBody = zUpdateServiceMessageRequest;
  * Success.
  */
 export const zSetServiceMessageResponse = z.void();
+
+/**
+ * Success.
+ */
+export const zGetOpeningCategoriesResponse = zOpeningCategoriesResponse;
+
+export const zSetOpeningCategoriesBody = zUpdateOpeningCategoriesRequest;
+
+/**
+ * Success.
+ */
+export const zSetOpeningCategoriesResponse = z.void();
 
 /**
  * simple file

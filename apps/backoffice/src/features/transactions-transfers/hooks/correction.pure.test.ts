@@ -93,6 +93,7 @@ function revision(): PointOfSaleWithContainersResponse {
     cashierRoles: [],
     theme: null,
     themeOverride: null,
+    openingCategories: { beforeAlcoholTimeId: null, fromAlcoholTimeId: null },
     containerCount: 1,
     containers: [
       {
