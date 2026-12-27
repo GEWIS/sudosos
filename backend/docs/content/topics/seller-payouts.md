@@ -36,7 +36,7 @@ A sale here is a sub-transaction: the part of a purchase that one seller sold.
 ## Why it works this way
 
 - **VAT is counted here:** one purchase can have several sellers, so VAT is reported per seller and not per purchase.
-- **Dated at the end of the period:** the payout for June gets the date 1 July 00:00, also when the treasurer makes it in August. It then belongs to June. See the BAC books.
+- **Dated at the end of the period:** the payout for June gets the date 1 July 00:00, also when the treasurer makes it in August. It then belongs to June. See [the BAC books](/topics/bac-balance).
 - **Linked sales are locked:** a change would make the payout and its PDF wrong.
 
 ## Where the code is
