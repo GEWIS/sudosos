@@ -25,6 +25,7 @@ export default [
       { text: 'Stored reports', link: '/topics/stored-reports' },
       { text: 'SudoSOS in the BAC books', link: '/topics/bac-balance' },
       { text: 'Accounts', link: '/topics/accounts' },
+      { text: 'Roles', link: '/topics/roles' },
     ],
   },
   {
