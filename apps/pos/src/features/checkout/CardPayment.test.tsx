@@ -42,6 +42,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
   useTill: () => ({ work: 'none', idleMsLeft: () => null }),
+  useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
   useTillWork: () => api.setWork,
   usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: api.addSale }),
   useBuyerSales: () => ({ sales: [], failed: false }),
@@ -171,7 +172,7 @@ let latestPaymentId: number | null;
 let latestOnUpdate: ((payment: TerminalPayment) => void) | null;
 const requestSignIn = vi.fn();
 
-function show(selfService = false) {
+function show(selfService = false, staffed = staffedTill) {
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
@@ -181,7 +182,7 @@ function show(selfService = false) {
             openLinkCard={vi.fn()}
             openSettings={vi.fn()}
             person={bob}
-            pointOfSale={selfService ? selfServiceTill : staffedTill}
+            pointOfSale={selfService ? selfServiceTill : staffed}
             requestSignIn={requestSignIn}
           />
         </Coverable>
@@ -340,6 +341,29 @@ describe('S14 guest card payment flow', () => {
     await flush(1);
     finishClosingMessage();
     expect(text()).not.toContain('Card payment received');
+  });
+
+  it('opens a large till on its opening category again after a paid card', async () => {
+    api.create.mockResolvedValue({ kind: 'created', payment: makePayment(57, 'created') });
+    api.start.mockResolvedValue({ kind: 'started' });
+    const beers = Array.from({ length: 15 }, (_, index) =>
+      product(100 + index, `Beer ${index}`, 100, { category: { id: 4, name: 'Alcoholic' } }),
+    );
+    show(false, {
+      ...pointOfSale([container(1, 900, [cola, ...beers])]),
+      openingCategories: { beforeAlcoholTimeId: 4, fromAlcoholTimeId: 4 },
+    });
+    const isOpen = () => button('Alcoholic').getAttribute('aria-pressed') === 'true';
+    expect(isOpen()).toBe(true);
+
+    press('All');
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+    expect(isOpen()).toBe(false);
+    await pushUpdate(makePayment(57, 'paid', true));
+    expect(isOpen()).toBe(true);
   });
 
   it('takes the next order right after a paid card and hides the message with its first product', async () => {

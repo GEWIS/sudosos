@@ -54,6 +54,29 @@ export function visibleProducts(
     }));
 }
 
+const LARGEST_TILL_SHOWN_WHOLE = 15;
+
+function minutesOf(timeOfDay: string): number {
+  const [hours = 0, minutes = 0] = timeOfDay.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+export function openingCategoryId(
+  pos: PointOfSaleWithContainersResponse,
+  alcoholStartsAt: string,
+  now: Date,
+): number | null {
+  const productIds = new Set(
+    pos.containers.flatMap(({ products }) => products.map(({ id }) => id)),
+  );
+  if (productIds.size <= LARGEST_TILL_SHOWN_WHOLE) return null;
+  const isAlcoholTime =
+    now.getHours() * 60 + now.getMinutes() >= minutesOf(alcoholStartsAt);
+  const { beforeAlcoholTimeId, fromAlcoholTimeId } = pos.openingCategories;
+  const opensOn = !pos.useAuthentication || isAlcoholTime ? fromAlcoholTimeId : beforeAlcoholTimeId;
+  return categoriesOf(pos).some(({ id }) => id === opensOn) ? opensOn : null;
+}
+
 export function categoriesOf(pos: PointOfSaleWithContainersResponse): Category[] {
   const categories = new Map(
     pos.containers.flatMap(({ products }) =>

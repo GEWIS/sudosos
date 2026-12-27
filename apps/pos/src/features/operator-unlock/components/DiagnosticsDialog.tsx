@@ -1,4 +1,4 @@
-import type { HomeTillInfo, LiveStatus } from '@sudosos/api';
+import type { AlcoholTime, HomeTillInfo, LiveStatus } from '@sudosos/api';
 import {
   Badge,
   Button,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
+  formatTimeOfDay,
   formatTokenExpiry,
   formatTokenRemaining,
   tokenRemainingParts,
@@ -55,6 +56,7 @@ export interface DiagnosticsDialogProps {
   reconnectState: DiagnosticsActionState;
   refreshState: DiagnosticsActionState;
   reloadState: DiagnosticsActionState;
+  alcoholTime: AlcoholTime;
   homeTill: HomeTillInfo | null;
   homeReturnState: DiagnosticsHomeReturnState;
   onSetHomeTill: () => void;
@@ -118,6 +120,20 @@ function ActionButton({
   );
 }
 
+function InfoschermAnswerText({ answer }: Pick<AlcoholTime, 'answer'>) {
+  const { t, i18n } = useTranslation();
+  if (answer === null) return t('operator-unlock.diagnostics.infoscherm.waiting');
+  const { status, body, error, askedAt } = answer;
+  const said =
+    error ?? (body === '' ? t('operator-unlock.diagnostics.infoscherm.empty') : `"${body}"`);
+  return t(
+    status === null
+      ? 'operator-unlock.diagnostics.infoscherm.noAnswer'
+      : 'operator-unlock.diagnostics.infoscherm.answered',
+    { status, said, at: formatTimeOfDay(askedAt, i18n.language) },
+  );
+}
+
 export function DiagnosticsDialog({
   open,
   onOpenChange,
@@ -142,6 +158,7 @@ export function DiagnosticsDialog({
   reconnectState,
   refreshState,
   reloadState,
+  alcoholTime,
   homeTill,
   homeReturnState,
   onSetHomeTill,
@@ -220,6 +237,20 @@ export function DiagnosticsDialog({
             <span>{t(`operator-unlock.diagnostics.liveStatus.${liveStatus}`)}</span>
             <span className="text-xs font-normal text-muted-foreground tabular-nums">
               {t('operator-unlock.diagnostics.joins', { count: liveJoins })}
+            </span>
+          </dd>
+
+          <dt className="text-muted-foreground">{t('operator-unlock.diagnostics.alcoholTime')}</dt>
+          <dd
+            className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-right font-medium text-foreground tabular-nums"
+            data-testid="diagnostics-alcohol-time"
+          >
+            <span>{alcoholTime.startsAt}</span>
+            {alcoholTime.answer?.time ? null : (
+              <Badge variant="warning">{t('operator-unlock.diagnostics.infoscherm.default')}</Badge>
+            )}
+            <span className="line-clamp-3 w-full text-xs font-normal wrap-anywhere text-muted-foreground">
+              <InfoschermAnswerText answer={alcoholTime.answer} />
             </span>
           </dd>
 

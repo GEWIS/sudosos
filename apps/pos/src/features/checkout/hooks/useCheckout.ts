@@ -1,4 +1,5 @@
 import {
+  useAlcoholTime,
   useBuyerSales,
   usePosSales,
   useTill,
@@ -16,7 +17,12 @@ import { cartTotalCents, decrementCartLine, type CartLine } from './cart.pure';
 import { emptyDraft, isRunning, mayChangeOrder, workOf } from './draft.pure';
 import { panelOf, type OrderPanel } from './order-panel.pure';
 import { addProduct, leftToSpendCents, type Order } from './order.pure';
-import { categoriesOf, visibleProducts, type ProductFilter } from './products.pure';
+import {
+  categoriesOf,
+  openingCategoryId,
+  visibleProducts,
+  type ProductFilter,
+} from './products.pure';
 import { nextSaleState, type SaleState } from './sale-state.pure';
 import { cardPosSaleOf } from './terminal-payment.pure';
 import { useCardPayment } from './useCardPayment';
@@ -74,7 +80,12 @@ export function useCheckout({
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
   const [lockedBuyer, setLockedBuyer] = useState<PickedBuyer | null>(null);
   if (selfService && (isCovered || person === null) && picked !== null) setPicked(null);
-  const [filter, setFilter] = useState<ProductFilter>({ categoryId: null, search: '' });
+  const { startsAt: alcoholStartsAt } = useAlcoholTime();
+  const openingFilter = (): ProductFilter => ({
+    categoryId: openingCategoryId(current, alcoholStartsAt, new Date()),
+    search: '',
+  });
+  const [filter, setFilter] = useState(openingFilter);
   const [tooExpensive, setTooExpensive] = useState<TooExpensive | null>(null);
   const drafts = useDraft(selfService, () => setTooExpensive(null));
   useRotationTimer(
@@ -149,6 +160,7 @@ export function useCheckout({
         setPicked(null);
         return !wasChargingOther;
       }
+      setFilter(openingFilter());
       const fallback = currentBuyer.lockedBuyer;
       setPicked(fallback);
       return fallback !== null;
@@ -168,6 +180,7 @@ export function useCheckout({
       });
       if (afterCancel) setWork('order');
       setPicked(readBuyer().lockedBuyer);
+      setFilter(openingFilter());
       if (transaction) tillSales.add(cardPosSaleOf(transaction));
     },
     onInvalidOrder: refuseInvalid,

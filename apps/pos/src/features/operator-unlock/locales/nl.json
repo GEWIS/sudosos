@@ -93,6 +93,14 @@
       "lost": "Niet live"
     },
     "joins": "(joins: {{count}})",
+    "alcoholTime": "Alcoholtijd",
+    "infoscherm": {
+      "default": "Standaard",
+      "waiting": "Wachten op infoscherm",
+      "noAnswer": "Geen antwoord van infoscherm om {{at}}: {{said}}",
+      "answered": "Infoscherm antwoordde {{status}} om {{at}}: {{said}}",
+      "empty": "niets"
+    },
     "version": "Kassaversie",
     "themeAndScreen": "Thema & scherm",
     "themeAndScreenValue": "{{theme}}, {{viewport}}",

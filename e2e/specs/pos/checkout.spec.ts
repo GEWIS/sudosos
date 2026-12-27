@@ -695,6 +695,53 @@ test.describe('pos/checkout', () => {
     });
   });
 
+  test.describe('S17: a till opens on the drinks that may be served now', () => {
+    const openLargeTill = async (page: Page, says: string | null, selfService = true) => {
+      await scenario.reset();
+      const till = await scenario.arrangeCheckout({ selfService, drinks: true });
+      const driver = new CheckoutDriver(page);
+      if (says !== null) await driver.infoschermSays(says);
+      await driver.openAs(till.pos.id, selfService ? till.buyers.mila : till.cashiers.bob);
+      return { till, driver };
+    };
+
+    test('a self-service till opens on non-alcoholic drinks before alcohol time', async ({
+      page,
+    }, testInfo) => {
+      const { driver } = await openLargeTill(page, '23:59');
+      await expect(driver.category('Non-alcoholic')).toHaveAttribute('aria-pressed', 'true');
+      await expect(driver.tile('Non-alcoholic drink 1')).toBeVisible();
+      await expect(driver.tile('Alcoholic drink 1')).toHaveCount(0);
+      await driver.saveProof(`checkout-s17-before-alcohol-time-${testInfo.project.name}`);
+
+      const diagnostics = await driver.openDiagnostics();
+      const row = diagnostics.getByTestId('diagnostics-alcohol-time');
+      await expect(row).toContainText('23:59');
+      await expect(row).toContainText(/Infoscherm answered 200 at \d\d:\d\d: "23:59"/);
+    });
+
+    test('a self-service till opens on alcoholic drinks from alcohol time', async ({ page }) => {
+      const { driver } = await openLargeTill(page, '0:00');
+      await expect(driver.category('Alcoholic')).toHaveAttribute('aria-pressed', 'true');
+      await expect(driver.tile('Alcoholic drink 1')).toBeVisible();
+    });
+
+    test('a staffed till opens on alcoholic drinks before alcohol time', async ({ page }) => {
+      const { driver } = await openLargeTill(page, '23:59', false);
+      await expect(driver.category('Alcoholic')).toHaveAttribute('aria-pressed', 'true');
+      await expect(driver.tile('Alcoholic drink 1')).toBeVisible();
+    });
+
+    test('Developer options says that infoscherm did not answer', async ({ page }) => {
+      const { driver } = await openLargeTill(page, null, false);
+      const diagnostics = await driver.openDiagnostics();
+      const row = diagnostics.getByTestId('diagnostics-alcohol-time');
+      await expect(row).toContainText('16:30');
+      await expect(row).toContainText('Default');
+      await expect(row).toContainText('No answer from infoscherm');
+    });
+  });
+
   test.describe('the buyer picker under real keys and taps', () => {
     test('one Enter picks the first result and leaves the picker closed', async ({ page }) => {
       const { till, driver } = await openTillWithEarlierSales(page);

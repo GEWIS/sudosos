@@ -33,6 +33,7 @@ vi.mock('@sudosos/api', async (original) => {
   return {
     ...(await original<typeof import('@sudosos/api')>()),
     useTill: () => ({ work: 'none', idleMsLeft: () => null }),
+    useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
     useTillWork: () => api.setWork,
     usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: api.add }),
     useBuyerSales: () => ({ sales: [], failed: false }),
@@ -79,7 +80,11 @@ let sent: Array<{ attempt: SaleAttempt; person: TillPerson; answer: (outcome: Sa
 let sounds: string[];
 const requestSignIn = vi.fn();
 
-function show({ covered = false, person = bob }: { covered?: boolean; person?: TillPerson } = {}) {
+function show({
+  covered = false,
+  person = bob,
+  current = till,
+}: { covered?: boolean; person?: TillPerson; current?: typeof till } = {}) {
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
@@ -89,7 +94,7 @@ function show({ covered = false, person = bob }: { covered?: boolean; person?: T
             openLinkCard={vi.fn()}
             openSettings={vi.fn()}
             person={covered ? null : person}
-            pointOfSale={till}
+            pointOfSale={current}
             requestSignIn={requestSignIn}
           />
         </Coverable>
@@ -769,4 +774,38 @@ it('makes no sound for an answer after the workspace is gone', async () => {
   act(() => root.render(null));
   await answer(recorded);
   expect(sounds).toEqual([]);
+});
+
+describe('the category of a large till', () => {
+  const large = {
+    ...pointOfSale([
+      container(1, 900, [
+        ...Array.from({ length: 15 }, (_, index) =>
+          product(100 + index, `Beer ${index}`, 100, { category: { id: 4, name: 'Alcoholic' } }),
+        ),
+        product(200, 'Crisps', 90, { category: { id: 5, name: 'Snacks' } }),
+      ]),
+    ]),
+    openingCategories: { beforeAlcoholTimeId: 4, fromAlcoholTimeId: 4 },
+  };
+  const isOpen = (name: string) => button(name).getAttribute('aria-pressed') === 'true';
+
+  beforeEach(() => {
+    show({ current: large });
+    expect(isOpen('Alcoholic')).toBe(true);
+    press('Snacks');
+    orderFor('Elias', 'Crisps');
+    chargeAs('Alice Jansen');
+  });
+
+  it('goes back to the opening category after a sale', async () => {
+    await answer(recorded);
+    expect(isOpen('Alcoholic')).toBe(true);
+  });
+
+  it('stays where it was when the sale is refused', async () => {
+    await answer(refusedFor('insufficient-balance'));
+    press('Back to the order');
+    expect(isOpen('Snacks')).toBe(true);
+  });
 });

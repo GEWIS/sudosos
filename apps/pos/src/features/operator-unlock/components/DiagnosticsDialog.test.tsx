@@ -56,6 +56,7 @@ vi.mock('@sudosos/api', async (original) => {
       work: 'none' as const,
     }),
     useSession: () => ({ token: mocks.token() }),
+    useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
     useLiveRoom: () => mocks.liveRoom(),
     useLiveReconnect: () => mocks.reconnectLive,
     useRefreshTillToken: () => mocks.refreshToken,
@@ -164,6 +165,7 @@ function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): Diagnostics
     reloadState: 'idle',
     reconnectState: 'idle',
     onActionDoneShown: vi.fn(),
+    alcoholTime: { startsAt: '16:00', answer: { askedAt: NOW.getTime(), status: 200, body: '16:00', error: null, time: '16:00' } },
     homeTill: null,
     homeReturnState: 'idle',
     onSetHomeTill: vi.fn(),
@@ -274,6 +276,33 @@ describe('DiagnosticsDialog', () => {
 
     render(<DiagnosticsDialog {...baseProps({ tokenExpSeconds: undefined })} />);
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Unknown');
+  });
+
+  it('shows what infoscherm answered, or that the default time is used', () => {
+    const askedAt = new Date(2026, 11, 24, 14, 5).getTime();
+    const row = () =>
+      document.querySelector('[data-testid="diagnostics-alcohol-time"]')!.textContent;
+    const show = (alcoholTime: DiagnosticsDialogProps['alcoholTime']) =>
+      render(<DiagnosticsDialog {...baseProps({ alcoholTime })} />);
+    const answer = { askedAt, status: 200, body: '15:00', error: null, time: '15:00' };
+
+    show({ startsAt: '15:00', answer });
+    expect(row()).toBe('15:00Infoscherm answered 200 at 14:05: "15:00"');
+
+    show({ startsAt: '16:30', answer: { ...answer, status: 500, body: 'Oops <b>', time: null } });
+    expect(row()).toBe('16:30DefaultInfoscherm answered 500 at 14:05: "Oops <b>"');
+
+    show({ startsAt: '16:30', answer: { ...answer, body: '', time: null } });
+    expect(row()).toBe('16:30DefaultInfoscherm answered 200 at 14:05: nothing');
+
+    show({
+      startsAt: '16:30',
+      answer: { ...answer, status: null, body: null, error: 'Failed to fetch', time: null },
+    });
+    expect(row()).toBe('16:30DefaultNo answer from infoscherm at 14:05: Failed to fetch');
+
+    show({ startsAt: '16:30', answer: null });
+    expect(row()).toBe('16:30DefaultWaiting for infoscherm');
   });
 
   it('displays action feedback states and disables buttons while pending', () => {

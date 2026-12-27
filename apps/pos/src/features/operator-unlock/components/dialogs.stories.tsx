@@ -103,6 +103,7 @@ const baseDiagnostics: DiagnosticsDialogProps = {
   reloadState: 'idle',
   reconnectState: 'idle',
   onActionDoneShown: noop,
+  alcoholTime: { startsAt: '16:00', answer: { askedAt: Date.now(), status: 200, body: '16:00', error: null, time: '16:00' } },
   homeTill: null,
   homeReturnState: 'idle',
   onSetHomeTill: noop,

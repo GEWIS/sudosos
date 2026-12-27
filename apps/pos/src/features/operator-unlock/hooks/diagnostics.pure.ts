@@ -49,6 +49,10 @@ export function formatTokenExpiry(
   }).format(new Date(expSeconds * 1000));
 }
 
+export function formatTimeOfDay(ms: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+}
+
 export function readTokenExpiry(token: string | null): number | undefined {
   if (token === null) return undefined;
   try {
