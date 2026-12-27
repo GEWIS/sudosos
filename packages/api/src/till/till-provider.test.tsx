@@ -198,6 +198,15 @@ describe('the person at a till', () => {
     vi.unstubAllGlobals();
   });
 
+  it('asks infoscherm for the alcohol time at once, and again every hour', async () => {
+    await start('staffed');
+    expect(requestsTo('/backoffice/api.php')).toHaveLength(1);
+    await advance(59 * MINUTE);
+    expect(requestsTo('/backoffice/api.php')).toHaveLength(1);
+    await advance(MINUTE);
+    expect(requestsTo('/backoffice/api.php')).toHaveLength(2);
+  });
+
   it('is forgotten by a self-service till after 30 seconds', async () => {
     await start('self-service');
     replies['/users/9/points-of-sale'] = () => new Promise(() => undefined);

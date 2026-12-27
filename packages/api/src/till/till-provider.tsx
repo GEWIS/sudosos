@@ -11,6 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { alcoholTimeOptions } from '../domains/alcohol-time';
 import {
   clearHomeOverrideSince,
   clearStoredHomeTill,
@@ -356,6 +357,8 @@ export function TillProvider({ children }: { children: ReactNode }): ReactElemen
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
   }, [homeOverridden, nextResetAtMs, work, returnToHomeTill]);
+
+  useQuery({ ...alcoholTimeOptions(), enabled: tillId !== undefined });
 
   useQuery<HomeTillRenewalResult>({
     queryKey: ['pos-session', 'home-till-renew', homeTill?.id ?? null],

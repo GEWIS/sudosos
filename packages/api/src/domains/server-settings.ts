@@ -1,17 +1,24 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
+  getOpeningCategoriesQueryKey,
   getServiceMessageQueryKey,
   getWrappedEnabledQueryKey,
   pingQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import {
+  getOpeningCategories,
   getServiceMessage,
   getWrappedEnabled,
   setMaintenanceMode,
+  setOpeningCategories,
   setServiceMessage,
   setWrappedEnabled,
 } from '../generated/sdk.gen';
-import type { ServiceMessageResponse, WrappedEnabledResponse } from '../generated/types.gen';
+import type {
+  OpeningCategoriesResponse,
+  ServiceMessageResponse,
+  WrappedEnabledResponse,
+} from '../generated/types.gen';
 import { ApiError, unwrap } from '../http';
 
 export function wrappedEnabledOptions() {
@@ -29,6 +36,29 @@ export function useServiceMessage() {
   return useQuery<ServiceMessageResponse, ApiError>({
     queryKey: getServiceMessageQueryKey(),
     queryFn: ({ signal }) => unwrap(getServiceMessage({ signal })),
+  });
+}
+
+export function openingCategoriesOptions() {
+  return queryOptions<OpeningCategoriesResponse, ApiError>({
+    queryKey: getOpeningCategoriesQueryKey(),
+    queryFn: ({ signal }) => unwrap(getOpeningCategories({ signal })),
+  });
+}
+
+export function useOpeningCategories() {
+  return useQuery(openingCategoriesOptions());
+}
+
+export async function saveOpeningCategories(categories: OpeningCategoriesResponse): Promise<void> {
+  await unwrap(setOpeningCategories({ body: categories }));
+}
+
+export function useSetOpeningCategories() {
+  const client = useQueryClient();
+  return useMutation<void, ApiError, OpeningCategoriesResponse>({
+    mutationFn: saveOpeningCategories,
+    onSettled: () => client.invalidateQueries({ queryKey: getOpeningCategoriesQueryKey() }),
   });
 }
 

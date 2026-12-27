@@ -5,6 +5,7 @@ import {
   canOpenWriteOffs,
   can,
   canManageMaintenance,
+  canManageOpeningCategories,
   canManageServiceMessage,
   canManageWrapped,
   canOpenAccessControl,
@@ -641,6 +642,25 @@ describe('per-slice narrow capability predicates', () => {
       { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['wrappedEnabled'] },
     ]);
     expect(canManageServiceMessage(wrappedOnly)).toBe(false);
+  });
+
+  it('opens ServerSettings for a role that may only change the opening categories', () => {
+    const categoriesOnly = checkerFor([
+      {
+        action: 'update',
+        relation: 'all',
+        resource: 'ServerSettings',
+        attributes: ['openingCategories'],
+      },
+    ]);
+    expect(canOpenServerSettings(categoriesOnly)).toBe(true);
+    expect(canManageOpeningCategories(categoriesOnly)).toBe(true);
+    expect(canManageWrapped(categoriesOnly)).toBe(false);
+
+    const wrappedOnly = checkerFor([
+      { action: 'update', relation: 'all', resource: 'ServerSettings', attributes: ['wrappedEnabled'] },
+    ]);
+    expect(canManageOpeningCategories(wrappedOnly)).toBe(false);
   });
 
   it('gates UserSyncPreview on a wildcard update:all:User grant only', () => {

@@ -127,8 +127,17 @@ export function canManageServiceMessage(can: CanCheck): boolean {
   return can('update', 'all', 'ServerSettings', 'serviceMessage');
 }
 
+export function canManageOpeningCategories(can: CanCheck): boolean {
+  return can('update', 'all', 'ServerSettings', 'openingCategories');
+}
+
 export function canOpenServerSettings(can: CanCheck): boolean {
-  return canManageMaintenance(can) || canManageWrapped(can) || canManageServiceMessage(can);
+  return (
+    canManageMaintenance(can) ||
+    canManageWrapped(can) ||
+    canManageServiceMessage(can) ||
+    canManageOpeningCategories(can)
+  );
 }
 
 export function canPreviewUserSync(can: CanCheck): boolean {
