@@ -149,35 +149,6 @@ The BAC treasurer (BAC PM) records the total SudoSOS balance as **one balance po
 
 **Allow for Stripe payout delays.** SudoSOS records top-ups, terminal payments and payment requests before fees. The BAC books record the Stripe payout days later. At each boundary, subtract payments already in SudoSOS that the books do not yet include. For example, a €20 top-up on 30 June that Stripe pays out in July reduces the expected June closing balance in the books by €20. A payment request marked as fulfilled externally also counts in the payment request category, but never reaches Stripe.
 
-## Fine reports (stored snapshots)
-
-A **fine report** is a stored snapshot of fines handed out and fines waived over a period (`[fromDate, toDate)`). A report that is not cancelled covers fines whose transfer falls in the period and waivers whose waiver transfers do. Reports are numbered `SDS-FR-####` (four padded digits) and carry the treasurer's `reference`.
-
-- `GET /fines/report` is a live preview over a period. `POST /fines/reports` stores a report; `GET /fines/reports` lists stored reports, `GET /fines/reports/:id` reads one, `PATCH /fines/reports/:id` corrects the reference and `DELETE /fines/reports/:id` cancels one.
-- A stored report's period, totals, count, waived amount and VAT percentage are frozen when it is stored. Only the `reference` can be corrected, with `PATCH /fines/reports/:id` (permission `update` on `Fine`), which adds a PDF version.
-- Deleting a report cancels it (permission `delete` on `Fine`): it stays visible with `cancelledAt`, keeps its PDFs and gets a version with a CANCELLED watermark. No transfer is made, because a report never moved money. Its period is free, and its fines, fine handouts and waivers are unreported again. A cancelled report is final: changing or deleting it again answers `409 FINE_REPORT_CANCELLED`. A wrong period is corrected by deleting the report and storing a new one, which gets a new number; the number of a cancelled report is not used again.
-- Stored PDF versions work like invoice PDFs: `GET /fines/reports/:id/pdfs` lists them, newest first, `GET /fines/reports/:id/pdfs/:pdfId/download` returns one, and `GET /fines/reports/:id/pdf` returns the current one. Stored PDFs are never overwritten. The PDF prints the first and last day of the period in Dutch time, so a report over March says 1-3 till 31-3.
-- The VAT percentage comes from the `highVatGroupId` server setting at creation. The stored total including VAT is `handedOut - waived`, split with that percentage (`splitVat`). A preview uses the current setting. The preview and creating a report answer `409 VAT_GROUP_NOT_CONFIGURED` when that setting has no valid VAT group.
-- Stored reports never create transfers. A report that is not cancelled marks the fines, fine handouts and waiver transfers in its period as reported, which protects them from later deletion or rollback. `REPORTED_FINE`, `REPORTED_FINE_HANDOUT`, `REPORTED_WAIVER` and `OVERLAPPING_REPORT` ignore cancelled reports.
-- Periods may not overlap a report that is not cancelled or lie in the future.
-
-VAT on a fine report splits the total of the period, unlike the per-unit rule used for purchases.
-
-## Inactive administrative cost reports (stored snapshots)
-
-An **inactive administrative cost report** is a stored snapshot of administrative costs charged to inactive users over a period (`[fromDate, toDate)`). A report that is not cancelled covers costs whose transfer falls in the period. Reports are numbered `SDS-IC-####` (four padded digits) and carry the treasurer's `reference`.
-
-- `GET /inactive-administrative-costs/report` is a live preview over a period. `POST /inactive-administrative-costs/reports` stores a report; `GET /inactive-administrative-costs/reports` lists stored reports, `GET /inactive-administrative-costs/reports/:id` reads one, `PATCH /inactive-administrative-costs/reports/:id` corrects the reference and `DELETE /inactive-administrative-costs/reports/:id` cancels one. There is no `/inactive-administrative-costs/report/pdf`.
-- A stored report's period, totals, count and VAT percentage are frozen when it is stored. Only the `reference` can be corrected, with `PATCH /inactive-administrative-costs/reports/:id` (permission `update` on `InactiveAdministrativeCost`), which adds a PDF version.
-- Deleting a report cancels it (permission `delete` on `InactiveAdministrativeCost`): it stays visible with `cancelledAt`, keeps its PDFs and gets a version with a CANCELLED watermark. No transfer is made, because a report never moved money. Its period is free, and its costs are unreported again. A cancelled report is final: changing or deleting it again answers `409 COST_REPORT_CANCELLED`. A wrong period is corrected by deleting the report and storing a new one, which gets a new number; the number of a cancelled report is not used again.
-- Stored PDF versions work like invoice PDFs: `GET /inactive-administrative-costs/reports/:id/pdfs` lists them, newest first, `GET /inactive-administrative-costs/reports/:id/pdfs/:pdfId/download` returns one, and `GET /inactive-administrative-costs/reports/:id/pdf` returns the current one. Stored PDFs are never overwritten. The PDF prints the first and last day of the period in Dutch time, so a report over March says 1-3 till 31-3.
-- The VAT percentage comes from the `highVatGroupId` server setting at creation and is stored with the report; a preview uses the current setting. The total is split over the period with that percentage (`splitVat`).
-- Stored reports never create transfers. Costs whose transfer falls in the period of a report that is not cancelled are reported: deleting one is refused (`409 REPORTED_COST`). Charging or deleting an inactive administrative cost locks the `highVatGroupId` setting first, like creating or cancelling a report, so a report never misses a cost in its period.
-- Periods may not overlap a report that is not cancelled or lie in the future.
-- Creating, changing and cancelling a stored report are recorded in the audit log. The entry of a change holds the reference before and after, the entry of a cancellation holds the period, reference and figures.
-
-VAT on an inactive administrative cost report splits the total of the period, unlike the per-unit rule used for purchases.
-
 ## RBAC (who may do what)
 
 Authorisation checks are expressed as permission strings of the form:
