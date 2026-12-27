@@ -39,7 +39,7 @@ export const Unpaired: Story = {
     await expect(canvas.getByRole('img', { name: 'QR code to pair this till' })).toBeVisible();
     const link = canvas.getByRole('link', { name: 'sudosos.gewis.nl/pair' });
     await expect(link).toBeVisible();
-    await expect(link.parentElement).toHaveTextContent('No camera? Open sudosos.gewis.nl/pair');
+    await expect(link.parentElement).toHaveTextContent("Can't scan? Open sudosos.gewis.nl/pair");
   },
 };
 

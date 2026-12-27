@@ -288,7 +288,7 @@ describe('BannersView', () => {
       take: 10,
     });
     expect(host.textContent).toContain('Lunch deal');
-    expect(host.textContent).toContain('Visible in POS');
+    expect(host.textContent).toContain('Visible on tills');
     expect(host.textContent).toContain('Future promo');
 
     selectOptionByLabel('Active', 'No');
@@ -434,7 +434,7 @@ describe('BannersView', () => {
     const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog().textContent).toContain('Create banner');
     expect(dialog().textContent).toContain(
-      'A banner appears in the POS only when it is active, within its start/end window, and has an image.',
+      'A banner appears on tills only when it is active, within its start/end window, and has an image.',
     );
 
     const form = dialog().querySelector('form') as HTMLFormElement;

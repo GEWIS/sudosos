@@ -167,7 +167,7 @@ export class TillDriver {
     await expect(this.heading('Pair this till')).toBeVisible();
     await expect(this.qrCode()).toBeVisible();
     await expect(this.code()).toHaveText(displayedAs(code));
-    await expect(this.text(`No camera? Open ${host}${pathname}`)).toBeVisible();
+    await expect(this.text(`Can't scan? Open ${host}${pathname}`)).toBeVisible();
   }
 
   public async storedToken(): Promise<StoredTillToken | null> {

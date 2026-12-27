@@ -1,7 +1,7 @@
 # Slice Spec: `backoffice/catalog`
 
 - **App:** `backoffice`
-- **Domain:** Catalog & Tills (`catalog`, order 2 in `backoffice/shell`)
+- **Domain:** Catalog & Points of Sale (`catalog`, order 2 in `backoffice/shell`)
 - **Wave:** `3`
 - **Status:** `Implemented` (Stage B; `e2e/specs/backoffice/catalog.spec.ts`)
 - **Baseline:** `next` (`6f6dc2c6`, PR #444). Backend citations below are relative to `backend/src/` unless noted.
@@ -14,7 +14,7 @@
 
 ## 0. Intent, roles and domain realities
 
-`backoffice/catalog` is the Catalog & Tills product-management workspace of `apps/backoffice` (`/backoffice/catalog`). It covers four jobs:
+`backoffice/catalog` is the Catalog & Points of Sale product-management workspace of `apps/backoffice` (`/backoffice/catalog`). It covers four jobs:
 
 1. **Manage products and immutable revisions:** browse, server-filter, create, edit, soft-delete, and upload/replace/remove square images for `Product` entries (price incl. VAT in integer cents, VAT group, category, alcohol percentage, and POS display flags `featured`, `preferred`, `priceList`).
 2. **Manage containers and seller ownership:** browse, server-filter, create, edit, and soft-delete `Container` entries, assign any active products into them (including cross-organ products), and toggle `public` visibility.
@@ -114,7 +114,7 @@ Follows `docs/design/DESIGN.md`: desktop-first (`1280-1440 x 720-900` target), f
     - **Left column (Product details form, `PATCH /v1/products/:id`):**
       - Editable when `canEditProduct` (`can('update', relation, 'Product', '*')` where `relation` respects live `owner.productSelfService` for `organ`); otherwise read-only fields.
       - Fields: Owner (read-only text, linked to `/backoffice/users/$ownerId` when `canOpenUsers(can)`, noting ownership cannot be changed), Name (`1..64` chars), Price incl. VAT (euro input + live computed Excl. VAT preview), VAT group (`Select` of non-deleted, non-hidden VAT groups plus the product's current VAT group with a `"Hidden"` tag if it is hidden, `N4`), Category (`Select` with full hierarchy path when `can('get', 'all', 'ProductCategory', '*')`; otherwise read-only `product.category.name` while preserving `product.category.id` in the `PATCH` payload so editors without category-list rights still save cleanly without `403`s), Alcohol percentage (`0..100`), and switches for `Featured`, `Preferred`, `Price list`.
-      - Save button stays disabled until dirty; submits ALL required fields plus explicit boolean values for `featured`, `preferred`, `priceList`. Helper note: `"Saving creates revision v<N+1> and updates active containers and tills that include this product."`
+      - Save button stays disabled until dirty; submits ALL required fields plus explicit boolean values for `featured`, `preferred`, `priceList`. Helper note: `"Saving creates revision v<N+1> and updates active containers and points of sale that include this product."`
     - **Right sticky rail:**
       - **Product Image card:** square preview of `/static/products/<product.image>` (or empty placeholder). When `canEditProduct` (`can('update', relation, 'Product', '*')`, respecting live `productSelfService` for `organ`, per PR #416 `N3`): one dashed box under the preview with an icon and `"Upload image"` / `"Replace image"` (`FileDropzone`, shared with the banner image field): click it or drop a file on it, accepting `image/png,image/jpeg,image/webp,image/gif`, showing requirements (`"Square image (1:1 +/- 20%), at least 64x64 px, up to 10 MB, PNG, JPEG, WebP, or GIF"`), validating file size, dimensions, and aspect ratio client-side before `POST /v1/products/:id/image`, and surfacing server `400 INVALID_UPLOAD` errors cleanly. When `product.image` is set, also shows `"Remove image"` (`DELETE /v1/products/:id/image`, with confirmation) to clear the image cleanly.
       - **Summary & Revision card:** current revision (`v<revision>`), Excl. VAT and Incl. VAT `Money` figures, VAT group name and percentage, created/updated timestamps.

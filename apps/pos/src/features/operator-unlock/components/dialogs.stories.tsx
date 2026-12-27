@@ -161,13 +161,13 @@ export const SettingsSearchTills: Story = {
     const element = within(document.body).getByRole('dialog');
     await Promise.all(element.getAnimations().map(({ finished }) => finished));
     const dialog = within(element);
-    const search = dialog.getByRole('searchbox', { name: 'Search tills' });
+    const search = dialog.getByRole('searchbox', { name: 'Search POS' });
     await expect(search).not.toHaveFocus();
     await userEvent.type(search, 'kiosk');
     await expect(dialog.getByRole('button', { name: 'Kiosk' })).toBeEnabled();
     await expect(dialog.queryByRole('button', { name: 'Terrace' })).toBeNull();
     await userEvent.type(search, 'x');
-    await expect(dialog.getByText('No tills match "kioskx".')).toBeVisible();
+    await expect(dialog.getByText('No POS matches "kioskx".')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'Clear search' }));
     await expect(dialog.getByRole('button', { name: 'Terrace' })).toBeEnabled();
   },
@@ -272,7 +272,7 @@ export const SettingsHomeOverridden: Story = {
     const dialog = within(document.body).getByRole('dialog');
     await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
     await expect(within(dialog).getByTestId('settings-home-till')).toBeVisible();
-    await expect(within(dialog).getByText('Home till: Bar')).toBeVisible();
+    await expect(within(dialog).getByText('Home POS: Bar')).toBeVisible();
     await expect(within(dialog).getByRole('button', { name: 'Return to Bar' })).toBeEnabled();
   },
 };

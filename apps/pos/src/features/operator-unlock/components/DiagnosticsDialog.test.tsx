@@ -336,7 +336,7 @@ describe('DiagnosticsDialog', () => {
     expect(buttonByText('Refresh POS token').textContent).toContain('Failed');
   });
 
-  it('renders all three home till states and wires set, clear, and return actions', () => {
+  it('renders all three home POS states and wires set, clear, and return actions', () => {
     const onSetHomeTill = vi.fn();
     const onClearHomeTill = vi.fn();
     const onReturnToHomeTill = vi.fn();
@@ -352,10 +352,10 @@ describe('DiagnosticsDialog', () => {
       />,
     );
     const homeCard = () => document.querySelector('[data-testid="diagnostics-home-till"]')!;
-    expect(homeCard().textContent).toContain('Home till');
+    expect(homeCard().textContent).toContain('Home POS');
     expect(homeCard().textContent).toContain('Not set');
     expect(homeCard().textContent).toContain('05:00 (Amsterdam)');
-    act(() => buttonByText('Set Bar as home till').click());
+    act(() => buttonByText('Set Bar as home POS').click());
     expect(onSetHomeTill).toHaveBeenCalledTimes(1);
 
     const activeHome: HomeTillInfo = {
@@ -375,9 +375,9 @@ describe('DiagnosticsDialog', () => {
         })}
       />,
     );
-    expect(homeCard().textContent).toContain('This till');
+    expect(homeCard().textContent).toContain('This POS');
     expect(homeCard().textContent).toContain('return here at 05:00');
-    act(() => buttonByText('Clear home till').click());
+    act(() => buttonByText('Clear home POS').click());
     expect(onClearHomeTill).toHaveBeenCalledTimes(1);
 
     const overriddenHome: HomeTillInfo = {
@@ -433,7 +433,7 @@ describe('DiagnosticsDialog', () => {
         })}
       />,
     );
-    expect(homeCard().textContent).toContain('Home till pairing expired or was removed.');
+    expect(homeCard().textContent).toContain('Home POS pairing expired or was removed.');
   });
 });
 
@@ -655,12 +655,12 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
     });
   });
 
-  it('wires home till set, clear, return success, return failure, and concurrency guard in TillDiagnostics', async () => {
+  it('wires home POS set, clear, return success, return failure, and concurrency guard in TillDiagnostics', async () => {
     const onOpenChange = vi.fn();
     mocks.homeTill.mockReturnValue(null);
     render(<TillDiagnostics onOpenChange={onOpenChange} open />);
 
-    act(() => buttonByText('Set Bar as home till').click());
+    act(() => buttonByText('Set Bar as home POS').click());
     expect(mocks.setCurrentAsHomeTill).toHaveBeenCalledTimes(1);
 
     mocks.homeTill.mockReturnValue({
@@ -671,7 +671,7 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
       nextResetAtMs: null,
     });
     render(<TillDiagnostics onOpenChange={onOpenChange} open />);
-    act(() => buttonByText('Clear home till').click());
+    act(() => buttonByText('Clear home POS').click());
     expect(mocks.clearHomeTill).toHaveBeenCalledTimes(1);
 
     const borrelPos = {
@@ -719,7 +719,7 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
     });
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(document.querySelector('[data-testid="diagnostics-home-till"]')!.textContent).toContain(
-      'Home till pairing expired or was removed.',
+      'Home POS pairing expired or was removed.',
     );
 
     act(() => buttonByText('Return to Bar').click());
@@ -727,7 +727,7 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
       await Promise.resolve();
     });
     expect(document.querySelector('[data-testid="diagnostics-home-till"]')!.textContent).toContain(
-      'Home till pairing expired or was removed.',
+      'Home POS pairing expired or was removed.',
     );
   });
 });

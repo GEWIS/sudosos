@@ -1,8 +1,8 @@
 {
-  "nav": "Kassa's",
-  "title": "Kassa's",
+  "nav": "POS'en",
+  "title": "POS'en",
   "actions": {
-    "new": "Nieuwe kassa",
+    "new": "Nieuwe POS",
     "clearFilters": "Filters wissen",
     "retry": "Opnieuw proberen",
     "cancel": "Annuleren",
@@ -12,11 +12,11 @@
     "saving": "Opslaan...",
     "unpair": "Alle apparaten ontkoppelen",
     "unpairing": "Ontkoppelen...",
-    "delete": "Kassa verwijderen",
+    "delete": "POS verwijderen",
     "deleting": "Verwijderen...",
     "remove": "{{name}} weghalen",
     "done": "Klaar",
-    "back": "Terug naar kassa's"
+    "back": "Terug naar POS'en"
   },
   "mode": {
     "label": "Modus",
@@ -29,7 +29,7 @@
   },
   "directory": {
     "searchLabel": "Zoeken",
-    "searchPlaceholder": "Zoek kassa's...",
+    "searchPlaceholder": "Zoek POS'en...",
     "ownerLabel": "Eigenaar",
     "allOwners": "Alle eigenaren",
     "columns": {
@@ -38,11 +38,11 @@
       "mode": "Modus",
       "containers": "Containers"
     },
-    "emptyTitle": "Nog geen kassa's",
-    "emptyDescription": "Kassa's verschijnen hier zodra ze zijn aangemaakt.",
-    "noMatchesTitle": "Geen kassa's gevonden",
-    "noMatchesDescription": "Er zijn geen kassa's die aan de filters voldoen.",
-    "errorTitle": "Kassa's laden is mislukt",
+    "emptyTitle": "Nog geen POS'en",
+    "emptyDescription": "POS'en verschijnen hier zodra ze zijn aangemaakt.",
+    "noMatchesTitle": "Geen POS'en gevonden",
+    "noMatchesDescription": "Er zijn geen POS'en die aan de filters voldoen.",
+    "errorTitle": "POS'en laden is mislukt",
     "errorDescription": "Controleer je verbinding en probeer het opnieuw."
   },
   "form": {
@@ -57,14 +57,14 @@
     "ownerRequired": "Kies een eigenaar."
   },
   "errors": {
-    "gone": "Deze kassa bestaat niet meer. Misschien heeft iemand hem verwijderd.",
+    "gone": "Deze POS bestaat niet meer. Misschien heeft iemand hem verwijderd.",
     "rejected": "De server accepteert deze instellingen niet. Misschien is een container of rol gewijzigd; laad de pagina opnieuw en probeer het nog eens.",
-    "outdated": "Iemand anders heeft deze kassa aangepast terwijl je hem bewerkte. Laad de pagina opnieuw voor de laatste instellingen en probeer het nog eens.",
+    "outdated": "Iemand anders heeft deze POS aangepast terwijl je hem bewerkte. Laad de pagina opnieuw voor de laatste instellingen en probeer het nog eens.",
     "forbidden": "Je hebt geen rechten om dit te doen.",
     "failed": "Er ging iets mis. Controleer je verbinding en probeer het opnieuw."
   },
   "create": {
-    "title": "Nieuwe kassa",
+    "title": "Nieuwe POS",
     "description": "De eigenaar kun je later niet wijzigen.",
     "chooseOwnerFirst": "Kies een eigenaar om te zien welke containers je kunt toevoegen."
   },
@@ -75,7 +75,7 @@
     "addDescription": "Kies uit de containers van {{owner}} en openbare containers van andere organen.",
     "searchLabel": "Containers zoeken",
     "searchPlaceholder": "Zoek containers...",
-    "empty": "Op deze kassa is nog niets te koop.",
+    "empty": "Op deze POS is nog niets te koop.",
     "noMatches": "Geen containers gevonden.",
     "loadError": "Containers laden is mislukt.",
     "more": "Je ziet alleen de eerste resultaten. Zoek om andere containers te vinden.",
@@ -86,13 +86,13 @@
     "public": "Openbaar",
     "private": "Privé",
     "noPermission": "Je hebt geen rechten om containers op te vragen, dus je kunt ze alleen weghalen.",
-    "revenueNote": "De opbrengst gaat naar de eigenaar van elke container, niet naar de eigenaar van de kassa.",
+    "revenueNote": "De opbrengst gaat naar de eigenaar van elke container, niet naar de eigenaar van de POS.",
     "edit": "Bewerken",
     "view": "Bekijken"
   },
   "roles": {
     "title": "Kassiersrollen",
-    "hint": "Mensen met deze rollen kunnen op deze kassa verkopen aanslaan, naast de leden van de eigenaar.",
+    "hint": "Mensen met deze rollen kunnen op deze POS verkopen aanslaan, naast de leden van de eigenaar.",
     "none": "Geen kassiersrollen toegewezen.",
     "noneAvailable": "Er zijn nog geen eigen rollen.",
     "loadError": "Rollen laden is mislukt. De toegewezen rollen blijven zoals ze zijn.",
@@ -106,14 +106,14 @@
       "transactions": "Transacties"
     },
     "ownedBy": "Eigendom van",
-    "notFoundTitle": "Kassa niet gevonden",
+    "notFoundTitle": "POS niet gevonden",
     "notFoundDescription": "Misschien is hij verwijderd, of heb je er geen toegang toe.",
-    "errorTitle": "Deze kassa laden is mislukt",
+    "errorTitle": "Deze POS laden is mislukt",
     "errorDescription": "Controleer je verbinding en probeer het opnieuw."
   },
   "settings": {
     "title": "Instellingen",
-    "saved": "Kassa opgeslagen.",
+    "saved": "POS opgeslagen.",
     "notice": "Wijzigingen zijn automatisch zichtbaar op de kassa."
   },
   "theme": {
@@ -122,7 +122,7 @@
     "ownerThemeHint": "Volgt de eigenaar, nu {{theme}}.",
     "ownerHint": "Volgt het thema van de eigenaar.",
     "selfServiceHint": "Zelfbedieningskassa's zijn SudoSOS-rood.",
-    "pickedHint": "Geldt alleen voor deze kassa."
+    "pickedHint": "Geldt alleen voor deze POS."
   },
   "themes": {
     "sudosos-red": "SudoSOS-rood",
@@ -138,24 +138,24 @@
     "hint": "Apparaat kwijt of gestolen? Ontkoppel ze allemaal.",
     "done": "Alle apparaten zijn ontkoppeld.",
     "confirmTitle": "Alle apparaten van {{name}} ontkoppelen?",
-    "confirmBody": "Elk apparaat van deze kassa wordt direct uitgelogd, en ook elk lid dat daarop is ingelogd. De API-sleutel van deze kassa werkt niet meer. De kassa zelf blijft bestaan. Je moet elk apparaat opnieuw koppelen voordat je het weer kunt gebruiken.",
+    "confirmBody": "Elk apparaat van deze POS wordt direct uitgelogd, en ook elk lid dat daarop is ingelogd. De API-sleutel van deze POS werkt niet meer. De POS zelf blijft bestaan. Je moet elk apparaat opnieuw koppelen voordat je het weer kunt gebruiken.",
     "confirmAction": "Alles ontkoppelen"
   },
   "delete": {
     "confirmTitle": "{{name}} verwijderen?",
-    "confirmBody": "De kassa werkt direct niet meer. Eerdere transacties blijven bewaard. Je kunt dit niet ongedaan maken.",
+    "confirmBody": "Elke kassa op deze POS werkt direct niet meer. Eerdere transacties blijven bewaard. Je kunt dit niet ongedaan maken.",
     "confirmAction": "Verwijderen"
   },
   "associates": {
     "owner": "Eigenaar",
     "members": "Leden",
-    "membersHint": "Leden van de eigenaar kunnen op deze kassa verkopen aanslaan.",
+    "membersHint": "Leden van de eigenaar kunnen op deze POS verkopen aanslaan.",
     "noMembers": "Dit orgaan heeft geen actieve leden.",
     "cashiers": "Kassiers",
     "cashiersHint": "Kunnen verkopen aanslaan via: {{roles}}",
-    "noCashierRoles": "Er zijn geen kassiersrollen toegewezen aan deze kassa.",
+    "noCashierRoles": "Er zijn geen kassiersrollen toegewezen aan deze POS.",
     "noCashiers": "Niemand heeft deze rollen: {{roles}}",
-    "selfServiceNote": "Deze kassa staat op zelfbediening, dus leden en kassiers kunnen geen verkopen voor anderen aanslaan.",
+    "selfServiceNote": "Deze POS staat op zelfbediening, dus leden en kassiers kunnen geen verkopen voor anderen aanslaan.",
     "errorTitle": "De betrokkenen laden is mislukt"
   },
   "transactions": {
@@ -166,7 +166,7 @@
     },
     "cardTerminal": "Pinautomaat",
     "emptyTitle": "Nog geen transacties",
-    "emptyDescription": "Aankopen op deze kassa verschijnen hier.",
+    "emptyDescription": "Aankopen op deze POS verschijnen hier.",
     "errorTitle": "De transacties laden is mislukt",
     "open": "Open transactie {{id}},",
     "title": "Transactie #{{id}}",

@@ -253,7 +253,7 @@
       "title": "Brontransacties",
       "date": "Datum",
       "transaction": "Transactie",
-      "pointOfSale": "Verkooppunt",
+      "pointOfSale": "POS",
       "value": "Bedrag",
       "empty": "Aan deze factuur zijn geen transacties gekoppeld.",
       "loadError": "De transacties konden niet worden geladen."

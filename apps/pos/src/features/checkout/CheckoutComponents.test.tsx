@@ -287,7 +287,7 @@ describe('ProductGrid', () => {
     expect(host.textContent).toContain('No products match your search.');
 
     show({ tiles: [], isSearching: false });
-    expect(host.textContent).toContain('This till has no products.');
+    expect(host.textContent).toContain('This POS has no products.');
   });
 
   it('shows promo badge, product image, order quantity, and dimmed unaffordable tiles', () => {

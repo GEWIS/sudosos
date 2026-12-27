@@ -469,7 +469,7 @@ test.describe('pos/operator-unlock', () => {
     await driver.tap('123551111');
     await driver.expectSignedIn(outsider.fullName);
     await driver.openSettings();
-    await expect(driver.text('You have no tills to manage')).toBeVisible();
+    await expect(driver.text('You have no POS to manage')).toBeVisible();
     await driver.dialog().getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
 
@@ -528,7 +528,7 @@ test.describe('pos/operator-unlock', () => {
     expect(tillToken).toBeTruthy();
 
     await driver.tap('123571111');
-    await expect(driver.text('You cannot ring up sales on this till.')).toBeVisible();
+    await expect(driver.text('You cannot ring up sales on this POS.')).toBeVisible();
     await driver.dialog().getByRole('button', { name: 'Close' }).click();
 
     await page.clock.install();
@@ -681,7 +681,7 @@ test.describe('pos/operator-unlock', () => {
     }
   });
 
-  test('Home till: long-press developer options sets home till and ?home=1 returns after a borrel switch', async ({
+  test('Home POS: long-press developer options sets home POS and ?home=1 returns after a borrel switch', async ({
     page,
   }) => {
     const bar = await arrangeOrganAndTill('Home', {
@@ -735,8 +735,8 @@ test.describe('pos/operator-unlock', () => {
     await expect(
       driver.dialog().getByRole('heading', { name: 'Developer options', exact: true }),
     ).toBeVisible();
-    await driver.dialog().getByRole('button', { name: 'Set Bar as home till' }).click();
-    await expect(driver.dialog().getByText('This till', { exact: true })).toBeVisible();
+    await driver.dialog().getByRole('button', { name: 'Set Bar as home POS' }).click();
+    await expect(driver.dialog().getByText('This POS', { exact: true })).toBeVisible();
     await driver.dialog().getByRole('button', { name: 'Close' }).click();
     await expect(driver.dialog()).toHaveCount(0);
 
@@ -757,7 +757,7 @@ test.describe('pos/operator-unlock', () => {
       driver.dialog().getByRole('heading', { name: 'Developer options', exact: true }),
     ).toBeVisible();
     const homeCard = driver.dialog().getByTestId('diagnostics-home-till');
-    await expect(homeCard).toContainText('Home till');
+    await expect(homeCard).toContainText('Home POS');
     await expect(homeCard).toContainText(`Bar (#${bar.id})`);
     await expect(homeCard).toContainText('05:00');
 

@@ -127,7 +127,7 @@ export const DarkDutch: Story = {
     await storyI18n.changeLanguage('nl');
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: "Kassa's" })).toBeVisible();
+    await expect(await canvas.findByRole('heading', { name: "POS'en" })).toBeVisible();
   },
 };
 

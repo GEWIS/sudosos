@@ -584,7 +584,7 @@ describe('a staffed till', () => {
   it('stays closed for a stranger', async () => {
     hooks.associates.mockResolvedValue(associatesWith(3));
     await tap('123452468');
-    expect(page()).toContain('You cannot ring up sales on this till.');
+    expect(page()).toContain('You cannot ring up sales on this POS.');
     expect(hooks.enter).not.toHaveBeenCalled();
   });
 

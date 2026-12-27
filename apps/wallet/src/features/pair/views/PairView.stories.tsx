@@ -77,7 +77,7 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Pair a till', level: 1 })).toBeVisible();
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading your tills');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading POS list');
     await expect(canvas.getByRole('button', { name: 'Pair till' })).toBeDisabled();
   },
 };
@@ -86,7 +86,7 @@ export const Failed: Story = {
   args: { state: 'failed', onRetry },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('alert')).toHaveTextContent('Could not load your tills.');
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Could not load the POS list.');
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
     await expect(onRetry).toHaveBeenCalledOnce();
   },
@@ -95,7 +95,7 @@ export const Failed: Story = {
 export const Empty: Story = {
   args: { state: 'empty' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('You have no tills to pair')).toBeVisible();
+    await expect(within(canvasElement).getByText('You have no POS to pair with')).toBeVisible();
   },
 };
 
@@ -140,7 +140,7 @@ export const LongList: Story = {
   args: { state: 'ready', tills: longListOfTills, onSubmit },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const search = canvas.getByRole('searchbox', { name: 'Search tills' });
+    const search = canvas.getByRole('searchbox', { name: 'Search POS' });
     await expect(canvas.getAllByRole('radio')).toHaveLength(longListOfTills.length);
 
     await userEvent.click(canvas.getByRole('radio', { name: 'Borrel' }));
@@ -152,7 +152,7 @@ export const LongList: Story = {
 
     await userEvent.clear(search);
     await userEvent.type(search, 'zzz');
-    await expect(canvas.getByText('No tills match "zzz".')).toBeVisible();
+    await expect(canvas.getByText('No POS matches "zzz".')).toBeVisible();
 
     await userEvent.click(canvas.getByRole('button', { name: 'Clear search' }));
     await expect(canvas.getAllByRole('radio')).toHaveLength(longListOfTills.length);
@@ -169,7 +169,7 @@ export const MissingInput: Story = {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole('textbox', { name: 'Code on the till' }), 'K7M');
     await userEvent.click(canvas.getByRole('button', { name: 'Pair till' }));
-    await expect(await canvas.findByText('Choose a till.')).toBeVisible();
+    await expect(await canvas.findByText('Choose a POS.')).toBeVisible();
     await expect(canvas.getByText('Enter the six characters shown on the till.')).toBeVisible();
     await expect(onSubmit).not.toHaveBeenCalled();
   },

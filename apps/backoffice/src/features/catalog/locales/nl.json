@@ -99,7 +99,7 @@
       "preferredHint": "Toon dit product met voorrang in snelle overzichten.",
       "priceList": "Toon op prijslijst",
       "priceListHint": "Neem dit product op in geprinte of getoonde prijslijsten.",
-      "revisionNotice": "Wijzigingen worden automatisch bijgewerkt in actieve containers en kassa's.",
+      "revisionNotice": "Wijzigingen worden automatisch bijgewerkt in actieve containers en POS'en.",
       "saved": "Product opgeslagen."
     },
     "summary": {
@@ -140,7 +140,7 @@
     "delete": {
       "button": "Product verwijderen",
       "confirmTitle": "{{name}} verwijderen?",
-      "confirmBody": "Dit product wordt verwijderd uit alle actieve containers en kassa's. Historische kassabonnen blijven bewaard.",
+      "confirmBody": "Dit product wordt verwijderd uit alle actieve containers en POS'en. Historische kassabonnen blijven bewaard.",
       "confirmAction": "Product verwijderen",
       "failed": "Product kon niet worden verwijderd."
     },
@@ -200,8 +200,8 @@
       "name": "Naam",
       "namePlaceholder": "bijv. Bar Drank",
       "publicLabel": "Openbare container",
-      "publicHint": "Sta toe dat deze container op kassa's van andere organen wordt hergebruikt.",
-      "revisionNotice": "Wijzigingen worden automatisch bijgewerkt in actieve kassa's.",
+      "publicHint": "Sta toe dat deze container op POS'en van andere organen wordt hergebruikt.",
+      "revisionNotice": "Wijzigingen worden automatisch bijgewerkt in actieve POS'en.",
       "saved": "Container opgeslagen."
     },
     "products": {
@@ -249,7 +249,7 @@
     "delete": {
       "button": "Container verwijderen",
       "confirmTitle": "{{name}} verwijderen?",
-      "confirmBody": "Deze container wordt verwijderd van alle actieve kassa's. Historische transacties blijven bewaard.",
+      "confirmBody": "Deze container wordt verwijderd van alle actieve POS'en. Historische transacties blijven bewaard.",
       "confirmAction": "Container verwijderen",
       "failed": "Container kon niet worden verwijderd."
     },

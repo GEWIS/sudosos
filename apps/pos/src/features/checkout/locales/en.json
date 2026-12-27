@@ -12,7 +12,7 @@
     "promo": "Promo",
     "loading": "Loading products",
     "failed": "Could not load the products. The till keeps trying.",
-    "none": "This till has no products.",
+    "none": "This POS has no products.",
     "tooExpensive": "{{left}} left, {{product}} costs {{price}}"
   },
   "order": {
@@ -61,7 +61,7 @@
     "loading": "Loading names",
     "recording": "Completing transaction",
     "failed": "Could not load the names.",
-    "none": "Nobody can sell on this till.",
+    "none": "Nobody can sell on this POS.",
     "retry": "Try again"
   },
   "sales": {

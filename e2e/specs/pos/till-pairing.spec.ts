@@ -165,10 +165,10 @@ test.describe('pos/till-pairing', () => {
 
     const outsiders = await openPhone(browser);
     await outsiders.phone.signInMock(outsider.id, '/pair');
-    await expect(outsiders.phone.message('You have no tills to pair')).toBeVisible();
+    await expect(outsiders.phone.message('You have no POS to pair with')).toBeVisible();
     await expect(
       outsiders.phone.message(
-        'Ask a member of the committee that owns the till, or the SudoSOS team.',
+        'Ask a member of the committee that owns the POS, or the SudoSOS team.',
       ),
     ).toBeVisible();
     await expect(outsiders.phone.button('Pair till')).toHaveCount(0);

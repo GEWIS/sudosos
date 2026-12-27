@@ -41,8 +41,8 @@
     "seller": "Verkoper",
     "cashier": "Kassamedewerker",
     "organ": "Orgaan",
-    "pointOfSale": "Kassa",
-    "allPointsOfSale": "Alle kassa's",
+    "pointOfSale": "POS",
+    "allPointsOfSale": "Alle POS'en",
     "product": "Product",
     "allProducts": "Alle producten",
     "transactionNumber": "Transactienummer",
@@ -84,7 +84,7 @@
       "number": "Nummer",
       "buyer": "Koper",
       "cashier": "Kassamedewerker",
-      "pointOfSale": "Kassa",
+      "pointOfSale": "POS",
       "amount": "Bedrag",
       "share": "Aandeel"
     }
@@ -124,7 +124,7 @@
     "date": "Datum",
     "buyer": "Koper",
     "cashier": "Kassamedewerker",
-    "pointOfSale": "Kassa",
+    "pointOfSale": "POS",
     "revision": "Revisie {{revision}}",
     "total": "Totaal",
     "seller": "Verkoper",
@@ -173,7 +173,7 @@
   },
   "correction": {
     "title": "Transactie #{{id}} corrigeren",
-    "description": "Wijzig aantallen, producten of de koper. Prijzen komen uit de kassarevisie van de oorspronkelijke verkoop.",
+    "description": "Wijzig aantallen, producten of de koper. Prijzen komen uit de POS-revisie van de oorspronkelijke verkoop.",
     "buyer": "Koper",
     "decrease": "Aantal {{product}} verlagen",
     "increase": "Aantal {{product}} verhogen",
@@ -263,7 +263,7 @@
       "Transaction": {
         "fromId": "Koper",
         "createdById": "Kassamedewerker",
-        "pointOfSaleId": "Verkooppunt",
+        "pointOfSaleId": "POS",
         "totalPriceInclVat": "Totaal"
       },
       "Transfer": {
@@ -279,7 +279,7 @@
     "references": {
       "user": "Gebruiker #{{id}}",
       "product": "Product #{{id}}",
-      "pointOfSale": "Verkooppunt #{{id}}",
+      "pointOfSale": "POS #{{id}}",
       "transfer": "Overboeking #{{id}}",
       "vatGroup": "Btw-groep #{{id}}"
     },

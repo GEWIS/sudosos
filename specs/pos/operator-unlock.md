@@ -160,7 +160,7 @@ stateDiagram-v2
 ### Staffed till
 
 - **It asks for one sign-in** after pairing, a reload or a switch, by PIN or card.
-- **Only people who may ring up sales there can open it:** everyone the cashier picker offers (`GET /points-of-sale/:id/associates`), and admins. Anyone else reads "You cannot ring up sales on this till."
+- **Only people who may ring up sales there can open it:** everyone the cashier picker offers (`GET /points-of-sale/:id/associates`), and admins. Anyone else reads "You cannot ring up sales on this POS."
 - **It then stays open**, without an idle lock, also between sales and during a connection failure or maintenance.
 - **The till keeps the token of whoever opened it** in memory, for recording sales, and renews it every 30 minutes with `GET /authentication/refresh-token`. If the server rejects that token, the till asks for a sign-in again. A failed renewal for another reason is tried again every minute.
 - The person who opened it is not the cashier of every sale. `pos/checkout` still asks who is ringing up.
@@ -182,9 +182,9 @@ The notice has a "Close" button and closes by itself after 30 seconds. The till 
 ### Settings
 
 - **Settings always acts for one person.** On a self-service till that is whoever is signed in. An open staffed till stays unattended, so Settings opens the same PIN and card sign-in in a dialog. That sign-in is only for Settings: closing it, or 30 seconds without activity, ends it. The till stays open.
-- **Switch till** shows the tills of the person's organs in the same grid as pairing by phone: grouped by owner, with a mode icon per till and a search box above six tills. The current one is marked and cannot be chosen. A PIN is enough (maintainer, 2026-12-24). Choosing one asks for no second confirmation, as today. The till then shows the new point of sale and nobody is signed in.
+- **Switch POS** shows the points of sale of the person's organs in the same grid as pairing by phone: grouped by owner, with a mode icon per point of sale and a search box above six of them. The current one is marked and cannot be chosen. A PIN is enough (maintainer, 2026-12-24). Choosing one asks for no second confirmation, as today. The till then shows the new point of sale and nobody is signed in.
 - **Unpair this till** is offered to people who may pair this till (`mayPairTill`): its owner, members of the organ that owns it, and admins. It asks for confirmation: "This till stops working until someone pairs it again with a phone." It removes the token from this device only. Someone who lost a device uses "Unpair all devices" in the backoffice.
-- Someone in no organ gets no list, and the till sends no request for one, because it would answer `403`. If they may not unpair either, they see "You have no tills to manage". An admin in no organ can only unpair (`N9`).
+- Someone in no organ gets no list, and the till sends no request for one, because it would answer `403`. If they may not unpair either, they see "You have no POS to manage". An admin in no organ can only unpair (`N9`).
 
 ### Offline, maintenance and lost pairing
 
@@ -249,7 +249,7 @@ Tests live in `e2e/specs/pos/operator-unlock.spec.ts` and run in both POS profil
 ### Story S9: an organ member unpairs the till
 - **Actor:** Anna, then a member who is in no organ
 - **Action:** The second member opens Settings. Anna then unpairs "Bar" and confirms.
-- **Visible outcome:** The second member sees "You have no tills to manage". After Anna confirms, the till shows a pairing code, without the text that it lost its pairing.
+- **Visible outcome:** The second member sees "You have no POS to manage". After Anna confirms, the till shows a pairing code, without the text that it lost its pairing.
 - **Backend side effect:** `pos_jwt_token` is gone from this device. Another device paired to "Bar" still works.
 
 ### Story S10: a cashier opens a staffed till once and it stays open

@@ -12,7 +12,7 @@
     "promo": "Promo",
     "loading": "Producten laden",
     "failed": "De producten konden niet worden geladen. De kassa blijft het proberen.",
-    "none": "Deze kassa heeft geen producten.",
+    "none": "Deze POS heeft geen producten.",
     "tooExpensive": "Nog {{left}} over, {{product}} kost {{price}}"
   },
   "order": {
@@ -61,7 +61,7 @@
     "loading": "Namen laden",
     "recording": "Transactie voltooien",
     "failed": "De namen konden niet worden geladen.",
-    "none": "Niemand kan op deze kassa verkopen.",
+    "none": "Niemand kan op deze POS verkopen.",
     "retry": "Opnieuw proberen"
   },
   "sales": {

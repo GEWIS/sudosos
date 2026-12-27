@@ -1,7 +1,7 @@
 # Slice Spec: backoffice/points-of-sale
 
 - **App:** `backoffice`
-- **Domain:** Catalog & Tills
+- **Domain:** Catalog & Points of Sale
 - **Wave:** 3
 - **Status:** Implemented (Stage B, 2026-12-22). Every Tier 1 and Tier 2 item found in Stage A shipped on `develop` and synced to `next`. Amended on 2026-12-24 with "Unpair all devices" (`S11`, `N6`) and on 2026-12-25 with a theme per point of sale (`S12`, `N7`).
 - **Backend controllers:** `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/user-controller.ts`, `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/rbac-controller.ts`, `backend/src/controller/container-controller.ts`
@@ -66,7 +66,7 @@ Key domain realities from the backend (`backend/src/entity/point-of-sale/point-o
 ## 3. Scope & Non-Goals
 
 ### In scope
-- Backoffice navigation item under **Catalog & Tills** (`domain: 'catalog'`, `order: 2`, path `/backoffice/points-of-sale`, icon `Monitor` / `Store`, label EN `"Points of sale"` / NL `"Kassa's"`).
+- Backoffice navigation item under **Catalog & Points of Sale** (`domain: 'catalog'`, `order: 2`, path `/backoffice/points-of-sale`, icon `Monitor` / `Store`, label EN `"Points of sale"` / NL `"POS'en"`).
 - Directory view (`/points-of-sale`): URL-synced search by name, owner organ filter, operating mode filter (`All modes`, `Self-service`, `Cashier mode`), and pagination (`take`/`skip`) in one shared `TableCard` (loading, failed and empty/no-matches states with `Clear filters`, row link and chevron, shared `PaginationFooter` with `Rows per page` of `20`/`50`/`100` and default `20` omitted from the URL), row click + link navigation seeding the shared `BackofficeBreadcrumb` trail, and `New point of sale` modal dialog. On phones the owner column is hidden and the owner appears under the till name.
 - Detail view (`/points-of-sale/$posId`) on the shared `DetailPage` frame (loading, not found and failed use the shared detail components):
   - Shared `BackofficeBreadcrumb` ending with the current page (`Catalog > Container > POS` or `Points of sale > POS` -> cross-links into `/catalog/containers/$containerId` and `/users/$userId`).
@@ -164,7 +164,7 @@ Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
 ### S9: Dutch admin reads every point of sale screen in Dutch
 - **Preconditions (Scenario CLI):** Arrange organ `S9 BAC` and POS `S9 Bar`.
 - **Actions:** Switch locale to `nl`, open `/backoffice/points-of-sale`, open `New point of sale`, trigger empty-name validation, cancel, and open `S9 Bar`.
-- **Visible outcome:** Navigation label (`Kassa's`), headings, operating mode badges, validation error, and detail cards render in Dutch with zero raw translation keys.
+- **Visible outcome:** Navigation label (`POS'en`), headings, operating mode badges, validation error, and detail cards render in Dutch with zero raw translation keys.
 
 ### S10: Admin follows a point of sale to a container, product and owner and returns to the same place
 - **Preconditions (Scenario CLI):** Arrange organ `S10 BAC`, a product `S10 Pilsner` of €2.50, three containers that sell it, and POS `S10 Bar` with those containers.
