@@ -1,18 +1,18 @@
 {
   "title": "Kassa koppelen",
-  "loading": "Je kassa's worden geladen",
-  "loadFailed": "Je kassa's konden niet worden geladen.",
+  "loading": "POS-lijst laden",
+  "loadFailed": "De POS-lijst kon niet worden geladen.",
   "retry": "Opnieuw proberen",
   "empty": {
-    "title": "Je hebt geen kassa's om te koppelen",
-    "description": "Vraag het aan een lid van de commissie van wie de kassa is, of aan het SudoSOS-team."
+    "title": "Je hebt geen POS om mee te koppelen",
+    "description": "Vraag het aan een lid van de commissie van wie de POS is, of aan het SudoSOS-team."
   },
-  "till": "Kassa",
-  "tillRequired": "Kies een kassa.",
-  "searchLabel": "Zoek kassa's",
-  "searchPlaceholder": "Zoek kassa of commissie...",
+  "till": "POS",
+  "tillRequired": "Kies een POS.",
+  "searchLabel": "Zoek POS",
+  "searchPlaceholder": "Zoek POS of commissie...",
   "clearSearch": "Zoekopdracht wissen",
-  "noMatches": "Geen kassa's voor \"{{query}}\".",
+  "noMatches": "Geen POS gevonden voor \"{{query}}\".",
   "mode": {
     "members": "Leden loggen zelf in",
     "cashier": "Een kassier slaat aan"
@@ -33,8 +33,8 @@
     "wrongCode": "Die code klopt niet. Controleer de code op de kassa.",
     "sessionEnded": "Deze code werkt niet meer. Gebruik de nieuwe code op de kassa.",
     "alreadyApproved": "Deze kassa was al goedgekeurd. Controleer of de kassa dit laat zien.",
-    "tillNotFound": "Deze kassa bestaat niet meer. Kies een andere.",
-    "forbidden": "Je mag deze kassa niet koppelen.",
+    "tillNotFound": "Deze POS bestaat niet meer. Kies een andere.",
+    "forbidden": "Je mag geen kassa met deze POS koppelen.",
     "maintenance": "SudoSOS is in onderhoud. Probeer het later opnieuw.",
     "network": "Geen verbinding. Probeer het opnieuw.",
     "unknown": "Er ging iets mis. Probeer het opnieuw."

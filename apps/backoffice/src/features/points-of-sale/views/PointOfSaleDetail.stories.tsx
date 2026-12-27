@@ -303,7 +303,7 @@ export const OwnTheme: Story = {
   play: async ({ canvas }) => {
     const theme = await canvas.findByRole('combobox', { name: 'Theme' });
     await expect(theme).toHaveTextContent('IVV navy');
-    await expect(canvas.getByText('Only applies to this till.')).toBeVisible();
+    await expect(canvas.getByText('Only applies to this point of sale.')).toBeVisible();
     await userEvent.click(theme);
     await userEvent.click(
       await within(document.body).findByRole('option', { name: 'Boom mango' }),
@@ -328,7 +328,7 @@ export const NothingToSell: Story = {
     roles: [],
   }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('This till has nothing to sell yet.')).toBeVisible();
+    await expect(await canvas.findByText('This point of sale has nothing to sell yet.')).toBeVisible();
     await expect(canvas.getByText('There are no custom roles yet.')).toBeVisible();
   },
 };
@@ -457,7 +457,7 @@ export const AssociatesWithoutUserAccess: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Mila Member')).toBeVisible();
     await expect(canvas.queryByText('mila@example.test')).toBeNull();
-    await expect(canvas.getByText('No cashier roles are assigned to this till.')).toBeVisible();
+    await expect(canvas.getByText('No cashier roles are assigned to this point of sale.')).toBeVisible();
   },
 };
 

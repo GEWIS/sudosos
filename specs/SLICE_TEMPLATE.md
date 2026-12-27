@@ -1,7 +1,7 @@
 # Slice Spec: `<app>/<slice>`
 
 - **App:** `wallet` | `pos` | `backoffice`
-- **Domain:** `<Wallet | POS | People & Access | Catalog & Tills | Money In | Money Out | Ledger & Accounting | Operations>`
+- **Domain:** `<Wallet | POS | People & Access | Catalog & Points of Sale | Money In | Money Out | Ledger & Accounting | Operations>`
 - **Wave:** `0` | `1` | `2` | `3`
 - **Status:** `Draft` | `Approved` | `Verified`
 - **Backend controllers:** `backend/src/controller/...`

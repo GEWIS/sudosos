@@ -72,7 +72,7 @@ const shellTestLocale = {
     betaSaveFailed: 'Could not save your preference. Please try again.',
     domains: {
       people: 'People & Access',
-      catalog: 'Catalog & Tills',
+      catalog: 'Catalog & Points of Sale',
       'money-in': 'Money In',
       'money-out': 'Money Out',
       ledger: 'Ledger & Accounting',

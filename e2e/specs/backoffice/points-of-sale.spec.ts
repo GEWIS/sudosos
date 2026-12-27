@@ -522,11 +522,11 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.signIn(admin);
     await expect(driver.title('Points of sale')).toBeVisible();
     await driver.switchLanguage('Nederlands');
-    await expect(driver.title("Kassa's")).toBeVisible();
-    await expect(driver.sidebarNav().getByRole('link', { name: "Kassa's" })).toBeVisible();
+    await expect(driver.title("POS'en")).toBeVisible();
+    await expect(driver.sidebarNav().getByRole('link', { name: "POS'en" })).toBeVisible();
     await expect(driver.row('S9 Bar')).toContainText('Kassiermodus');
 
-    await driver.button('Nieuwe kassa').click();
+    await driver.button('Nieuwe POS').click();
     await driver.button('Aanmaken').click();
     await expect(driver.dialog().getByText('Vul een naam in.')).toBeVisible();
     await driver.saveProofScreenshot('backoffice-points-of-sale-s9-create-nl.png');
@@ -709,7 +709,7 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.signIn(admin, `${DIRECTORY}/${pos.id}`);
     await expect(driver.settings().getByText('Follows the owner, now Grolsch green.')).toBeVisible();
     await driver.choose('Theme', 'IVV navy');
-    await expect(driver.settings().getByText('Only applies to this till.')).toBeVisible();
+    await expect(driver.settings().getByText('Only applies to this point of sale.')).toBeVisible();
     await save();
     await driver.saveProofScreenshot('backoffice-points-of-sale-s12-theme.png');
     expect((await scenario.inspectPos(pos.id)).pos.themeOverride).toBe('ivv-navy');

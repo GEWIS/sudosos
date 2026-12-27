@@ -33,7 +33,7 @@
       "current": "Actueel",
       "expired": "Verlopen",
       "unknown": "Onbekend",
-      "inPos": "Zichtbaar in POS"
+      "inPos": "Zichtbaar op kassa's"
     },
     "form": {
       "createTitle": "Banner aanmaken",
@@ -47,7 +47,7 @@
       "imageHint": "PNG, JPEG, WebP of GIF. Minimaal 512 × 64 px, ongeveer 8:1.",
       "imageUpload": "Afbeelding uploaden",
       "imageReplace": "Afbeelding vervangen",
-      "posHelp": "Een banner verschijnt alleen in de POS als deze actief is, binnen het start/eind-venster valt en een afbeelding heeft.",
+      "posHelp": "Een banner verschijnt alleen op kassa's als deze actief is, binnen het start/eind-venster valt en een afbeelding heeft.",
       "save": "Opslaan",
       "saving": "Opslaan...",
       "cancel": "Annuleren"

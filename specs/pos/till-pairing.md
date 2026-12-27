@@ -66,13 +66,13 @@ A till is a shared screen that must keep working for months without anyone signi
 |                    SudoSOS                       |
 |              Pair this till                      |
 |                                                  |
-|     [ QR code ]        1. Scan with your phone   |
-|                        2. Choose the till        |
-|                        3. Type this code         |
+|     [ QR code ]        1. Scan the QR code       |
+|                        2. Choose a POS           |
+|                        3. Enter this code        |
 |                                                  |
 |                             K 7 M - 4 P X        |
 |                                                  |
-|     or open sudosos.gewis.nl/pair                |
+|     Can't scan? Open sudosos.gewis.nl/pair       |
 +--------------------------------------------------+
 ```
 
@@ -112,7 +112,7 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 - **Actor:** committee member, then admin
 - **Precondition (Scenario CLI):** A second committee owns the till "Terrace". Anna is not in it. An admin may authenticate every till.
 - **Action:** Both open `/pair`.
-- **Visible outcome:** Anna sees "Borrel" and not "Terrace". The admin sees both, grouped by owner. A member who is in no organ sees "You have no tills to pair" and who to ask, and no request answers `403`.
+- **Visible outcome:** Anna sees "Borrel" and not "Terrace". The admin sees both, grouped by owner. A member who is in no organ sees "You have no POS to pair with" and who to ask, and no request answers `403`.
 - **Backend side effect:** A direct confirm by Anna for "Terrace" answers `403` and leaves the session pending.
 
 ### Story S3: a pairing link without the code on the screen pairs nothing

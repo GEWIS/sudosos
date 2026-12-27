@@ -151,7 +151,7 @@ describe('CashierPicker', () => {
   });
 
   it.each([
-    ['nobody may sell', { places: [] }, 'Nobody can sell on this till.'],
+    ['nobody may sell', { places: [] }, 'Nobody can sell on this POS.'],
     ['loading failed', { places: undefined, failed: true }, 'Could not load the names.'],
   ])('says so and can load again when %s', (_, props, message) => {
     show(props);

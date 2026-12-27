@@ -269,7 +269,7 @@ export const Loaded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Lunch deal')).toBeInTheDocument();
-    await expect(canvas.getByText('Visible in POS')).toBeInTheDocument();
+    await expect(canvas.getByText('Visible on tills')).toBeInTheDocument();
     await expect(canvas.getByRole('cell', { name: 'Old promo' })).toBeInTheDocument();
     await expect(canvas.getByText('Scheduled')).toBeInTheDocument();
     await expect(canvas.getByText('10s')).toBeInTheDocument();

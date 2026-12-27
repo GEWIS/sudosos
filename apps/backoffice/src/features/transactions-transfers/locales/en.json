@@ -173,7 +173,7 @@
   },
   "correction": {
     "title": "Correct transaction #{{id}}",
-    "description": "Change quantities, products or the buyer. Prices come from the till revision of the original sale.",
+    "description": "Change quantities, products or the buyer. Prices come from the point of sale revision of the original sale.",
     "buyer": "Buyer",
     "decrease": "Decrease quantity of {{product}}",
     "increase": "Increase quantity of {{product}}",

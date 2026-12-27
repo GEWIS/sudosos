@@ -193,7 +193,7 @@
     "errors": {
       "emailInUse": "Een ander lokaal account gebruikt dit e-mailadres nu. Wijzig eerst het e-mailadres van dat account.",
       "notDeleted": "Dit account is al open.",
-      "invalidType": "Het account van een kassa kan niet worden heropend.",
+      "invalidType": "Het account van een POS kan niet worden heropend.",
       "failed": "Kan dit account niet heropenen. Probeer opnieuw."
     }
   },

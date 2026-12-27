@@ -3,11 +3,11 @@
     "title": "Pair this till",
     "lost": "This till is no longer paired.",
     "qrLabel": "QR code to pair this till",
-    "stepScan": "Scan the QR code with your phone.",
-    "stepChoose": "Choose this till.",
-    "stepCode": "Type this code:",
+    "stepScan": "Scan the QR code.",
+    "stepChoose": "Choose a POS.",
+    "stepCode": "Enter this code:",
     "codeLoading": "Getting a new code",
-    "address": "No camera? Open <pair>{{address}}</pair>"
+    "address": "Can't scan? Open <pair>{{address}}</pair>"
   },
   "notice": {
     "checking": { "title": "Connecting", "body": "One moment." },

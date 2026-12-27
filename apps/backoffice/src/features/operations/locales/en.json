@@ -33,7 +33,7 @@
       "current": "Current",
       "expired": "Expired",
       "unknown": "Unknown",
-      "inPos": "Visible in POS"
+      "inPos": "Visible on tills"
     },
     "form": {
       "createTitle": "Create banner",
@@ -47,7 +47,7 @@
       "imageHint": "PNG, JPEG, WebP or GIF. At least 512 × 64 px, about 8:1.",
       "imageUpload": "Upload image",
       "imageReplace": "Replace image",
-      "posHelp": "A banner appears in the POS only when it is active, within its start/end window, and has an image.",
+      "posHelp": "A banner appears on tills only when it is active, within its start/end window, and has an image.",
       "save": "Save",
       "saving": "Saving...",
       "cancel": "Cancel"

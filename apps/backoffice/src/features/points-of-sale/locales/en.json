@@ -39,7 +39,7 @@
       "containers": "Containers"
     },
     "emptyTitle": "No points of sale yet",
-    "emptyDescription": "Tills show up here once they are created.",
+    "emptyDescription": "Points of sale show up here once they are created.",
     "noMatchesTitle": "No points of sale found",
     "noMatchesDescription": "No points of sale match the current filters.",
     "errorTitle": "Could not load points of sale",
@@ -75,7 +75,7 @@
     "addDescription": "Choose from the containers of {{owner}} and public containers of other organs.",
     "searchLabel": "Search containers",
     "searchPlaceholder": "Search containers...",
-    "empty": "This till has nothing to sell yet.",
+    "empty": "This point of sale has nothing to sell yet.",
     "noMatches": "No containers found.",
     "loadError": "Could not load containers.",
     "more": "Only the first results are shown. Search to find other containers.",
@@ -86,13 +86,13 @@
     "public": "Public",
     "private": "Private",
     "noPermission": "You do not have permission to list containers, so you can only remove them.",
-    "revenueNote": "Sales are credited to the owner of each container, not to the owner of the till.",
+    "revenueNote": "Sales are credited to the owner of each container, not to the owner of the point of sale.",
     "edit": "Edit",
     "view": "View"
   },
   "roles": {
     "title": "Cashier roles",
-    "hint": "People with these roles can ring up sales on this till, next to the members of the owner.",
+    "hint": "People with these roles can ring up sales on this point of sale, next to the members of the owner.",
     "none": "No cashier roles assigned.",
     "noneAvailable": "There are no custom roles yet.",
     "loadError": "Could not load roles. The assigned roles stay as they are.",
@@ -122,7 +122,7 @@
     "ownerThemeHint": "Follows the owner, now {{theme}}.",
     "ownerHint": "Follows the theme of the owner.",
     "selfServiceHint": "Self-service tills show SudoSOS red.",
-    "pickedHint": "Only applies to this till."
+    "pickedHint": "Only applies to this point of sale."
   },
   "themes": {
     "sudosos-red": "SudoSOS red",
@@ -143,19 +143,19 @@
   },
   "delete": {
     "confirmTitle": "Delete {{name}}?",
-    "confirmBody": "The till stops working right away. Past transactions are kept. You cannot undo this.",
+    "confirmBody": "Every till on this point of sale stops working right away. Past transactions are kept. You cannot undo this.",
     "confirmAction": "Delete"
   },
   "associates": {
     "owner": "Owner",
     "members": "Members",
-    "membersHint": "Members of the owner can ring up sales on this till.",
+    "membersHint": "Members of the owner can ring up sales on this point of sale.",
     "noMembers": "This organ has no active members.",
     "cashiers": "Cashiers",
     "cashiersHint": "Can ring up sales through: {{roles}}",
-    "noCashierRoles": "No cashier roles are assigned to this till.",
+    "noCashierRoles": "No cashier roles are assigned to this point of sale.",
     "noCashiers": "Nobody has these roles: {{roles}}",
-    "selfServiceNote": "This till is in self-service mode, so members and cashiers cannot ring up sales for others.",
+    "selfServiceNote": "This point of sale is in self-service mode, so members and cashiers cannot ring up sales for others.",
     "errorTitle": "Could not load the associates"
   },
   "transactions": {
@@ -166,7 +166,7 @@
     },
     "cardTerminal": "Card terminal",
     "emptyTitle": "No transactions yet",
-    "emptyDescription": "Purchases on this till show up here.",
+    "emptyDescription": "Purchases on this point of sale show up here.",
     "errorTitle": "Could not load the transactions",
     "open": "Open transaction {{id}},",
     "title": "Transaction #{{id}}",

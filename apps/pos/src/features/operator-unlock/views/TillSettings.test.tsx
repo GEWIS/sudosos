@@ -311,7 +311,7 @@ describe('Settings and linking a card', () => {
       buttonByText('Terrace')!.click();
     });
     await flush();
-    expect(document.body.textContent).toContain('Could not switch till. Try again.');
+    expect(document.body.textContent).toContain('Could not switch POS. Try again.');
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(hooks.leave).not.toHaveBeenCalled();
   });
@@ -322,7 +322,7 @@ describe('Settings and linking a card', () => {
     act(() => {
       (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
     });
-    expect(document.body.textContent).toContain('You have no tills to manage');
+    expect(document.body.textContent).toContain('You have no POS to manage');
     expect(buttonByText('Unpair this till')).toBeUndefined();
   });
 
@@ -332,7 +332,7 @@ describe('Settings and linking a card', () => {
     act(() => {
       (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
     });
-    expect(document.body.textContent).not.toContain('Switch till');
+    expect(document.body.textContent).not.toContain('Switch POS');
     expect(buttonByText('Unpair this till')).toBeDefined();
   });
 
@@ -352,7 +352,7 @@ describe('Settings and linking a card', () => {
       buttonByText('Cancel')!.click();
     });
     expect(hooks.unpair).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain('Switch till');
+    expect(document.body.textContent).toContain('Switch POS');
 
     act(() => {
       buttonByText('Unpair this till')!.click();
@@ -370,7 +370,7 @@ describe('Settings and linking a card', () => {
     act(() => {
       (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
     });
-    expect(document.body.textContent).toContain('Could not load your tills.');
+    expect(document.body.textContent).toContain('Could not load the POS list.');
     expect(buttonByText('Unpair this till')).toBeDefined();
     act(() => {
       buttonByText('Try again')!.click();
@@ -391,7 +391,7 @@ describe('Settings and linking a card', () => {
     tapCard('card123');
     await flush();
     expect(hooks.signIn).toHaveBeenCalledWith(5, { method: 'card', code: 'card123' });
-    expect(document.body.textContent).toContain('Switch till');
+    expect(document.body.textContent).toContain('Switch POS');
 
     await flush(30_000);
     expect(hooks.staffedLeave).toHaveBeenCalled();
@@ -447,11 +447,11 @@ describe('Settings and linking a card', () => {
     act(() => {
       (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
     });
-    expect(document.body.textContent).toContain('Loading tills');
+    expect(document.body.textContent).toContain('Loading POS list');
 
     hooks.ownTills.mockReturnValue({ tills: [], isError: false, refetch: vi.fn() });
     render(makePos(true), makePerson());
-    expect(document.body.textContent).toContain('You have no tills to manage');
+    expect(document.body.textContent).toContain('You have no POS to manage');
     expect(buttonByText('Unpair this till')).toBeDefined();
   });
 
@@ -521,7 +521,7 @@ describe('Settings and linking a card', () => {
     await act(async () => {
       finishPending(anna);
     });
-    expect(document.body.textContent).toContain('Switch till');
+    expect(document.body.textContent).toContain('Switch POS');
   });
 
   it('supports E external user-id mode and shows refusal notices in the compact staffed sign-in dialog', async () => {
@@ -713,7 +713,7 @@ describe('Settings and linking a card', () => {
     expect(hooks.saveReader).toHaveBeenCalledWith('tmr_terrace');
   });
 
-  it('shows the Return to home till banner only when overridden and handles success, failure, and double taps', async () => {
+  it('shows the Return to home POS banner only when overridden and handles success, failure, and double taps', async () => {
     hooks.homeTill.mockReturnValue(null);
     render(makePos(true), makePerson());
     act(() => {
@@ -752,7 +752,7 @@ describe('Settings and linking a card', () => {
 
     const banner = document.querySelector('[data-testid="settings-home-till"]')!;
     expect(banner).not.toBeNull();
-    expect(banner.textContent).toContain('Home till: Main Bar');
+    expect(banner.textContent).toContain('Home POS: Main Bar');
     expect(banner.textContent).toContain('Returns at 05:00');
 
     const returnBtn = buttonByText('Return to Main Bar')!;
@@ -778,7 +778,7 @@ describe('Settings and linking a card', () => {
     await flush();
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="settings-home-till"]')!.textContent).toContain(
-      'Home till pairing expired',
+      'Home POS pairing expired',
     );
 
     act(() => {
@@ -786,7 +786,7 @@ describe('Settings and linking a card', () => {
     });
     await flush();
     expect(document.querySelector('[data-testid="settings-home-till"]')!.textContent).toContain(
-      'Home till pairing expired',
+      'Home POS pairing expired',
     );
   });
 });

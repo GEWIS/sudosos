@@ -462,7 +462,7 @@ export const LoadedSuperAdmin: Story = {
     );
     for (const label of [
       'People & Access',
-      'Catalog & Tills',
+      'Catalog & Points of Sale',
       'Money In',
       'Money Out',
       'Ledger & Accounting',
@@ -517,7 +517,7 @@ export const LoadedSeller: Story = {
       await canvas.findByRole('navigation', { name: 'Backoffice navigation' }),
     );
     await expect(sidebar.getByText('People & Access')).toBeVisible();
-    await expect(sidebar.getByText('Catalog & Tills')).toBeVisible();
+    await expect(sidebar.getByText('Catalog & Points of Sale')).toBeVisible();
     await expect(sidebar.getByText('Ledger & Accounting')).toBeVisible();
     await expect(sidebar.queryByText('Money In')).toBeNull();
     await expect(sidebar.queryByText('Money Out')).toBeNull();
