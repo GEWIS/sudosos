@@ -29,6 +29,7 @@ export default [
       { text: 'Roles', link: '/topics/roles' },
       { text: 'API keys', link: '/topics/api-keys' },
       { text: 'Personal data export', link: '/topics/personal-data-export' },
+      { text: 'Wrapped', link: '/topics/wrapped' },
     ],
   },
   {
