@@ -34,6 +34,7 @@ const SettingsDefaults: ISettings = {
   strictPosToken: false,
   wrappedEnabled: false,
   serviceMessage: '',
+  openingCategories: { beforeAlcoholTimeId: null, fromAlcoholTimeId: null },
 };
 
 export default SettingsDefaults;

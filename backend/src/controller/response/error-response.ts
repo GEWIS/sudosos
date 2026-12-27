@@ -558,10 +558,10 @@ export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
  * @typedef {object} ServerSettingsErrorResponse
- * @property {string} code.required - enum:INVALID_SERVICE_MESSAGE - Reason the server setting update was rejected
+ * @property {string} code.required - enum:INVALID_SERVICE_MESSAGE,PRODUCT_CATEGORY_NOT_FOUND - Reason the server setting update was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type ServerSettingsErrorResponse = ErrorResponse<'INVALID_SERVICE_MESSAGE'>;
+export type ServerSettingsErrorResponse = ErrorResponse<'INVALID_SERVICE_MESSAGE' | 'PRODUCT_CATEGORY_NOT_FOUND'>;
 
 /**
  * @typedef {object} SyncErrorResponse

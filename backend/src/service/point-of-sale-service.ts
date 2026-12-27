@@ -48,6 +48,9 @@ import { ContainerWithProductsResponse } from '../controller/response/container-
 import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
+import ServerSettingsStore from '../server-settings/server-settings-store';
+import SettingsDefaults from '../server-settings/setting-defaults';
+import { OpeningCategories } from '../entity/server-setting';
 import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
@@ -91,6 +94,10 @@ export interface PointOfSaleDetails {
    */
   ownerTheme: string | null;
   containerCount: number;
+  /**
+   * The categories every POS opens on, from the server settings.
+   */
+  openingCategories: OpeningCategories;
 }
 
 export default class PointOfSaleService extends WithManager {
@@ -114,13 +121,17 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Transforms a point of sale revision into a response.
    * @param revision - The revision to convert, with its point of sale, owner, user and cashier roles loaded.
-   * @param details - The theme of the POS owner and the number of containers. See
+   * @param details - The theme of the POS owner, the number of containers and the opening categories. See
    * {@link getDetails} to load them for a list of revisions.
    * @private
    */
   public static asPointOfSaleResponse(
     revision: PointOfSaleRevision,
-    details: PointOfSaleDetails = { ownerTheme: null, containerCount: revision.containers?.length },
+    details: PointOfSaleDetails = {
+      ownerTheme: null,
+      containerCount: revision.containers?.length,
+      openingCategories: SettingsDefaults.openingCategories,
+    },
   ): PointOfSaleResponse | PointOfSaleWithContainersResponse {
     const response: PointOfSaleResponse = {
       ...PointOfSaleService.asBasePointOfSaleResponse(revision),
@@ -142,6 +153,7 @@ export default class PointOfSaleService extends WithManager {
       theme: PointOfSaleService.themeFor(revision, details.ownerTheme),
       themeOverride: revision.pointOfSale.themeOverride ?? null,
       containerCount: details.containerCount,
+      openingCategories: details.openingCategories,
     };
     if (revision.containers) {
       return {
@@ -165,8 +177,8 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Loads the theme of the POS owner and the number of containers for each point of sale
-   * revision. Uses one query for all themes and one for all counts. The theme query only looks
+   * Loads the theme of the POS owner, the number of containers and the opening categories for each
+   * point of sale revision. Uses one query for each of the three. The theme query only looks
    * up owners of POSs without authentication.
    * @param revisions - The revisions to load details for
    */
@@ -179,9 +191,12 @@ export default class PointOfSaleService extends WithManager {
     const branding = await new OrganSettingsStore().getBranding(ownerIds);
     const themes = new Map(branding.map((b) => [b.organId, b.theme]));
     const containerCounts = await this.countContainers(revisions.filter((r) => !r.containers));
+    const openingCategories = await ServerSettingsStore.getSettingFromDatabase('openingCategories')
+      ?? SettingsDefaults.openingCategories;
     return new Map(revisions.map((r) => [r, {
       ownerTheme: themes.get(r.pointOfSale.owner.id) ?? null,
       containerCount: r.containers?.length ?? containerCounts.get(`${r.pointOfSaleId}-${r.revision}`) ?? 0,
+      openingCategories,
     }]));
   }
 

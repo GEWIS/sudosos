@@ -31,6 +31,8 @@ import ServerSettingsStore from '../server-settings/server-settings-store';
 import WebSocketService from '../service/websocket-service';
 import { InternalServerErrorResponse, ServerSettingsErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
+import ProductCategoryService from '../service/product-category-service';
+import { OpeningCategoriesResponse } from './response/server-settings-response';
 
 const SERVICE_MESSAGE_MAX_LENGTH = 500;
 
@@ -64,6 +66,16 @@ interface WrappedEnabledResponse {
  */
 interface UpdateServiceMessageRequest {
   message: string;
+}
+
+/**
+ * @typedef {object} UpdateOpeningCategoriesRequest
+ * @property {integer} beforeAlcoholTimeId.required - ID of the category to open on before alcohol time, or null to open on all products - json:{"nullable":true}
+ * @property {integer} fromAlcoholTimeId.required - ID of the category to open on from alcohol time, or null to open on all products - json:{"nullable":true}
+ */
+interface UpdateOpeningCategoriesRequest {
+  beforeAlcoholTimeId: number | null;
+  fromAlcoholTimeId: number | null;
 }
 
 export default class ServerSettingsController extends BaseController {
@@ -100,6 +112,17 @@ export default class ServerSettingsController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ServerSettings', ['serviceMessage']),
           handler: this.setServiceMessage.bind(this),
           body: { modelName: 'UpdateServiceMessageRequest' },
+        },
+      },
+      '/opening-categories': {
+        GET: {
+          policy: async () => true,
+          handler: this.getOpeningCategories.bind(this),
+        },
+        PUT: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ServerSettings', ['openingCategories']),
+          handler: this.setOpeningCategories.bind(this),
+          body: { modelName: 'UpdateOpeningCategoriesRequest' },
         },
       },
     };
@@ -229,6 +252,67 @@ export default class ServerSettingsController extends BaseController {
       res.status(204).send();
     } catch (error) {
       this.logger.error('server_settings.update_service_message.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /server-settings/opening-categories
+   * @summary Get the product categories every point of sale opens on
+   * @operationId getOpeningCategories
+   * @tags serverSettings - Operations of the server settings controller
+   * @security JWT
+   * @return {OpeningCategoriesResponse} 200 - Success.
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
+   */
+  public async getOpeningCategories(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('server_settings.get_opening_categories');
+
+    try {
+      const categories = await ServerSettingsStore.getInstance().getSettingFromDatabase('openingCategories');
+      res.status(200).json(categories as OpeningCategoriesResponse);
+    } catch (error) {
+      this.logger.error('server_settings.get_opening_categories.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * PUT /server-settings/opening-categories
+   * @summary Set the product categories every point of sale opens on
+   * @operationId setOpeningCategories
+   * @tags serverSettings - Operations of the server settings controller
+   * @security JWT
+   * @param {UpdateOpeningCategoriesRequest} request.body.required
+   * @return 204 - Success.
+   * @return {ValidationResponse|ServerSettingsErrorResponse} 400 - Validation error (`PRODUCT_CATEGORY_NOT_FOUND`).
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
+   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
+   * @return {InternalServerErrorResponse} 500 - Internal server error.
+   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`).
+   */
+  public async setOpeningCategories(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('server_settings.update_opening_categories');
+
+    try {
+      const { beforeAlcoholTimeId, fromAlcoholTimeId } = req.body as UpdateOpeningCategoriesRequest;
+
+      const service = new ProductCategoryService();
+      for (const id of [beforeAlcoholTimeId, fromAlcoholTimeId]) {
+        if (id !== null && !await service.getSingleProductCategory(id)) {
+          sendError<ServerSettingsErrorResponse>(
+            res, 400, 'PRODUCT_CATEGORY_NOT_FOUND', `Product category ${id} does not exist.`,
+          );
+          return;
+        }
+      }
+
+      await ServerSettingsStore.getInstance()
+        .updateSetting('openingCategories', { beforeAlcoholTimeId, fromAlcoholTimeId }, req.token.user);
+
+      res.status(204).send();
+    } catch (error) {
+      this.logger.error('server_settings.update_opening_categories.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
