@@ -2,6 +2,7 @@
   "unpaired": {
     "title": "Pair this till",
     "lost": "This till is no longer paired.",
+    "copyCode": "Copy code",
     "qrLabel": "QR code to pair this till",
     "stepScan": "Scan the QR code.",
     "stepChoose": "Choose a POS.",

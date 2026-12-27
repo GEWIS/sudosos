@@ -94,6 +94,14 @@ describe('a till without a token', () => {
     );
   });
 
+  it('copies its code when pressed', () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    show(null, unpaired);
+    host.querySelector<HTMLButtonElement>('[data-testid="pairing-code"]')?.click();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('K7M-4PX');
+  });
+
   it('shows no code while it waits for one, and says when it cannot get one', () => {
     expect(show(null, unpaired, { state: 'loading' })).toContain('Pair this till');
     expect(host.querySelector('[role="img"]')).toBeNull();

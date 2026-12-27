@@ -80,6 +80,7 @@ A till is a shared screen that must keep working for months without anyone signi
 - The address below the QR code is a link. It opens the same page as the QR code, including the session, in a new tab. The till page stays open and keeps polling.
 - **The code does not stop every trick.** Anyone can start a session on their own device and send a member both the link and the code. `/pair` therefore says "Only enter a code from a till in front of you" above the code field, and every pairing is in the audit log (`N4`). It cannot show when the session started, because no endpoint tells the phone.
 - The code has six characters without look-alikes (no `0`, `O`, `1`, `I`, `L`), in two groups of three. Input ignores case and the dash.
+- Pressing the code copies it, with the dash, to the clipboard of the till. Hovering it shows a pointer and a "Copy code" tooltip. The screen does not confirm the copy.
 - A session lasts 10 minutes. The till then asks for a new one by itself. A short outage keeps the same code, because someone may already have approved it.
 
 ### Pairing on the phone
