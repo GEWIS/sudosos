@@ -109,16 +109,8 @@ function ServerSettingsAdmin() {
 
   const saveServiceMessage = async (message: string) => {
     setServiceMessageSaveError(null);
-    setAnnouncement('');
     try {
       await serviceMessageMutation.mutateAsync(message);
-      setAnnouncement(
-        t(
-          message === ''
-            ? 'operations.serverSettings.status.serviceMessageRemoved'
-            : 'operations.serverSettings.status.serviceMessageSaved',
-        ),
-      );
       return true;
     } catch (error) {
       setServiceMessageSaveError(

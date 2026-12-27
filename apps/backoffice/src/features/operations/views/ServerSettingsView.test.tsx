@@ -116,6 +116,10 @@ async function typeMessage(value: string) {
   });
 }
 
+function messageStatus(): string | null {
+  return messageCard().querySelector('[role="status"]')!.textContent;
+}
+
 async function saveMessage() {
   await act(async () => {
     buttonByText('Save message', messageCard())?.click();
@@ -321,7 +325,7 @@ describe('ServerSettingsView', () => {
 });
 
 describe('service message', () => {
-  it('saves the trimmed message, announces it and then has nothing left to save', async () => {
+  it('saves the trimmed message, confirms it until the next edit and then has nothing left to save', async () => {
     setPermissions({ maintenance: false, wrapped: false, serviceMessage: true });
     render(<ServerSettingsView />);
     expect(buttonByText('Save message', messageCard())?.disabled).toBe(true);
@@ -333,9 +337,16 @@ describe('service message', () => {
     await saveMessage();
 
     expect(mocks.saveServiceMessage.mock.calls).toEqual([['Top-ups are down']]);
-    expect(host.textContent).toContain('Service message saved.');
+    expect(messageStatus()).toBe('Service message saved.');
     expect(messageField().value).toBe('Top-ups are down');
     expect(buttonByText('Save message', messageCard())?.disabled).toBe(true);
+
+    await typeMessage('Top-ups are slow');
+    expect(messageStatus()).toBe('');
+    mocks.saveServiceMessage.mockRejectedValue(new Error('Request failed with status 500'));
+    await saveMessage();
+    expect(messageCard().querySelector('[role="alert"]')).not.toBeNull();
+    expect(messageStatus()).toBe('');
   });
 
   it('removes the message by saving an empty text', async () => {
@@ -347,7 +358,7 @@ describe('service message', () => {
     await saveMessage();
 
     expect(mocks.saveServiceMessage.mock.calls).toEqual([['']]);
-    expect(host.textContent).toContain('Service message removed.');
+    expect(messageStatus()).toBe('Service message removed.');
   });
 
   it('keeps the draft through a refetch and a failed save', async () => {

@@ -283,7 +283,7 @@ export const MaintenanceActive: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Maintenance mode enabled.');
+    await expect(canvas.getByText('Maintenance mode enabled.')).toHaveAttribute('role', 'status');
     await expect(canvas.getByRole('switch', { name: 'Maintenance mode active' })).toBeChecked();
     await expect(canvas.getByText('On')).toBeVisible();
   },
@@ -304,6 +304,7 @@ export const ServiceMessagePreview: Story = {
 
     await userEvent.click(save);
     await expect(onSaveServiceMessage).toHaveBeenCalledWith('Top-ups are **down**');
+    await expect(await card.findByText('Service message saved.')).toBeVisible();
   },
 };
 

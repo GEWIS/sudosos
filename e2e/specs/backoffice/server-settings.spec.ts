@@ -753,7 +753,9 @@ test.describe('backoffice/server-settings', () => {
       await expect(driver.serviceMessageField()).toHaveValue(`  ${message}  `);
 
       await driver.saveServiceMessageButton().click();
-      await expect(driver.status('Service message saved.')).toBeVisible();
+      const saved = driver.serviceMessageCard().getByRole('status').filter({ hasText: 'Service message saved.' });
+      await expect(saved).toBeInViewport();
+      await driver.saveProofScreenshot('backoffice-server-settings-s10-saved.png');
       await expect(driver.serviceMessageField()).toHaveValue(message);
       await expect(driver.saveServiceMessageButton()).toBeDisabled();
       expect((await scenario.inspectServerSettings()).serviceMessage).toBe(message);
@@ -761,8 +763,13 @@ test.describe('backoffice/server-settings', () => {
       expect(published.status).toBe(200);
       expect(await published.json()).toEqual({ message });
 
+      await driver.serviceMessageField().fill(`${message} Sorry!`);
+      await expect(saved).toHaveCount(0);
+      await driver.serviceMessageField().fill(message);
+
       await page.reload();
       await expect(driver.serviceMessageField()).toHaveValue(message);
+      await expect(saved).toHaveCount(0);
       await driver.serviceMessageField().fill('');
       await driver.saveServiceMessageButton().click();
       await expect(driver.status('Service message removed.')).toBeVisible();

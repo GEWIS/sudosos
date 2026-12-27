@@ -13,8 +13,8 @@ import {
   Skeleton,
   Textarea,
 } from '@sudosos/ui';
-import { LoaderCircle } from 'lucide-react';
-import { Suspense, useId } from 'react';
+import { CheckCircle2, LoaderCircle } from 'lucide-react';
+import { Suspense, useId, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
@@ -63,11 +63,14 @@ function ServiceMessageForm({
     values: { message: stored },
     resetOptions: { keepDirtyValues: true },
   });
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const draft = useWatch({ control, name: 'message' }).trim();
   const unchanged = !dirtyFields.message || draft === stored;
 
   async function save({ message }: ServiceMessageFormValues) {
-    if (await onSave(message)) reset({ message }, { keepDirtyValues: false });
+    if (!(await onSave(message))) return;
+    reset({ message }, { keepDirtyValues: false });
+    setSavedMessage(message);
   }
 
   return (
@@ -123,16 +126,26 @@ function ServiceMessageForm({
           {saveError}
         </Alert>
       ) : null}
-      <Button
-        aria-busy={saving || undefined}
-        aria-disabled={saving || undefined}
-        className="self-end aria-disabled:pointer-events-none aria-disabled:opacity-50"
-        disabled={!canChange || unchanged}
-        type="submit"
-      >
-        {saving ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
-        {t('serviceMessage.save')}
-      </Button>
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-sm font-medium text-success" role="status">
+          {savedMessage !== null && draft === savedMessage ? (
+            <>
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+              {t(savedMessage === '' ? 'status.serviceMessageRemoved' : 'status.serviceMessageSaved')}
+            </>
+          ) : null}
+        </p>
+        <Button
+          aria-busy={saving || undefined}
+          aria-disabled={saving || undefined}
+          className="shrink-0 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          disabled={!canChange || unchanged}
+          type="submit"
+        >
+          {saving ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : null}
+          {t('serviceMessage.save')}
+        </Button>
+      </div>
     </form>
   );
 }
