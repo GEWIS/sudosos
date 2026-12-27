@@ -1,0 +1,43 @@
+# API keys
+
+An API key lets another system use the SudoSOS API without a person signing in.
+
+## What it is
+
+An administrator makes a key and gives its secret to the other system, which sends it with every request:
+
+```bash
+curl -H 'Authorization: Bearer sudosos_...' https://sudosos.gewis.nl/api/v1/invoices
+```
+
+What a key may do is set by its **scopes**. A scope is a permission for all records, such as reading invoices. Scopes do not come from the person who made the key.
+
+Each key acts through a hidden account of type `API_KEY`. That is how the audit log can name the key.
+
+## Rules
+
+- Nobody can give a key a scope that they do not have themselves.
+- Some permissions can never be a scope:
+  - those that give someone access, such as changing accounts, roles or API keys
+  - those for whoever is signed in, such as buying, topping up and accepting the terms
+- A key can get the scope to create transfers, and so change balances. Give that one with care.
+- A new permission is not a scope until someone adds it to the list. A test asks for that decision.
+- Rolling a key replaces its secret. Whoever does it must have every scope of the key, because they see the new secret.
+- Revoking or rolling a key, or changing its scopes, works at the next request.
+- A key cannot manage API keys, use the sign-in endpoints or open WebSocket rooms.
+
+## Why it works this way
+
+- **Scopes instead of the maker's roles:** a key keeps working when its maker leaves, and never does more than it was made for.
+- **No access to sign-in:** a leaked key could otherwise be used to make new keys or sign in as someone.
+
+## Where the code is
+
+| What | Where in `backend/src` |
+|---|---|
+| Scopes that exist | `rbac/api-key-scopes.ts` |
+| Making, rolling and revoking | `service/api-key-service.ts` |
+| Checking a key | `middleware/token-middleware.ts` |
+| Endpoints that refuse keys | `middleware/refuse-api-key-middleware.ts` |
+
+Endpoints, fields and error codes are in the [API docs](https://sudosos.gewis.nl/api/api-docs/).
