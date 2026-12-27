@@ -7028,6 +7028,32 @@ export interface SellerPayoutResponse {
 /**
  * 
  * @export
+ * @interface ServerSettingsErrorResponse
+ */
+export interface ServerSettingsErrorResponse {
+    /**
+     * Reason the server setting update was rejected
+     * @type {string}
+     * @memberof ServerSettingsErrorResponse
+     */
+    'code': ServerSettingsErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof ServerSettingsErrorResponse
+     */
+    'message': string;
+}
+
+export const ServerSettingsErrorResponseCodeEnum = {
+    InvalidServiceMessage: 'INVALID_SERVICE_MESSAGE'
+} as const;
+
+export type ServerSettingsErrorResponseCodeEnum = typeof ServerSettingsErrorResponseCodeEnum[keyof typeof ServerSettingsErrorResponseCodeEnum];
+
+/**
+ * 
+ * @export
  * @interface ServerStatusResponse
  */
 export interface ServerStatusResponse {
@@ -7038,6 +7064,25 @@ export interface ServerStatusResponse {
      */
     'maintenanceMode': boolean;
 }
+/**
+ * 
+ * @export
+ * @interface ServiceMessageResponse
+ */
+export interface ServiceMessageResponse {
+    /**
+     * Warning to show to all users. Empty when there is nothing to show
+     * @type {string}
+     * @memberof ServiceMessageResponse
+     */
+    'message': string;
+}
+/**
+ * @type SetServiceMessage400Response
+ * @export
+ */
+export type SetServiceMessage400Response = ServerSettingsErrorResponse | ValidationResponse;
+
 /**
  * 
  * @export
@@ -9184,6 +9229,19 @@ export interface UpdateSellerPayoutRequest {
      * @memberof UpdateSellerPayoutRequest
      */
     'reference'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface UpdateServiceMessageRequest
+ */
+export interface UpdateServiceMessageRequest {
+    /**
+     * Warning to show to all users, at most 500 characters. Surrounding whitespace is removed; an empty message removes the warning
+     * @type {string}
+     * @memberof UpdateServiceMessageRequest
+     */
+    'message': string;
 }
 /**
  * 
@@ -25640,6 +25698,36 @@ export const RootApiAxiosParamCreator = function (configuration?: Configuration)
     return {
         /**
          * 
+         * @summary Get the service message to show to all users
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getServiceMessage: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/public/service-message`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get the current status of the backend
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -25710,6 +25798,18 @@ export const RootApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
+         * @summary Get the service message to show to all users
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getServiceMessage(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ServiceMessageResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getServiceMessage(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['RootApi.getServiceMessage']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get the current status of the backend
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -25744,6 +25844,15 @@ export const RootApiFactory = function (configuration?: Configuration, basePath?
     return {
         /**
          * 
+         * @summary Get the service message to show to all users
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getServiceMessage(options?: RawAxiosRequestConfig): AxiosPromise<ServiceMessageResponse> {
+            return localVarFp.getServiceMessage(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get the current status of the backend
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -25770,6 +25879,17 @@ export const RootApiFactory = function (configuration?: Configuration, basePath?
  * @extends {BaseAPI}
  */
 export class RootApi extends BaseAPI {
+    /**
+     * 
+     * @summary Get the service message to show to all users
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof RootApi
+     */
+    public getServiceMessage(options?: RawAxiosRequestConfig) {
+        return RootApiFp(this.configuration).getServiceMessage(options).then((request) => request(this.axios, this.basePath));
+    }
+
     /**
      * 
      * @summary Get the current status of the backend
@@ -26926,6 +27046,46 @@ export const ServerSettingsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
+         * @summary Set or clear the service message
+         * @param {UpdateServiceMessageRequest} updateServiceMessageRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        setServiceMessage: async (updateServiceMessageRequest: UpdateServiceMessageRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'updateServiceMessageRequest' is not null or undefined
+            assertParamExists('setServiceMessage', 'updateServiceMessageRequest', updateServiceMessageRequest)
+            const localVarPath = `/server-settings/service-message`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateServiceMessageRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Set the wrapped-enabled server setting
          * @param {UpdateWrappedEnabledRequest} updateWrappedEnabledRequest 
          * @param {*} [options] Override http request option.
@@ -27001,6 +27161,19 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Set or clear the service message
+         * @param {UpdateServiceMessageRequest} updateServiceMessageRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async setServiceMessage(updateServiceMessageRequest: UpdateServiceMessageRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.setServiceMessage(updateServiceMessageRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServerSettingsApi.setServiceMessage']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Set the wrapped-enabled server setting
          * @param {UpdateWrappedEnabledRequest} updateWrappedEnabledRequest 
          * @param {*} [options] Override http request option.
@@ -27043,6 +27216,16 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
+         * @summary Set or clear the service message
+         * @param {ServerSettingsApiSetServiceMessageRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        setServiceMessage(requestParameters: ServerSettingsApiSetServiceMessageRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.setServiceMessage(requestParameters.updateServiceMessageRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Set the wrapped-enabled server setting
          * @param {ServerSettingsApiSetWrappedEnabledRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -27066,6 +27249,20 @@ export interface ServerSettingsApiSetMaintenanceModeRequest {
      * @memberof ServerSettingsApiSetMaintenanceMode
      */
     readonly updateMaintenanceModeRequest: UpdateMaintenanceModeRequest
+}
+
+/**
+ * Request parameters for setServiceMessage operation in ServerSettingsApi.
+ * @export
+ * @interface ServerSettingsApiSetServiceMessageRequest
+ */
+export interface ServerSettingsApiSetServiceMessageRequest {
+    /**
+     * 
+     * @type {UpdateServiceMessageRequest}
+     * @memberof ServerSettingsApiSetServiceMessage
+     */
+    readonly updateServiceMessageRequest: UpdateServiceMessageRequest
 }
 
 /**
@@ -27110,6 +27307,18 @@ export class ServerSettingsApi extends BaseAPI {
      */
     public setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig) {
         return ServerSettingsApiFp(this.configuration).setMaintenanceMode(requestParameters.updateMaintenanceModeRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Set or clear the service message
+     * @param {ServerSettingsApiSetServiceMessageRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServerSettingsApi
+     */
+    public setServiceMessage(requestParameters: ServerSettingsApiSetServiceMessageRequest, options?: RawAxiosRequestConfig) {
+        return ServerSettingsApiFp(this.configuration).setServiceMessage(requestParameters.updateServiceMessageRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

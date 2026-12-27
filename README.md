@@ -89,6 +89,11 @@ pnpm lint                 # everything
 pnpm test                 # backend test suite
 pnpm format / format:fix  # prettier check/write, frontend only
 
+pnpm pdf:test             # PDF pixel tests vs committed reference PDFs (Docker), excluded from pnpm test
+                          # pinned ghcr.io/gewis/pdf-compiler@sha256:37440f4f28092e361d2106b280da91a769fd5c4fc62a00ff00c4c16f13593c81
+                          # mismatch writes PNG diffs + actual.pdf to backend/reports/pdf-pixel/<test-name>/
+pnpm pdf:reference        # refresh reference PDFs with the same pinned image; refuses to run when CI is set
+
 pnpm backend:build|lint|test|swagger|watch  # same scripts, scoped to the backend
 pnpm frontend:build|lint                    # same scripts, scoped to frontend workspaces
 

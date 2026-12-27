@@ -29,7 +29,7 @@ import Policy from './policy';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import BannerService from '../service/banner-service';
 import ServerSettingsStore from '../server-settings/server-settings-store';
-import { ReadinessResponse, ServerStatusResponse } from './response/server-status-response';
+import { ReadinessResponse, ServerStatusResponse, ServiceMessageResponse } from './response/server-status-response';
 import { InternalServerErrorResponse, RootErrorResponse, sendError } from './response/error-response';
 import TermsOfServiceService from '../service/terms-of-service-service';
 import HealthService from '../service/health-service';
@@ -69,6 +69,13 @@ export default class RootController extends BaseController {
         GET: {
           policy: async () => true,
           handler: this.returnAllBanners.bind(this),
+        },
+      },
+      '/public/service-message': {
+        GET: {
+          policy: async () => true,
+          handler: this.getServiceMessage.bind(this),
+          restrictions: { availableDuringMaintenance: true },
         },
       },
       '/terms-of-service/latest': {
@@ -115,6 +122,26 @@ export default class RootController extends BaseController {
       ));
     } catch (error) {
       this.logger.error('banner.list_public.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /public/service-message
+   * @summary Get the service message to show to all users
+   * @operationId getServiceMessage
+   * @tags root - Operations of the root controller
+   * @return {ServiceMessageResponse} 200 - The service message, empty when there is none
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getServiceMessage(req: Request, res: Response): Promise<void> {
+    this.logger.trace('root.get_service_message');
+
+    try {
+      const message = await ServerSettingsStore.getInstance().getSettingFromDatabase('serviceMessage');
+      res.status(200).json({ message } as ServiceMessageResponse);
+    } catch (error) {
+      this.logger.error('root.get_service_message.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

@@ -297,6 +297,85 @@ describe('ServerSettingsController', () => {
     });
   });
 
+  describe('PUT /server-settings/service-message', () => {
+    const setMessage = (body: object, token = ctx.adminToken) => request(ctx.app)
+      .put('/server-settings/service-message')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+    const storedMessage = () => ServerSettingsStore.getInstance().getSettingFromDatabase('serviceMessage');
+
+    beforeEach(async () => {
+      await ServerSettingsStore.getInstance().setSetting('serviceMessage', 'Old message');
+    });
+
+    afterAll(async () => {
+      await ServerSettingsStore.getInstance().setSetting('serviceMessage', '');
+    });
+
+    it('should return 204 and store the trimmed message', async () => {
+      const res = await setMessage({ message: '  Top-ups are down \n' });
+      expect(res.status).to.equal(204);
+      expect(res.body).to.be.empty;
+      expect(await storedMessage()).to.equal('Top-ups are down');
+    });
+    it('should clear the message with an empty or blank string', async () => {
+      for (const message of ['', '   ']) {
+        await ServerSettingsStore.getInstance().setSetting('serviceMessage', 'Old message');
+        const res = await setMessage({ message });
+        expect(res.status).to.equal(204);
+        expect(await storedMessage()).to.equal('');
+      }
+    });
+    it('should accept 500 characters and reject 501', async () => {
+      const longest = 'a'.repeat(500);
+      expect((await setMessage({ message: longest })).status).to.equal(204);
+      expect(await storedMessage()).to.equal(longest);
+
+      const res = await setMessage({ message: `${longest}a` });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_SERVICE_MESSAGE');
+      expect(await storedMessage()).to.equal(longest);
+    });
+    it('should return 400 if the message is missing or not a string', async () => {
+      for (const body of [{}, { message: null }, { message: 5 }, { message: ['a'] }]) {
+        const res = await setMessage(body);
+        expect(res.status, JSON.stringify(body)).to.equal(400);
+      }
+      expect(await storedMessage()).to.equal('Old message');
+    });
+    it('should return 403 if not admin', async () => {
+      const res = await setMessage({ message: 'Hacked' }, ctx.userToken);
+      expect(res.status).to.equal(403);
+      expect(await storedMessage()).to.equal('Old message');
+    });
+    it('should return 500 if database error', async () => {
+      const stub = sinon.stub(ServerSettingsStore.prototype, 'updateSetting')
+        .rejects(new Error('Mock database error'));
+      try {
+        const res = await setMessage({ message: 'New message' });
+        expect(res.status).to.equal(500);
+        expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+      } finally {
+        stub.restore();
+      }
+      expect(await storedMessage()).to.equal('Old message');
+    });
+    it('should record the change in the audit log', async () => {
+      await AuditLogEntry.clear();
+      await setMessage({ message: 'New message' });
+
+      const entries = await AuditLogEntry.find({
+        where: { entityType: AuditEntityType.SERVER_SETTING, entityId: 'serviceMessage' },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.admin.id);
+      expect(entries[0].changes).to.deep.equal({
+        serviceMessage: { before: 'Old message', after: 'New message' },
+      });
+    });
+  });
+
   describe('audit log', () => {
     const entriesFor = (key: 'maintenanceMode' | 'wrappedEnabled') => AuditLogEntry.find({
       where: {
