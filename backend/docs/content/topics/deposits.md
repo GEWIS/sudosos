@@ -18,7 +18,7 @@ Only `POSTED` means that the money was added. A client must not conclude that fr
 
 ### Starting
 
-- A deposit is at least €10 (`MIN_TOPUP`), and the balance cannot go above €150 (`MAX_BALANCE`). Open deposits count towards that maximum, but an unpaid one only in its first hour.
+- A deposit is at least €10 (`MIN_TOPUP`), and the balance cannot go above €150 (`MAX_BALANCE`). Open deposits count towards that maximum: processing and settlement-failed ones at any age, and other unpaid ones only in their first hour.
 - Someone in debt may also deposit exactly their debt, from €0.50. Stripe does not accept less.
 - A client can send an `Idempotency-Key`. Repeating the request then does not start a second deposit.
 - Users only see their own deposits.
@@ -38,7 +38,8 @@ Only `POSTED` means that the money was added. A client must not conclude that fr
 
 ### Closing an account
 
-- Closing an account first cancels the unpaid deposits and payment requests of the user at Stripe.
+- Closing an account first cancels the open Stripe payment attempts for unpaid deposits and payment requests of the user. The payment request records themselves stay open unless cancelled separately.
+- If a deposit succeeds while the account is being deleted, SudoSOS still credits it and logs `stripe_deposit.deleted_recipient` so someone can refund it in Stripe by hand.
 - It is refused while a payment is being processed or has been paid but not added yet.
 
 ## Why it works this way
