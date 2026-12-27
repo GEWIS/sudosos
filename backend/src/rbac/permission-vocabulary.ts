@@ -120,7 +120,7 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
   { entity: 'SellerPayout', action: 'delete', relations: ['all'], attributes: [] },
   { entity: 'SellerPayout', action: 'get', relations: ['organ', 'all'], attributes: [] },
   { entity: 'SellerPayout', action: 'update', relations: ['all'], attributes: [] },
-  { entity: 'ServerSettings', action: 'update', relations: ['all'], attributes: ['wrappedEnabled'] },
+  { entity: 'ServerSettings', action: 'update', relations: ['all'], attributes: ['serviceMessage', 'wrappedEnabled'] },
   { entity: 'SimpleFile', action: 'create', relations: ['all'], attributes: [] },
   { entity: 'SimpleFile', action: 'delete', relations: ['all'], attributes: [] },
   { entity: 'SimpleFile', action: 'get', relations: ['all'], attributes: [] },

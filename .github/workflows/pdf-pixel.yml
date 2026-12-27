@@ -1,0 +1,47 @@
+name: PDF pixel tests
+
+on:
+  pull_request:
+    branches: [next, develop]
+    paths:
+      - 'backend/src/service/pdf/**'
+      - 'backend/src/html/**'
+      - 'backend/src/helpers/pdf.ts'
+      - 'backend/src/helpers/vat.ts'
+      - 'backend/src/helpers/timestamps.ts'
+      - 'backend/src/service/report-service.ts'
+      - 'backend/static/pdf/**'
+      - 'backend/test/pdf-pixel/**'
+      - 'backend/vitest.config.pdf.mts'
+      - 'backend/package.json'
+      - 'scripts/pdf-pixel.mjs'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.github/workflows/pdf-pixel.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pdf-pixel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm pdf:test
+      - name: Upload PDF pixel diff artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-pixel-diff
+          path: backend/reports/pdf-pixel/
+          retention-days: 7
+          if-no-files-found: ignore

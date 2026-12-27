@@ -557,6 +557,13 @@ export type SimpleFileErrorResponse = ErrorResponse<'INVALID_UPLOAD' | 'FILE_NOT
 export type RootErrorResponse = ErrorResponse<'INVALID_FILTER'>;
 
 /**
+ * @typedef {object} ServerSettingsErrorResponse
+ * @property {string} code.required - enum:INVALID_SERVICE_MESSAGE - Reason the server setting update was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type ServerSettingsErrorResponse = ErrorResponse<'INVALID_SERVICE_MESSAGE'>;
+
+/**
  * @typedef {object} SyncErrorResponse
  * @property {string} code.required - enum:INVALID_SERVICE,NO_SYNC_SERVICES,SYNC_ALREADY_RUNNING - Reason the sync operation was rejected
  * @property {string} message.required - Human-readable error message

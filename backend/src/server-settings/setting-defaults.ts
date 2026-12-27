@@ -33,6 +33,7 @@ const SettingsDefaults: ISettings = {
   allowGewisSyncDelete: false,
   strictPosToken: false,
   wrappedEnabled: false,
+  serviceMessage: '',
 };
 
 export default SettingsDefaults;

@@ -36,6 +36,7 @@ export default defineConfig({
       'test/seed/**',
       'test/helpers/**',
       'test/static/**',
+      'test/pdf-pixel/**',
       'test/unit/validators.ts',
       'test/unit/entity/transformer/test-model.ts',
       'node_modules/**',
