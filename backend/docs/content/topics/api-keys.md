@@ -22,6 +22,7 @@ Each key acts through a hidden account of type `API_KEY`. That is how the audit 
   - those for whoever is signed in, such as buying, topping up and accepting the terms
 - A key can get the scope to create transfers, and so change balances. Give that one with care.
 - A new permission is not a scope until someone adds it to the list. A test asks for that decision.
+- A key can have an optional expiry date (`expiresOn`, Dutch time). After that date it is rejected and cannot be edited, though rolling it with a new non-past expiry date (or `null`) revives it.
 - Rolling a key replaces its secret. Whoever does it must have every scope of the key, because they see the new secret.
 - Revoking or rolling a key, or changing its scopes, works at the next request.
 - A key cannot manage API keys, use the sign-in endpoints or open WebSocket rooms.
