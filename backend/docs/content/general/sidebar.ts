@@ -39,6 +39,7 @@ export default [
       { text: 'Sessions', link: '/technical/sessions' },
       { text: 'Audit log', link: '/technical/audit-log' },
       { text: 'WebSockets', link: '/technical/websockets' },
+      { text: 'Background tasks', link: '/technical/background-tasks' },
     ],
   },
 ];
