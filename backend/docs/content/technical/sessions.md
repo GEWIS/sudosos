@@ -27,7 +27,7 @@ A token from a sign-in at a till also holds that point of sale. It only opens th
 
 ### Terms of service
 
-- Someone who has not accepted the current terms can only read and accept them, see their balance, refresh their token and use their own [payout requests](/topics/payout-requests).
+- On routes with a login, someone who has not accepted the current terms can only read and accept them, see their balance, refresh their token, turn maintenance mode off (with the `Maintenance` update permission), and use their own [payout requests](/topics/payout-requests) except downloading payout PDFs.
 - After accepting, the client has to refresh the token, because the old one still says that they did not accept.
 
 ### Maintenance
