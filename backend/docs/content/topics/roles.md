@@ -1,6 +1,6 @@
 # Roles
 
-A role is a named set of permissions. A user can do what any of their roles allows. [Core Concepts](/general/1-core-concepts) explains what a permission is.
+A role is a named set of permissions (see [Core Concepts](/general/1-core-concepts)), and a user can do what any of their roles allows.
 
 ## What it is
 
@@ -28,8 +28,8 @@ Three permission names look alike:
 ### Changing roles
 
 - Nobody can give a role or permission that they do not have themselves. Creating accounts is the exception: the type of a new account can bring roles with it. Only give that permission to people who may do everything.
-- Someone must always be left with a custom role that can manage roles. Deleting a role, removing a permission from it or taking it from a user is refused if nobody would be left. Local admins do not count, although they can always manage roles. Deleting the last person with such a role is not checked.
-- Role names are unique, and capitals make no difference.
+- Someone must always be left with a custom role that can manage roles. Deleting a role, removing a permission from it or taking it from a user is refused if nobody would be left. Deleted users and inactive local admins do not count; other inactive users and active local admins do. The system default `Super admin` role does not count. Deleting the last person with such a role is not checked.
+- Role names are trimmed, at most 255 characters, and unique ignoring capitals. They cannot match a system default role or start with `api-key:`.
 - A role can only hold permissions that the backend knows.
 - For a role with an AD group, the sync decides who has it. It undoes changes made by hand. Renaming the role stops its sync.
 
