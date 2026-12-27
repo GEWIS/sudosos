@@ -19,7 +19,7 @@ The date of the last activity is the newest purchase or transfer of the user. Th
 - Only members and local users with a positive balance are warned or charged. Someone who never had any activity is not.
 - New activity starts the cycle again, with a new warning.
 - The backend locks the users and checks the rules again when it warns or charges. Running it twice charges nobody twice.
-- A warning counts only when its email was sent. If the email keeps failing, its [task](/general/4-external-integrations) has to be retried. A new request does not send a second one.
+- A warning counts only when its email was sent. If the email keeps failing, its [task](/technical/background-tasks) has to be retried. A new request does not send a second one.
 - Warning users needs `notify:all:InactiveAdministrativeCost`. Charging users, including by hand, needs `create:all:InactiveAdministrativeCost`. A manual charge works for every type of account, skips the rules about activity and warnings, still needs a positive balance, and sends no email.
 - A cost in a [stored report](/topics/stored-reports) or of a deleted user cannot be deleted.
 

@@ -11,7 +11,7 @@ The backend uses WebSockets (Socket.IO) to tell clients about changes at once. A
 | `user:{id}:transactions` | Purchases of one buyer |
 | `transactions:all` | All purchases |
 | `terminal_payment:{id}:updates` | One card payment |
-| `tasks:all` | [Background tasks](/general/4-external-integrations) |
+| `tasks:all` | [Background tasks](/technical/background-tasks) |
 
 A till also joins a room for its own QR sign-in, with `subscribe-qr-session` instead of `subscribe`.
 

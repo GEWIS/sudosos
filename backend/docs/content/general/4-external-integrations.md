@@ -8,16 +8,6 @@ SudoSOS is not a closed system. It depends on GEWIS infrastructure for identity 
 
 The system-level diagram lives in **[System Architecture](/general/3-system-architecture)**. This page focuses on what each integration does and how to debug it.
 
-## User sync tasks
-
-Cron queues the nightly sync at 01:11 Amsterdam time. An API worker runs
-`UserSyncManager` for the enabled sources. The separate LDAP fetch runs every
-15 minutes. A manual preview never applies changes or runs that fetch.
-
-Start a preview with `POST /v1/sync/users`. Poll the URL in the 202 response's
-`Location` header until the task completes or fails. Results are available for
-24 hours. Filter by `outcome` and page with `skip` and `take`.
-
 ## GEWISDB (members and membership data)
 
 - **Source of truth**: GEWIS member database.
