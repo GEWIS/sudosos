@@ -27,8 +27,6 @@ Amounts are handled as integers via Dinero (no floating-point money). When you s
 
 VAT is explicit. A `ProductRevision` carries a VAT group, and transaction rows reference the product revision that was current when the purchase was made.
 
-A VAT group cannot be deleted while a product uses it (`409 VAT_GROUP_IN_USE`) or while it is the `highVatGroupId` server setting (`409 VAT_GROUP_CONFIGURED`). Deleting one locks the setting and the group first; creating or changing a product takes a shared lock on its group, so a product never ends up with a deleted group.
-
 VAT is rounded to whole cents **per unit** and then multiplied by the quantity, not “per transaction” (see `splitVat` in `src/helpers/vat.ts` and `ReportService.addSelectTotals`). Invoices, seller payouts, sales reports and transaction PDFs all use this, so their amounts agree. The fine report and the inactive administrative cost report split the total of the period instead. Do not change either rule: it would change the amounts of documents that are already issued.
 
 ## Transactions (purchases)
@@ -98,12 +96,6 @@ Some catalogue configuration is immutable and versioned:
 - `PointOfSaleRevision` (name, which containers it contains, authentication mode)
 
 Revisions are immutable (updates are rejected). When configuration changes, a new revision is created. Transactions and their rows keep referencing the revision numbers that were current at the time.
-
-A new revision propagates upwards. A new product revision gives every container that holds the product a new revision, and each of those gives every point of sale that holds the container a new revision. Deleting a product or container does the same, without the deleted item. `ProductService` and `ContainerService` run the change and all its propagation in one database transaction, so a failure leaves no half-updated catalogue.
-
-`PATCH /points-of-sale/{id}` replaces the name, mode and container list, so it takes the `revision` the caller edited. It answers `409 POS_REVISION_OUTDATED` when the point of sale has a newer one, also when that came from a changed product or container.
-
-A new point of sale must be owned by an organ. A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale. Making a public container private removes it from the points of sale of other owners: each of those gets a new revision without the container.
 
 ## RBAC (who may do what)
 
