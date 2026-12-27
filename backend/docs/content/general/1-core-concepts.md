@@ -105,16 +105,6 @@ A new revision propagates upwards. A new product revision gives every container 
 
 A new point of sale must be owned by an organ. A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale. Making a public container private removes it from the points of sale of other owners: each of those gets a new revision without the container.
 
-## Invoices
-
-An **invoice** is best understood as a **top-up with a paper trail**.
-
-- The invoice creates a transfer that increases the user’s balance (think: “top-up by bank transfer”, instead of Stripe).
-- The invoice entries (purchase rows) are the **reason** for the top-up amount.
-- Transactions on an invoice cannot be updated or deleted.
-
-**VAT note**: the invoice transfer itself is **not** VAT-applicable. VAT is handled by the underlying transactions and shows up in the relevant seller payouts.
-
 ## Seller payouts (settling sellers and recording VAT)
 
 A **seller payout** is a payout transfer for a seller over a time range:
