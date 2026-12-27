@@ -138,12 +138,13 @@ export type IdempotencyKeyErrorResponse = ErrorResponse<'IDEMPOTENCY_KEY_REUSED'
 
 /**
  * @typedef {object} AuthErrorResponse
- * @property {string} code.required - enum:INVALID_CREDENTIALS,INVALID_GEWISWEB_TOKEN,LDAP_DISABLED,INVALID_RESET_TOKEN,RESET_TOKEN_EXPIRED,USER_NOT_FOUND,POS_NOT_FOUND,NOT_POINT_OF_SALE,POS_MISMATCH - Reason the authentication request was rejected
+ * @property {string} code.required - enum:INVALID_CREDENTIALS,INVALID_GEWISWEB_TOKEN,GEWISWEB_UNAVAILABLE,LDAP_DISABLED,INVALID_RESET_TOKEN,RESET_TOKEN_EXPIRED,USER_NOT_FOUND,POS_NOT_FOUND,NOT_POINT_OF_SALE,POS_MISMATCH - Reason the authentication request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type AuthErrorResponse = ErrorResponse<
 | 'INVALID_CREDENTIALS'
 | 'INVALID_GEWISWEB_TOKEN'
+| 'GEWISWEB_UNAVAILABLE'
 | 'LDAP_DISABLED'
 | 'INVALID_RESET_TOKEN'
 | 'RESET_TOKEN_EXPIRED'

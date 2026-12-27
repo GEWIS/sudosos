@@ -13,20 +13,19 @@
 </template>
 
 <script setup lang="ts">
-import { useRoute } from 'vue-router';
 import { onBeforeMount, ref } from 'vue';
 import { useAuthStore } from '@sudosos/sudosos-frontend-common';
 import { useI18n } from 'vue-i18n';
 import apiService from '@/services/ApiService';
 import router from '@/router';
 import { useSettingsStore } from '@/stores/settings.store';
+import { takeGewisWebToken } from '@/utils/gewisWebCallback';
 import { buildGewisWebLoginUrl, takeGewisWebNonce } from '@/utils/gewisWebNonce';
 
 const { t } = useI18n();
 
 const settingStore = useSettingsStore();
 const authStore = useAuthStore();
-const route = useRoute();
 const returning = ref();
 
 const navigateToLocal = () => {
@@ -39,8 +38,8 @@ const hasToken = () => {
 };
 
 onBeforeMount(() => {
-  if (route.query.token !== undefined) {
-    const token = typeof route.query.token === 'string' ? route.query.token : null;
+  const token = takeGewisWebToken(router);
+  if (token !== undefined) {
     const nonce = takeGewisWebNonce();
     if (!token || !nonce) {
       void router.replace({ path: '/error' });

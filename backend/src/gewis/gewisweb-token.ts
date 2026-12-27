@@ -28,6 +28,10 @@ export default interface GewiswebToken {
    */
   iss: string,
   /**
+   * The application the token is meant for.
+   */
+  aud: string | string[],
+  /**
    * The GEWIS membership number, as a string (standard JWT subject claim).
    */
   sub: string,
@@ -45,6 +49,10 @@ export default interface GewiswebToken {
    * The JWT issued at timestamp.
    */
   iat: number,
+  /**
+   * The timestamp before which the token is not valid, if GEWIS Web sets one.
+   */
+  nbf?: number,
   /**
    * The nonce the application passed to GEWIS Web when starting the login, echoed back.
    */

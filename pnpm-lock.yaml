@@ -335,6 +335,9 @@ importers:
       ioredis:
         specifier: 6.2.0
         version: 6.2.0(supports-color@5.5.0)
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
       jsonwebtoken:
         specifier: 9.0.3
         version: 9.0.3

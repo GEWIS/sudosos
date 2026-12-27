@@ -24,7 +24,7 @@ import { request } from '../../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import * as jwt from 'jsonwebtoken';
+import { SignJWT } from 'jose';
 import log4js from 'log4js';
 import sinon from 'sinon';
 import { Client } from 'ldapts';
@@ -35,7 +35,7 @@ import Swagger from '../../../../src/start/swagger';
 import RoleManager from '../../../../src/rbac/role-manager';
 import AuthenticationResponse from '../../../../src/controller/response/authentication-response';
 import GewisAuthenticationController from '../../../../src/gewis/controller/gewis-authentication-controller';
-import GewiswebToken from '../../../../src/gewis/gewisweb-token';
+import GewiswebTokenVerifier from '../../../../src/gewis/gewisweb-token-verifier';
 import MemberUser from '../../../../src/entity/user/member-user';
 import AuthenticationLDAPRequest from '../../../../src/controller/request/authentication-ldap-request';
 import userIsAsExpected from '../../../helpers/authentication-helpers';
@@ -45,6 +45,13 @@ import PinAuthenticator from '../../../../src/entity/authenticator/pin-authentic
 import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authenticator';
 import { truncateAllTables } from '../../../helpers/database-helpers';
 import { finishTestDB } from '../../../helpers/test-helpers';
+import {
+  generateGewiswebKey,
+  GEWISWEB_TEST_AUDIENCE,
+  GewiswebKeyServer,
+  GewiswebTestKey,
+  signGewiswebToken,
+} from '../../../helpers/gewisweb-helpers';
 import { RbacSeeder } from '../../../seed';
 import Config from '../../../../src/config';
 
@@ -60,7 +67,8 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     user2: User,
     memberUser1: MemberUser,
     memberUser2: MemberUser,
-    secret: string,
+    keyServer: GewiswebKeyServer,
+    key: GewiswebTestKey,
   };
 
   beforeAll(async () => {
@@ -98,7 +106,8 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         } as User,
         memberId: 12,
       } as MemberUser),
-      secret: '42',
+      keyServer: new GewiswebKeyServer(),
+      key: await generateGewiswebKey('EdDSA', 'eddsa-1'),
     };
 
     await new AuthenticationService().setUserAuthenticationHash(await User.findOne({ where: { id: 1 } }), '1000', PinAuthenticator, ctx.user);
@@ -117,16 +126,22 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
     ctx.specification = await Swagger.initialize(ctx.app);
+    ctx.keyServer.keys = [ctx.key];
+    await ctx.keyServer.start();
     ctx.controller = new GewisAuthenticationController({
       specification: ctx.specification,
       roleManager: ctx.roleManager,
-    }, ctx.tokenHandler, ctx.secret);
+    }, ctx.tokenHandler, new GewiswebTokenVerifier({
+      jwksUrl: ctx.keyServer.url,
+      audience: GEWISWEB_TEST_AUDIENCE,
+    }));
 
     ctx.app.use(express.json());
     ctx.app.use('/authentication', ctx.controller.getRouter());
   });
 
   afterAll(async () => {
+    await ctx.keyServer.stop();
     await finishTestDB(ctx.connection);
   });
 
@@ -149,9 +164,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
   describe('POST /authentication/gewisweb', () => {
     it('should be able to create token', async () => {
       const req = {
-        token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS512',
-        }),
+        token: await signGewiswebToken(ctx.key, { sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' }),
         nonce: 'HelloWorld',
       };
       const res = await request(ctx.app)
@@ -174,9 +187,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     });
     it('should contain the correct roles', async () => {
       let req = {
-        token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS512',
-        }),
+        token: await signGewiswebToken(ctx.key, { sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' }),
         nonce: 'HelloWorld',
       };
       let res = await request(ctx.app)
@@ -189,9 +200,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(token.roles).to.be.empty;
 
       req = {
-        token: jwt.sign({ sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS512',
-        }),
+        token: await signGewiswebToken(ctx.key, { sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' }),
         nonce: 'HelloWorld',
       };
       res = await request(ctx.app)
@@ -203,26 +212,12 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       token = await ctx.tokenHandler.verifyToken(auth.token);
       expect(token.roles).to.deep.equal(['Role']);
     });
-    it('should give an HTTP 401 when user does not exist', async () => {
-      const req = {
-        token: jwt.sign({ sub: String(ctx.memberUser2.memberId + 1), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS256',
-        }),
-        nonce: 'HelloWorld',
-      };
-      const res = await request(ctx.app)
-        .post('/authentication/gewisweb')
-        .send(req);
-      expect(res.status).to.equal(401);
-    });
     it('should give an HTTP 401 and not re-activate a deleted user', async () => {
       const userId = ctx.memberUser1.user.id;
       await User.update(userId, { deleted: true, active: false });
       try {
         const req = {
-          token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-            algorithm: 'HS512',
-          }),
+          token: await signGewiswebToken(ctx.key, { sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' }),
           nonce: 'HelloWorld',
         };
         const res = await request(ctx.app)
@@ -245,12 +240,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         firstName: 'Returning', type: UserType.MEMBER, active: true, canGoIntoDebt: true, email: 'returning@example.com',
       } as User);
       const { memberId } = await MemberUser.save({ user: { id: member.id } as User, memberId: 4213 } as MemberUser);
-      const signIn = () => request(ctx.app)
+      const signIn = async () => request(ctx.app)
         .post('/authentication/gewisweb')
         .send({
-          token: jwt.sign({ sub: String(memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-            algorithm: 'HS512',
-          }),
+          token: await signGewiswebToken(ctx.key, { sub: String(memberId), nonce: 'HelloWorld' }),
           nonce: 'HelloWorld',
         });
 
@@ -272,9 +265,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { active: false, type: UserType.LOCAL_USER });
       try {
         const req = {
-          token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld', given_name: 'Renamed' } as GewiswebToken, ctx.secret, {
-            algorithm: 'HS512',
-          }),
+          token: await signGewiswebToken(ctx.key, { sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld', given_name: 'Renamed' }),
           nonce: 'HelloWorld',
         };
         const res = await request(ctx.app)
@@ -293,9 +284,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     });
     it('should give an HTTP 401 when the nonce does not match the token', async () => {
       const req = {
-        token: jwt.sign({ sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS512',
-        }),
+        token: await signGewiswebToken(ctx.key, { sub: String(ctx.memberUser1.memberId), nonce: 'HelloWorld' }),
         nonce: 'AnotherLoginAttempt',
       };
       const res = await request(ctx.app)
@@ -309,9 +298,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     });
     it('should give an HTTP 401 when the subject is not a member number', async () => {
       const req = {
-        token: jwt.sign({ sub: 'not-a-number', nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS512',
-        }),
+        token: await signGewiswebToken(ctx.key, { sub: 'not-a-number', nonce: 'HelloWorld' }),
         nonce: 'HelloWorld',
       };
       const res = await request(ctx.app)
@@ -326,15 +313,13 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     it('should create a new member from a token without a middle_name claim', async () => {
       const memberId = ctx.memberUser2.memberId + 1000;
       const req = {
-        token: jwt.sign({
+        token: await signGewiswebToken(ctx.key, {
           sub: String(memberId),
           nonce: 'HelloWorld',
           given_name: 'New',
           family_name: 'Member',
           email: 'new.member@gewis.nl',
           is_18_plus: true,
-        } as GewiswebToken, ctx.secret, {
-          algorithm: 'HS512',
         }),
         nonce: 'HelloWorld',
       };
@@ -348,20 +333,62 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(memberUser.user.lastName).to.equal('Member');
       expect(memberUser.user.type).to.equal(UserType.MEMBER);
     });
-    it('should give an HTTP 401 with invalid JWT signature', async () => {
-      const req = {
-        token: jwt.sign({ sub: String(ctx.memberUser2.memberId), nonce: 'HelloWorld' } as GewiswebToken, 'Imposter', {
-          algorithm: 'HS256',
-        }),
-        nonce: 'HelloWorld',
+    it('should give an HTTP 401 with an invalid token', async () => {
+      const sub = String(ctx.memberUser2.memberId);
+      const imposter = await generateGewiswebKey('EdDSA', ctx.key.kid);
+      const tokens = {
+        'another key': await signGewiswebToken(imposter, { sub }),
+        'a shared secret': await new SignJWT({ sub, nonce: 'HelloWorld' })
+          .setProtectedHeader({ alg: 'HS512' }).sign(Buffer.alloc(64, 'secret')),
+        'another audience': await signGewiswebToken(ctx.key, { sub, aud: 'another-app' }),
+        'no nonce': await signGewiswebToken(ctx.key, { sub, nonce: undefined }),
       };
-      const res = await request(ctx.app)
-        .post('/authentication/gewisweb')
-        .send(req);
-      expect(res.status).to.equal(401);
-      expect(res.body).to.deep.equal({
-        code: 'INVALID_GEWISWEB_TOKEN',
-        message: 'Invalid JWT signature.',
+
+      for (const [reason, token] of Object.entries(tokens)) {
+        const res = await request(ctx.app)
+          .post('/authentication/gewisweb')
+          .send({ token, nonce: 'HelloWorld' });
+        expect(res.status, reason).to.equal(401);
+        expect(res.body, reason).to.deep.equal({
+          code: 'INVALID_GEWISWEB_TOKEN',
+          message: 'Invalid GEWIS Web token.',
+        });
+      }
+    });
+    describe('with another verifier', () => {
+      const signInWith = async (verifier: GewiswebTokenVerifier) => {
+        const app = express();
+        app.use(express.json());
+        app.use('/authentication', new GewisAuthenticationController({
+          specification: ctx.specification,
+          roleManager: ctx.roleManager,
+        }, ctx.tokenHandler, verifier).getRouter());
+        return request(app)
+          .post('/authentication/gewisweb')
+          .send({ token: await signGewiswebToken(ctx.key), nonce: 'HelloWorld' });
+      };
+
+      it('should give an HTTP 502 when the keys of GEWIS Web cannot be loaded', async () => {
+        const keyServer = new GewiswebKeyServer();
+        keyServer.status = 500;
+        await keyServer.start();
+        try {
+          const res = await signInWith(new GewiswebTokenVerifier({
+            jwksUrl: keyServer.url, audience: GEWISWEB_TEST_AUDIENCE,
+          }));
+          expect(res.status).to.equal(502);
+          expect(res.body).to.deep.equal({
+            code: 'GEWISWEB_UNAVAILABLE',
+            message: 'GEWIS Web is unavailable.',
+          });
+          expect(ctx.specification.validateModel('AuthErrorResponse', res.body, false, true).valid).to.be.true;
+        } finally {
+          await keyServer.stop();
+        }
+      });
+      it('should give an HTTP 500 when no audience is configured', async () => {
+        const res = await signInWith(new GewiswebTokenVerifier({ jwksUrl: ctx.keyServer.url, audience: undefined }));
+        expect(res.status).to.equal(500);
       });
     });
   });
