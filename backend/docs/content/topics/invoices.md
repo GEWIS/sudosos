@@ -39,7 +39,7 @@ Creating an invoice makes a transfer from outside SudoSOS to the user, for the t
 ## Why it works this way
 
 - **Money first, payment later:** the purchases were already taken off the balance. The invoice gives that amount back, and the user owes it to the bank account instead.
-- **No VAT on the transfer:** the VAT is in the purchases. It reaches the books through the seller payouts.
+- **No VAT on the transfer:** the VAT is in the purchases. It reaches the books through the [seller payouts](/topics/seller-payouts).
 - **Not for collecting a debt through a link:** a [payment request](/topics/payment-requests) for the same amount would add the money a second time.
 
 ## Where the code is

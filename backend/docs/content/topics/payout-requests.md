@@ -17,7 +17,7 @@ SudoSOS does not know whether the bank transfer was made. An approval only takes
 
 ### Creating
 
-- Members and local users can ask for a payout, if their balance is above zero. Organs use seller payouts instead.
+- Members and local users can ask for a payout, if their balance is above zero. Organs use [seller payouts](/topics/seller-payouts) instead.
 - Nobody chooses an amount. It is always the full balance.
 - A user can have one waiting request.
 - The bank account must be a valid IBAN, from any country that uses IBANs.
