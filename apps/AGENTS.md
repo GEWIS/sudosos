@@ -22,6 +22,15 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 - `packages/i18n` (`@sudosos/i18n`): shared EN/NL `i18next` setup and locale parity checks.
 - `packages/eslint-config` (`@sudosos/eslint-config`): deslop ESLint rules enforced identically locally and in CI.
 
+## Till and point of sale
+
+Use these words in UI text, specs and docs:
+
+- **Till** (NL "kassa"): a screen or device that runs the POS app. You pair a till, and people pay at a till.
+- **Point of sale, or POS** (NL "POS"): what a till is paired with. It has the containers and products, the owner, the cashier roles and the mode. Several tills can run one point of sale.
+
+The till and wallet apps say "POS". The backoffice writes out "point of sale" in English.
+
 ## Commands (local = CI)
 
 ```bash
