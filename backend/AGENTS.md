@@ -4,7 +4,7 @@
 
 This file documents backend-specific patterns. For general project guidelines see [../AGENTS.md](../AGENTS.md).
 
-The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you change money, transactions, locks, audit entries or Stripe, also read [Audit log](./docs/content/technical/audit-log.md) and "Where correctness is enforced" in [3-system-architecture.md](./docs/content/general/3-system-architecture.md).
+The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you change money, transactions, locks, audit entries or Stripe, also read [Audit log](./docs/content/technical/audit-log.md) and "Keeping the money correct" in [Architecture](./docs/content/technical/architecture.md).
 
 ---
 
@@ -87,7 +87,7 @@ Response mappers are static `as<Entity>Response` methods on the service, next to
 
 Services may import the DTO types in `controller/request/` and `controller/response/`, but nothing else from the HTTP layer: no Express types, middleware, controllers, request filters or validators, and no `sendError`. Throw an error from `src/errors/` and let the controller map it to a status. ESLint enforces this for `src/service/`.
 
-For picking an error status, see the 'Error status codes' table in `docs/content/general/3-system-architecture.md`.
+For picking an error status, see the 'Status codes' table in `docs/content/technical/architecture.md`.
 
 A `POST` that creates a resource answers `201` with the resource. A `POST` that performs an action answers `200` with a typed object or `204`. `DELETE` answers `204` with an empty body. For JSON endpoints, never send a bare primitive or an ad-hoc `{ message }` (only the PEM public-key `GET` endpoints return a plain string).
 
