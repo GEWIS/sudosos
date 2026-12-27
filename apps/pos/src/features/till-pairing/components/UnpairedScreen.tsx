@@ -66,12 +66,17 @@ export function UnpairedScreen({ pairing, lostPairing }: UnpairedScreenProps) {
             </ol>
             <div aria-live="polite" className="h-18">
               {ready ? (
-                <p
-                  className="font-mono text-7xl leading-none font-bold tracking-wider whitespace-nowrap"
+                <button
+                  className="block cursor-pointer rounded-sm font-mono text-7xl leading-none font-bold tracking-wider whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   data-testid="pairing-code"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(formatPairingCode(pairing.code))
+                  }
+                  title={t('till-pairing.unpaired.copyCode')}
+                  type="button"
                 >
                   {formatPairingCode(pairing.code)}
-                </p>
+                </button>
               ) : (
                 <>
                   <span className="sr-only">{t('till-pairing.unpaired.codeLoading')}</span>

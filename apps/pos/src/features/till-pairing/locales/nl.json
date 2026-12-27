@@ -2,6 +2,7 @@
   "unpaired": {
     "title": "Koppel deze kassa",
     "lost": "Deze kassa is niet meer gekoppeld.",
+    "copyCode": "Code kopiëren",
     "qrLabel": "QR-code om deze kassa te koppelen",
     "stepScan": "Scan de QR-code met je telefoon.",
     "stepChoose": "Kies deze kassa.",
