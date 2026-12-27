@@ -30,7 +30,7 @@ Local users and local admins sign in with their email address. These rules do no
 
 ### Deleting
 
-- The balance must be exactly zero. A write-off clears a debt and deletes the account in one step.
+- The balance must be exactly zero. A [write-off](/topics/write-offs) clears a debt and deletes the account in one step.
 - Open payments are cancelled first, as described under [deposits](/topics/deposits). Waiting payout requests are cancelled too.
 - The NFC card is unlinked, so someone else can use it.
 - When a membership has ended, the nightly sync deletes the account if its balance is zero. Otherwise it makes the account inactive and emails the member. It does neither while the `allowGewisSyncDelete` server setting is off.
