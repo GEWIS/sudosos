@@ -58,6 +58,7 @@ A transfer has no type. Its category follows from the record that points to it, 
 - A transfer that was made by hand is **reversed**, not removed. A second transfer sends the same amount back, dated now. Both stay visible, and past balances do not change.
 - A transfer can be reversed once, and a reversal cannot be reversed. Transfers of a deleted user cannot be reversed either.
 - A transfer that belongs to another record can only be undone through that record, if that record can be undone.
+- A reversal has no PDF.
 
 ## Balance
 
@@ -91,6 +92,6 @@ See [Roles](/topics/roles) for where roles come from.
 Financial history should stay visible, also when something was wrong:
 
 - Transfers made by hand and seller payouts are reversed. Invoices and stored reports are cancelled. All of them stay visible.
-- Purchases are the exception. Until they are invoiced or paid out, they can be corrected and deleted. The [audit log](/general/3-system-architecture) keeps what they were.
-- Fines and administrative costs can still be deleted, unless they are in a [stored report](/topics/stored-reports).
+- Purchases are the exception. Until they are invoiced, paid out or paid by card, they can be corrected and deleted. The [audit log](/general/3-system-architecture) keeps what they were.
+- Fines and administrative costs can still be deleted, unless they are in a [stored report](/topics/stored-reports) or belong to a deleted user (a fine also cannot be deleted if the remaining fines would drop below a waiver covered by a stored report).
 - Accounts are marked as deleted, never removed.
