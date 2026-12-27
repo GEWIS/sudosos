@@ -93,6 +93,14 @@
       "lost": "Not live"
     },
     "joins": "(joins: {{count}})",
+    "alcoholTime": "Alcohol time",
+    "infoscherm": {
+      "default": "Default",
+      "waiting": "Waiting for infoscherm",
+      "noAnswer": "No answer from infoscherm at {{at}}: {{said}}",
+      "answered": "Infoscherm answered {{status}} at {{at}}: {{said}}",
+      "empty": "nothing"
+    },
     "version": "POS version",
     "themeAndScreen": "Theme & screen",
     "themeAndScreenValue": "{{theme}}, {{viewport}}",

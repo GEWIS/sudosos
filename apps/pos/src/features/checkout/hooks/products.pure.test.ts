@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { container, pointOfSale, product } from '../checkout.fixtures';
-import { categoriesOf, visibleProducts } from './products.pure';
+import { categoriesOf, openingCategoryId, visibleProducts } from './products.pure';
 
 const everything = { categoryId: null, search: '' };
 const snacks = { id: 2, name: 'Snacks' };
@@ -75,5 +75,57 @@ describe('categoriesOf', () => {
       { id: 2, name: 'Snacks' },
       { id: 5, name: 'Snacks' },
     ]);
+  });
+});
+
+describe('openingCategoryId', () => {
+  const beer = { id: 5, name: 'Beer' };
+  const soda = { id: 6, name: 'Soda' };
+  const at = (hours: number, minutes = 0) => new Date(2026, 11, 24, hours, minutes);
+  const tillWith = (
+    count: number,
+    { categories = [beer, soda], useAuthentication = true, before = soda.id as number | null } = {},
+  ) => ({
+    ...pointOfSale([
+      container(
+        1,
+        900,
+        Array.from({ length: count }, (_, index) =>
+          product(index, `P${index}`, 100, { category: categories[index % categories.length]! }),
+        ),
+      ),
+    ]),
+    useAuthentication,
+    openingCategories: { beforeAlcoholTimeId: before, fromAlcoholTimeId: beer.id },
+  });
+
+  it('opens a staffed till on the category from alcohol time at any time', () => {
+    const staffed = tillWith(16, { useAuthentication: false });
+    expect(openingCategoryId(staffed, '16:30', at(0, 30))).toBe(beer.id);
+    expect(openingCategoryId(staffed, '16:30', at(10))).toBe(beer.id);
+    expect(openingCategoryId(staffed, '16:30', at(17))).toBe(beer.id);
+  });
+
+  it('switches a self-service till at alcohol time', () => {
+    const big = tillWith(16);
+    expect(openingCategoryId(big, '16:30', at(16, 29))).toBe(soda.id);
+    expect(openingCategoryId(big, '16:30', at(16, 30))).toBe(beer.id);
+    expect(openingCategoryId(big, '9:05', at(9, 4))).toBe(soda.id);
+    expect(openingCategoryId(big, '9:05', at(10))).toBe(beer.id);
+  });
+
+  it('shows everything on a till with at most 15 different products', () => {
+    expect(openingCategoryId(tillWith(15), '16:30', at(10))).toBeNull();
+    const [fridge] = tillWith(15).containers;
+    const twice = { ...tillWith(15), containers: [fridge!, { ...fridge!, id: 2 }] };
+    expect(openingCategoryId(twice, '16:30', at(10))).toBeNull();
+  });
+
+  it('shows everything when no category is set', () => {
+    expect(openingCategoryId(tillWith(16, { before: null }), '16:30', at(10))).toBeNull();
+  });
+
+  it('shows everything when the till sells nothing in the category', () => {
+    expect(openingCategoryId(tillWith(16, { categories: [snacks] }), '16:30', at(10))).toBeNull();
   });
 });

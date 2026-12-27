@@ -3,14 +3,14 @@
 - **App:** `pos`
 - **Domain:** POS
 - **Wave:** 2
-- **Status:** `Implemented` (Stage B, 2026-12-25, PRs #792, #794, #799, #808; `S1`-`S16` in `e2e/specs/pos/checkout.spec.ts`)
+- **Status:** `Implemented` (Stage B, 2026-12-25, PRs #792, #794, #799, #808; `S1`-`S17` in `e2e/specs/pos/checkout.spec.ts`)
 - **Backend controllers:** `backend/src/controller/transaction-controller.ts`, `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/user-controller.ts`, `backend/src/controller/balance-controller.ts`, `backend/src/controller/terminal-payment-controller.ts`, `backend/src/service/websocket-service.ts`
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md` ("POS checkout policy", "Terminal Payment"), `backend/src/entity/transactions/transaction.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`, plus a fresh-context Nuance Auditor run on 2026-12-24. Its confirmed findings are folded in.
 - **Layout:** [POS till layout contract](../../docs/design/pos-layout.md#checkout)
 - **Builds on:** [`pos/till-pairing`](./till-pairing.md) and [`pos/operator-unlock`](./operator-unlock.md)
 
-> **Quarantine:** this spec comes from the backend sources, `docs/`, the reference captures and the maintainer's answers. No legacy code was read for it.
+> **Quarantine:** this spec comes from the backend sources, `docs/`, the reference captures and the maintainer's answers. At the maintainer's request (2026-12-27), the legacy code was read for one behavior, the category a till opens on (`N9`). No code was copied.
 
 ## 0. Intent and domain realities
 
@@ -42,6 +42,7 @@ What shaped the rest:
 - [x] A member charges someone else from a self-service till (`S13`).
 - [x] A guest without an account pays by card on a staffed till (`S14`).
 - [x] A sale is heard: one sound when it is recorded, another when it fails (`S15`).
+- [x] A till opens on the drinks that may be served now (`S17`).
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -96,6 +97,20 @@ What shaped the rest:
 - Tiles show image, name and price, and "PROMO" for a `featured` product. They are sorted by name, with `preferred` products first. The order never depends on sales.
 - A tap adds one. Taps are never dropped, also not during an animation, a history update or a reload of the till's products.
 - A category button filters; tapping it again shows everything. Search filters on name and closes with one tap.
+- **The category a till opens on** (`N9`):
+
+  | Till | Opens on |
+  | --- | --- |
+  | At most 15 different products | All |
+  | Staffed, at any time | The category in `openingCategories.fromAlcoholTimeId` |
+  | Self-service, before alcohol time | The category in `openingCategories.beforeAlcoholTimeId` |
+  | Self-service, from alcohol time until midnight | The category in `openingCategories.fromAlcoholTimeId` |
+
+  - Both come with the point of sale and are the same for every till. An administrator sets them in the backoffice ([`server-settings`](../backoffice/operations/server-settings.md)). The till opens on All when the category is not set, or when it sells nothing in it.
+  - It chooses at each sign-in, and on a staffed till also after each recorded sale. It never switches while someone is ordering.
+  - The alcohol time of today comes from `https://infoscherm.gewis.nl/backoffice/api.php?query=alcoholtijd`, a plain `HH:MM`. A paired till asks at startup and every hour. Without a usable answer within 10 seconds it uses 16:30.
+  - The till shows no warning about the alcohol time. The old one was often wrong when infoscherm did not answer.
+  - Developer options shows the time in use, whether it is the default, and what infoscherm answered: the status, the text and when, or why there was no answer.
 - The same product in two containers is two order lines, because the money goes to another seller.
 - **Prices change only between orders.** The till reloads its products every minute. While an order has products, the grid and the order stay on the revision they started with, and the new one takes over when the order is empty.
 - **A switch between staffed and self-service** also waits until the order is empty and no sale is running. The till then drops the signed-in person and shows the keypad. An open order is judged by the mode it started in, because the server uses the revision it is sent (`transaction-service.ts:438,516-535`).
@@ -356,6 +371,13 @@ Tests live in `e2e/specs/pos/checkout.spec.ts` and run in both POS profiles, unl
 - **Visible outcome:** After two Colas (€2.20) both products are dimmed, and the tap says she has €0.40 left. With one Cola removed she can add another. The cashier's order stays complete, says €1.80 is missing, and cannot be checked out.
 - **Backend side effect:** No transaction.
 
+### Story S17: a till opens on the drinks that may be served now
+- **Actor:** member on a self-service till, then a cashier
+- **Precondition (Scenario CLI):** The till has 17 products, five of them in "Alcoholic" and five in "Non-alcoholic". The server settings open tills on "Non-alcoholic" before alcohol time and on "Alcoholic" from then. The test answers in place of infoscherm.
+- **Action:** Mila signs in on a self-service till before alcohol time, and again after it. Bob signs in on a staffed till before alcohol time. Bob also signs in while infoscherm does not answer. Both hold the Settings button to open Developer options.
+- **Visible outcome:** Mila first sees the non-alcoholic drinks, later the alcoholic ones. Bob sees the alcoholic drinks. Developer options quotes the answer of infoscherm to Mila's till, and tells Bob that there was none and that 16:30 is used.
+- **Backend side effect:** None.
+
 ## 6. API & Data Contract
 
 ### Backend changes needed first
@@ -387,6 +409,7 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 | `POST /transactions` | Person | Record a sale |
 | `POST /terminal-payments`, `/:id/start`, `/:id/cancel`, `GET /:id`, `GET /terminals` | Till | Guest card payment |
 | `GET /public/banners` | None | Banners |
+| `GET https://infoscherm.gewis.nl/backoffice/api.php?query=alcoholtijd` | None | Alcohol time of today, outside the SudoSOS API |
 
 ### Frontend
 
@@ -411,6 +434,7 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 | `N6` | `GET /terminal-payments/terminals` returns the card readers of the Stripe account, not the one next to this till (`stripe-service.ts`, `getTerminals`). Two tills that start a payment on one reader at the same moment can replace each other's payment (`stripe-service.ts:825-827`). | One fixed reader per till: ask once per device, show its name in the dialog, and let Settings change it. | Approved (2026-12-24): one fixed reader per till; `BE-terminal-reader-override` stays Tier 2 hardening. |
 | `N7` | A member gets no answer to a sale. Staying signed in blocks the till; locking leaves them unsure. | Lock after 15 seconds and point to the wallet. | Approved (2026-12-24): retry for 15 seconds, then lock and tell the member to check their wallet. |
 | `N8` | Only organ members can list the people they charged before, because the endpoint needs `get:all:User` (`user-controller.ts:184-194`). | Give every member their own list via a backend change. | Approved (2026-12-24): gate `GET /users/recently-charged` on `create:all:Transaction`, filter active users, exclude self and include `acceptedToS` (`BE-recently-charged-members`). |
+| `N9` | Which category a till opens on, and where the alcohol time comes from. | Set the two categories in the server settings, for all tills, and keep asking infoscherm. | Approved (2026-12-27): by ID in the server settings, because a renamed category must not break it. Staffed tills always open on the category from alcohol time, as the old till did. No warning, because it was often wrong when infoscherm did not answer. Developer options shows the answer. |
 
 **Decided by the maintainer on 2026-12-24:** all `N1` to `N8` calls resolved, plus live history over WebSockets, one point of sale for both bar tills, the three views of the order panel, animation only on self-service tills, no countdown on staffed tills, sounds are kept (copying originals from `frontend/` as a one-time exception), products someone cannot pay for cannot be added, under 18 is only shown and only on staffed tills, buyer balance on staffed tills stays visible for the picked buyer next to the total and out of the picker rows, ranked search first and guessing the buyer later.
 
@@ -420,7 +444,7 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 - [x] All `N*` questions are resolved (2026-12-24).
 - [x] This spec is merged on `next` (PR #731).
 - [x] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated (#752, #767).
-- [x] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`) (PR 1-3 complete).
+- [x] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S17` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`) (PR 1-3 complete).
 - [x] `e2e/specs/pos/layout.spec.ts` checks the checkout, buyer picker and cashier picker boxes in every state.
 - [x] Unit tests cover the pure functions of section 6, including events that arrive twice, late or in the wrong order.
 - [x] Stories cover every state: products loading and failed, the three order panel views, "Not live", an empty search, each refused sale, and each card payment state (PR 1-3 complete).

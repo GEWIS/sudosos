@@ -17,11 +17,13 @@ const api = vi.hoisted(() => ({
   posSales: vi.fn(),
   buyerSales: vi.fn(),
   buyer: vi.fn(),
+  alcoholTime: vi.fn<() => string>(),
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
   useTill: () => ({ work: api.work(), idleMsLeft: () => null }),
+  useAlcoholTime: () => ({ startsAt: api.alcoholTime(), answer: null }),
   useTillWork: () => api.setWork,
   usePosSales: api.posSales,
   useBuyerSales: api.buyerSales,
@@ -155,6 +157,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   api.work.mockReturnValue('none');
+  api.alcoholTime.mockReturnValue('16:30');
   api.posSales.mockReturnValue(list([sale(1, elias)]));
   api.buyerSales.mockReturnValue({ sales: [sale(2, { id: 9, name: 'Mila Visser' })], failed: false });
   api.buyer.mockReturnValue({ failed: false, reload: vi.fn() });
@@ -336,6 +339,41 @@ describe('searching', () => {
     expect(field.value).toBe('');
     click(button('Close search'));
     expect(button('Close search').getAttribute('aria-hidden')).toBe('true');
+  });
+
+  describe('the category a large till opens on', () => {
+    const large = {
+      ...pointOfSale([
+        container(1, 900, [
+          ...Array.from({ length: 15 }, (_, index) =>
+            product(100 + index, `Soda ${index}`, 100, { category: { id: 3, name: 'Non-alcoholic' } }),
+          ),
+          product(200, 'Blond', 225, { category: { id: 4, name: 'Alcoholic' } }),
+        ]),
+      ]),
+      openingCategories: { beforeAlcoholTimeId: 3, fromAlcoholTimeId: 4 },
+    };
+    const isOpen = (name: string) => button(name).getAttribute('aria-pressed') === 'true';
+
+    it('is the one for before alcohol time until then', () => {
+      api.alcoholTime.mockReturnValue('21:30');
+      show({ selfService: true, current: large });
+      expect(isOpen('Non-alcoholic')).toBe(true);
+    });
+
+    it('is the one from alcohol time after that', () => {
+      api.alcoholTime.mockReturnValue('20:30');
+      show({ selfService: true, current: large });
+      expect(isOpen('Alcoholic')).toBe(true);
+    });
+
+    it('does not change under someone when alcohol time starts', () => {
+      api.alcoholTime.mockReturnValue('21:30');
+      show({ selfService: true, current: large });
+      api.alcoholTime.mockReturnValue('20:30');
+      show({ selfService: true, current: large });
+      expect(isOpen('Non-alcoholic')).toBe(true);
+    });
   });
 
   it('filters on a category, and shows all tiles after a second tap', () => {

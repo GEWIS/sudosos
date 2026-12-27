@@ -43,6 +43,7 @@ import { findOrCreateCatalogOrgan } from './backoffice-catalog';
 import {
   emitJson, findScenarioActor, patchUser, setCreatedAt, withBackend,
 } from './core';
+import { setOpeningCategories } from './backoffice-server-settings';
 
 const PIN = '2468';
 
@@ -55,6 +56,13 @@ const PRODUCTS = [
   { key: 'bitterballen', name: 'Bitterballen', cents: 425, alcohol: 0, category: 'Snacks' },
   { key: 'toastie', name: 'Toastie', cents: 300, alcohol: 0, category: 'Snacks' },
 ] as const;
+
+/** Take the till past the 15 products up to which it opens on "All". */
+const DRINKS = ['Alcoholic', 'Non-alcoholic'].flatMap((category) => (
+  Array.from({ length: 5 }, (_, index) => ({
+    key: `${category}${index + 1}`, name: `${category} drink ${index + 1}`, cents: 100, alcohol: 0, category,
+  }))
+));
 
 type ProductKey = typeof PRODUCTS[number]['key'];
 
@@ -179,16 +187,18 @@ async function arrangePeople(
   return arranged;
 }
 
-async function arrangeProducts(manager: EntityManager, owner: User): Promise<Record<string, number>> {
+async function arrangeProducts(
+  manager: EntityManager, owner: User, arranged: ReadonlyArray<typeof PRODUCTS[number] | typeof DRINKS[number]>,
+): Promise<Record<string, number>> {
   const vat = await manager.findOneOrFail(VatGroup, { where: { deleted: false } });
   const categories = new ProductCategoryService(manager);
   const categoryIds = new Map<string, number>();
-  for (const name of new Set(PRODUCTS.map(({ category }) => category))) {
+  for (const name of new Set(arranged.map(({ category }) => category))) {
     const [existing] = (await categories.getProductCategories({ name }))[0];
     categoryIds.set(name, (existing ?? await categories.postProductCategory({ name }, owner)).id);
   }
   const productIds: Record<string, number> = {};
-  for (const product of PRODUCTS) {
+  for (const product of arranged) {
     const created = await new ProductService(manager).createProduct({
       ownerId: owner.id,
       name: product.name,
@@ -251,7 +261,10 @@ export function register(program: Command): void {
     .option('--self-service', 'The self-service till "Bar" instead of the staffed till "Borrel"', false)
     .option('--earlier-sales', 'Record sales of the last day, one of them at another point of sale', false)
     .option('--low-balance', 'Give Nora, who may not go into debt, EUR 2.60 instead of EUR 6', false)
-    .action(async (opts: { selfService: boolean; earlierSales: boolean; lowBalance: boolean }) => {
+    .option('--drinks', 'Add five products to each of the categories Alcoholic and Non-alcoholic, and open tills on them', false)
+    .action(async (opts: {
+      selfService: boolean; earlierSales: boolean; lowBalance: boolean; drinks: boolean;
+    }) => {
       requireTest();
       const till = opts.selfService ? 'Bar' : 'Borrel';
       emitJson(await withBackend(async ({ manager }) => {
@@ -264,7 +277,8 @@ export function register(program: Command): void {
           nora: { ...BUYERS.nora, balanceCents: opts.lowBalance ? 260 : BUYERS.nora.balanceCents },
         });
 
-        const productIds = await arrangeProducts(manager, owner);
+        const productIds = await arrangeProducts(manager, owner, opts.drinks ? [...PRODUCTS, ...DRINKS] : PRODUCTS);
+        if (opts.drinks) await setOpeningCategories({ before: 'Non-alcoholic', from: 'Alcoholic' });
         const container = await new ContainerService(manager).createContainer({
           ownerId: owner.id, name: `${till} fridge`, public: false, products: Object.values(productIds),
         }, owner);

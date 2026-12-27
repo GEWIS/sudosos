@@ -1,4 +1,5 @@
 import {
+  useAlcoholTime,
   useLiveReconnect,
   useLiveRoom,
   useRefreshTillToken,
@@ -44,6 +45,7 @@ function ActiveDiagnostics({
   const reloadPointOfSale = useReloadPointOfSale(pointOfSale.id);
   const colorMode = useColorMode();
   const theme = useTheme();
+  const alcoholTime = useAlcoholTime();
 
   const [joinsBeforeReconnect, setJoinsBeforeReconnect] = useState<number | null>(null);
   const [refreshState, setRefreshState] = useState<DiagnosticsActionState>('idle');
@@ -118,6 +120,7 @@ function ActiveDiagnostics({
 
   return (
     <DiagnosticsDialog
+      alcoholTime={alcoholTime}
       colorMode={colorMode}
       homeReturnState={homeReturnState}
       homeTill={homeTill}

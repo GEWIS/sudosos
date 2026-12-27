@@ -214,6 +214,32 @@ export class CheckoutDriver extends UnlockDriver {
     await this.tap(`E${person.id}>${person.pin}`);
   }
 
+  public async infoschermSays(body: string): Promise<void> {
+    await this.checkoutPage.route('https://infoscherm.gewis.nl/**', (route) =>
+      route.fulfill({
+        contentType: 'text/plain',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body,
+      }),
+    );
+  }
+
+  public category(name: string): Locator {
+    return this.checkoutPage
+      .getByRole('group', { name: 'Categories' })
+      .getByRole('button', { name, exact: true });
+  }
+
+  public async openDiagnostics(): Promise<Locator> {
+    await this.checkoutPage.getByRole('button', { name: 'Settings', exact: true }).hover();
+    await this.checkoutPage.mouse.down();
+    await expect(
+      this.dialog().getByRole('heading', { name: 'Developer options', exact: true }),
+    ).toBeVisible();
+    await this.checkoutPage.mouse.up();
+    return this.dialog();
+  }
+
   public async makeConnectionCuttable(): Promise<void> {
     await this.checkoutPage.routeWebSocket(/\/ws\/socket\.io/, (connection) => {
       if (this.isCut) {
