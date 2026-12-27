@@ -110,41 +110,6 @@ Editing the permissions of a role is guarded by the separate `Permission` resour
 
 An API key has its own permissions, called scopes. They do not come from the roles of the person who made it. See “API keys” in [System Architecture](/general/3-system-architecture).
 
-Role writes are guarded on the server (`RBACService` in `src/service/rbac-service.ts`):
-- Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role or start with `api-key:`, which marks the private role of an API key.
-- A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
-- `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
-- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to a user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`). Deleted users and inactive local admins do not count, because their tokens are refused; other inactive users keep their roles and do count. The LDAP role sync does not fail on this; it keeps the current users of the role and logs a warning.
-- System default roles follow from the user type or organ membership. They cannot be assigned to or removed from a user (`SYSTEM_DEFAULT_ROLE`).
-- Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
-
-Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
-
-### How a user gets a role
-
-`RoleManager.getRoles` combines four sources:
-
-| Source | Stored in | Changed by |
-|---|---|---|
-| Given directly | `AssignedRole` | `POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` |
-| AD group with the same name as a custom role | `AssignedRole` | The LDAP role sync, see [External Integrations](/general/4-external-integrations) |
-| User type | `RoleUserType` | Code only (`src/rbac/default-roles.ts`) |
-| Organ membership | Not stored; gives `Seller` | The organ's members |
-
-### When a role change takes effect
-
-`RoleManager.can` reads the permissions of a role from the database. Which roles a user has comes from the token. A request refreshes the token when at most half of `jwtExpiryDefault` is left before it expires (see [System Architecture](/general/3-system-architecture)). With the default of one hour, a normal login is refreshed after 30 minutes. A point of sale token lives two weeks by default (`jwtExpiryPointOfSale`), so there it can take that long.
-
-| Change | Takes effect |
-|---|---|
-| Add or remove a permission | On the next request of everyone with the role |
-| Rename a role | On the next request; users keep the role |
-| Delete a role | On the next request of everyone who had it |
-| Assign or unassign a role | When the token is refreshed, or at once after `GET /authentication/refresh-token` or a new login |
-| Assign or unassign a cashier role of a point of sale | At once for selling at that point of sale, because `TransactionService` reads `AssignedRole` |
-
-`override:all:Maintenance` is an exception. Its result is stored in the token as `overrideMaintenance`, so adding it, removing it, or deleting a role that grants it takes effect when the token is refreshed.
-
 ## Deletion and audit trail
 
 SudoSOS keeps financial history. Deletion is therefore conservative:
