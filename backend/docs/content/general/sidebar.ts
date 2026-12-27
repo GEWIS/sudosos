@@ -12,6 +12,7 @@ export default [
     text: 'Topics',
     items: [
       { text: 'Payment requests', link: '/topics/payment-requests' },
+      { text: 'Fines', link: '/topics/fines' },
       { text: 'Stored reports', link: '/topics/stored-reports' },
     ],
   },

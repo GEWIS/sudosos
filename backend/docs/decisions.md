@@ -34,7 +34,6 @@ How to apply them is in [AGENTS.md](../AGENTS.md).
 - Changing or deleting a transfer invalidates the cached balance of both users.
 - A purchase on an invoice cannot be changed or deleted.
 - Split VAT with `splitVat`: per unit, then times the quantity. The fine and administrative cost reports split the total of the period. Changing either changes documents that are already issued.
-- A fine group keeps each waiver as its own transfer. Raising a waiver adds a transfer for the difference. Lowering it removes only unreported waiver transfers; dropping below the amount reported by a report that is not cancelled is `409 REPORTED_WAIVER`. Rolling back migration `1798900000003-fine-reports` is refused while a fine group has several waivers.
 
 ## Deleting
 

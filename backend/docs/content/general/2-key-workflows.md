@@ -227,41 +227,6 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 - The denial email gives the address in `FINANCIAL_RESPONSIBLE` for questions. Without that setting it names the treasurer without an address.
 - The email is sent after the commit. A failed email, or a requester without an email address, does not undo the approval or denial.
 
-## Fine round (debt warnings and fines)
-
-**Trigger + actor**
-- An admin with the `create` and `notify` permissions on `Fine` runs a fine round from the dashboard (Financial → Debtors), usually once a week. The debtor overview lists all users in debt. The "Start fine round" button opens a stepper for the dates, the users to fine, the users to warn and a confirmation.
-
-**Flow**
-- The admin picks a **measurement date** (usually now) and the **previous measurement date** (defaults to when the last `FineHandoutEvent` was created).
-- `A`: users at or below -5 EUR on the measurement date (`GET /fines/eligible` with one reference date).
-- `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
-- `GET /fines/eligible` covers `MEMBER` and `LOCAL_USER` accounts, unless `userTypes` says otherwise. It includes inactive accounts; `active=true` leaves them out.
-- `GET /fines/eligible` is paged. Fetch all pages of both lists before handing out fines, otherwise the later users are skipped.
-- `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
-- The dashboard first calls `POST /fines/handouts` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
-- The handout is called even when `F` is empty. The empty `FineHandoutEvent` is still created, so the next round's previous measurement date defaults to this round and not an older one.
-
-**Emails**
-- Users in `F` get one `UserGotFined` email. It also says they will be fined again if they are still in debt at the next measurement.
-- Users in `W` get one `UserWillGetFined` email.
-- Nobody gets both emails in the same round.
-
-**Entities touched**
-- `FineHandoutEvent`, `Fine`, `UserFineGroup`
-- fine transfers (user → void)
-- waiver transfers (void → user), possibly several per `UserFineGroup`
-
-**Critical checks**
-- the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
-- `POST /fines/handouts` locks the listed users and checks again that they are at or below -5 EUR, both now and on the `referenceDate`. Users who paid after the review are skipped: they get no `Fine` and no email, and the audit entry does not list them.
-- a round covers the time from its `referenceDate` until now. If another round was handed out in that time, `POST /fines/handouts` returns `409` with code `FINES_ALREADY_HANDED_OUT`, so a double submit or a second admin cannot fine everyone twice. Delete the earlier round to run it again.
-
-**Waivers**
-- Waiving fines targets an amount. Target above the current waived sum adds one new waiver transfer for the difference and keeps earlier ones. Target equal to the sum changes no transfers (and clears `currentFines` when it equals the fine total). Lowering removes unreported waiver transfers; lowering below the sum covered by a stored report that is not cancelled is `409 REPORTED_WAIVER`. Reported waivers stay on the group.
-- A fine or fine handout in a stored report that is not cancelled cannot be deleted (`409 REPORTED_FINE` / `REPORTED_FINE_HANDOUT`). Deleting a fine or fine handout is also refused with `409 REPORTED_WAIVER` when a waiver in such a report would become higher than the fines that are left.
-- Storing a report, deleting a fine or fine handout, changing a waiver and `POST /fines/handouts` lock the `highVatGroupId` setting in the same transaction, so a report never misses fines from a handout that is still running.
-
 ## Inactive administrative costs (yearly charge on idle accounts)
 
 **Trigger + actor**

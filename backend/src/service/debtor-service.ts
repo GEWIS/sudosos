@@ -52,7 +52,7 @@
  *
  * A fine round combines both: users in debt on both the current and the previous
  * measurement date are fined, and the users who are only in debt now are warned. Nobody
- * gets both emails; see the "Fine round" section in the key workflows docs.
+ * gets both emails; see `docs/content/topics/fines.md`.
  *
  * ### Remind
  * {@link DebtorService.sendDebtNotifications | sendDebtNotifications} emails the given
