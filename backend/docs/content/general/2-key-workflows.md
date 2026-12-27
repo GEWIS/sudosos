@@ -4,60 +4,10 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 
 **After reading this page, you should know** which entities and services are involved when money moves.
 
-## Purchase (create a transaction)
-
-**Trigger + actor**
-- Member buys items (self-service) or an authorised cashier enters the purchase (staffed borrel mode).
-
-**API surface**
-- `POST /transactions` (create)
-- `POST /transactions/validate` (validate without creating; used by some clients)
-- `GET /transactions` and `GET /transactions/:id` (read)
-- `GET /points-of-sale/:id/transactions` and `GET /users/:id/transactions` list sales without products by default; `includeProducts=true` adds the same `subTransactions` as `GET /transactions/:id`. The point of sale list also takes `fromId` to filter on buyer.
-
-**Entities touched**
-- `Transaction`, `SubTransaction`, `SubTransactionRow`
-- `TransactionIdempotencyKey` when the request carries an `Idempotency-Key`
-- product/container/POS revisions referenced by rows and sub-transactions
-- balances (computed from transaction rows and transfers)
-
-**Critical checks**
-- product revisions exist and match the request
-- container/POS configuration matches (what is available where)
-- debt rules (`canGoIntoDebt` for the buyer)
-- the buyer is not an organ or an `INTEGRATION` account and is never one of the sellers (`TransactionService.verifyTransaction`)
-- the buyer is not a `POINT_OF_SALE` account, which has no balance. Only a terminal payment books a sale on one. Creating, validating and correcting a transaction answer `400 INVALID_TRANSACTION`
-- POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
-- POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
-- `GET /transactions/:id` allows a point of sale's own `POINT_OF_SALE` account to read a sale of that point of sale; `PUT` and `DELETE` still require the normal relation
-
-**Idempotent creates**
-
-`POST /transactions` accepts an optional `Idempotency-Key` header of 1 to 255 visible ASCII characters. An invalid header answers `400 VALIDATION_ERROR`; without the header every request creates a sale as before. The key is scoped to the point of sale of the request, not to the caller, so another authorised person at the same till can repeat it. The same key at another point of sale is unrelated.
-
-A repeat with the same key and the same requested order answers `201` with the current `TransactionResponse` of the first sale. It records no sale and emits no `transaction:created` event. It is checked before the sale is verified again, so it succeeds after the buyer's balance is spent, a buyer or cashier is deactivated, or the catalogue changed. RBAC, request body validation and the POS token check still apply. The order is compared by a SHA-256 fingerprint of `from`, `createdBy`, the point of sale id and revision, each sub-transaction's `to` and container id and revision, each row's product id and revision and amount, and the totals. Property order, sub-transaction and row order, and unknown extra fields do not affect the fingerprint. A sale corrected since is returned as corrected.
-
-A repeat with the same key but another order answers `409 IDEMPOTENCY_KEY_REUSED`. A repeat of the same order whose sale was deleted answers `409 TRANSACTION_DELETED` and records nothing. A refused or rolled-back request does not keep the key.
+## Terminal Payment (Stripe physical payment)
 
 - **Guest card-reader exception.** A visitor without a SudoSOS account can pay by card at a staffed till through the **Terminal Payment** flow. The sale is booked on the POS's dedicated `POINT_OF_SALE` account (`from` and `createdBy` are both that account). When the payment succeeds, the terminal payment creates a transfer from outside SudoSOS to that account for the same amount, so the transaction debit and transfer credit cancel out and the POS balance is unchanged.
 
-**Who receives the money**
-- Revenue is split by `SubTransaction`: the **container owner is the seller** for that part of the purchase.
-  The POS owner and product creator are not used to decide who is paid.
-
-**Side effects**
-- receipts/notifications may be sent by subscribers after persistence
-
-```mermaid
-flowchart TD
-  Client[Frontend] -->|POST_/transactions| Controller[TransactionController]
-  Controller --> Service[TransactionService]
-  Service -->|DB_transaction| Persist[Create_entities]
-  Persist --> Response[Transaction_response]
-  Response --> Client
-```
-
-## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
 - A customer wants to perform an (anonymous) transaction and pay for it directly by card at a staffed till (the guest card-reader exception in the purchase checkout policy).
 
