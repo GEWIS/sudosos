@@ -1,6 +1,6 @@
 # SudoSOS in the BAC books
 
-The BAC treasurer keeps the total SudoSOS balance as one post in the BAC books. This page explains how to compare that post with SudoSOS.
+The BAC treasurer keeps the total SudoSOS balance as one post in the BAC books. Compare it against SudoSOS with the checks below.
 
 ## What it is
 
@@ -26,7 +26,7 @@ Opening balance + credit − debit = closing balance.
 ### Allow for Stripe
 
 - SudoSOS records an online or card payment at once and without fees. Stripe pays out days later. Subtract payments that have not reached the books yet. For example, €20 paid on 30 June makes the books €20 lower at the end of June.
-- A [payment request](/topics/payment-requests) that was marked as paid by hand is in the same category, but never comes from Stripe.
+- A [payment request](/topics/payment-requests) that was marked as paid by hand is in the `paymentRequests` category, but never comes from Stripe.
 
 ## Where the code is
 
