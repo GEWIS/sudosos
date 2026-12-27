@@ -80,39 +80,6 @@ The signed-in user picks the point of sale and confirms the code at `POST /authe
 
 The till collects its `POINT_OF_SALE` token at `POST /authentication/till-pairing/sessions/:sessionId/claim` with the device secret. The user's token never reaches the till. A wrong code counts toward five attempts; the fifth closes the session. After approval the till may claim its token again with the same secret. Unpairing or deleting the point of sale closes approved sessions.
 
-## Invoice
-
-**Trigger + actor**
-- Finance/admin groups eligible purchase rows into an invoice. Conceptually this is a **top-up** paid via bank transfer.
-
-**API surface**
-- `GET /invoices/eligible-transactions` (discover what can be invoiced; the list is paged, so a client must fetch all pages before totalling an invoice)
-- `POST /invoices` (create)
-- `GET /invoices/:id` and `GET /invoices` (read)
-- `POST /invoices/preview` (stateless draft PDF or HTML)
-- `GET /invoices/:id/pdfs` (list stored PDF versions, newest first)
-- `GET /invoices/:id/pdfs/:pdfId/download` (download one stored PDF version)
-- `GET /invoices/:id/pdf/download` (download the current PDF)
-- `PATCH /invoices/:id` (addressing updates and forward state changes `CREATED` -> `SENT` -> `PAID`; it cannot delete)
-- `DELETE /invoices/:id` (delete/cancel invoice; needs `delete:all:Invoice`)
-
-A `CREATED` invoice is rendered live and never stored. Sending, changing or deleting an invoice stores a PDF. Stored PDFs are never overwritten.
-
-**Entities touched**
-- `Invoice` (and invoice entries)
-- `SubTransactionRow` links to invoices (to prevent double invoicing)
-- an invoice transfer (void → user) that increases the user balance
-
-**Critical checks**
-- which rows are eligible (and for which user)
-- linking/unlinking rows is consistent (no row belongs to multiple invoices)
-- states only move forward; a `PAID` or `DELETED` invoice cannot be updated
-- details printed on an invoice can be corrected until it is `PAID`; the audit log records the change and the invoice gets a new PDF version
-- a `PAID` invoice, or one whose recipient is soft-deleted, cannot be deleted (`DELETE` answers 409)
-
-**VAT note**
-- VAT does not live on the invoice transfer. VAT is recorded via the underlying transactions and is reflected in seller-side settlement (seller payouts).
-
 ## Deposit (Stripe top-up)
 
 **Trigger + actor**
