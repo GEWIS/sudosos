@@ -20,7 +20,7 @@ Each topic has one page in `docs/content/topics/`. When you change a rule, chang
 - **Transfer** = non-purchase money movement. Void→user = top-up; user→void = payout.
 - **Balance** = cache derived from transactions + transfers. Not a source of truth.
 - **Revisions** = immutable snapshots (Product, Container, POS). Updates create new revisions; past transactions reference old ones.
-- **RBAC** = `<action>:<relation>:<resource>:<attributes>`. Relation (`all/organ/own`) computed per request in controller policies.
+- **RBAC** = `<action>:<relation>:<entity>:<attributes>`. Relation (`all/organ/own`) computed per request in controller policies.
 - **Dinero** = all money as integers, no floats. VAT explicit, per product revision.
 - **Deletion**: financial records are reversed, never soft-deleted. See "Deleting" in [docs/decisions.md](./docs/decisions.md).
 

@@ -1,6 +1,6 @@
 # Integrations
 
-SudoSOS depends on other systems for members, groups, payments and email. This page says which system decides what, and where to look when something fails.
+SudoSOS depends on other systems for members, groups, payments and email.
 
 ## What it is
 
@@ -33,7 +33,7 @@ When something is wrong:
 ### LDAP and AD
 
 - Every 15 minutes, SudoSOS fetches organs, their members and roles. New organs get an account.
-- The nightly sync updates names, and closes accounts that are gone from LDAP.
+- For members, LDAP sync only removes the LDAP sign-in when they leave LDAP; their names and lifecycle come from GEWISDB. For organ and integration accounts, the nightly sync updates names and closes accounts that are gone from LDAP.
 - An AD group fills the custom role with the same name, whatever the capitals. See [Roles](/topics/roles).
 - It only runs with `ENABLE_LDAP=true`. Organs also need `LDAP_SHARED_ACCOUNT_FILTER`, and roles need `LDAP_ROLE_FILTER`.
 
