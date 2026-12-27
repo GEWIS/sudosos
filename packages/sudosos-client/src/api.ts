@@ -4342,6 +4342,25 @@ export const OpenDepositsErrorResponseCodeEnum = {
 export type OpenDepositsErrorResponseCodeEnum = typeof OpenDepositsErrorResponseCodeEnum[keyof typeof OpenDepositsErrorResponseCodeEnum];
 
 /**
+ * The product categories every point of sale opens on. A point of sale opens on all products when the category is null or when it sells nothing in that category.
+ * @export
+ * @interface OpeningCategoriesResponse
+ */
+export interface OpeningCategoriesResponse {
+    /**
+     * ID of the category to open on before alcohol time
+     * @type {number}
+     * @memberof OpeningCategoriesResponse
+     */
+    'beforeAlcoholTimeId': number | null;
+    /**
+     * ID of the category to open on from alcohol time
+     * @type {number}
+     * @memberof OpeningCategoriesResponse
+     */
+    'fromAlcoholTimeId': number | null;
+}
+/**
  * 
  * @export
  * @interface OrganBrandingResponse
@@ -5662,6 +5681,12 @@ export interface PointOfSaleResponse {
      * @memberof PointOfSaleResponse
      */
     'containerCount': number;
+    /**
+     * 
+     * @type {OpeningCategoriesResponse}
+     * @memberof PointOfSaleResponse
+     */
+    'openingCategories': OpeningCategoriesResponse;
 }
 /**
  * 
@@ -5747,6 +5772,12 @@ export interface PointOfSaleWithContainersResponse {
      * @memberof PointOfSaleWithContainersResponse
      */
     'containerCount': number;
+    /**
+     * 
+     * @type {OpeningCategoriesResponse}
+     * @memberof PointOfSaleWithContainersResponse
+     */
+    'openingCategories': OpeningCategoriesResponse;
     /**
      * The containers in the point-of-sale.
      * @type {Array<ContainerWithProductsResponse>}
@@ -7020,7 +7051,8 @@ export interface ServerSettingsErrorResponse {
 }
 
 export const ServerSettingsErrorResponseCodeEnum = {
-    InvalidServiceMessage: 'INVALID_SERVICE_MESSAGE'
+    InvalidServiceMessage: 'INVALID_SERVICE_MESSAGE',
+    ProductCategoryNotFound: 'PRODUCT_CATEGORY_NOT_FOUND'
 } as const;
 
 export type ServerSettingsErrorResponseCodeEnum = typeof ServerSettingsErrorResponseCodeEnum[keyof typeof ServerSettingsErrorResponseCodeEnum];
@@ -9066,6 +9098,25 @@ export interface UpdateNfcRequest {
      * @memberof UpdateNfcRequest
      */
     'nfcCode': string;
+}
+/**
+ * 
+ * @export
+ * @interface UpdateOpeningCategoriesRequest
+ */
+export interface UpdateOpeningCategoriesRequest {
+    /**
+     * ID of the category to open on before alcohol time, or null to open on all products
+     * @type {number}
+     * @memberof UpdateOpeningCategoriesRequest
+     */
+    'beforeAlcoholTimeId': number | null;
+    /**
+     * ID of the category to open on from alcohol time, or null to open on all products
+     * @type {number}
+     * @memberof UpdateOpeningCategoriesRequest
+     */
+    'fromAlcoholTimeId': number | null;
 }
 /**
  * 
@@ -26946,6 +26997,40 @@ export const ServerSettingsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
+         * @summary Get the product categories every point of sale opens on
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getOpeningCategories: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/server-settings/opening-categories`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get the wrapped-enabled server setting
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -27012,6 +27097,46 @@ export const ServerSettingsApiAxiosParamCreator = function (configuration?: Conf
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(updateMaintenanceModeRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Set the product categories every point of sale opens on
+         * @param {UpdateOpeningCategoriesRequest} updateOpeningCategoriesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        setOpeningCategories: async (updateOpeningCategoriesRequest: UpdateOpeningCategoriesRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'updateOpeningCategoriesRequest' is not null or undefined
+            assertParamExists('setOpeningCategories', 'updateOpeningCategoriesRequest', updateOpeningCategoriesRequest)
+            const localVarPath = `/server-settings/opening-categories`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateOpeningCategoriesRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -27110,6 +27235,18 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
+         * @summary Get the product categories every point of sale opens on
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getOpeningCategories(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<OpeningCategoriesResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getOpeningCategories(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServerSettingsApi.getOpeningCategories']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get the wrapped-enabled server setting
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -27131,6 +27268,19 @@ export const ServerSettingsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.setMaintenanceMode(updateMaintenanceModeRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['ServerSettingsApi.setMaintenanceMode']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Set the product categories every point of sale opens on
+         * @param {UpdateOpeningCategoriesRequest} updateOpeningCategoriesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async setOpeningCategories(updateOpeningCategoriesRequest: UpdateOpeningCategoriesRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.setOpeningCategories(updateOpeningCategoriesRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['ServerSettingsApi.setOpeningCategories']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -27171,6 +27321,15 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
+         * @summary Get the product categories every point of sale opens on
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getOpeningCategories(options?: RawAxiosRequestConfig): AxiosPromise<OpeningCategoriesResponse> {
+            return localVarFp.getOpeningCategories(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get the wrapped-enabled server setting
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -27187,6 +27346,16 @@ export const ServerSettingsApiFactory = function (configuration?: Configuration,
          */
         setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setMaintenanceMode(requestParameters.updateMaintenanceModeRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Set the product categories every point of sale opens on
+         * @param {ServerSettingsApiSetOpeningCategoriesRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        setOpeningCategories(requestParameters: ServerSettingsApiSetOpeningCategoriesRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.setOpeningCategories(requestParameters.updateOpeningCategoriesRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -27226,6 +27395,20 @@ export interface ServerSettingsApiSetMaintenanceModeRequest {
 }
 
 /**
+ * Request parameters for setOpeningCategories operation in ServerSettingsApi.
+ * @export
+ * @interface ServerSettingsApiSetOpeningCategoriesRequest
+ */
+export interface ServerSettingsApiSetOpeningCategoriesRequest {
+    /**
+     * 
+     * @type {UpdateOpeningCategoriesRequest}
+     * @memberof ServerSettingsApiSetOpeningCategories
+     */
+    readonly updateOpeningCategoriesRequest: UpdateOpeningCategoriesRequest
+}
+
+/**
  * Request parameters for setServiceMessage operation in ServerSettingsApi.
  * @export
  * @interface ServerSettingsApiSetServiceMessageRequest
@@ -27262,6 +27445,17 @@ export interface ServerSettingsApiSetWrappedEnabledRequest {
 export class ServerSettingsApi extends BaseAPI {
     /**
      * 
+     * @summary Get the product categories every point of sale opens on
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServerSettingsApi
+     */
+    public getOpeningCategories(options?: RawAxiosRequestConfig) {
+        return ServerSettingsApiFp(this.configuration).getOpeningCategories(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get the wrapped-enabled server setting
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -27281,6 +27475,18 @@ export class ServerSettingsApi extends BaseAPI {
      */
     public setMaintenanceMode(requestParameters: ServerSettingsApiSetMaintenanceModeRequest, options?: RawAxiosRequestConfig) {
         return ServerSettingsApiFp(this.configuration).setMaintenanceMode(requestParameters.updateMaintenanceModeRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Set the product categories every point of sale opens on
+     * @param {ServerSettingsApiSetOpeningCategoriesRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ServerSettingsApi
+     */
+    public setOpeningCategories(requestParameters: ServerSettingsApiSetOpeningCategoriesRequest, options?: RawAxiosRequestConfig) {
+        return ServerSettingsApiFp(this.configuration).setOpeningCategories(requestParameters.updateOpeningCategoriesRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

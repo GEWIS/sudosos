@@ -27,6 +27,7 @@ import PointOfSaleController from '../../../src/controller/point-of-sale-control
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
+import ServerSetting from '../../../src/entity/server-setting';
 import OrganSetting from '../../../src/entity/organ-setting';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
@@ -468,6 +469,31 @@ describe('PointOfSaleController', async () => {
         expect(records.find((r) => r.id === pos.id).theme).to.equal('grolsch-green');
         records.filter((r) => r.owner.id !== ctx.organUser.id)
           .forEach((r) => expect(r.theme).to.be.null);
+      });
+    });
+    describe('opening categories', () => {
+      const getPointOfSale = async () => {
+        const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
+        const res = await request(ctx.app)
+          .get(`/points-of-sale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        return res.body as PointOfSaleWithContainersResponse;
+      };
+
+      afterEach(async () => {
+        await ServerSetting.delete({ key: 'openingCategories' });
+      });
+
+      it('should be empty when they are not set', async () => {
+        expect((await getPointOfSale()).openingCategories)
+          .to.deep.equal({ beforeAlcoholTimeId: null, fromAlcoholTimeId: null });
+      });
+
+      it('should be the ones in the server settings', async () => {
+        const openingCategories = { beforeAlcoholTimeId: 1, fromAlcoholTimeId: 2 };
+        await ServerSetting.save({ key: 'openingCategories', value: openingCategories } as ServerSetting);
+        expect((await getPointOfSale()).openingCategories).to.deep.equal(openingCategories);
       });
     });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
