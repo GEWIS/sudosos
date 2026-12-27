@@ -11,7 +11,7 @@ It is a transfer from outside SudoSOS to the user for exactly their debt. The ba
 - Only members and local users with a debt can get a write-off. Nobody can write off their own account.
 - It always covers the full debt.
 - The `highVatGroupId` server setting must hold a valid VAT group. The PDF of the write-off uses it to show VAT.
-- Open payments of the user are cancelled first. The write-off is refused while a payment is being processed.
+- Open Stripe payment attempts of the user are cancelled first, as described under [deposits](/topics/deposits). The write-off is refused while a payment is being processed or has been paid but not added yet.
 - A write-off cannot be undone. The account can be [reopened](/topics/accounts), but the debt does not come back.
 
 ## Why it works this way
