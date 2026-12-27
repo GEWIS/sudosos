@@ -24,6 +24,7 @@ export default [
       { text: 'Inactive administrative costs', link: '/topics/inactive-administrative-costs' },
       { text: 'Stored reports', link: '/topics/stored-reports' },
       { text: 'SudoSOS in the BAC books', link: '/topics/bac-balance' },
+      { text: 'Accounts', link: '/topics/accounts' },
     ],
   },
   {
