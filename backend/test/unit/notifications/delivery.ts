@@ -29,6 +29,8 @@ import Task, { TaskStatus } from '../../../src/entity/task';
 import User from '../../../src/entity/user/user';
 import NotificationLog from '../../../src/entity/notifications/notification-log';
 import { NotificationChannels } from '../../../src/entity/notifications/user-notification-preference';
+import UserService from '../../../src/service/user-service';
+import UserDataExportService from '../../../src/service/user-data-export-service';
 import TaskRunner from '../../../src/workers/task-runner';
 import { sendMail } from '../../root-hooks';
 
@@ -108,6 +110,29 @@ describe('Notification delivery', () => {
     expect((await Task.find())[0]).to.include({
       lastError: 'DELIVERY_FAILED', notificationType: NotificationTypes.ChangedPin, recipientId: user.id,
     });
+  });
+
+  it('exports a notification that was not sent, and then only the sent one', async () => {
+    const user = await queueMessage();
+    await queueMessage();
+    const subject = await User.findOneOrFail(UserService.getOptions({ id: user.id }));
+    const read = () => new UserDataExportService().getUserDataExport(subject, []);
+
+    const waiting = await read();
+    expect(waiting.notifications).to.deep.equal([]);
+    expect(waiting.unsentNotifications).to.have.length(1);
+    expect(waiting.unsentNotifications[0]).to.include({
+      type: NotificationTypes.ChangedPin, handler: NotificationChannels.EMAIL, status: TaskStatus.Pending,
+    });
+
+    await Task.update({ recipientId: user.id }, { status: TaskStatus.Failed });
+    expect((await read()).unsentNotifications[0].status).to.equal(TaskStatus.Failed);
+
+    await Task.update({ recipientId: user.id }, { status: TaskStatus.Pending });
+    await new TaskRunner().runOne();
+    const sent = await read();
+    expect(sent.notifications).to.have.length(1);
+    expect(sent.unsentNotifications).to.deep.equal([]);
   });
 
   it('does not send a queued message to a replacement address', async () => {

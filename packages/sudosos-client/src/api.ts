@@ -3407,6 +3407,51 @@ export interface ExportedQuickBuySpotResponse {
 /**
  * 
  * @export
+ * @interface ExportedUnsentNotificationResponse
+ */
+export interface ExportedUnsentNotificationResponse {
+    /**
+     * The kind of notification
+     * @type {string}
+     * @memberof ExportedUnsentNotificationResponse
+     */
+    'type': string;
+    /**
+     * The channel it should be sent through
+     * @type {string}
+     * @memberof ExportedUnsentNotificationResponse
+     */
+    'handler': ExportedUnsentNotificationResponseHandlerEnum;
+    /**
+     * Whether it is waiting, being sent or was given up on
+     * @type {string}
+     * @memberof ExportedUnsentNotificationResponse
+     */
+    'status': ExportedUnsentNotificationResponseStatusEnum;
+    /**
+     * When the notification was queued (ISO 8601)
+     * @type {string}
+     * @memberof ExportedUnsentNotificationResponse
+     */
+    'createdAt': string;
+}
+
+export const ExportedUnsentNotificationResponseHandlerEnum = {
+    Email: 'EMAIL'
+} as const;
+
+export type ExportedUnsentNotificationResponseHandlerEnum = typeof ExportedUnsentNotificationResponseHandlerEnum[keyof typeof ExportedUnsentNotificationResponseHandlerEnum];
+export const ExportedUnsentNotificationResponseStatusEnum = {
+    Pending: 'pending',
+    Processing: 'processing',
+    Failed: 'failed'
+} as const;
+
+export type ExportedUnsentNotificationResponseStatusEnum = typeof ExportedUnsentNotificationResponseStatusEnum[keyof typeof ExportedUnsentNotificationResponseStatusEnum];
+
+/**
+ * 
+ * @export
  * @interface FinancialMutationPaginationResult
  */
 export interface FinancialMutationPaginationResult {
@@ -10069,6 +10114,12 @@ export interface UserDataExportResponse {
      * @memberof UserDataExportResponse
      */
     'notifications': Array<ExportedNotificationLogResponse>;
+    /**
+     * Notifications to the user that are waiting or could not be sent, newest first
+     * @type {Array<ExportedUnsentNotificationResponse>}
+     * @memberof UserDataExportResponse
+     */
+    'unsentNotifications': Array<ExportedUnsentNotificationResponse>;
     /**
      * API keys created by the user that are not revoked, newest first
      * @type {Array<ExportedApiKeyResponse>}
