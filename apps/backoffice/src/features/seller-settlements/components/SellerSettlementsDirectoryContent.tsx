@@ -361,13 +361,14 @@ export function SellerSettlementsDirectoryContent({
           className="lg:min-h-0 lg:flex-1"
           onValueChange={(next) => onTabChange(next === 'ready' ? 'ready' : 'all')}
           value={search.tab}
+          variant="underline"
         >
           <TabsList className="shrink-0">
             <TabsTrigger value="all">{t('tabs.all')}</TabsTrigger>
             <TabsTrigger value="ready">
-              {t('tabs.ready')}
+              <span>{t('tabs.ready')}</span>
               {readyOrgans.length > 0 ? (
-                <Badge className="ml-2" variant="neutral">
+                <Badge className="px-1.5 py-0 text-[11px] leading-4" variant="neutral">
                   {readyOrgans.length}
                 </Badge>
               ) : null}
