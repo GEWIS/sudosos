@@ -56,6 +56,14 @@ describe('quick-buy', () => {
       expect(scores.get(1)).to.be.closeTo(0.5, 1e-9);
       expect(scores.has(2)).to.be.false;
     });
+
+    it('ignores sales rows with zero purchases without producing NaN', () => {
+      const scores = scoreProducts([], [
+        { productId: 1, daysAgo: 0, purchases: 0 },
+      ], new Map([[1, 5]]));
+
+      expect(scores.size).to.equal(0);
+    });
   });
 
   describe('placeProducts', () => {

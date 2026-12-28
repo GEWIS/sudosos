@@ -269,6 +269,36 @@ describe('QuickBuyService', () => {
       expect(elsewhere!.spots[0].containerId).to.equal(ctx.fridge.containerId);
     });
 
+    it('picks the lowest container id when a product is bought from two containers in one purchase', async () => {
+      const [cola] = ctx.products;
+      const createdAt = new Date();
+      await ctx.connection.manager.save(Object.assign(new Transaction(), {
+        from: mila,
+        createdBy: mila,
+        pointOfSale: ctx.bar,
+        createdAt,
+        subTransactions: [ctx.shelf, ctx.fridge].map((container) => Object.assign(new SubTransaction(), {
+          to: ctx.organ,
+          container,
+          createdAt,
+          subTransactionRows: [Object.assign(new SubTransactionRow(), {
+            product: cola, amount: 1, createdAt,
+          })],
+        })),
+      }));
+
+      const { containerId } = (await ctx.service.getQuickBuy(mila.id, ctx.bar.pointOfSaleId))!.spots[0];
+      expect(containerId).to.equal(Math.min(ctx.fridge.containerId, ctx.shelf.containerId));
+    });
+
+    it('returns an empty dock for a soft-deleted point of sale', async () => {
+      const closing = await createPointOfSale('Closing', [ctx.fridge]);
+      await buy(mila, [ctx.products[0]], { pointOfSale: closing });
+      await new PointOfSaleService().deletePointOfSale(closing.pointOfSaleId, ctx.organ);
+
+      expect((await dockOf(mila, closing)).spots).to.deep.equal([]);
+    });
+
     it('returns nothing for an inactive user', async () => {
       const inactive = await createUser({ active: false });
 
@@ -345,6 +375,19 @@ describe('QuickBuyService', () => {
       await ctx.service.saveAfterPurchase(mila.id, ctx.bar.pointOfSaleId, sale.id);
 
       expect(await savedSpots(mila.id)).to.equal(0);
+    });
+
+    it('computes point-of-sale scores once when saving both personal and shared docks', async () => {
+      await buyFavourites();
+      const [sale] = await buy(mila, [ctx.products[0]]);
+      const getScoresSpy = sinon.spy(
+        QuickBuyService.prototype as unknown as { getScores: (...args: unknown[]) => Promise<unknown> },
+        'getScores',
+      );
+
+      await ctx.service.saveAfterPurchase(mila.id, ctx.bar.pointOfSaleId, sale.id);
+
+      expect(getScoresSpy.callCount).to.equal(1);
     });
 
     it('keeps the sale when saving the dock fails', async () => {

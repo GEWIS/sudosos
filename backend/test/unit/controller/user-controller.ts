@@ -6695,13 +6695,18 @@ describe('UserController', (): void => {
         expect(ctx.specification.validateModel('QuickBuyResponse', res.body, false, true).valid).to.be.true;
       });
 
-      it('should refuse a full token, another user and another point of sale', async () => {
+      it('should refuse a full token, the till token, another user and another point of sale', async () => {
         const [user, other] = ctx.users;
         const token = await lesserToken(user.id);
 
-        const full = await getQuickBuy(ctx.adminToken, user.id);
-        expect(full.status).to.equal(403);
-        expect(full.body.code).to.equal('QUICK_BUY_FORBIDDEN');
+        const adminForOther = await getQuickBuy(ctx.adminToken, user.id);
+        expect(adminForOther.status).to.equal(403);
+        expect(adminForOther.body.code).to.equal('QUICK_BUY_FORBIDDEN');
+        const fullOwn = await getQuickBuy(ctx.adminToken, ctx.users[6].id);
+        expect(fullOwn.status).to.equal(403);
+        expect(fullOwn.body.code).to.equal('QUICK_BUY_FORBIDDEN');
+        const tillToken = await getQuickBuy(ctx.posToken, user.id);
+        expect(tillToken.status).to.equal(403);
         const otherUser = await getQuickBuy(token, other.id);
         expect(otherUser.status).to.equal(403);
         expect(otherUser.body.code).to.equal('LESSER_TOKEN_OWN_ONLY');
