@@ -17,6 +17,7 @@ One JSON document with the profile, roles, settings, purchases, transfers, payme
 
 - What SudoSOS holds about the user, but never secrets. It says that a PIN is set, not what it is.
 - Purchases that the user rang up for others, and sales from their own containers. These show only the id, date, point of sale and total.
+- Notifications to the user, also those that are waiting or could not be sent. Only the kind, channel and date, not the message.
 - Audit log entries of what the user did, without the changed values. Entries of what others did to the account are not in it.
 
 ### What is hidden or left out

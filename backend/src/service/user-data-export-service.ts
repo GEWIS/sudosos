@@ -37,12 +37,14 @@ import Wrapped from '../entity/wrapped';
 import QuickBuySpot from '../entity/point-of-sale/quick-buy-spot';
 import StripeDeposit from '../entity/stripe/stripe-deposit';
 import NotificationLog from '../entity/notifications/notification-log';
+import Task, { TaskStatus } from '../entity/task';
 import ApiKey from '../entity/api-key';
 import {
   ExportedApiKeyResponse,
   ExportedAuditLogEntryResponse,
   ExportedMinimalTransactionResponse,
   ExportedNotificationLogResponse,
+  ExportedUnsentNotificationResponse,
   ExportedPaymentRequestResponse,
   UserDataExportResponse,
 } from '../controller/response/user-data-export-response';
@@ -268,7 +270,7 @@ export default class UserDataExportService extends WithManager {
       termsOfService, authenticators, organs, settings,
       notificationPreferences, transactions, createdTransactions, sales,
       transfers, payoutRequests, paymentRequests, auditLog, createdPaymentRequests, wrapped,
-      balance, deposits, notifications, apiKeys, quickBuySpots,
+      balance, deposits, notifications, unsentNotifications, apiKeys, quickBuySpots,
     ] = await Promise.all([
       new TermsOfServiceService(this.manager).getUserTosResponse(user),
       new UserService(this.manager).getAuthenticatorStatus(user.id),
@@ -295,6 +297,7 @@ export default class UserDataExportService extends WithManager {
         order: { createdAt: 'DESC', id: 'DESC' },
       }),
       this.getNotifications(user),
+      this.getUnsentNotifications(user),
       this.getCreatedApiKeys(user),
       this.manager.find(QuickBuySpot, {
         where: { userId: user.id },
@@ -328,6 +331,7 @@ export default class UserDataExportService extends WithManager {
         pointOfSaleId, productId, spot, onDock,
       })),
       notifications,
+      unsentNotifications,
       apiKeys,
     };
 
@@ -457,6 +461,21 @@ export default class UserDataExportService extends WithManager {
       entityType: entry.entityType,
       entityId: entry.entityId ?? undefined,
       createdAt: entry.createdAt.toISOString(),
+    }));
+  }
+
+  /** Sent notifications are left out, because the notification log already has them. */
+  private async getUnsentNotifications(user: User): Promise<ExportedUnsentNotificationResponse[]> {
+    const tasks = await this.manager.find(Task, {
+      where: { recipientId: user.id, status: Not(TaskStatus.Completed) },
+      order: { id: 'DESC' },
+    });
+
+    return tasks.map((task) => ({
+      type: task.notificationType,
+      handler: task.notificationChannel,
+      status: task.status,
+      createdAt: task.createdAt.toISOString(),
     }));
   }
 

@@ -38,6 +38,7 @@ import { PaymentRequestStatus } from '../../entity/payment-request/payment-reque
 import WrappedResponse from './wrapped-response';
 import BalanceResponse from './balance-response';
 import { StripeDepositResponse } from './stripe-response';
+import type { TaskStatus } from '../../entity/task';
 import { NotificationTypes } from '../../notifications/notification-types';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 
@@ -124,6 +125,20 @@ export interface ExportedNotificationLogResponse {
 }
 
 /**
+ * @typedef {object} ExportedUnsentNotificationResponse
+ * @property {string} type.required - The kind of notification
+ * @property {string} handler.required - enum:EMAIL - The channel it should be sent through
+ * @property {string} status.required - enum:pending,processing,failed - Whether it is waiting, being sent or was given up on
+ * @property {string} createdAt.required - When the notification was queued (ISO 8601)
+ */
+export interface ExportedUnsentNotificationResponse {
+  type: NotificationTypes;
+  handler: NotificationChannels;
+  status: TaskStatus;
+  createdAt: string;
+}
+
+/**
  * @typedef {object} ExportedQuickBuySpotResponse
  * @property {integer} pointOfSaleId.required - The point of sale of the dock
  * @property {integer} productId.required - The product
@@ -164,6 +179,7 @@ export interface ExportedQuickBuySpotResponse {
  * @property {Array<WrappedResponse>} wrapped.required - The user's Wrapped of every year, newest first
  * @property {Array<ExportedQuickBuySpotResponse>} quickBuySpots.required - Where the user's usual products are on their quick-buy docks
  * @property {Array<ExportedNotificationLogResponse>} notifications.required - Notifications sent to the user, newest first
+ * @property {Array<ExportedUnsentNotificationResponse>} unsentNotifications.required - Notifications to the user that are waiting or could not be sent, newest first
  * @property {Array<ExportedApiKeyResponse>} apiKeys.required - API keys created by the user that are not revoked, newest first
  */
 export interface UserDataExportResponse {
@@ -188,5 +204,6 @@ export interface UserDataExportResponse {
   wrapped: WrappedResponse[];
   quickBuySpots: ExportedQuickBuySpotResponse[];
   notifications: ExportedNotificationLogResponse[];
+  unsentNotifications: ExportedUnsentNotificationResponse[];
   apiKeys: ExportedApiKeyResponse[];
 }
