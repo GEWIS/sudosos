@@ -65,7 +65,10 @@ export default class QuickBuyService extends WithManager {
 
     const personal = QuickBuyService.hasPersonalDock(user);
     const assortment = await this.getAssortment(pointOfSaleId);
-    const scores = await this.getScores(assortment, pointOfSaleId, personal ? userId : null);
+    const { personal: personalScores, shared: sharedScores } = await this.getScores(
+      assortment, pointOfSaleId, personal ? userId : null,
+    );
+    const scores = personal ? personalScores! : sharedScores;
     const placed = placeProducts(scores, await this.getSpots(pointOfSaleId, personal ? userId : null));
     const lastContainers = personal ? await this.getLastContainers(userId, placed) : new Map<number, number>();
 
@@ -94,9 +97,10 @@ export default class QuickBuyService extends WithManager {
   public async saveAfterPurchase(userId: number, pointOfSaleId: number, transactionId: number): Promise<void> {
     const user = await this.getActiveUser(userId);
     const assortment = await this.getAssortment(pointOfSaleId);
-    const personalScores = user && QuickBuyService.hasPersonalDock(user)
-      ? await this.getScores(assortment, pointOfSaleId, userId, transactionId) : undefined;
-    const sharedScores = await this.getScores(assortment, pointOfSaleId, null, transactionId);
+    const wantPersonal = user !== undefined && QuickBuyService.hasPersonalDock(user);
+    const { personal: personalScores, shared: sharedScores } = await this.getScores(
+      assortment, pointOfSaleId, wantPersonal ? userId : null, transactionId,
+    );
 
     await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
       await lockRows(manager, PointOfSale, [pointOfSaleId]);
@@ -139,6 +143,10 @@ export default class QuickBuyService extends WithManager {
     return this.manager.findBy(QuickBuySpot, { pointOfSaleId, userId: userId ?? IsNull() });
   }
 
+  /**
+   * Updates the stored spots of one dock. Callers must hold a lock on the point of sale (and user, when
+   * personal), because SQL unique indexes allow duplicate rows with a null `userId`.
+   */
   private async saveSpots(
     pointOfSaleId: number, userId: number | null, scores: Map<number, number>,
   ): Promise<void> {
@@ -160,7 +168,10 @@ export default class QuickBuyService extends WithManager {
 
   private async getAssortment(pointOfSaleId: number): Promise<Assortment> {
     const rows = await this.manager.createQueryBuilder(PointOfSaleRevision, 'revision')
-      .innerJoin('revision.pointOfSale', 'pointOfSale', 'pointOfSale.currentRevision = revision.revision')
+      .innerJoin(
+        'revision.pointOfSale', 'pointOfSale',
+        'pointOfSale.currentRevision = revision.revision AND pointOfSale.deletedAt IS NULL',
+      )
       .innerJoin('revision.containers', 'containerRevision')
       .innerJoin('containerRevision.container', 'container', 'container.deletedAt IS NULL')
       .innerJoin('containerRevision.products', 'productRevision')
@@ -179,16 +190,19 @@ export default class QuickBuyService extends WithManager {
   }
 
   /**
-   * Scores the products of a point of sale.
+   * Scores the products of a point of sale for both the shared popular dock and, when a user is given,
+   * their personal dock, sharing the point-of-sale queries between both.
    * @param assortment - The products to score.
    * @param pointOfSaleId - The point of sale whose recent sales count.
-   * @param userId - Whose own purchases count, or null for only the popular products.
+   * @param userId - Whose own purchases count, or null for only the shared popular scores.
    * @param excludedTransactionId - A purchase to leave out.
    */
   private async getScores(
     assortment: Assortment, pointOfSaleId: number, userId: number | null, excludedTransactionId?: number,
-  ): Promise<Map<number, number>> {
-    if (assortment.size === 0) return new Map();
+  ): Promise<{ personal?: Map<number, number>, shared: Map<number, number> }> {
+    if (assortment.size === 0) {
+      return { personal: userId === null ? undefined : new Map(), shared: new Map() };
+    }
 
     const now = new Date();
     const own = userId === null ? [] : await QuickBuyService.getDailyPurchases(
@@ -206,11 +220,12 @@ export default class QuickBuyService extends WithManager {
       .getRawMany<{ productId: number, buyers: string | number }>();
 
     const onSale = ({ productId }: DailyPurchases) => assortment.has(productId);
-    return scoreProducts(
-      own.filter(onSale),
-      (await QuickBuyService.getDailyPurchases(sales, now)).filter(onSale),
-      new Map(buyers.map((row) => [row.productId, Number(row.buyers)])),
-    );
+    const recentSales = (await QuickBuyService.getDailyPurchases(sales, now)).filter(onSale);
+    const buyerCounts = new Map(buyers.map((row) => [row.productId, Number(row.buyers)]));
+    return {
+      personal: userId === null ? undefined : scoreProducts(own.filter(onSale), recentSales, buyerCounts),
+      shared: scoreProducts([], recentSales, buyerCounts),
+    };
   }
 
   /**
@@ -263,6 +278,8 @@ export default class QuickBuyService extends WithManager {
       .groupBy('item.productProductId')
       .addGroupBy('part.containerContainerId')
       .orderBy('lastId', 'ASC')
+      // Lower container id comes last so it wins in `new Map(...)`, matching the grid fallback.
+      .addOrderBy('part.containerContainerId', 'DESC')
       .getRawMany<{ productId: number, containerId: number }>();
     return new Map(rows.map((row) => [row.productId, row.containerId]));
   }

@@ -64,6 +64,7 @@ export function scoreProducts(
   const scores = decayedPurchases(own, OWN_HALF_LIFE_DAYS);
   const recentSales = decayedPurchases(sales, SALES_HALF_LIFE_DAYS);
   const total = [...recentSales.values()].reduce((sum, value) => sum + value, 0);
+  if (total === 0) return scores;
   for (const [productId, value] of recentSales) {
     if ((buyers.get(productId) ?? 0) < MIN_POPULAR_BUYERS) continue;
     scores.set(productId, (scores.get(productId) ?? 0) + POPULARITY_WEIGHT * (value / total));
