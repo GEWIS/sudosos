@@ -20,7 +20,8 @@ There are three kinds of tasks: sending a notification, the nightly user sync an
 - A worker holds a task for one minute at a time and keeps renewing that. If the lease expires, the lost lease counts as a failed attempt, retries after the normal backoff, and fails the task on the fifth attempt.
 - After a failed attempt, the task waits 2, 4, 8 and then 16 seconds.
 - With `get:all:Task` and `retry:all:Task`, an administrator can retry a failed notification; two concurrent retries can only schedule it once. A failed sync needs a new run.
-- The payload is removed on completion and discarded when a sync fails, but kept on a failed notification for manual retry. Its contents are never shown in the API, the logs or the audit log, because they can hold personal data.
+- The payload is removed on completion and discarded when a sync fails, but kept on a failed notification for manual retry. The payload itself is never shown in the API, the logs or the audit log, because it holds the message and the email address.
+- The type, channel and recipient's user id of a notification stay on the task. The API looks up the recipient's current name, and shows it only to someone with `get:all:User`. Live updates never include the recipient.
 - Committed task changes are published to `tasks:all` as `task:updated`.
 
 ### Running it

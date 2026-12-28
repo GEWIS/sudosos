@@ -8272,6 +8272,31 @@ export type TaskErrorResponseCodeEnum = typeof TaskErrorResponseCodeEnum[keyof t
 /**
  * 
  * @export
+ * @interface TaskNotificationResponse
+ */
+export interface TaskNotificationResponse {
+    /**
+     * The type of notification
+     * @type {string}
+     * @memberof TaskNotificationResponse
+     */
+    'type': string;
+    /**
+     * The channel it is sent through
+     * @type {string}
+     * @memberof TaskNotificationResponse
+     */
+    'channel': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof TaskNotificationResponse
+     */
+    'recipient'?: BaseUserResponse;
+}
+/**
+ * 
+ * @export
  * @interface TaskProgress
  */
 export interface TaskProgress {
@@ -8384,6 +8409,12 @@ export interface TaskResponse {
      * @memberof TaskResponse
      */
     'progress'?: TaskProgress;
+    /**
+     * 
+     * @type {TaskNotificationResponse}
+     * @memberof TaskResponse
+     */
+    'notification'?: TaskNotificationResponse;
     /**
      * Whether the state and handler allow manual retry
      * @type {boolean}
