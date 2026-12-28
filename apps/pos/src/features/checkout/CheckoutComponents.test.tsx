@@ -565,6 +565,7 @@ describe('CheckoutView', () => {
       sale: { at: 'ordering' },
       panel: { shows: 'order' },
       tiles: [colaTile],
+      dock: null,
       categories: [],
       filter: { categoryId: null, search: '' },
       setFilter: vi.fn(),

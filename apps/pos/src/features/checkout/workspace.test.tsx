@@ -25,6 +25,7 @@ vi.mock('@sudosos/api', async (original) => ({
   useTill: () => ({ work: api.work(), idleMsLeft: () => null }),
   useAlcoholTime: () => ({ startsAt: api.alcoholTime(), answer: null }),
   useTillWork: () => api.setWork,
+  useQuickBuy: () => ({ quickBuy: undefined, failed: false }),
   usePosSales: api.posSales,
   useBuyerSales: api.buyerSales,
   useTillBuyer: api.buyer,

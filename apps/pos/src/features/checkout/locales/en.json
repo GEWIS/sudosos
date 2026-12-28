@@ -15,6 +15,11 @@
     "none": "This POS has no products.",
     "tooExpensive": "{{left}} left, {{product}} costs {{price}}"
   },
+  "quickBuy": {
+    "personal": "Your usuals",
+    "popular": "Popular here",
+    "product": "{{product}}, {{price}}"
+  },
   "order": {
     "for": "Current order for",
     "noOne": "No one",

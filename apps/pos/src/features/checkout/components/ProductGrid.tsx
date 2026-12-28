@@ -2,7 +2,7 @@ import { cn, formatMoney, Skeleton } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tile } from '../hooks/products.pure';
-import { ProductImage } from './ProductImage';
+import { TILE_BUTTON, TILE_IN_ORDER, TileCount, TilePicture } from './tile-parts';
 
 const SKELETON_TILES = 20;
 
@@ -30,13 +30,13 @@ function ProductTile({
   onAdd: ProductGridProps['onAdd'];
 }) {
   const { t, i18n } = useTranslation();
-  const inOrder = quantity > 0;
   return (
     <button
       aria-disabled={isTooExpensive}
       className={cn(
-        'relative flex h-[184px] w-full cursor-pointer touch-manipulation flex-col items-center rounded-xl bg-card p-2 text-center shadow-xs transition-[transform,border-color,background-color] duration-100 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100 [@media(min-height:900px)]:h-[204px]',
-        inOrder ? 'border-2 border-primary' : 'border border-border hover:border-foreground/20',
+        TILE_BUTTON,
+        'flex h-[184px] w-full flex-col items-center rounded-xl bg-card p-2 text-center shadow-xs [@media(min-height:900px)]:h-[204px]',
+        quantity > 0 ? TILE_IN_ORDER : 'border border-border hover:border-foreground/20',
         isTooExpensive && 'bg-muted shadow-none',
       )}
       data-product={tile.name}
@@ -47,25 +47,14 @@ function ProductTile({
       type="button"
     >
       <div className="flex h-[92px] w-full shrink-0 items-center justify-center rounded-[9px] bg-muted p-1.5 [@media(min-height:900px)]:h-[108px]">
-        <ProductImage
-          className={cn('size-full text-3xl', isTooExpensive && 'opacity-40')}
-          image={tile.image}
-          name={tile.name}
-        />
+        <TilePicture className="size-full text-3xl" isTooExpensive={isTooExpensive} tile={tile} />
       </div>
       {tile.featured ? (
         <span className="absolute inset-x-2 top-3 rounded-sm bg-primary py-0.5 text-xs font-bold tracking-wide text-primary-foreground uppercase">
           {t('checkout.products.promo')}
         </span>
       ) : null}
-      {inOrder ? (
-        <span
-          aria-hidden="true"
-          className="absolute top-1 right-1 z-10 grid min-w-6 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-xs leading-none font-bold text-primary-foreground tabular-nums shadow-sm ring-2 ring-card"
-        >
-          {quantity}
-        </span>
-      ) : null}
+      <TileCount quantity={quantity} />
       <span
         className={cn(
           'mt-1.5 line-clamp-2 grid min-h-8 flex-1 content-center text-sm leading-[1.15] font-semibold wrap-anywhere',

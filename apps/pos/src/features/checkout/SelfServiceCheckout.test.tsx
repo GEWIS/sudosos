@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   idleMsLeft: vi.fn<() => number | null>(),
   add: vi.fn(),
   buyer: vi.fn(),
+  quickBuy: vi.fn(),
   buyerSales: vi.fn(),
   reloadBuyer: vi.fn<(onBalance?: (cents: number | undefined) => void) => void>(),
   reloadPointOfSale: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('@sudosos/api', async (original) => ({
   useTill: () => ({ work: 'none', idleMsLeft: api.idleMsLeft }),
   useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
   useTillWork: () => api.setWork,
+  useQuickBuy: api.quickBuy,
   usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: api.add }),
   useBuyerSales: api.buyerSales,
   useTillBuyer: api.buyer,
@@ -93,6 +95,14 @@ const sale: PosSale = {
 const recorded: SaleOutcome = { kind: 'recorded', sale };
 const noAnswer: SaleOutcome = { kind: 'no-answer' };
 const refusedFor = (reason: SaleRefusal): SaleOutcome => ({ kind: 'refused', reason });
+
+const usuals = {
+  personal: true,
+  spots: [
+    { spot: 0, containerId: 1, productId: 11 },
+    { spot: 2, containerId: 1, productId: 10 },
+  ],
+};
 
 let host: HTMLDivElement;
 let root: Root;
@@ -183,6 +193,7 @@ beforeEach(() => {
     failed: false,
     reload: api.reloadBuyer,
   });
+  api.quickBuy.mockReturnValue({ quickBuy: usuals, failed: false });
   answerSelfServiceSearch([eliasRow, milaRow]);
   api.record.mockImplementation(
     (attempt: SaleAttempt, person: TillPerson) =>
@@ -245,6 +256,87 @@ describe('product flight', () => {
     click(tile('Cola'));
     expect(flights()).toHaveLength(0);
     expect(text()).toContain('€1.00 left, Cola costs €1.10');
+  });
+});
+
+describe('the quick-buy dock', () => {
+  const dock = () => host.querySelector('[data-testid="quick-buy-dock"]');
+  const spots = () =>
+    [...dock()!.querySelectorAll('[data-testid="quick-buy-spot"]')].map(
+      (each) => each.querySelector('button')?.getAttribute('aria-label') ?? null,
+    );
+  const counts = () =>
+    [...host.querySelectorAll('[data-testid="tile-count"]')].map((each) => each.textContent);
+  const colaSpot = () => button('Cola, €1.10');
+
+  it('shows each product in its own spot and adds it with one tap, counted on the button and the tile', () => {
+    show();
+    expect(dock()!.getAttribute('aria-label')).toBe('Your usuals');
+    expect(spots()).toEqual(['Apple Juice, €1.55', null, 'Cola, €1.10', null, null, null]);
+
+    click(colaSpot());
+    expect(total()).toContain('€1.10');
+    expect(flights()).toHaveLength(1);
+    expect(counts()).toEqual(['1', '1']);
+
+    click(tile('Cola'));
+    expect(counts()).toEqual(['2', '2']);
+  });
+
+  it('is called popular when it does not use the purchases of the member', () => {
+    api.quickBuy.mockReturnValue({ quickBuy: { ...usuals, personal: false }, failed: false });
+    show();
+    expect(dock()!.getAttribute('aria-label')).toBe('Popular here');
+  });
+
+  it('keeps a product that is too expensive in its spot and explains it like a tile', () => {
+    api.buyer.mockReturnValue({
+      balanceCents: 100,
+      canGoIntoDebt: false,
+      failed: false,
+      reload: api.reloadBuyer,
+    });
+    show();
+    expect(colaSpot().getAttribute('aria-disabled')).toBe('true');
+    click(colaSpot());
+    expect(text()).toContain('€1.00 left, Cola costs €1.10');
+    expect(counts()).toEqual([]);
+  });
+
+  it('keeps its six spots while it loads and when it failed, and the grid still sells', () => {
+    api.quickBuy.mockReturnValue({ quickBuy: undefined, failed: false });
+    show();
+    expect(spots()).toHaveLength(6);
+    expect(dock()!.getAttribute('aria-busy')).toBe('true');
+
+    api.quickBuy.mockReturnValue({ quickBuy: undefined, failed: true });
+    show();
+    expect(spots()).toEqual([null, null, null, null, null, null]);
+    expect(dock()!.getAttribute('aria-busy')).toBe('false');
+    click(tile('Cola'));
+    expect(total()).toContain('€1.10');
+  });
+
+  it('takes no taps during the countdown', () => {
+    show();
+    click(colaSpot());
+    press('Checkout');
+    expect(colaSpot().disabled).toBe(true);
+  });
+
+  it('stays the dock of the member who signed in while they charge someone else', () => {
+    show();
+    const before = spots();
+    click(host.querySelector<HTMLElement>('[data-testid="buyer"]')!);
+    click(host.querySelector<HTMLElement>('[data-testid="buyer-row"]')!);
+    expect(spots()).toEqual(before);
+    expect(new Set(api.quickBuy.mock.calls.map(([{ person }]) => person))).toEqual(new Set([mila]));
+  });
+
+  it('does not exist on a staffed till, which never asks for one', () => {
+    show({ selfService: false });
+    expect(dock()).toBeNull();
+    expect(api.quickBuy.mock.calls.every(([{ person }]) => person === null)).toBe(true);
   });
 });
 

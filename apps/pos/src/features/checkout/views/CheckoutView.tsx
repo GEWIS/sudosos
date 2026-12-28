@@ -7,6 +7,7 @@ import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import { OrderRail } from '../components/OrderRail';
 import { ProductGrid } from '../components/ProductGrid';
 import { ProductSearch } from '../components/ProductSearch';
+import { QuickBuyDock } from '../components/QuickBuyDock';
 import { TillMessage } from '../components/TillMessage';
 import type { Tile } from '../hooks/products.pure';
 import { isMeantForClosedScreen, isSecondTap, type Tap } from '../hooks/second-tap.pure';
@@ -35,7 +36,7 @@ export function CheckoutView({
 }: CheckoutViewProps) {
   const { t } = useTranslation();
   const covered = useIsCovered();
-  const { pointOfSale, tiles, categories, filter, left, isSaleRunning, mayChangeOrder } = checkout;
+  const { pointOfSale, tiles, dock, categories, filter, left, isSaleRunning, mayChangeOrder } = checkout;
   const selfService = pointOfSale.useAuthentication;
   const orderQuantities = new Map(
     checkout.order.lines.map((line) => [`${line.containerId}:${line.productId}`, line.count]),
@@ -125,6 +126,15 @@ export function CheckoutView({
                 orderQuantities={orderQuantities}
                 tiles={tiles}
               />
+              {dock ? (
+                <QuickBuyDock
+                  disabled={!mayChangeOrder}
+                  dock={dock}
+                  left={left}
+                  onAdd={addProduct}
+                  orderQuantities={orderQuantities}
+                />
+              ) : null}
             </Coverable>
             {screen ? (
               <div className="flex min-h-0 flex-1 flex-col transition-[opacity,transform] duration-150 ease-out motion-safe:starting:translate-y-1.5 motion-safe:starting:opacity-0">

@@ -10,6 +10,7 @@ import { ProductGrid } from './components/ProductGrid';
 import { OrderRail, type OrderRailProps } from './components/OrderRail';
 import { SalesHistory } from './components/SalesHistory';
 import { categoriesOf, visibleProducts } from './hooks/products.pure';
+import { dockOf } from './hooks/quick-buy.pure';
 import { IDLE_CARD_PAYMENT } from './hooks/terminal-payment.pure';
 import type { Checkout, SalesPanel } from './hooks/useCheckout';
 import en from './locales/en.json';
@@ -96,6 +97,18 @@ const order = { pointOfSale: till, lines: [line(11, 3), line(16, 2), line(12, 1)
 const elias = { id: 20, name: 'Elias de Wit', locked: false, balanceCents: 2000, failed: false };
 const longName = 'Wilhelmina Alexandra van der Boschkamper';
 
+const dockWith = (productIds: (number | null)[], personal = true) =>
+  dockOf(till, {
+    quickBuy: {
+      personal,
+      spots: productIds.flatMap((productId, spot) =>
+        productId === null ? [] : [{ spot, containerId: 1, productId }],
+      ),
+    },
+    failed: false,
+  });
+const usuals = dockWith([14, 11, 16, 17, 10, 15]);
+
 function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
   const all = { categoryId: null, search: '' };
   return {
@@ -122,6 +135,7 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     },
     panel: tillSales,
     tiles: visibleProducts(till, all),
+    dock: overrides.pointOfSale?.useAuthentication ? usuals : null,
     categories: categoriesOf(till),
     filter: all,
     setFilter: noop,
@@ -270,6 +284,64 @@ export const SelfServiceChargingOther: Story = {
     expect(orderTotal).not.toHaveTextContent('After purchase');
   },
 };
+
+const bar = { ...till, name: 'Bar', useAuthentication: true };
+
+function dockStory(
+  dock: Checkout['dock'],
+  overrides: Partial<Checkout> = {},
+  language: SupportedLocale = 'en',
+): Story {
+  return {
+    render: () =>
+      screen(
+        {
+          pointOfSale: bar,
+          buyer: elias,
+          panel: { ...tillSales, shows: 'buyer-sales', sales: sales.slice(0, 1) },
+          dock,
+          ...overrides,
+        },
+        language,
+        { onPickBuyer: noop, onCheckout: noop },
+      ),
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const spots = canvas.getAllByTestId('quick-buy-spot');
+      expect(spots).toHaveLength(6);
+      const isTablet = window.innerHeight < 900;
+      for (const spot of spots) {
+        expect(Math.round(spot.getBoundingClientRect().height)).toBe(isTablet ? 84 : 80);
+      }
+      const box = canvas.getByTestId('quick-buy-dock').getBoundingClientRect();
+      const cardBox = canvasElement.querySelector('main')!.getBoundingClientRect();
+      expect(Math.abs(cardBox.bottom - box.bottom)).toBeLessThanOrEqual(1);
+      expect(canvas.getByTestId('product-grid').getBoundingClientRect().bottom).toBeLessThan(box.y);
+      if (!isTablet) {
+        const total = canvas.getByTestId('order-total').getBoundingClientRect();
+        expect(Math.abs(total.bottom - box.y)).toBeLessThanOrEqual(1);
+      }
+    },
+  };
+}
+
+export const QuickBuy: Story = dockStory(usuals);
+export const QuickBuyDark: Story = { ...QuickBuy, globals: { mode: 'dark' } };
+export const QuickBuyInDutch: Story = dockStory(usuals, {}, 'nl');
+export const QuickBuyOnTablet: Story = {
+  ...QuickBuy,
+  globals: { viewport: { value: 'tillTablet' } },
+};
+export const QuickBuyInOrder: Story = dockStory(usuals, withOrder);
+export const QuickBuyPartlyEmpty: Story = dockStory(dockWith([14, null, 16], false));
+export const QuickBuyLoading: Story = dockStory(
+  dockOf(till, { quickBuy: undefined, failed: false }),
+);
+export const QuickBuyFailed: Story = dockStory(dockOf(till, { quickBuy: undefined, failed: true }));
+export const QuickBuyTooExpensive: Story = dockStory(usuals, {
+  left: 260,
+  tooExpensive: { tap: 1, product: 'Bitterballen (6)', priceCents: 425, leftCents: 260 },
+});
 
 function aboutToLock(language: SupportedLocale, name: string, description: string): Story {
   return {
