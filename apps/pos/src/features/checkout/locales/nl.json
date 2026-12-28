@@ -15,6 +15,11 @@
     "none": "Deze POS heeft geen producten.",
     "tooExpensive": "Nog {{left}} over, {{product}} kost {{price}}"
   },
+  "quickBuy": {
+    "personal": "Je vaste producten",
+    "popular": "Populair hier",
+    "product": "{{product}}, {{price}}"
+  },
   "order": {
     "for": "Bestelling voor",
     "noOne": "Niemand",

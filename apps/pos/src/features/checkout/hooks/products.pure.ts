@@ -1,4 +1,4 @@
-import type { PointOfSaleWithContainersResponse } from '@sudosos/api';
+import type { PointOfSaleWithContainersResponse, ProductResponse } from '@sudosos/api';
 
 export interface Tile {
   containerId: number;
@@ -25,6 +25,17 @@ function searchable(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 }
 
+export function tileOf(containerId: number, product: ProductResponse): Tile {
+  return {
+    containerId,
+    productId: product.id,
+    name: product.name,
+    priceCents: product.priceInclVat.amount,
+    image: product.image,
+    featured: product.featured,
+  };
+}
+
 export function visibleProducts(
   pos: PointOfSaleWithContainersResponse,
   filter: ProductFilter,
@@ -44,14 +55,7 @@ export function visibleProducts(
         a.product.id - b.product.id ||
         a.container.id - b.container.id,
     )
-    .map(({ container, product }) => ({
-      containerId: container.id,
-      productId: product.id,
-      name: product.name,
-      priceCents: product.priceInclVat.amount,
-      image: product.image,
-      featured: product.featured,
-    }));
+    .map(({ container, product }) => tileOf(container.id, product));
 }
 
 const LARGEST_TILL_SHOWN_WHOLE = 15;

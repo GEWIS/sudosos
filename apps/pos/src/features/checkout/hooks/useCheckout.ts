@@ -2,6 +2,7 @@ import {
   useAlcoholTime,
   useBuyerSales,
   usePosSales,
+  useQuickBuy,
   useTill,
   useTillBuyer,
   useTillWork,
@@ -23,6 +24,7 @@ import {
   visibleProducts,
   type ProductFilter,
 } from './products.pure';
+import { dockOf } from './quick-buy.pure';
 import { nextSaleState, type SaleState } from './sale-state.pure';
 import { cardPosSaleOf } from './terminal-payment.pure';
 import { useCardPayment } from './useCardPayment';
@@ -128,6 +130,7 @@ export function useCheckout({
     buyerId: isChargingOther ? null : buyerId,
     person: selfService ? person : null,
   });
+  const quickBuy = useQuickBuy({ posId: current.id, person: selfService ? person : null });
   const shows = panelOf({ hasProducts, buyerId, hideBuyerHistory: isChargingOther });
   const { live, updatedAt } = tillSales;
   const { sales, failed: salesFailed } = shows === 'buyer-sales' ? buyerSales : tillSales;
@@ -219,6 +222,7 @@ export function useCheckout({
     cardPayment,
     panel,
     tiles: visibleProducts(pointOfSale, { ...filter, categoryId }),
+    dock: selfService ? dockOf(pointOfSale, quickBuy) : null,
     categories,
     filter: { ...filter, categoryId },
     setFilter,

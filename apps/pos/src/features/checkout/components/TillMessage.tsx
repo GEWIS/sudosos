@@ -59,7 +59,12 @@ export function TillMessage(props: TillMessageProps) {
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-6 bottom-5 z-20 flex justify-center [@media(min-height:900px)]:inset-x-[26px]"
+      className={cn(
+        'pointer-events-none absolute inset-x-6 z-20 flex justify-center [@media(min-height:900px)]:inset-x-[26px]',
+        props.pointOfSale.useAuthentication
+          ? 'bottom-[132px] [@media(min-height:900px)]:bottom-[120px]'
+          : 'bottom-5',
+      )}
       role="status"
     >
       {shown ? (
