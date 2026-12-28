@@ -28,6 +28,7 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {integer} passed.required - Successful targets
  * @property {integer} failed.required - Failed targets
  * @property {integer} skipped.required - Skipped targets
+ * @property {integer} unchecked.required - Targets that a rate-limited source could not check, also counted in one of the outcomes. The results are incomplete when this is not 0
  */
 
 /**

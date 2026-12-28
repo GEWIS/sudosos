@@ -46,7 +46,8 @@ function validEmail(mail: string) {
 }
 
 function validUserType(u: CreateUserRequest) {
-  if (!Object.values(UserType).includes(u.type)) {
+  // The account of an API key only exists together with its key.
+  if (!Object.values(UserType).includes(u.type) || u.type === UserType.API_KEY) {
     return toFail(INVALID_USER_TYPE());
   }
   return toPass(u);

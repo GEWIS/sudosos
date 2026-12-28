@@ -1,24 +1,18 @@
 # SudoSOS Backend — Agent Patterns & Conventions
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-27
 
 This file documents backend-specific patterns. For general project guidelines see [../AGENTS.md](../AGENTS.md).
 
-The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you change money, transactions, locks, audit entries or Stripe, also read "Audit log" and "Where correctness is enforced" in [3-system-architecture.md](./docs/content/general/3-system-architecture.md).
+The baseline rules are in [docs/decisions.md](./docs/decisions.md). Before you change money, transactions, locks, audit entries or Stripe, also read [Audit log](./docs/content/technical/audit-log.md) and "Keeping the money correct" in [Architecture](./docs/content/technical/architecture.md).
 
 ---
 
 ## Domain Recap
 
-Full documentation lives in `docs/content/general/`. Read those for the complete picture — this is just a cheat sheet.
+Full documentation lives in `docs/content/`. Read it for the complete picture, this is just a cheat sheet. [sidebar.ts](./docs/content/general/sidebar.ts) lists the pages.
 
-**Key docs:**
-- [0-overview.md](./docs/content/general/0-overview.md) — what SudoSOS is, who uses it, glossary
-- [1-core-concepts.md](./docs/content/general/1-core-concepts.md) — domain model: transactions, transfers, balance, revisions, invoices, RBAC
-- [2-key-workflows.md](./docs/content/general/2-key-workflows.md) — purchase, invoice, deposit (Stripe), payout flows
-- [3-system-architecture.md](./docs/content/general/3-system-architecture.md) — request lifecycle, where correctness is enforced
-- [4-external-integrations.md](./docs/content/general/4-external-integrations.md) — GEWISDB, LDAP, Stripe, mail
-- [5-understanding-codebase.md](./docs/content/general/5-understanding-codebase.md) — file map, common task checklists
+Each topic has one page in `docs/content/topics/`. When you change a rule, change its page in the same PR. Follow [documentation-writing.md](./docs/content/documentation-writing.md) for the page template and the limits.
 
 **Domain essentials:**
 
@@ -26,7 +20,7 @@ Full documentation lives in `docs/content/general/`. Read those for the complete
 - **Transfer** = non-purchase money movement. Void→user = top-up; user→void = payout.
 - **Balance** = cache derived from transactions + transfers. Not a source of truth.
 - **Revisions** = immutable snapshots (Product, Container, POS). Updates create new revisions; past transactions reference old ones.
-- **RBAC** = `<action>:<relation>:<resource>:<attributes>`. Relation (`all/organ/own`) computed per request in controller policies.
+- **RBAC** = `<action>:<relation>:<entity>:<attributes>`. Relation (`all/organ/own`) computed per request in controller policies.
 - **Dinero** = all money as integers, no floats. VAT explicit, per product revision.
 - **Deletion**: financial records are reversed, never soft-deleted. See "Deleting" in [docs/decisions.md](./docs/decisions.md).
 
@@ -93,13 +87,13 @@ Response mappers are static `as<Entity>Response` methods on the service, next to
 
 Services may import the DTO types in `controller/request/` and `controller/response/`, but nothing else from the HTTP layer: no Express types, middleware, controllers, request filters or validators, and no `sendError`. Throw an error from `src/errors/` and let the controller map it to a status. ESLint enforces this for `src/service/`.
 
-For picking an error status, see the 'Error status codes' table in `docs/content/general/3-system-architecture.md`.
+For picking an error status, see the 'Status codes' table in `docs/content/technical/architecture.md`.
 
 A `POST` that creates a resource answers `201` with the resource. A `POST` that performs an action answers `200` with a typed object or `204`. `DELETE` answers `204` with an empty body. For JSON endpoints, never send a bare primitive or an ad-hoc `{ message }` (only the PEM public-key `GET` endpoints return a plain string).
 
 ### Pagination
 
-Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices`, `GET /invoices/{id}/pdfs`, `GET /seller-payouts/{id}/report/pdfs` and `GET /users/{id}/deposits` (only deposits in progress).
+Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /api-keys`, `GET /api-keys/scopes`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices`, `GET /invoices/{id}/pdfs`, `GET /seller-payouts/{id}/report/pdfs` and `GET /users/{id}/deposits` (only deposits in progress).
 
 ### Entity Access
 

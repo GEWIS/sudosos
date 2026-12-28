@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitepress'
 import typedocSidebar from '../content/typedoc/typedoc-sidebar.json'
 import {withMermaid} from "vitepress-plugin-mermaid";
-import generalItems from '../content/general/sidebar';
+import generalGroups from '../content/general/sidebar';
 
 const apiItems = typedocSidebar.filter((item: any) => !['helpers', 'internal', 'gewis'].includes(item.text.toLowerCase()));
 const internalsItems = typedocSidebar.filter((item: any) => ['helpers', 'internal', 'gewis'].includes(item.text.toLowerCase()));
@@ -22,14 +22,14 @@ export default withMermaid({
       provider: 'local'
     },
     sidebar: [
-      {...generalItems},
+      ...generalGroups,
       {
         text: 'Documentation',
         items: [{text: 'Introduction', link: '/documentation'}, ...apiItems],
       },
       {
         text: 'Internals',
-        items: [{text: "TypeDoc", link: '/typedoc'}, {text: "Code comments", link: '/comment-writing'}, ...internalsItems],
+        items: [{text: "TypeDoc", link: '/typedoc'}, {text: "Writing docs", link: '/documentation-writing'}, {text: "Code comments", link: '/comment-writing'}, ...internalsItems],
       }
     ],
     socialLinks: [

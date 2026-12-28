@@ -103,6 +103,7 @@ import {
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
+import QuickBuyService from '../service/quick-buy-service';
 import UserDataExportService from '../service/user-data-export-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
 import { PatchUserSettingsRequest } from './request/user-request';
@@ -478,6 +479,13 @@ export default class UserController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'Wrapped', ['*']),
           handler: this.computedWrapped.bind(this),
+        },
+      },
+      '/:id(\\d+)/quick-buy': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', UserController.getRelation(req), 'Transaction', ['*']),
+          handler: this.getQuickBuy.bind(this),
+          restrictions: { lesser: true, own: true },
         },
       },
       '/:id(\\d+)/settings': {
@@ -1735,7 +1743,8 @@ export default class UserController extends BaseController {
     const { filters, pagination } = query;
 
     try {
-      const user = await this.findUserOrRespond(parseInt(id, 10), res);
+      // Include deleted users so admins can audit closed accounts.
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
       if (!user) return;
 
       const [transfers, count] = await new TransferService().getTransfers(
@@ -2069,6 +2078,56 @@ export default class UserController extends BaseController {
         return;
       }
       this.logger.error('user.add_role.failed', { userId, roleId }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /users/{id}/quick-buy
+   * @summary Get the products a user usually buys at a point of sale, each in a fixed spot. Only for the user
+   * who signed in at that point of sale. Without consent to extensive data processing, it returns the popular
+   * products of the point of sale
+   * @operationId getQuickBuy
+   * @tags users - Operations of the user controller
+   * @param {integer} id.path.required - The id of the user
+   * @param {integer} pointOfSaleId.query.required - The point of sale the user signed in at
+   * @security JWT
+   * @return {QuickBuyResponse} 200 - The quick-buy dock of the user
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 403 - The token is not of this user at this point of sale, or the user is inactive
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  private async getQuickBuy(req: RequestWithToken, res: Response): Promise<void> {
+    let pointOfSaleId: number | undefined;
+    try {
+      pointOfSaleId = asNumber(req.query.pointOfSaleId);
+    } catch (e) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+    if (pointOfSaleId === undefined) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', 'The pointOfSaleId parameter is required.');
+      return;
+    }
+
+    const userId = parseInt(req.params.id, 10);
+    // The `own` restriction only holds for lesser tokens, so a full token of an admin gets here too.
+    if (req.token.user.id !== userId || req.token.posId !== pointOfSaleId) {
+      sendError<UserErrorResponse>(
+        res, 403, 'QUICK_BUY_FORBIDDEN', 'Only the user who signed in at this point of sale can get their quick-buy dock.',
+      );
+      return;
+    }
+
+    try {
+      const quickBuy = await new QuickBuyService().getQuickBuy(userId, pointOfSaleId);
+      if (!quickBuy) {
+        sendError<UserErrorResponse>(res, 403, 'QUICK_BUY_FORBIDDEN', 'This account is not active.');
+        return;
+      }
+      res.json(quickBuy);
+    } catch (error) {
+      this.logger.error('user.quick_buy.failed', { userId, pointOfSaleId }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

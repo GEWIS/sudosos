@@ -43,6 +43,8 @@ export interface TaskProgress {
   passed: number;
   failed: number;
   skipped: number;
+  /** Targets that a rate-limited source could not check. They also count as one of the outcomes. */
+  unchecked: number;
 }
 
 @Entity()

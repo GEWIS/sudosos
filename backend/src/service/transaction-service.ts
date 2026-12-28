@@ -69,6 +69,7 @@ import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
+import QuickBuyService from './quick-buy-service';
 import DineroFactory from 'dinero.js';
 import {
   IdempotencyKeyReusedError,
@@ -1165,7 +1166,8 @@ export default class TransactionService extends WithManager {
 
   /**
    * Verify and save a purchase. The buyer is locked first, so concurrent purchases
-   * cannot all pass the same balance check.
+   * cannot all pass the same balance check. A purchase for yourself at a self-service point of
+   * sale also saves the quick-buy docks, after the commit.
    *
    * An `Idempotency-Key` is scoped to the point of sale of the request. A repeat with the same
    * key and order returns the stored sale as it is now without verifying it again, recording a
@@ -1213,6 +1215,17 @@ export default class TransactionService extends WithManager {
             requestFingerprint: TransactionService.requestFingerprint(req),
             transactionId: transaction.id,
           });
+        }
+
+        const isSelfService = context.pointOfSale.useAuthentication
+          && posTokenPosId === context.pointOfSale.pointOfSaleId
+          && actor.id === req.from && req.createdBy === req.from;
+        if (isSelfService) {
+          await afterCommit(manager, () => new QuickBuyService()
+            .saveAfterPurchase(req.from, posTokenPosId, transaction.id)
+            .catch((error) => {
+              getConfiguredLogger('TransactionService').error('transaction.save_quick_buy.failed', { transactionId: transaction.id }, error);
+            }));
         }
         return transaction;
       });

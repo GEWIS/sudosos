@@ -34,9 +34,12 @@ import TerminalPayment from '../entity/transactions/terminal/terminal-payment';
 import AuditLogEntry from '../entity/audit/audit-log-entry';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import Wrapped from '../entity/wrapped';
+import QuickBuySpot from '../entity/point-of-sale/quick-buy-spot';
 import StripeDeposit from '../entity/stripe/stripe-deposit';
 import NotificationLog from '../entity/notifications/notification-log';
+import ApiKey from '../entity/api-key';
 import {
+  ExportedApiKeyResponse,
   ExportedAuditLogEntryResponse,
   ExportedMinimalTransactionResponse,
   ExportedNotificationLogResponse,
@@ -78,6 +81,7 @@ export const NON_PERSON_USER_TYPES: ReadonlySet<UserType> = new Set([
   UserType.ORGAN,
   UserType.POINT_OF_SALE,
   UserType.INTEGRATION,
+  UserType.API_KEY,
 ]);
 
 /**
@@ -264,7 +268,7 @@ export default class UserDataExportService extends WithManager {
       termsOfService, authenticators, organs, settings,
       notificationPreferences, transactions, createdTransactions, sales,
       transfers, payoutRequests, paymentRequests, auditLog, createdPaymentRequests, wrapped,
-      balance, deposits, notifications,
+      balance, deposits, notifications, apiKeys, quickBuySpots,
     ] = await Promise.all([
       new TermsOfServiceService(this.manager).getUserTosResponse(user),
       new UserService(this.manager).getAuthenticatorStatus(user.id),
@@ -291,6 +295,11 @@ export default class UserDataExportService extends WithManager {
         order: { createdAt: 'DESC', id: 'DESC' },
       }),
       this.getNotifications(user),
+      this.getCreatedApiKeys(user),
+      this.manager.find(QuickBuySpot, {
+        where: { userId: user.id },
+        order: { pointOfSaleId: 'ASC', spot: 'ASC', id: 'ASC' },
+      }),
     ]);
 
     const response: UserDataExportResponse = {
@@ -313,7 +322,13 @@ export default class UserDataExportService extends WithManager {
       auditLog,
       createdPaymentRequests,
       wrapped: wrapped.map((w) => WrappedService.asWrappedResponse(w)),
+      quickBuySpots: quickBuySpots.map(({
+        pointOfSaleId, productId, spot, onDock,
+      }) => ({
+        pointOfSaleId, productId, spot, onDock,
+      })),
       notifications,
+      apiKeys,
     };
 
     return redactOtherUsers(response, user.id, (ids) => this.lookupUserTypes(ids));
@@ -321,7 +336,7 @@ export default class UserDataExportService extends WithManager {
 
   private async lookupUserTypes(ids: number[]): Promise<Map<number, UserType>> {
     const rows = await this.manager.find(User, {
-      ...UserService.getOptions({ id: ids, allowDeleted: true, allowPos: true }),
+      ...UserService.getOptions({ id: ids, allowDeleted: true, allowPos: true, allowApiKey: true }),
       relations: {}, select: { id: true, type: true },
     });
     return new Map(rows.map((row) => [row.id, row.type]));
@@ -460,6 +475,17 @@ export default class UserDataExportService extends WithManager {
       handler: log.handler ?? undefined,
       createdAt: log.createdAt.toISOString(),
     }));
+  }
+
+  /**
+   * API keys created by the user, newest first. Revoking deletes a key, so for a revoked one only
+   * the audit log entries are left.
+   */
+  private async getCreatedApiKeys(user: User): Promise<ExportedApiKeyResponse[]> {
+    const apiKeys = await this.manager.find(ApiKey, {
+      where: { createdById: user.id }, order: { createdAt: 'DESC', id: 'DESC' },
+    });
+    return apiKeys.map(({ id, name, createdAt }) => ({ id, name, createdAt: createdAt.toISOString() }));
   }
 
   /**

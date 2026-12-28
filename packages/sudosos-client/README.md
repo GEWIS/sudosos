@@ -1,20 +1,10 @@
 # @gewis/sudosos-client
 
-Auto-generated TypeScript-Axios client for the SudoSOS API. Published on npm as [`@gewis/sudosos-client`](https://www.npmjs.com/package/@gewis/sudosos-client).
+Auto-generated TypeScript-Axios client for the SudoSOS API.
 
 This package lives at `packages/sudosos-client/` in the [GEWIS/sudosos](https://github.com/GEWIS/sudosos)
 monorepo and is generated from the backend's Swagger/OpenAPI spec. The frontend apps in this same repo
-consume it directly as a `workspace:*` dependency, not via the npm-published version.
-
----
-
-## Installation
-
-```bash
-npm install @gewis/sudosos-client
-# or
-yarn add @gewis/sudosos-client
-```
+consume it directly as a `workspace:*` dependency. It is not published to npm.
 
 ---
 

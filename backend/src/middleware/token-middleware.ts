@@ -38,6 +38,8 @@ import {
   TokenErrorResponse,
 } from '../controller/response/error-response';
 import PointOfSaleService from '../service/point-of-sale-service';
+import ApiKeyService from '../service/api-key-service';
+import { API_KEY_SECRET_PREFIX } from '../entity/api-key';
 
 export interface MiddlewareOptions {
   tokenHandler: TokenHandler;
@@ -83,7 +85,7 @@ export interface RequestWithToken extends RequestWithRawBody {
 /**
  * Parses and validates JWT tokens from the request Authorization header, rejects tokens of
  * deleted users and tokens revoked by unpairing their point of sale, and refreshes tokens
- * for sliding expiration.
+ * for sliding expiration. Also accepts API keys, which are never exchanged for a JWT.
  */
 export default class TokenMiddleware {
   private readonly options: MiddlewareOptions;
@@ -109,7 +111,7 @@ export default class TokenMiddleware {
   }
 
   /**
-   * Parses and validates the JWT token of the request. Any unexpected error is passed to
+   * Parses and validates the JWT token or API key of the request. Any unexpected error is passed to
    * `next` instead of leaving the request hanging.
    */
   public async handle(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
@@ -130,8 +132,13 @@ export default class TokenMiddleware {
       return;
     }
 
+    tokenString = tokenString.slice('Bearer '.length);
+    if (tokenString.startsWith(API_KEY_SECRET_PREFIX)) {
+      if (await this.authenticateApiKey(req, res, tokenString)) next();
+      return;
+    }
+
     try {
-      tokenString = tokenString.slice('Bearer '.length);
       req.token = await this.options.tokenHandler.verifyToken(tokenString);
     } catch {
       sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
@@ -146,6 +153,25 @@ export default class TokenMiddleware {
     if (!await this.refreshTokenIfNeeded(req, res, tokenString)) return;
 
     next();
+  }
+
+  /**
+   * Fills the token of the request for an API key.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async authenticateApiKey(req: RequestWithToken, res: Response, secret: string): Promise<boolean> {
+    const result = await new ApiKeyService().authenticate(secret);
+    if (result.status === 'EXPIRED') {
+      sendError<TokenErrorResponse>(res, 401, 'API_KEY_EXPIRED', 'This API key has expired.');
+      return false;
+    }
+    if (result.status === 'INVALID') {
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
+      return false;
+    }
+    req.token = result.token;
+    setRequestActor(req.token.user.id);
+    return true;
   }
 
   /**
