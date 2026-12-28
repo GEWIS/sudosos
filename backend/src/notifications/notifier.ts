@@ -102,7 +102,7 @@ export default class Notifier {
         ? `inactivity:${userId}` : undefined;
       await tasks.enqueue(TaskType.SendNotification, serialize({
         ...payload, channel: channel.name, email: recipient ?? user.email,
-      }), { reservation });
+      }), { reservation, notification: { type, channel: channel.name, recipientId: userId } });
     }
     return true;
   }

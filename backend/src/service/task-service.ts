@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto';
 import { EntityManager, In, LessThanOrEqual } from 'typeorm';
 import Config from '../config';
 import WithManager, { runInSerialTransaction } from '../database/with-manager';
-import Task, { TaskProgress, TaskStatus, TaskType } from '../entity/task';
+import Task, { TaskNotification, TaskProgress, TaskStatus, TaskType } from '../entity/task';
 import User from '../entity/user/user';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConflictError, InvariantViolationError, NotFoundError } from '../errors';
@@ -101,11 +101,16 @@ export default class TaskService extends WithManager {
   }
 
   public enqueue(
-    type: TaskType, payload: string, { reservation, actor }: { reservation?: string, actor?: AuditActor } = {},
+    type: TaskType, payload: string, { reservation, actor, notification }: {
+      reservation?: string, actor?: AuditActor, notification?: TaskNotification,
+    } = {},
   ): Promise<Task> {
     return runInSerialTransaction(this.manager, async (manager) => {
       const task = manager.create(Task, {
         type, payload, reservation, status: TaskStatus.Pending, attempts: 0, availableAt: new Date(),
+        notificationType: notification?.type,
+        notificationChannel: notification?.channel,
+        recipientId: notification?.recipientId,
       });
       try {
         return await TaskService.persist(manager, task, AuditAction.TASK_ENQUEUE, actor);

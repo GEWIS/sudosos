@@ -18,9 +18,12 @@
  *  @license
  */
 
-import { Column, Entity, Index } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import Config from '../config';
 import BaseEntity from './base-entity';
+import User from './user/user';
+import type { NotificationChannels } from './notifications/user-notification-preference';
+import type { NotificationTypes } from '../notifications/notification-types';
 
 // A full sync can exceed MariaDB's 64 KiB TEXT limit.
 const largeText = Config.get().database.isSqlite ? 'text' : 'longtext';
@@ -45,6 +48,12 @@ export interface TaskProgress {
   skipped: number;
   /** Targets that a rate-limited source could not check. They also count as one of the outcomes. */
   unchecked: number;
+}
+
+export interface TaskNotification {
+  type: NotificationTypes;
+  channel: NotificationChannels;
+  recipientId: number;
 }
 
 @Entity()
@@ -88,4 +97,18 @@ export default class Task extends BaseEntity {
 
   @Column({ type: largeText, nullable: true, select: false })
   public payload: string | null;
+
+  // The payload is removed on completion. These fields stay, so operators can still see what was sent.
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  public notificationType: NotificationTypes | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  public notificationChannel: NotificationChannels | null;
+
+  @Column({ type: 'integer', nullable: true })
+  public recipientId: number | null;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'recipientId' })
+  public recipient?: User | null;
 }

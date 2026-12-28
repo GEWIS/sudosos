@@ -28,6 +28,7 @@ import { NotificationTypes } from '../../../src/notifications/notification-types
 import Task, { TaskStatus } from '../../../src/entity/task';
 import User from '../../../src/entity/user/user';
 import NotificationLog from '../../../src/entity/notifications/notification-log';
+import { NotificationChannels } from '../../../src/entity/notifications/user-notification-preference';
 import TaskRunner from '../../../src/workers/task-runner';
 import { sendMail } from '../../root-hooks';
 
@@ -86,6 +87,27 @@ describe('Notification delivery', () => {
     expect(sendMail).to.have.been.calledTwice;
     expect(await Task.findOneByOrFail({ id: task.id })).to.include({ status: TaskStatus.Completed, attempts: 2 });
     expect(await NotificationLog.countBy({ user: { id: user.id } })).to.equal(1);
+  });
+
+  it('keeps the type, channel and recipient after delivery', async () => {
+    const user = await queueMessage();
+    const details = {
+      notificationType: NotificationTypes.ChangedPin,
+      notificationChannel: NotificationChannels.EMAIL,
+      recipientId: user.id,
+    };
+    expect((await Task.find())[0]).to.include({ status: TaskStatus.Pending, ...details });
+    await new TaskRunner().runOne();
+    expect((await Task.find())[0]).to.include({ status: TaskStatus.Completed, ...details });
+  });
+
+  it('keeps the details after a failed attempt', async () => {
+    const user = await queueMessage();
+    sendMail.onFirstCall().rejects(new Error('refused'));
+    await new TaskRunner().runOne();
+    expect((await Task.find())[0]).to.include({
+      lastError: 'DELIVERY_FAILED', notificationType: NotificationTypes.ChangedPin, recipientId: user.id,
+    });
   });
 
   it('does not send a queued message to a replacement address', async () => {
