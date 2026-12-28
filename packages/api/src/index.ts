@@ -863,6 +863,8 @@ export {
   type TillSignInFailure,
 } from './domains/till-user';
 export type { UserSearchResponse } from './generated/types.gen';
+export { useQuickBuy } from './domains/quick-buy';
+export type { QuickBuyResponse } from './generated/types.gen';
 export type { PosSale } from './domains/pos-sales.pure';
 export {
   useBuyerSales,
