@@ -60,6 +60,7 @@ export enum AuditEntityType {
   BANNER = 'Banner',
   TERMINAL_PAYMENT = 'TerminalPayment',
   STRIPE_DEPOSIT = 'StripeDeposit',
+  API_KEY = 'ApiKey',
 }
 
 /**
@@ -163,6 +164,10 @@ export enum AuditAction {
   STRIPE_DEPOSIT_SETTLE_FAILED = 'stripe_deposit.settle_failed',
   TERMINAL_PAYMENT_SETTLE_FAILED = 'terminal_payment.settle_failed',
   PAYMENT_REQUEST_SETTLE_FAILED = 'payment_request.settle_failed',
+  API_KEY_CREATE = 'api_key.create',
+  API_KEY_UPDATE = 'api_key.update',
+  API_KEY_ROLL = 'api_key.roll',
+  API_KEY_DELETE = 'api_key.delete',
 }
 
 /**

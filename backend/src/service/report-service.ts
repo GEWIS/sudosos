@@ -27,7 +27,7 @@ import ProductRevision from '../entity/product/product-revision';
 import Dinero from 'dinero.js';
 import VatGroup from '../entity/vat-group';
 import ProductCategory from '../entity/product/product-category';
-import { toMySQLString, utcToDate } from '../helpers/timestamps';
+import { toDutchDay, toMySQLString, utcToDate } from '../helpers/timestamps';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import { asDinero, asNumber } from '../helpers/validators';
@@ -88,11 +88,6 @@ export interface SalesDay {
   /** Sales that are not paid out yet. */
   unpaid: SalesDayTotal,
 }
-
-/** Formats a date as its day in Dutch time (`YYYY-MM-DD`). */
-const DUTCH_DAY = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 
 export default abstract class ReportService extends WithManager {
   private static asReportEntryResponse(entry: ReportEntry): ReportEntryResponse {
@@ -441,7 +436,7 @@ export class SalesReportService extends ReportService {
 
     const days = new Map<string, SalesDay>();
     for (const hour of hours) {
-      const date = DUTCH_DAY.format(utcToDate(hour.first_sale));
+      const date = toDutchDay(utcToDate(hour.first_sale));
       const day = days.get(date);
       days.set(date, {
         date,

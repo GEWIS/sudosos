@@ -31,7 +31,7 @@ import TaskRunner from '../../../src/workers/task-runner';
 import TaskService from '../../../src/service/task-service';
 import UserSyncTaskService from '../../../src/service/sync/user/user-sync-task-service';
 import UserSyncManager from '../../../src/service/sync/user/user-sync-manager';
-import { ConflictError } from '../../../src/errors';
+import { ConflictError, RateLimitedError } from '../../../src/errors';
 import SyncController from '../../../src/controller/sync-controller';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import LdapSyncService from '../../../src/service/sync/user/ldap-sync-service';
@@ -231,7 +231,7 @@ describe('SyncController', () => {
       const result = await poll(id).query({ take: 1 });
       expect(result.status).to.equal(200);
       expect(result.body.task.status).to.equal('completed');
-      expect(result.body.task.progress).to.deep.equal({ total: 2, passed: 1, failed: 1, skipped: 0 });
+      expect(result.body.task.progress).to.deep.equal({ total: 2, passed: 1, failed: 1, skipped: 0, unchecked: 0 });
       expect(result.body._pagination.count).to.equal(2);
       expect(result.body.records).to.have.length(1);
       expect(result.body.records[0]).to.include({ id: second.id, firstName: second.firstName, outcome: 'failed' });
@@ -256,7 +256,7 @@ describe('SyncController', () => {
       const { body: { id } } = await start().query({ service: 'ldap' });
       await new TaskRunner().runOne();
       const page = await poll(id).query({ take: 2, skip: 1499 });
-      expect(page.body.task.progress).to.deep.equal({ total: 3000, passed: 1500, failed: 0, skipped: 1500 });
+      expect(page.body.task.progress).to.deep.equal({ total: 3000, passed: 1500, failed: 0, skipped: 1500, unchecked: 0 });
       expect(page.body._pagination.count).to.equal(3000);
       expect(page.body.records).to.deep.equal([{ id: 12998, outcome: 'skipped' }, { id: 10001, outcome: 'passed' }]);
       const passed = await poll(id).query({ outcome: 'passed', take: 1 });
@@ -279,6 +279,54 @@ describe('SyncController', () => {
       expect(result.text).not.to.include('sensitive source detail');
       expect((await poll(id).query({ take: -1 })).status).to.equal(400);
       expect((await poll(0)).status).to.equal(400);
+    });
+
+    it('tells how many users a rate-limited source could not check', async () => {
+      const targets = [await (await UserFactory()).get(), await (await UserFactory()).get()];
+      sinon.stub(UserSyncManager.prototype, 'getTargets').resolves(targets);
+      sinon.stub(GewisDBSyncService.prototype, 'guard').resolves(true);
+      sinon.stub(GewisDBSyncService.prototype, 'up').rejects(new RateLimitedError('Too many requests'));
+
+      const { body: { id } } = await start().query({ service: 'gewisdb' });
+      await new TaskRunner().runOne();
+
+      const result = await poll(id);
+      expect(result.body.task.status).to.equal('completed');
+      expect(result.body.task.progress).to.deep.equal({ total: 2, passed: 0, failed: 0, skipped: 2, unchecked: 2 });
+      expect(ctx.specification.validateModel('UserSyncResponse', result.body, false, true).valid).to.equal(true);
+    });
+
+    it('starts the next nightly sync with the first user that was not checked', async () => {
+      const targets = [];
+      for (let i = 0; i < 3; i++) targets.push(await (await UserFactory()).get());
+      const [first, second, third] = targets.map(({ id }) => id);
+      sinon.stub(UserSyncManager.prototype, 'getTargets').resolves(targets);
+      sinon.stub(LdapSyncService.prototype, 'up').resolves({ skipped: true, result: false });
+      sinon.stub(GewisDBSyncService.prototype, 'guard').resolves(true);
+      const up = sinon.stub(GewisDBSyncService.prototype, 'up').resolves({ skipped: false, result: true });
+      up.onSecondCall().rejects(new RateLimitedError('Too many requests'));
+      const nightly = async () => {
+        up.resetHistory();
+        await new UserSyncTaskService().nightly();
+        await new TaskRunner().runOne();
+        return up.args.map(([user]) => user.id);
+      };
+
+      expect(await nightly()).to.deep.equal([first, second]);
+      up.onSecondCall().resolves({ skipped: false, result: true });
+
+      // A night that fails must not lose the starting point.
+      vi.stubEnv('ENABLE_LDAP', 'false');
+      const failed = await new UserSyncTaskService().nightly();
+      await Task.update(failed.id, { attempts: 4 });
+      vi.stubEnv('GEWISDB_API_KEY', '');
+      await new TaskRunner().runOne();
+      expect((await Task.findOneByOrFail({ id: failed.id })).status).to.equal(TaskStatus.Failed);
+      vi.stubEnv('ENABLE_LDAP', 'true');
+      vi.stubEnv('GEWISDB_API_KEY', 'test-key');
+
+      expect(await nightly()).to.deep.equal([second, third, first]);
+      expect(await nightly()).to.deep.equal([first, second, third]);
     });
 
     it('allows only the scheduled task to apply changes and releases its slot after failure', async () => {

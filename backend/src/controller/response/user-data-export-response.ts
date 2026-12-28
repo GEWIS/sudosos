@@ -46,8 +46,8 @@ import { NotificationChannels } from '../../entity/notifications/user-notificati
  * Omits `changes` and `actor` to avoid exposing other people's data.
  *
  * @typedef {object} ExportedAuditLogEntryResponse
- * @property {string} action.required - enum:task.expire,task.enqueue,task.claim,task.renew,task.complete,task.fail,task.retry,invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.unpair,point_of_sale.delete,point_of_sale.pair,fine.handout,fine.delete,fine.delete_handout,fine.waive,fine_report.create,fine_report.update,fine_report.delete,inactive_administrative_cost_report.create,inactive_administrative_cost_report.update,inactive_administrative_cost_report.delete,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign,user.create,user.update,user.update_type,user.delete,user.reopen,user.set_authenticator,user.delete_authenticator,user.request_password_reset,user.reset_password,user.accept_tos,user.update_settings,user.update_notification_preference,user.compute_wrapped,organ.update_settings,organ.update_members,server_setting.update,banner.create,banner.update,banner.delete,terminal_payment.create,terminal_payment.start,terminal_payment.decline,terminal_payment.cancel,terminal_payment.settle,stripe_deposit.create,stripe_deposit.cancel,stripe_deposit.settle,payment_request.start,payment_request.settle,payment_request.settle_refused,stripe_deposit.settle_failed,terminal_payment.settle_failed,payment_request.settle_failed - The recorded mutation
- * @property {string} entityType.required - enum:Task,Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineReport,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,InactiveAdministrativeCostReport,Role,User,ServerSetting,Banner,TerminalPayment,StripeDeposit - The kind of object that was mutated
+ * @property {string} action.required - enum:task.expire,task.enqueue,task.claim,task.renew,task.complete,task.fail,task.retry,invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.unpair,point_of_sale.delete,point_of_sale.pair,fine.handout,fine.delete,fine.delete_handout,fine.waive,fine_report.create,fine_report.update,fine_report.delete,inactive_administrative_cost_report.create,inactive_administrative_cost_report.update,inactive_administrative_cost_report.delete,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign,user.create,user.update,user.update_type,user.delete,user.reopen,user.set_authenticator,user.delete_authenticator,user.request_password_reset,user.reset_password,user.accept_tos,user.update_settings,user.update_notification_preference,user.compute_wrapped,organ.update_settings,organ.update_members,server_setting.update,banner.create,banner.update,banner.delete,terminal_payment.create,terminal_payment.start,terminal_payment.decline,terminal_payment.cancel,terminal_payment.settle,stripe_deposit.create,stripe_deposit.cancel,stripe_deposit.settle,payment_request.start,payment_request.settle,payment_request.settle_refused,stripe_deposit.settle_failed,terminal_payment.settle_failed,payment_request.settle_failed,api_key.create,api_key.update,api_key.roll,api_key.delete - The recorded mutation
+ * @property {string} entityType.required - enum:Task,Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineReport,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,InactiveAdministrativeCostReport,Role,User,ServerSetting,Banner,TerminalPayment,StripeDeposit,ApiKey - The kind of object that was mutated
  * @property {string} entityId - The id of the object that was mutated
  * @property {string} createdAt.required - When the mutation was recorded (ISO 8601)
  */
@@ -55,6 +55,18 @@ export interface ExportedAuditLogEntryResponse {
   action: AuditAction;
   entityType: AuditEntityType;
   entityId?: string;
+  createdAt: string;
+}
+
+/**
+ * @typedef {object} ExportedApiKeyResponse
+ * @property {integer} id.required - The id of the API key
+ * @property {string} name.required - The name of the API key
+ * @property {string} createdAt.required - When the user created the API key (ISO 8601)
+ */
+export interface ExportedApiKeyResponse {
+  id: number;
+  name: string;
   createdAt: string;
 }
 
@@ -112,6 +124,20 @@ export interface ExportedNotificationLogResponse {
 }
 
 /**
+ * @typedef {object} ExportedQuickBuySpotResponse
+ * @property {integer} pointOfSaleId.required - The point of sale of the dock
+ * @property {integer} productId.required - The product
+ * @property {integer} spot.required - The last spot of the product, from 0 on the left
+ * @property {boolean} onDock.required - Whether the product was on the dock at the last purchase
+ */
+export interface ExportedQuickBuySpotResponse {
+  pointOfSaleId: number;
+  productId: number;
+  spot: number;
+  onDock: boolean;
+}
+
+/**
  * All personal data SudoSOS holds about one user, for a GDPR access request.
  * Secrets (passwords, PINs, NFC codes, keys) are never included: only whether
  * each authentication method is configured.
@@ -136,7 +162,9 @@ export interface ExportedNotificationLogResponse {
  * @property {Array<ExportedAuditLogEntryResponse>} auditLog.required - Financial mutations performed by the user, newest first (without `changes`)
  * @property {Array<ExportedPaymentRequestResponse>} createdPaymentRequests.required - Payment requests created by the user for someone else, newest first
  * @property {Array<WrappedResponse>} wrapped.required - The user's Wrapped of every year, newest first
+ * @property {Array<ExportedQuickBuySpotResponse>} quickBuySpots.required - Where the user's usual products are on their quick-buy docks
  * @property {Array<ExportedNotificationLogResponse>} notifications.required - Notifications sent to the user, newest first
+ * @property {Array<ExportedApiKeyResponse>} apiKeys.required - API keys created by the user that are not revoked, newest first
  */
 export interface UserDataExportResponse {
   exportedAt: string;
@@ -158,5 +186,7 @@ export interface UserDataExportResponse {
   auditLog: ExportedAuditLogEntryResponse[];
   createdPaymentRequests: ExportedPaymentRequestResponse[];
   wrapped: WrappedResponse[];
+  quickBuySpots: ExportedQuickBuySpotResponse[];
   notifications: ExportedNotificationLogResponse[];
+  apiKeys: ExportedApiKeyResponse[];
 }

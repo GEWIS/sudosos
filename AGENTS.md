@@ -7,7 +7,7 @@
 - `frontend/apps/dashboard/` — Admin/seller dashboard (Vue 3, OpenVue, Pinia).
 - `frontend/apps/point-of-sale/` — POS kiosk app.
 - `frontend/lib/common/`, `frontend/lib/themes/` — shared frontend libraries.
-- `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`), published to npm.
+- `packages/sudosos-client/` — generated API client (`@gewis/sudosos-client`).
 
 > **SudoSOS v2 (`next` trunk):** New React 19 frontend work lives in `apps/{wallet,pos,backoffice}`, `packages/{api,auth,ledger,ui,i18n,eslint-config}`, `specs/`, and `e2e/`.
 > - **Read [apps/AGENTS.md](./apps/AGENTS.md) and [docs/frontend-architecture.md](./docs/frontend-architecture.md) first.**
@@ -42,7 +42,7 @@ Dev logins (from `pnpm bootstrap`'s seed): `admin@sudosos.nl` / `admin` / PIN `0
 
 ## What is SudoSOS?
 
-SudoSOS is GEWIS' point-of-sale and internal financial system. It records purchases, deposits, invoices, payouts, and the audit trail around them. Full domain documentation lives in `backend/docs/content/general/`.
+SudoSOS is GEWIS' point-of-sale and internal financial system. It records purchases, deposits, invoices, payouts, and the audit trail around them. Full domain documentation lives in `backend/docs/content/`.
 
 ---
 

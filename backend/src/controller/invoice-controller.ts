@@ -65,15 +65,29 @@ export default class InvoiceController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register(
-      'CreateInvoiceRequest', createInvoiceRequestSpec, InvoiceController.asCreateInvoiceParams,
+      'CreateInvoiceRequest',
+      createInvoiceRequestSpec,
+      async (req) => ({
+        ...await InvoiceController.asCreateInvoiceParams(req),
+        byId: InvoiceController.otherThanCaller(req),
+      }),
     );
     globalAsyncValidatorRegistry.register('UpdateInvoiceRequest', updateInvoiceRequestSpec, (req) => ({
       ...req.body,
       invoiceId: parseInt(req.params.id, 10),
       state: asInvoiceState((req.body as UpdateInvoiceRequest).state),
-      byId: (req.body as UpdateInvoiceRequest).byId ?? req.token.user.id,
+      byId: InvoiceController.otherThanCaller(req),
     }));
     globalAsyncValidatorRegistry.register('UpdateInvoiceUserRequest', updateInvoiceUserRequestSpec);
+  }
+
+  /**
+   * The `byId` of the request, or undefined when it is the caller. The token already proves that the
+   * caller exists, and the specifications do not find the account of an API key.
+   */
+  private static otherThanCaller(req: RequestWithToken): number | undefined {
+    const { byId } = req.body as { byId?: number };
+    return byId === req.token.user.id ? undefined : byId;
   }
 
   /**

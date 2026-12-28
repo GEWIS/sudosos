@@ -35,6 +35,8 @@
  * - `POINT_OF_SALE`: the account a {@link catalogue/point-of-sale!PointOfSale | PointOfSale} logs
  *   in as. Hidden from user lists.
  * - `INTEGRATION`: a service account for an external system, created by the LDAP sync.
+ * - `API_KEY`: the account an {@link api-keys!ApiKey | ApiKey} acts as. Only created together with
+ *   its key, and hidden everywhere except as the maker of a change.
  *
  * ### Authentication
  * The {@link authentication} module holds the authenticators: LDAP, local password, PIN, NFC, EAN,
@@ -116,6 +118,7 @@ export enum UserType {
   INVOICE = 'INVOICE',
   POINT_OF_SALE = 'POINT_OF_SALE',
   INTEGRATION = 'INTEGRATION',
+  API_KEY = 'API_KEY',
 }
 
 /**

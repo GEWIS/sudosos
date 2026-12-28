@@ -55,6 +55,12 @@ import { RbacError } from '../errors';
 export const ROLE_NAME_MAX_LENGTH = 255;
 
 /**
+ * Starts the name of the private role of each API key. No other role can have such a name, because
+ * permission checks match roles by name.
+ */
+export const API_KEY_ROLE_PREFIX = 'api-key:';
+
+/**
  * Longest value the `permission` columns (varchar(255)) hold. For `attributes`
  * this is the length of the stored JSON array.
  */
@@ -215,7 +221,7 @@ export default class RBACService extends WithManager {
 
   /**
    * Get a tuple with a list of all roles and the total number of
-   * roles matching the parameters
+   * roles matching the parameters, without the private roles of API keys
    * @param params - filter parameters (e.g. `roleId`, `returnPermissions`).
    * @param pagination - pagination options (`take`, `skip`).
    */
@@ -226,7 +232,7 @@ export default class RBACService extends WithManager {
 
   public async getRolesByIds(ids: number[]): Promise<Role[]> {
     if (ids.length === 0) return [];
-    return this.manager.find(Role, { where: { id: In(ids) } });
+    return this.manager.find(Role, { where: { id: In(ids), apiKey: false } });
   }
 
   /**
@@ -273,7 +279,7 @@ export default class RBACService extends WithManager {
   private async findCustomRole(
     roleId: number, systemDefaultMessage: string, withPermissions = false,
   ): Promise<Role> {
-    const role = await this.manager.findOne(Role, { where: { id: roleId }, relations: { permissions: withPermissions } });
+    const role = await this.manager.findOne(Role, { where: { id: roleId, apiKey: false }, relations: { permissions: withPermissions } });
     if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
     if (role.systemDefault) throw new RbacError('SYSTEM_DEFAULT_ROLE', systemDefaultMessage);
     return role;
@@ -297,6 +303,9 @@ export default class RBACService extends WithManager {
     const lower = name.toLowerCase();
     if (DefaultRoles.definitions.some((d) => d.name.toLowerCase() === lower)) {
       throw new RbacError('RESERVED_ROLE_NAME', `Role name "${name}" is reserved for a system default role.`);
+    }
+    if (lower.startsWith(API_KEY_ROLE_PREFIX)) {
+      throw new RbacError('RESERVED_ROLE_NAME', `Role names that start with "${API_KEY_ROLE_PREFIX}" are reserved for API keys.`);
     }
 
     // The unique index on role.name is case-insensitive in MariaDB, so compare the same way.
@@ -723,6 +732,7 @@ export default class RBACService extends WithManager {
     return {
       where: {
         ...QueryFilter.createFilterWhereClause(filterMapping, params),
+        apiKey: false,
       },
       relations,
     };

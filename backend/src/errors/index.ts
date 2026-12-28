@@ -23,6 +23,8 @@
  */
 
 export { CloseAccountNotAllowedError } from './close-account-not-allowed-error';
+export { ApiKeyError } from './api-key-error';
+export type { ApiKeyErrorCode } from './api-key-error';
 export { ConfigurationError } from './configuration-error';
 export { ConflictError } from './conflict-error';
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';
@@ -50,6 +52,7 @@ export { PayoutAmountChangedError } from './payout-amount-changed-error';
 export { PdfError } from './pdf-error';
 export { ReportedRecordError } from './reported-record-error';
 export { ReportedWaiverError } from './reported-waiver-error';
+export { RateLimitedError } from './rate-limited-error';
 export {
   isRbacAssignmentError,
   isRbacWriteError,
