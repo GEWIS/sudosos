@@ -53,8 +53,8 @@
   },
   "tos": {
     "version": "Versie {{version}}",
-    "extensiveDataProcessing": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken, zoals SudoSOS Wrapped en orgaanranglijsten.",
-    "withdrawWarning": "Als je dit uitvinkt, wordt je bestaande Wrapped-geschiedenis verwijderd.",
+    "extensiveDataProcessing": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken en suggesties op de kassa, zoals SudoSOS Wrapped, orgaanranglijsten en mijn vaste producten.",
+    "withdrawWarning": "Als je dit uitvinkt, worden je bestaande Wrapped-geschiedenis en je vaste producten op de kassa verwijderd.",
     "accept": "Accepteren en doorgaan",
     "accepting": "Bezig met accepteren...",
     "versionChanged": "Er is een nieuwe versie van de algemene voorwaarden gepubliceerd. Lees deze en accepteer opnieuw.",

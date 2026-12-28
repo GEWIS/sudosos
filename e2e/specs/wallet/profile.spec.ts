@@ -293,13 +293,13 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
   await p.signIn(user);
   await p.openProfile();
   await p.loaded();
-  await p.expectSetting('Data use', 'Wrapped and statistics on');
+  await p.expectSetting('Data use', 'Wrapped, statistics and suggestions on');
   await p.openSetting('Data use');
   await expect(p.consentSwitch()).toBeChecked();
 
   const keep = p.recordApiRequests();
   await p.consentSwitch().click();
-  await expect(p.consentDialog()).toContainText('Your SudoSOS Wrapped will be deleted. You can turn this on again later.');
+  await expect(p.consentDialog()).toContainText('Your SudoSOS Wrapped and your usual products at the till will be deleted. You can turn this on again later.');
   await p.proof('profile-s8-consent-confirm', { fullPage: false, maskTimestamps: true });
   await p.consentDialog().getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(p.consentDialog()).toHaveCount(0);
@@ -318,7 +318,7 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
   await expect(p.consentDialog()).toHaveCount(0);
   await expect(p.consentSwitch()).not.toBeChecked();
   await expect(p.consentSwitch()).toBeFocused();
-  await p.expectSetting('Data use', 'Wrapped and statistics off');
+  await p.expectSetting('Data use', 'Wrapped, statistics and suggestions off');
   expect((await scenario.inspectUser(anna)).user.extensiveDataProcessing).toBe(false);
   await expect.poll(async () => (await p.decodedToken())?.user?.extensiveDataProcessing).toBe(false);
   stop.stop();
@@ -333,7 +333,7 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
 
   await page.reload();
   await p.loaded();
-  await p.expectSetting('Data use', 'Wrapped and statistics on');
+  await p.expectSetting('Data use', 'Wrapped, statistics and suggestions on');
   await p.openSetting('Data use');
   await expect(page.getByRole('switch', { name: CONSENT, exact: true })).toBeChecked();
 });

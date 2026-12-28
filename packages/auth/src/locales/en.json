@@ -53,8 +53,8 @@
   },
   "tos": {
     "version": "Version {{version}}",
-    "extensiveDataProcessing": "Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.",
-    "withdrawWarning": "If you uncheck this, your existing Wrapped history will be deleted.",
+    "extensiveDataProcessing": "Allow SudoSOS to use my purchase history for statistics and suggestions at the till, such as SudoSOS Wrapped, organ rankings and my usual products.",
+    "withdrawWarning": "If you uncheck this, your existing Wrapped history and your usual products at the till will be deleted.",
     "accept": "Accept and continue",
     "accepting": "Accepting...",
     "versionChanged": "A new version of the Terms of Service was published. Please read it and accept again.",

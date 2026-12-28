@@ -367,6 +367,7 @@ function ProfileSettingsForm({
           <CheckboxSettingRow
             checked={values.extensiveDataProcessing}
             disabled={!canUpdateField('extensiveDataProcessing') || updateUser.isPending}
+            hint={t('users.overview.extensiveDataProcessingHint')}
             id={`${baseId}-extensiveDataProcessing`}
             label={t('users.overview.extensiveDataProcessing')}
             onCheckedChange={(checked) => setField('extensiveDataProcessing', checked)}

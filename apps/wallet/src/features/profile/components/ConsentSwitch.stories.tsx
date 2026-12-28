@@ -82,7 +82,7 @@ export const ConfirmOpen: Story = {
   play: async ({ canvasElement }) => {
     const dialog = confirmDialog(canvasElement);
     await expect(dialog).toHaveAccessibleDescription(
-      'Your SudoSOS Wrapped will be deleted. You can turn this on again later.',
+      'Your SudoSOS Wrapped and your usual products at the till will be deleted. You can turn this on again later.',
     );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
     await expect(onKeep).toHaveBeenCalled();

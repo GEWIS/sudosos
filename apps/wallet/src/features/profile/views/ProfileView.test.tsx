@@ -409,7 +409,7 @@ const paragraphWith = (scope: ParentNode | null | undefined, start: string) =>
 it('puts the consent switch first in Data use, then the data export and closure copy, and the terms line last', () => {
   loaded({ ...member, extensiveDataProcessing: true }, [...buyer, consentGrant]);
   render();
-  expect(rowValue('Data use')).toBe('Wrapped and statistics on');
+  expect(rowValue('Data use')).toBe('Wrapped, statistics and suggestions on');
   const panel = openRow('Data use');
   const consent = panel?.querySelector('[role=switch]');
   const downloadButton = buttonIn(panel!, 'Download my data');
@@ -1125,7 +1125,7 @@ it('S8: gives a member with the grant the consent switch with the terms wording'
   render();
   openRow('Data use');
   expect(switchLabel(consentSwitch()!)).toBe(
-    'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.',
+    'Allow SudoSOS to use my purchase history for statistics and suggestions at the till, such as SudoSOS Wrapped, organ rankings and my usual products.',
   );
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
 });
@@ -1248,7 +1248,7 @@ it('S8: asks before withdrawing consent; Keep leaves it on and sends nothing', a
   openRow('Data use');
   await act(async () => consentSwitch()?.click());
   expect(dialog()?.querySelector('h2')?.textContent).toBe('Stop using your purchase history?');
-  expect(dialog()?.textContent).toContain('Your SudoSOS Wrapped will be deleted. You can turn this on again later.');
+  expect(dialog()?.textContent).toContain('Your SudoSOS Wrapped and your usual products at the till will be deleted. You can turn this on again later.');
   await act(async () => buttonIn(dialog()!, 'Keep')?.click());
   await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
@@ -1266,14 +1266,14 @@ it('S8: withdraws consent after Stop, says so in the row, and gives it again wit
   await vi.waitFor(() => expect(dialog()).toBeNull());
   await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-busy')).toBeNull());
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('false');
-  expect(rowValue('Data use')).toBe('Wrapped and statistics off');
+  expect(rowValue('Data use')).toBe('Wrapped, statistics and suggestions off');
   await vi.waitFor(() => expect(document.activeElement).toBe(consentSwitch()));
 
   await act(async () => consentSwitch()?.click());
   expect(dialog()).toBeNull();
   await vi.waitFor(() => expect(consentSwitch()?.getAttribute('aria-busy')).toBeNull());
   expect(consentSwitch()?.getAttribute('aria-checked')).toBe('true');
-  expect(rowValue('Data use')).toBe('Wrapped and statistics on');
+  expect(rowValue('Data use')).toBe('Wrapped, statistics and suggestions on');
   const bodies = await Promise.all(requests('PATCH', `/users/${MEMBER_ID}`).map((request) => request.json()));
   expect(bodies).toEqual([{ extensiveDataProcessing: false }, { extensiveDataProcessing: true }]);
 });
@@ -1302,7 +1302,7 @@ it('shows the security row and the consent switch in Dutch', async () => {
   await i18n.changeLanguage('nl');
   render();
   expect(rowValue('Beveiliging')).toBe('Pincode, wachtwoord, e-mailadres en NFC-pas');
-  expect(rowValue('Gegevensgebruik')).toBe('Wrapped en statistieken aan');
+  expect(rowValue('Gegevensgebruik')).toBe('Wrapped, statistieken en suggesties aan');
   openRow('Gegevensgebruik');
   expect(text()).toContain('SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken');
   openRow('Beveiliging');
