@@ -16,6 +16,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
   ConfirmDialog,
   Skeleton,
   Tabs,
@@ -204,6 +205,13 @@ export function UserDetailFrame({
   if (canShowInvoicingTab) visibleTabs.push('invoicing');
   const resolvedTab: UserDetailTab = visibleTabs.includes(activeTab) ? activeTab : 'overview';
   const showBalanceSidebar = canReadBalance && resolvedTab === 'overview';
+  const fit: boolean | 'always' =
+    state !== 'ready'
+      ? false
+      : resolvedTab === 'ledger'
+        ? 'always'
+        : resolvedTab === 'members';
+  const fitClass = fit === 'always' ? 'min-h-0 flex-1' : fit ? 'lg:min-h-0 lg:flex-1' : undefined;
 
   const typeLabel =
     user && isDirectoryType(user.type) ? t(`users.types.${user.type}`) : (user?.type ?? '');
@@ -269,14 +277,14 @@ export function UserDetailFrame({
   }
   const headerAlerts =
     noticesList.length > 0 || notices ? (
-      <div className="flex flex-col gap-2">
+      <div className="flex shrink-0 flex-col gap-2">
         {noticesList}
         {notices}
       </div>
     ) : null;
 
   return (
-    <div className="flex flex-col gap-3" data-testid="user-detail-root">
+    <div className={cn('flex flex-col gap-3', fitClass)} data-testid="user-detail-root">
       {state === 'loading' ? (
         <DetailPage
           actions={actions}
@@ -319,10 +327,12 @@ export function UserDetailFrame({
           badge={badge}
           breadcrumb={breadcrumb}
           data-testid="user-detail-ready"
+          fit={fit}
           title={formatUserFullName(user)}
         >
           {headerAlerts}
           <Tabs
+            className={fitClass}
             data-testid="user-detail-tabs"
             onValueChange={(value) => {
               if (
@@ -338,7 +348,7 @@ export function UserDetailFrame({
             value={resolvedTab}
             variant="underline"
           >
-            <TabsList>
+            <TabsList className="shrink-0">
               <TabsTrigger value="overview">{t('users.detail.tabs.overview')}</TabsTrigger>
               {canReadLedger ? (
                 <TabsTrigger value="ledger">{t('users.detail.tabs.ledger')}</TabsTrigger>
@@ -358,22 +368,30 @@ export function UserDetailFrame({
               className={
                 showBalanceSidebar
                   ? 'mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
-                  : 'mt-3 flex flex-col gap-5'
+                  : cn('mt-3 flex flex-col gap-5', fitClass)
               }
             >
-              <div className="min-w-0">
+              <div className={cn('min-w-0', fit && 'flex flex-col', fitClass)}>
                 <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="overview">
                   {overviewSlot}
                 </TabsContent>
 
                 {canReadLedger ? (
-                  <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="ledger">
+                  <TabsContent
+                    className="mt-0 flex min-h-0 flex-1 flex-col"
+                    data-testid="user-detail-tab-panel"
+                    value="ledger"
+                  >
                     {ledgerSlot}
                   </TabsContent>
                 ) : null}
 
                 {user.type === 'ORGAN' ? (
-                  <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="members">
+                  <TabsContent
+                    className="mt-0 flex flex-col lg:min-h-0 lg:flex-1"
+                    data-testid="user-detail-tab-panel"
+                    value="members"
+                  >
                     {membersSlot}
                   </TabsContent>
                 ) : null}

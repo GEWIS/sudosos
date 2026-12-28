@@ -1,6 +1,13 @@
-import type { UserResponse } from '@sudosos/api';
+import {
+  createSudososQueryClient,
+  SudososApiProvider,
+  type BackofficeAccessInput,
+  type SessionUser,
+  type UserResponse,
+} from '@sudosos/api';
+import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
-import { ledgerLocales } from '@sudosos/ledger';
+import { ledgerLocales, type LedgerEntry } from '@sudosos/ledger';
 import {
   Badge,
   Card,
@@ -21,15 +28,46 @@ import {
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, within } from 'storybook/test';
+import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
+import { UserLedgerCard } from '../components/UserLedgerTab';
 import type { UserDetailTab } from '../hooks/users.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { UserDetailFrame, type UserDetailFrameProps } from './UserDetailView';
 
-const i18n = createSudososI18n(ledgerLocales, {
-  en: { users: en },
-  nl: { users: nl },
+const shellLocale = {
+  shell: {
+    title: 'Backoffice',
+    goToWallet: 'Go to Wallet',
+    nav: {
+      label: 'Backoffice navigation',
+      open: 'Open navigation',
+      close: 'Close navigation',
+      drawerTitle: 'Navigation',
+      drawerDescription: 'Navigate between backoffice sections.',
+      overview: 'Overview',
+    },
+  },
+};
+
+const i18n = createSudososI18n(authLocales, ledgerLocales, {
+  en: { users: en, ...shellLocale },
+  nl: { users: nl, ...shellLocale },
 });
+
+const SHELL_USER: SessionUser = {
+  id: 1,
+  type: 'LOCAL_ADMIN',
+  firstName: 'Ada',
+  lastName: 'Admin',
+  email: 'ada@sudosos.nl',
+};
+
+const SHELL_ACCESS: BackofficeAccessInput = {
+  user: SHELL_USER,
+  token: `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id: 1 } }))}.sig`,
+  can: () => true,
+};
 
 const memberUser: UserResponse = {
   id: 42,
@@ -79,13 +117,36 @@ const organUser: UserResponse = {
   productSelfService: true,
 };
 
-function StoryRouter({ children }: { children: ReactNode }) {
+function StoryRouter({
+  children,
+  shellFrame = false,
+}: {
+  children: ReactNode;
+  shellFrame?: boolean;
+}) {
+  const [queryClient] = useState(() => createSudososQueryClient());
   const [router] = useState(() => {
     const root = createRootRoute({ component: () => <Outlet /> });
     const index = createRoute({
       getParentRoute: () => root,
       path: '/',
-      component: () => <>{children}</>,
+      component: () =>
+        shellFrame ? (
+          <BackofficeShellFrame
+            access={SHELL_ACCESS}
+            currentPathname="/users/42"
+            maintenanceActive={false}
+            navItems={[]}
+            onRetryHydration={() => {}}
+            onSignOut={() => {}}
+            user={SHELL_USER}
+            view="ready"
+          >
+            {children}
+          </BackofficeShellFrame>
+        ) : (
+          <>{children}</>
+        ),
     });
     const users = createRoute({
       getParentRoute: () => root,
@@ -98,11 +159,13 @@ function StoryRouter({ children }: { children: ReactNode }) {
     });
   });
 
+  const routed = <RouterProvider router={router} />;
+
   return (
     <I18nextProvider i18n={i18n}>
-      <div className="mx-auto max-w-5xl p-6">
-        <RouterProvider router={router} />
-      </div>
+      <SudososApiProvider queryClient={queryClient}>
+        {shellFrame ? routed : <div className="mx-auto max-w-5xl p-6">{routed}</div>}
+      </SudososApiProvider>
     </I18nextProvider>
   );
 }
@@ -172,8 +235,8 @@ const meta: Meta<typeof UserDetailFrame> = {
   title: 'Backoffice/Users/UserDetail',
   component: UserDetailFrame,
   decorators: [
-    (Story) => (
-      <StoryRouter>
+    (Story, context) => (
+      <StoryRouter shellFrame={Boolean(context.parameters.shellFrame)}>
         <Story />
       </StoryRouter>
     ),
@@ -339,4 +402,77 @@ export const LoadingMatchesLoadedGeometry: Story = {
     );
     await expect(rect(loadingTabs).height).toBeCloseTo(rect(loadedTabs).height, 0);
   },
+};
+
+const MANY_LEDGER_ENTRIES: LedgerEntry[] = Array.from({ length: 20 }, (_, index) => {
+  const id = 1000 + index;
+  const amount = ((index % 5) + 1) * 150;
+  const day = String(20 - Math.floor(index / 4)).padStart(2, '0');
+  const hour = String(20 - (index % 4)).padStart(2, '0');
+  const date = `2026-11-${day}T${hour}:15:00.000Z`;
+  return {
+    key: `transaction-${id}`,
+    kind: 'purchase',
+    cents: -amount,
+    date,
+    pointOfSale: 'Borrel Bar',
+    record: {
+      id,
+      version: 1,
+      createdAt: date,
+      updatedAt: date,
+      from: { id: memberUser.id, firstName: memberUser.firstName, lastName: memberUser.lastName },
+      pointOfSale: { id: 1, revision: 1, name: 'Borrel Bar', useAuthentication: false },
+      value: { amount, currency: 'EUR', precision: 2 },
+      paidByTerminal: false,
+    },
+  };
+});
+
+export const DesktopLedgerShellFit: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { layout: 'fullscreen', shellFrame: true },
+  render: (args) => (
+    <UserDetailFrame
+      {...args}
+      activeTab="ledger"
+      canReadBalance
+      canReadLedger
+      canShowAccessTab
+      ledgerSlot={
+        <UserLedgerCard
+          entries={MANY_LEDGER_ENTRIES}
+          month=""
+          onChangeMonth={fn()}
+          onChangePage={fn()}
+          onOpen={fn()}
+          onRetry={fn()}
+          page={1}
+          state="loaded"
+          totalCount={60}
+        />
+      }
+      state="ready"
+      user={memberUser}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await i18n.changeLanguage('en');
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId('user-ledger-card')).toBeVisible();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    await expect(doc.scrollWidth).toBe(doc.clientWidth);
+    const main = canvasElement.querySelector('main');
+    await expect(main).not.toBeNull();
+    await expect(main!.scrollHeight).toBeLessThanOrEqual(main!.clientHeight);
+    const scrollBody = canvas.getByTestId('user-ledger-scroll');
+    await expect(scrollBody.scrollHeight).toBeGreaterThan(scrollBody.clientHeight);
+    await expect(scrollBody.scrollWidth).toBeLessThanOrEqual(scrollBody.clientWidth);
+  },
+};
+
+export const TabletLedgerShellFit: Story = {
+  ...DesktopLedgerShellFit,
+  globals: { viewport: { value: 'tablet' } },
 };
