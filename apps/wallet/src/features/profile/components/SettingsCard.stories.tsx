@@ -153,7 +153,7 @@ export const Collapsed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(row(canvasElement, 'Email receipts')).toHaveAccessibleName('Email receipts Only for my own purchases');
-    await expect(row(canvasElement, 'Data use')).toHaveAccessibleName('Data use Wrapped and statistics on');
+    await expect(row(canvasElement, 'Data use')).toHaveAccessibleName('Data use Wrapped, statistics and suggestions on');
     await expect(row(canvasElement, 'Security')).toHaveAccessibleName('Security PIN and NFC card');
     await expect(row(canvasElement, 'Colour theme')).toHaveAccessibleName('Colour theme GEPWNAGE yellow');
     for (const button of canvas.getAllByRole('button')) await expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -512,7 +512,7 @@ export const DutchOnPhone: Story = {
       await expect(row(canvasElement, 'Bonnen per e-mail')).toHaveAccessibleName(
         'Bonnen per e-mail Alleen voor mijn eigen aankopen',
       );
-      await expect(row(canvasElement, 'Gegevensgebruik')).toHaveAccessibleName('Gegevensgebruik Wrapped en statistieken aan');
+      await expect(row(canvasElement, 'Gegevensgebruik')).toHaveAccessibleName('Gegevensgebruik Wrapped, statistieken en suggesties aan');
       await expect(row(canvasElement, 'Beveiliging')).toHaveAccessibleName(
         'Beveiliging Pincode, wachtwoord, e-mailadres en NFC-pas',
       );

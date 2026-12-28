@@ -577,7 +577,7 @@ describe('UserOverviewTab', () => {
     });
 
     expect(host.textContent).toContain(
-      "Turning off extensive data processing erases this account's Wrapped data.",
+      "Turning off extensive data processing erases this account's Wrapped data and usual products at the till.",
     );
 
     await act(async () => {

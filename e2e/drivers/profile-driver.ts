@@ -45,7 +45,7 @@ export const PASSWORD_CHANGED = 'Your password has changed.';
 export const EMAIL_INVALID = 'Enter a valid email address.';
 export const EMAIL_TAKEN = 'This email address is already in use by another account.';
 export const CONSENT =
-  'Allow SudoSOS to use my purchase history for statistics, such as SudoSOS Wrapped and organ rankings.';
+  'Allow SudoSOS to use my purchase history for statistics and suggestions at the till, such as SudoSOS Wrapped, organ rankings and my usual products.';
 export const STOP_CONSENT = 'Stop using your purchase history?';
 export const DOWNLOAD_DATA = 'Download my data';
 export const EXPORT_DOWNLOADED = 'Your data has been downloaded.';

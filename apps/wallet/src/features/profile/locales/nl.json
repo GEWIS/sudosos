@@ -71,8 +71,8 @@
   },
   "dataUse": {
     "name": "Gegevensgebruik",
-    "on": "Wrapped en statistieken aan",
-    "off": "Wrapped en statistieken uit"
+    "on": "Wrapped, statistieken en suggesties aan",
+    "off": "Wrapped, statistieken en suggesties uit"
   },
   "security": {
     "name": "Beveiliging",
@@ -90,9 +90,9 @@
     "name": "Privacy",
     "value": "Gegevens opvragen of account sluiten",
     "valueWithExport": "Gegevens downloaden of account sluiten",
-    "consent": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken, zoals SudoSOS Wrapped en orgaanranglijsten.",
+    "consent": "SudoSOS mag mijn aankoopgeschiedenis gebruiken voor statistieken en suggesties op de kassa, zoals SudoSOS Wrapped, orgaanranglijsten en mijn vaste producten.",
     "stopTitle": "Je aankoopgeschiedenis niet meer gebruiken?",
-    "stopDescription": "Je SudoSOS Wrapped wordt verwijderd. Je kunt dit later weer aanzetten.",
+    "stopDescription": "Je SudoSOS Wrapped en je vaste producten op de kassa worden verwijderd. Je kunt dit later weer aanzetten.",
     "stop": "Stoppen",
     "keep": "Aanlaten",
     "terms": "Algemene voorwaarden {{version}}, geaccepteerd op {{date}}",
