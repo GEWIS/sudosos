@@ -289,6 +289,31 @@ export class CheckoutDriver extends UnlockDriver {
     return this.checkoutPage.locator('[data-product]');
   }
 
+  public dock(): Locator {
+    return this.checkoutPage.getByTestId('quick-buy-dock');
+  }
+
+  public dockSpots(): Locator {
+    return this.dock().getByTestId('quick-buy-spot');
+  }
+
+  public dockButton({ name }: CheckoutProduct): Locator {
+    return this.dock().getByRole('button', { name: new RegExp(`^${name}, `) });
+  }
+
+  public async expectDock(...products: (CheckoutProduct | null)[]): Promise<void> {
+    await expect(this.dock()).toHaveAttribute('aria-busy', 'false');
+    const spots = Array.from(
+      { length: 6 },
+      (_, spot) => new RegExp(`^${products[spot]?.name ?? ''}\\d*$`),
+    );
+    await expect(this.dockSpots()).toHaveText(spots);
+  }
+
+  public dockLoads(): number {
+    return this.requests.filter((request) => request.includes('/quick-buy')).length;
+  }
+
   public lines(): Locator {
     return this.checkoutPage.getByTestId('order-line');
   }
