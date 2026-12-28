@@ -858,6 +858,30 @@ export const scenario = {
     return runScenario<ArrangedCheckoutResult>(args);
   },
 
+  arrangeQuickBuy(params: { staffed?: boolean } = {}) {
+    const args = ['arrange-quick-buy'];
+    if (params.staffed) args.push('--staffed');
+    return runScenario<ArrangedQuickBuyResult>(args);
+  },
+
+  arrangeQuickBuyPurchases(till: ArrangedQuickBuyResult, purchases: readonly QuickBuyPurchases[]) {
+    const { pos, container, products } = till;
+    return runScenario<{ ok: true }>([
+      'arrange-quick-buy-purchases',
+      '--target',
+      JSON.stringify({ pos, container, ownerId: pos.ownerId, products }),
+      '--purchases',
+      JSON.stringify(purchases),
+    ]);
+  },
+
+  inspectQuickBuy(posId: number) {
+    return runScenario<{
+      ok: true;
+      spots: { userId: number | null; productId: number; spot: number }[];
+    }>(['inspect-quick-buy', '--pos-id', String(posId)]);
+  },
+
   arrangeCheckoutMembers(params: { posId: number; keep: number; count: number; left?: number[] }) {
     const { posId, keep, count, left = [] } = params;
     const args = ['arrange-checkout-members'];
@@ -1330,6 +1354,17 @@ export interface ArrangedCheckoutResult {
     | 'wilhelmina',
     CheckoutPerson
   >;
+}
+
+export interface ArrangedQuickBuyResult extends Omit<ArrangedCheckoutResult, 'products'> {
+  products: ArrangedCheckoutResult['products'] &
+    Record<'ipa' | 'radler' | 'fanta' | 'water' | 'chips' | 'nachos', CheckoutProduct>;
+}
+
+export interface QuickBuyPurchases {
+  buyerId: number;
+  product: keyof ArrangedQuickBuyResult['products'];
+  count: number;
 }
 
 export interface ArrangedPosResult {

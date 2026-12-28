@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { CheckoutDriver } from '../../drivers/checkout-driver';
 import { UnlockDriver, type Box } from '../../drivers/operator-unlock-driver';
-import { scenario, type ArrangedCheckoutResult } from '../../fixtures/scenario';
+import { scenario, type ArrangedCheckoutResult, type CheckoutProduct } from '../../fixtures/scenario';
 
 const TOLERANCE = 8;
 const COLUMNS = [485, 592, 699];
@@ -28,6 +28,9 @@ const CARD_PAYMENT_BOX: Box = { x: 1157, y: 907, width: 72, height: 68 };
 const SELF_CHECKOUT_BOX: Box = { x: 882, y: 907, width: 265, height: 68 };
 const SIGN_OUT_BOX: Box = { x: 1157, y: 907, width: 72, height: 68 };
 const TILE_COLUMNS = [55, 213, 370, 528, 685];
+const DOCK_BOX: Box = { x: 45, y: 895, width: 794, height: 104 };
+const DOCK_SPOT_BOX: Box = { x: 55, y: 907, width: 121, height: 80 };
+const DOCK_SPOT_STEP = 131;
 
 function expectClose(actual: number, expected: number, label: string) {
   expect(Math.abs(actual - expected), `${label}: got ${actual}, expected ${expected}`).toBeLessThanOrEqual(
@@ -307,6 +310,61 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       await expect(page.getByRole('button', { name: lock })).toHaveAttribute('aria-pressed', 'true');
       await expectHeader('locked', true);
       await expectLock('locked');
+    });
+
+    test(`the quick-buy dock keeps its boxes while it loads, when it is full, partly empty or failed (${language})`, async ({
+      page,
+    }) => {
+      const { cola, colaZero, appleJuice, blond, weizen, bitterballen } = bar.products;
+      const answerWith = (products: (CheckoutProduct | null)[]) => ({
+        json: {
+          personal: true,
+          spots: products.flatMap((product, spot) =>
+            product ? [{ spot, containerId: bar.container.id, productId: product.id }] : [],
+          ),
+        },
+      });
+      let finishLoading!: () => void;
+      const loading = new Promise<void>((resolve) => {
+        finishLoading = resolve;
+      });
+      const full = answerWith([cola, colaZero, appleJuice, blond, weizen, bitterballen]);
+      let answer: { status?: number; json: object } = full;
+      await page.route('**/quick-buy?*', async (route) => {
+        await loading;
+        await route.fulfill(answer);
+      });
+
+      const checkout = new CheckoutDriver(page);
+      await checkout.setLanguage(language);
+      const expectDockBoxes = async (state: string) => {
+        expectBox(await boxOf(checkout.dock(), `${state} dock`), DOCK_BOX, `${state} dock`);
+        await expect(checkout.dockSpots()).toHaveCount(6);
+        for (const [index, spot] of (await checkout.dockSpots().all()).entries()) {
+          const expected = { ...DOCK_SPOT_BOX, x: DOCK_SPOT_BOX.x + DOCK_SPOT_STEP * index };
+          expectBox(await boxOf(spot, `${state} spot ${index}`), expected, `${state} spot ${index}`);
+        }
+        const grid = await boxOf(page.getByTestId('product-grid'), 'grid');
+        expect(grid.y + grid.height, `${state}: grid above dock`).toBeLessThan(DOCK_BOX.y);
+      };
+
+      await checkout.openAs(bar.pos.id, bar.buyers.mila);
+      await expect(checkout.dock()).toHaveAttribute('aria-busy', 'true');
+      await expectDockBoxes('loading');
+      finishLoading();
+      await expect(checkout.dock().getByRole('button')).toHaveCount(6);
+      await expectDockBoxes('full');
+
+      for (const [state, next, buttons] of [
+        ['partly empty', answerWith([cola, null, blond]), 2],
+        ['failed', { status: 500, json: {} }, 0],
+      ] as const) {
+        answer = next;
+        await checkout.openAs(bar.pos.id, bar.buyers.mila);
+        await expect(checkout.dock()).toHaveAttribute('aria-busy', 'false');
+        await expect(checkout.dock().getByRole('button')).toHaveCount(buttons);
+        await expectDockBoxes(state);
+      }
     });
 
     for (const mode of ['self-service', 'staffed'] as const) {

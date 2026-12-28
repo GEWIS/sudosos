@@ -47,7 +47,16 @@ import { setOpeningCategories } from './backoffice-server-settings';
 
 const PIN = '2468';
 
-const PRODUCTS = [
+export interface ScenarioProduct {
+  key: string;
+  name: string;
+  cents: number;
+  alcohol: number;
+  category: string;
+  featured?: boolean;
+}
+
+export const PRODUCTS = [
   { key: 'cola', name: 'Cola', cents: 110, alcohol: 0, category: 'Soft Drinks' },
   { key: 'colaZero', name: 'Cola Zero', cents: 110, alcohol: 0, category: 'Soft Drinks' },
   { key: 'appleJuice', name: 'Apple Juice', cents: 155, alcohol: 0, category: 'Soft Drinks' },
@@ -64,9 +73,7 @@ const DRINKS = ['Alcoholic', 'Non-alcoholic'].flatMap((category) => (
   }))
 ));
 
-type ProductKey = typeof PRODUCTS[number]['key'];
-
-interface Person {
+export interface Person {
   firstName: string;
   lastName: string;
   balanceCents?: number;
@@ -76,6 +83,7 @@ interface Person {
   emailName?: string;
   nickname?: string;
   acceptsTerms?: boolean;
+  allowsDataUse?: boolean;
 }
 
 const CASHIERS: Record<string, Person> = {
@@ -83,7 +91,7 @@ const CASHIERS: Record<string, Person> = {
   bob: { firstName: 'Bob', lastName: 'Cashier' },
 };
 
-const BUYERS: Record<string, Person> = {
+export const BUYERS: Record<string, Person> = {
   elias: { firstName: 'Elias', lastName: 'de Wit', nickname: 'Eli', balanceCents: 2000 },
   mila: { firstName: 'Mila', lastName: 'Visser', balanceCents: 1000 },
   nora: { firstName: 'Nora', lastName: 'Bos', balanceCents: 600, canGoIntoDebt: false },
@@ -98,12 +106,15 @@ const BUYERS: Record<string, Person> = {
 
 const memberNumberOf = ({ id }: User) => 20000 + id;
 
-interface EarlierSale {
-  buyer: string;
-  cashier: keyof typeof CASHIERS;
-  product: ProductKey;
+interface PastSale {
+  product: string;
   amount: number;
   minutesAgo: number;
+}
+
+interface EarlierSale extends PastSale {
+  buyer: string;
+  cashier: keyof typeof CASHIERS;
   elsewhere?: boolean;
 }
 
@@ -116,16 +127,16 @@ const EARLIER_SALES: EarlierSale[] = [
   { buyer: 'elias', cashier: 'alice', product: 'colaZero', amount: 3, minutesAgo: 2 },
 ];
 
-function requireTest(): void {
+export function requireTest(): void {
   if (!Config.get().app.isTest) {
     throw new Error('Checkout fixtures require NODE_ENV=test');
   }
 }
 
-async function acceptTerms(users: UserService, user: User): Promise<void> {
+async function acceptTerms(users: UserService, user: User, extensiveDataProcessing = true): Promise<void> {
   if (!user.tosRequired) return;
   const version = await TermsOfServiceService.getCurrentVersion();
-  const result = await users.acceptToS(user.id, { version, extensiveDataProcessing: true });
+  const result = await users.acceptToS(user.id, { version, extensiveDataProcessing });
   if (result !== AcceptTosResult.SUCCESS) throw new Error(`Could not accept the terms for ${user.firstName} ${user.lastName}`);
 }
 
@@ -143,11 +154,20 @@ async function arrangeOrganMember(manager: EntityManager, index: number, actor: 
   return user;
 }
 
+export async function addBalance(manager: EntityManager, user: { id: number }, cents: number): Promise<void> {
+  await new TransferService(manager).createTransfer({
+    fromId: undefined,
+    toId: user.id,
+    amount: dinero({ amount: cents }).toObject(),
+    description: 'Scenario starting balance',
+  });
+}
+
 async function arrangePerson(manager: EntityManager, key: string, till: string, person: Person): Promise<User> {
   const actor = await findScenarioActor(manager);
   const {
     firstName, lastName, balanceCents = 0, canGoIntoDebt = true, ofAge = true, active = true, emailName = key,
-    nickname, acceptsTerms = true,
+    nickname, acceptsTerms = true, allowsDataUse = true,
   } = person;
   const users = new UserService(manager);
   const created = await users.createUser({
@@ -164,14 +184,9 @@ async function arrangePerson(manager: EntityManager, key: string, till: string, 
   await manager.save(Object.assign(new MemberUser(), {
     user, userId: user.id, memberId: memberNumberOf(user),
   }));
-  if (acceptsTerms) await acceptTerms(users, user);
+  if (acceptsTerms) await acceptTerms(users, user, allowsDataUse);
   if (balanceCents > 0) {
-    await new TransferService(manager).createTransfer({
-      fromId: undefined,
-      toId: user.id,
-      amount: dinero({ amount: balanceCents }).toObject(),
-      description: 'Scenario starting balance',
-    });
+    await addBalance(manager, user, balanceCents);
     await new BalanceService(manager).updateBalances({ ids: [user.id] });
   }
   return user;
@@ -188,7 +203,7 @@ async function arrangePeople(
 }
 
 async function arrangeProducts(
-  manager: EntityManager, owner: User, arranged: ReadonlyArray<typeof PRODUCTS[number] | typeof DRINKS[number]>,
+  manager: EntityManager, owner: User, arranged: ReadonlyArray<ScenarioProduct>,
 ): Promise<Record<string, number>> {
   const vat = await manager.findOneOrFail(VatGroup, { where: { deleted: false } });
   const categories = new ProductCategoryService(manager);
@@ -206,14 +221,14 @@ async function arrangeProducts(
       vat: vat.id,
       category: categoryIds.get(product.category),
       alcoholPercentage: product.alcohol,
-      featured: 'featured' in product,
+      featured: product.featured ?? false,
     }, owner);
     productIds[product.key] = created.productId;
   }
   return productIds;
 }
 
-interface SaleTarget {
+export interface SaleTarget {
   pos: { id: number; revision: number };
   container: { id: number; revision: number };
   ownerId: number;
@@ -221,8 +236,8 @@ interface SaleTarget {
 }
 
 /** Records a sale of some time ago. Like a real old sale, its buyer may since have to accept new terms. */
-async function arrangeEarlierSale(
-  manager: EntityManager, target: SaleTarget, buyer: User, cashier: User, sale: EarlierSale,
+export async function arrangePastSale(
+  manager: EntityManager, target: SaleTarget, buyer: { id: number }, cashier: { id: number }, sale: PastSale,
 ): Promise<void> {
   const { id, revision, priceCents } = target.products[sale.product];
   const total = dinero({ amount: priceCents * sale.amount }).toObject();
@@ -240,7 +255,7 @@ async function arrangeEarlierSale(
   };
   const transactions = new TransactionService(manager);
   const { valid, context } = await transactions.verifyTransaction(request, true);
-  if (!valid || !context) throw new Error(`Could not record the earlier sale of ${sale.buyer}`);
+  if (!valid || !context) throw new Error(`Could not record the earlier sale of ${sale.product} to user ${buyer.id}`);
   const { id: transactionId } = await transactions.createTransaction(request, context);
   await setCreatedAt(manager, Transaction, transactionId, new Date(Date.now() - sale.minutesAgo * 60_000));
 }
@@ -251,6 +266,64 @@ function describePeople(people: Record<string, User>) {
       id: user.id, name: `${user.firstName} ${user.lastName}`, memberNumber: memberNumberOf(user), pin: PIN,
     },
   ]));
+}
+
+interface TillOptions {
+  name: string;
+  selfService: boolean;
+  people: Record<string, Person>;
+  products: ReadonlyArray<ScenarioProduct>;
+}
+
+/** Creates a point of sale with one container, and the cashiers and buyers who use it. */
+export async function arrangeTill(manager: EntityManager, {
+  name, selfService, people, products,
+}: TillOptions) {
+  const admin = await findScenarioActor(manager);
+  const owner = await findOrCreateCatalogOrgan(manager, `${name}commissie`, false, false);
+  const cashiers = await arrangePeople(manager, name, CASHIERS);
+  await new AuthenticationService(manager).setMemberAuthenticator(Object.values(cashiers), owner, admin);
+  const buyers = await arrangePeople(manager, name, people);
+
+  const productIds = await arrangeProducts(manager, owner, products);
+  const container = await new ContainerService(manager).createContainer({
+    ownerId: owner.id, name: `${name} fridge`, public: false, products: Object.values(productIds),
+  }, owner);
+  const pos = await new PointOfSaleService(manager).createPointOfSale({
+    ownerId: owner.id, name, useAuthentication: selfService, containers: [container.containerId],
+  }, owner);
+  const { products: revised } = await manager.findOneOrFail(ContainerRevision, {
+    where: { containerId: container.containerId, revision: container.revision },
+    relations: { products: { product: true } },
+  });
+  const revisions = new Map(revised.map(({ product, revision }) => [product.id, revision]));
+
+  const target: SaleTarget = {
+    pos: { id: pos.pointOfSaleId, revision: pos.revision },
+    container: { id: container.containerId, revision: container.revision },
+    ownerId: owner.id,
+    products: Object.fromEntries(products.map(({ key, cents }) => [key, {
+      id: productIds[key], revision: revisions.get(productIds[key]), priceCents: cents,
+    }])),
+  };
+  return {
+    owner,
+    cashiers,
+    buyers,
+    container,
+    target,
+    result: {
+      ok: true,
+      adminId: admin.id,
+      pos: { ...target.pos, name: pos.name, ownerId: owner.id },
+      container: target.container,
+      products: Object.fromEntries(products.map((product) => [
+        product.key, { ...target.products[product.key], name: product.name },
+      ])),
+      cashiers: describePeople(cashiers),
+      buyers: describePeople(buyers),
+    },
+  };
 }
 
 /** `pos/checkout`: a point of sale with products, cashiers and buyers. */
@@ -268,37 +341,18 @@ export function register(program: Command): void {
       requireTest();
       const till = opts.selfService ? 'Bar' : 'Borrel';
       emitJson(await withBackend(async ({ manager }) => {
-        const admin = await findScenarioActor(manager);
-        const owner = await findOrCreateCatalogOrgan(manager, `${till}commissie`, false, false);
-        const cashiers = await arrangePeople(manager, till, CASHIERS);
-        await new AuthenticationService(manager).setMemberAuthenticator(Object.values(cashiers), owner, admin);
-        const buyers = await arrangePeople(manager, till, {
-          ...BUYERS,
-          nora: { ...BUYERS.nora, balanceCents: opts.lowBalance ? 260 : BUYERS.nora.balanceCents },
+        const {
+          owner, cashiers, buyers, container, target, result,
+        } = await arrangeTill(manager, {
+          name: till,
+          selfService: opts.selfService,
+          people: {
+            ...BUYERS,
+            nora: { ...BUYERS.nora, balanceCents: opts.lowBalance ? 260 : BUYERS.nora.balanceCents },
+          },
+          products: opts.drinks ? [...PRODUCTS, ...DRINKS] : PRODUCTS,
         });
-
-        const productIds = await arrangeProducts(manager, owner, opts.drinks ? [...PRODUCTS, ...DRINKS] : PRODUCTS);
         if (opts.drinks) await setOpeningCategories({ before: 'Non-alcoholic', from: 'Alcoholic' });
-        const container = await new ContainerService(manager).createContainer({
-          ownerId: owner.id, name: `${till} fridge`, public: false, products: Object.values(productIds),
-        }, owner);
-        const pos = await new PointOfSaleService(manager).createPointOfSale({
-          ownerId: owner.id, name: till, useAuthentication: opts.selfService, containers: [container.containerId],
-        }, owner);
-        const { products } = await manager.findOneOrFail(ContainerRevision, {
-          where: { containerId: container.containerId, revision: container.revision },
-          relations: { products: { product: true } },
-        });
-        const revisions = new Map(products.map(({ product, revision }) => [product.id, revision]));
-
-        const target: SaleTarget = {
-          pos: { id: pos.pointOfSaleId, revision: pos.revision },
-          container: { id: container.containerId, revision: container.revision },
-          ownerId: owner.id,
-          products: Object.fromEntries(PRODUCTS.map(({ key, cents }) => [key, {
-            id: productIds[key], revision: revisions.get(productIds[key]), priceCents: cents,
-          }])),
-        };
         if (opts.earlierSales) {
           const elsewhere = await new PointOfSaleService(manager).createPointOfSale({
             ownerId: owner.id, name: `${till} elsewhere`, useAuthentication: false, containers: [container.containerId],
@@ -306,21 +360,13 @@ export function register(program: Command): void {
           for (const sale of EARLIER_SALES) {
             const at = sale.elsewhere
               ? { ...target, pos: { id: elsewhere.pointOfSaleId, revision: elsewhere.revision } } : target;
-            await arrangeEarlierSale(manager, at, buyers[sale.buyer], cashiers[sale.cashier], sale);
+            await arrangePastSale(manager, at, buyers[sale.buyer], cashiers[sale.cashier], sale);
           }
           const ids = [owner, ...Object.values(buyers)].map(({ id }) => id);
           await new BalanceService(manager).updateBalances({ ids });
         }
 
-        return {
-          ok: true,
-          adminId: admin.id,
-          pos: { ...target.pos, name: pos.name, ownerId: owner.id },
-          container: target.container,
-          products: Object.fromEntries(PRODUCTS.map(({ key, name }) => [key, { ...target.products[key], name }])),
-          cashiers: describePeople(cashiers),
-          buyers: describePeople(buyers),
-        };
+        return result;
       }));
     });
 
