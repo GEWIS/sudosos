@@ -2350,6 +2350,7 @@ describe('UserService', async (): Promise<void> => {
       } finally {
         const logs = await NotificationLog.find({ where: { user: { id: target.id } } });
         if (logs.length > 0) await NotificationLog.remove(logs);
+        await Task.delete({ recipientId: target.id });
         await User.delete(target.id);
       }
     });

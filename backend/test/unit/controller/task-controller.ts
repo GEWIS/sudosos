@@ -27,20 +27,29 @@ import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '..
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import TaskController from '../../../src/controller/task-controller';
 import TaskService from '../../../src/service/task-service';
-import Task, { TaskType } from '../../../src/entity/task';
+import Task, { TaskStatus, TaskType } from '../../../src/entity/task';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 import WebSocketService from '../../../src/service/websocket-service';
 import { InvalidInputError } from '../../../src/errors';
 import { TaskResponse } from '../../../src/controller/response/task-response';
+import User, { TermsOfServiceStatus } from '../../../src/entity/user/user';
+import { NotificationChannels } from '../../../src/entity/notifications/user-notification-preference';
+import { NotificationTypes } from '../../../src/notifications/notification-types';
+import { RbacSeeder } from '../../seed';
 
 describe('Background tasks', () => {
   let ctx: DefaultContext;
   let admin: string;
   let adminId: number;
   let member: string;
+  let reader: string;
+  let recipient: User;
   let service: TaskService;
   let events: sinon.SinonStub;
   const enqueue = () => service.enqueue(TaskType.SendNotification, 'private-reset-token');
+  const enqueueForRecipient = () => service.enqueue(TaskType.SendNotification, 'private-reset-token', {
+    notification: { type: NotificationTypes.ChangedPin, channel: NotificationChannels.EMAIL, recipientId: recipient.id },
+  });
 
   beforeAll(async () => {
     ctx = await defaultContext();
@@ -51,6 +60,15 @@ describe('Background tasks', () => {
     adminId = operator.id;
     admin = `Bearer ${await signTokenFor(operator, ctx.tokenHandler)}`;
     member = `Bearer ${await signTokenFor(user, ctx.tokenHandler)}`;
+    const taskReader = await (await UserFactory()).get();
+    const [role] = await new RbacSeeder().seed([{
+      name: 'Task reader',
+      permissions: { Task: { get: { all: new Set(['*']) }, retry: { all: new Set(['*']) } } },
+      assignmentCheck: async () => true,
+    }]);
+    reader = `Bearer ${await ctx.tokenHandler.signToken({
+      user: taskReader, roles: [role.role.name], acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+    }, 'nonce')}`;
     ctx.app.use(new TokenMiddleware({ tokenHandler: ctx.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     ctx.app.use('/tasks', new TaskController(ctx).getRouter());
     service = new TaskService();
@@ -58,6 +76,9 @@ describe('Background tasks', () => {
 
   beforeEach(async () => {
     await Task.clear();
+    recipient = await (await UserFactory()).get();
+    recipient.email = 'recipient@example.invalid';
+    await User.update(recipient.id, { email: recipient.email });
     events = sinon.stub(WebSocketService, 'emitTaskUpdated').resolves();
   });
 
@@ -150,6 +171,53 @@ describe('Background tasks', () => {
     }
     expect((await get('/tasks/999999')).status).to.equal(404);
     expect((await request(ctx.app).post('/tasks/999999/retry').set('Authorization', admin)).status).to.equal(404);
+  });
+
+  it('shows the recipient only to someone who can read users', async () => {
+    const { id } = await enqueueForRecipient();
+    const details = { type: NotificationTypes.ChangedPin, channel: NotificationChannels.EMAIL };
+    const read = async (path: string, token: string) => {
+      const { body } = await request(ctx.app).get(path).set('Authorization', token);
+      expect(JSON.stringify(body)).not.to.include(recipient.email).and.not.to.include('private-reset-token');
+      return (body.records?.[0] ?? body).notification;
+    };
+    for (const path of ['/tasks', `/tasks/${id}`]) {
+      const full = await read(path, admin);
+      expect(full).to.include(details);
+      expect(full.recipient).to.include({ id: recipient.id, firstName: recipient.firstName });
+      expect(await read(path, reader)).to.deep.equal(details);
+    }
+    const list = await request(ctx.app).get('/tasks').set('Authorization', admin);
+    expect(ctx.specification.validateModel('PaginatedTaskResponse', list.body, false, true).valid).to.equal(true);
+    expect(JSON.parse(JSON.stringify(events.lastCall.args[0])).notification).to.deep.equal(details);
+  });
+
+  it('reads the current name, also of a deleted user', async () => {
+    const { id } = await enqueueForRecipient();
+    await User.update(recipient.id, { firstName: 'Redacted', deleted: true });
+    const { body } = await request(ctx.app).get(`/tasks/${id}`).set('Authorization', admin);
+    expect(body.notification.recipient.firstName).to.equal('Redacted');
+  });
+
+  it('applies the same recipient rule to a retry', async () => {
+    const { id } = await enqueueForRecipient();
+    const retry = async (token: string) => {
+      await Task.update(id, { status: TaskStatus.Failed });
+      const response = await request(ctx.app).post(`/tasks/${id}/retry`).set('Authorization', token);
+      expect(response.status).to.equal(200);
+      return response.body.notification;
+    };
+    expect((await retry(admin)).recipient.id).to.equal(recipient.id);
+    expect(await retry(reader)).not.to.have.property('recipient');
+    expect(JSON.stringify(events.args)).not.to.include('"recipient"');
+  });
+
+  it('leaves out notification details when a task has none', async () => {
+    await enqueue();
+    await service.enqueue(TaskType.NightlyUserSync, '[]');
+    const { body } = await request(ctx.app).get('/tasks').set('Authorization', admin);
+    expect(body.records).to.have.length(2);
+    for (const record of body.records) expect(record).not.to.have.property('notification');
   });
 
   it('requires authentication and task permissions on every route', async () => {

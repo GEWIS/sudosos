@@ -31,6 +31,7 @@ import { PaginationParameters } from '../helpers/pagination';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import { TaskResponse, TaskStatsResponse } from '../controller/response/task-response';
 import AuditService, { AuditActor } from './audit-service';
+import UserService from './user-service';
 import WebSocketService from './websocket-service';
 
 const MAX_ATTEMPTS = 5;
@@ -39,7 +40,14 @@ export const LEASE_MS = 60_000;
 export type Completion = (manager: EntityManager, task: Task) => Promise<void>;
 
 export default class TaskService extends WithManager {
-  public static asTaskResponse(task: Task): TaskResponse {
+  /**
+   * @param task - The task, with its recipient loaded when `includeRecipient` is set.
+   * @param options.includeRecipient - Only for a caller who may read all users. Live updates go to
+   * everyone who may read tasks, so they leave it out.
+   */
+  public static asTaskResponse(
+    task: Task, { includeRecipient = false }: { includeRecipient?: boolean } = {},
+  ): TaskResponse {
     return {
       id: task.id,
       version: task.version,
@@ -55,6 +63,12 @@ export default class TaskService extends WithManager {
       lastError: task.lastError ?? undefined,
       retryable: task.status === TaskStatus.Failed && task.type === TaskType.SendNotification,
       progress: task.progress ?? undefined,
+      notification: task.notificationType ? {
+        type: task.notificationType,
+        channel: task.notificationChannel,
+        recipient: includeRecipient && task.recipient
+          ? UserService.asBaseUserResponse(task.recipient, false) : undefined,
+      } : undefined,
     };
   }
 
@@ -65,6 +79,7 @@ export default class TaskService extends WithManager {
     if (pagination.take === 0) return [[], await this.manager.countBy(Task, where)];
     return this.manager.findAndCount(Task, {
       where,
+      relations: { recipient: true },
       order: { id: 'DESC' },
       ...pagination,
     });
@@ -80,7 +95,7 @@ export default class TaskService extends WithManager {
   }
 
   public async get(id: number): Promise<Task> {
-    const task = await this.manager.findOneBy(Task, { id });
+    const task = await this.manager.findOne(Task, { where: { id }, relations: { recipient: true } });
     if (!task) throw new NotFoundError('Task not found.');
     return task;
   }
@@ -142,7 +157,13 @@ export default class TaskService extends WithManager {
       task.startedAt = null;
       task.finishedAt = null;
       task.lastError = null;
-      return TaskService.persist(manager, task, AuditAction.TASK_RETRY, actor);
+      await TaskService.persist(manager, task, AuditAction.TASK_RETRY, actor);
+      if (task.recipientId) {
+        task.recipient = await manager.findOne(User, UserService.getOptions({
+          id: task.recipientId, allowDeleted: true, allowPos: true,
+        }));
+      }
+      return task;
     });
   }
 

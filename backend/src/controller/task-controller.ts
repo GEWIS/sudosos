@@ -32,13 +32,13 @@ export default class TaskController extends BaseController {
   public getPolicy(): Policy {
     const read = async (req: RequestWithToken) => this.roleManager.can(req.token.roles, 'get', 'all', 'Task', ['*']);
     return {
-      '/': { GET: { policy: read, handler: this.list } },
+      '/': { GET: { policy: read, handler: this.list.bind(this) } },
       '/stats': { GET: { policy: read, handler: this.stats } },
-      '/:id': { GET: { policy: read, handler: this.get } },
+      '/:id': { GET: { policy: read, handler: this.get.bind(this) } },
       '/:id/retry': {
         POST: {
           policy: async (req) => await read(req) && this.roleManager.can(req.token.roles, 'retry', 'all', 'Task', ['*']),
-          handler: this.retry,
+          handler: this.retry.bind(this),
         },
       },
     };
@@ -69,7 +69,9 @@ export default class TaskController extends BaseController {
       const [tasks, count] = await new TaskService().list({
         type: type as string, status: statuses as TaskStatus[],
       }, pagination);
-      res.json(toResponse(tasks.map(TaskService.asTaskResponse), count, pagination));
+      const includeRecipient = await this.canReadUsers(req);
+      const records = tasks.map((task) => TaskService.asTaskResponse(task, { includeRecipient }));
+      res.json(toResponse(records, count, pagination));
     } catch (error) {
       if (!(error instanceof InvalidInputError)) throw error;
       sendError<TaskErrorResponse>(res, 400, 'INVALID_FILTER', error.message);
@@ -100,7 +102,7 @@ export default class TaskController extends BaseController {
    * @return {TaskErrorResponse} 404 - Task not found
    */
   public async get(req: RequestWithToken, res: Response): Promise<void> {
-    await TaskController.byId(req, res, false);
+    await this.byId(req, res, false);
   }
 
   /**
@@ -116,10 +118,14 @@ export default class TaskController extends BaseController {
    * @return {TaskErrorResponse} 409 - Task cannot be retried
    */
   public async retry(req: RequestWithToken, res: Response): Promise<void> {
-    await TaskController.byId(req, res, true);
+    await this.byId(req, res, true);
   }
 
-  private static async byId(req: RequestWithToken, res: Response, retry: boolean): Promise<void> {
+  private canReadUsers(req: RequestWithToken): Promise<boolean> {
+    return this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName']);
+  }
+
+  private async byId(req: RequestWithToken, res: Response, retry: boolean): Promise<void> {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1 || String(id) !== req.params.id) {
       sendError<TaskErrorResponse>(res, 400, 'INVALID_TASK_ID', 'Invalid task id.');
@@ -128,7 +134,7 @@ export default class TaskController extends BaseController {
     try {
       const service = new TaskService();
       const task = retry ? await service.retry(id, req.token.user) : await service.get(id);
-      res.json(TaskService.asTaskResponse(task));
+      res.json(TaskService.asTaskResponse(task, { includeRecipient: await this.canReadUsers(req) }));
     } catch (error) {
       if (error instanceof NotFoundError) sendError<TaskErrorResponse>(res, 404, 'TASK_NOT_FOUND', error.message);
       else if (error instanceof ConflictError) sendError<TaskErrorResponse>(res, 409, 'TASK_NOT_RETRYABLE', error.message);
