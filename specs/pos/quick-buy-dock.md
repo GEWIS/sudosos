@@ -3,9 +3,9 @@
 - **App:** `pos`
 - **Domain:** POS
 - **Wave:** 2
-- **Status:** `Approved` (2026-12-27; Stage B waits for `BE-pos-quick-buy`)
+- **Status:** `Implemented` (2026-12-28)
 - **Backend controllers:** `backend/src/controller/user-controller.ts`, `backend/src/controller/transaction-controller.ts`
-- **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Wrapped", for the consent rules), `backend/docs/content/general/2-key-workflows.md` ("POS checkout policy"), `backend/static/terms-of-service/1.0.md` (section 5)
+- **Domain docs:** `backend/docs/content/topics/wrapped.md` (the consent rules), `backend/docs/content/topics/purchases.md`, `backend/static/terms-of-service/1.0.md` (section 5)
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`. A fresh-context Nuance Auditor ran on 2026-12-27, and its confirmed findings are folded in.
 - **Layout:** [POS till layout contract](../../docs/design/pos-layout.md#checkout)
 - **Builds on:** [`pos/checkout`](./checkout.md) and [`pos/operator-unlock`](./operator-unlock.md)
@@ -306,8 +306,8 @@ Tests live in `e2e/specs/pos/quick-buy-dock.spec.ts` and run in both POS profile
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-27).
 - [x] All `N*` questions are resolved (2026-12-27).
-- [ ] This spec is merged on `next`.
-- [ ] `BE-pos-quick-buy` shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
+- [x] This spec is merged on `next`.
+- [x] `BE-pos-quick-buy` shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
 - [ ] `e2e/specs/pos/quick-buy-dock.spec.ts` covers `S1` to `S10` under `pos-screen` and `pos-tablet`, with production roles.
 - [ ] The dock boxes are in `docs/design/pos-layout.md` and `e2e/specs/pos/layout.spec.ts`, in English and Dutch, for a dock that is loading, full, partly empty and failed.
 - [ ] Unit tests cover the score, the placement rules and joining spots with products.
@@ -323,4 +323,4 @@ Tests live in `e2e/specs/pos/quick-buy-dock.spec.ts` and run in both POS profile
 
 | ID | Tier | Defect & Evidence | Action |
 |---|---|---|---|
-| `BE-pos-quick-buy` | Blocker | No endpoint gives a member's usual products or remembers their spots. | Build on `develop` before Stage B. |
+| `BE-pos-quick-buy` | Blocker | No endpoint gives a member's usual products or remembers their spots. | Fixed in [GEWIS/sudosos#909](https://github.com/GEWIS/sudosos/pull/909). |

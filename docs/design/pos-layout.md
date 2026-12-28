@@ -50,12 +50,16 @@ On the **1280 x 1024** till (`min-height: 900px`), checkout renders inside a flo
 | Checkout (staffed, buyer selected or no card reader) | 882, 907, 347 x 68 |
 | Charge someone (staffed, no buyer, card reader available) | 882, 907, 265 x 68 |
 | Card (staffed, no buyer, card reader available) | 1157, 907, 72 x 68 |
+| Quick-buy dock (self-service) | 45, 895, 794 wide, down to the bottom edge of the card |
+| Quick-buy buttons (self-service) | first at 55, 907, 121 x 80, then every 131 |
 | Checkout (self-service) | 882, 907, 265 x 68 |
 | Sign out (self-service) | 1157, 907, 72 x 68 |
 
 - **Single top row in the left pane.** Search (`214 x 48`), the sliding category pill track (`All` followed by the product categories), and the corner Settings gear (`44 x 44`, top-right of the left pane) sit on one 48 px row at `y 51`. Focusing the search box widens it over the category track; pressing `Escape` or `Close search` restores the row.
 - **The order header has one height.** Its controls are fixed at `h: 50` inside a `65 px` header band (`y 49..114`), so a 40-character buyer name, an inline `-18` badge, or the Lock button never moves the order lines below. On a staffed till with a buyer selected, the Lock button sits at `882, 49, 50 x 50` and the buyer button fills `942, 49, 287 x 50` with ellipsis truncation. On a self-service till, `Link card` sits on the left of the header (`x 882, y 49, h 50`) and the member's first name fills the pill to `x 1229`.
 - **The product grid and the order lines scroll in their own area.** The total and the bottom buttons never scroll away.
+- **The quick-buy dock** is always there on a self-service till, also while it loads, when it is empty and when it failed. Its top border is level with the bottom of the order total, and its buttons start level with Checkout. A staffed till has no dock, so its grid is taller. On the 1333 x 800 tablet the buttons are 84 px high and three full grid rows stay visible; that place is not locked ([flow](../../specs/pos/quick-buy-dock.md)).
+- **Till messages sit above the dock** on a self-service till, so they never hide the button that was tapped.
 - **Tile order is stable.** It never depends on recent sales or on what is in the order.
 
 ## Buyer picker (staffed till)
