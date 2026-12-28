@@ -65,7 +65,7 @@ const SHELL_ACCESS: BackofficeAccessInput = {
 
 const PREVIEW: UserSyncPreviewResponse = {
   task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
-    progress: { passed: 1, failed: 1, skipped: 1, total: 3 } },
+    progress: { passed: 1, failed: 1, skipped: 1, total: 3, unchecked: 0 } },
   _pagination: { count: 3, take: 50, skip: 0 },
   records: [
     { id: 1, outcome: 'passed', firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' },
@@ -76,14 +76,14 @@ const PREVIEW: UserSyncPreviewResponse = {
 
 const EMPTY: UserSyncPreviewResponse = {
   task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
-    progress: { passed: 0, failed: 0, skipped: 0, total: 0 } },
+    progress: { passed: 0, failed: 0, skipped: 0, total: 0, unchecked: 0 } },
   _pagination: { count: 0, take: 50, skip: 0 },
   records: [],
 };
 
 const MANY_PREVIEW: UserSyncPreviewResponse = {
   task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
-    progress: { passed: 30, failed: 10, skipped: 8, total: 48 } },
+    progress: { passed: 30, failed: 10, skipped: 8, total: 48, unchecked: 0 } },
   _pagination: { count: 48, take: 50, skip: 0 },
   records: Array.from({ length: 30 }, (_, index) => ({
     id: index + 1, outcome: 'passed', firstName: 'Passed', lastName: `Member ${String(index + 1).padStart(2, '0')}`, type: 'MEMBER',

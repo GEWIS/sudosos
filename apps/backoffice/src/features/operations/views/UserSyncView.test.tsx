@@ -59,7 +59,7 @@ const i18n = createSudososI18n({ en: { operations: en }, nl: { operations: nl } 
 
 const PREVIEW: UserSyncPreviewResponse = {
   task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
-    progress: { passed: 1, failed: 1, skipped: 1, total: 3 } },
+    progress: { passed: 1, failed: 1, skipped: 1, total: 3, unchecked: 0 } },
   _pagination: { count: 3, take: 50, skip: 0 },
   records: [
     { id: 1, outcome: 'passed', firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' },
@@ -70,7 +70,7 @@ const PREVIEW: UserSyncPreviewResponse = {
 
 const EMPTY: UserSyncPreviewResponse = {
   task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
-    progress: { passed: 0, failed: 0, skipped: 0, total: 0 } },
+    progress: { passed: 0, failed: 0, skipped: 0, total: 0, unchecked: 0 } },
   _pagination: { count: 0, take: 50, skip: 0 },
   records: [],
 };
