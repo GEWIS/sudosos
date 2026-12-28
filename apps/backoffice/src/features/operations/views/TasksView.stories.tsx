@@ -39,7 +39,7 @@ const meta: Meta<typeof TasksContent> = {
         maxAttempts: 5,
         retryable: false,
         createdAt: '2026-01-02T10:00:00Z',
-        progress: { total: 3000, passed: 900, skipped: 50, failed: 1 },
+        progress: { total: 3000, passed: 900, skipped: 50, failed: 1, unchecked: 0 },
       },
       {
         id: 20,

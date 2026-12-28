@@ -12,7 +12,7 @@ import {
 
 const PREVIEW: UserSyncPreviewResponse = {
   task: { id: 1, type: 'user-sync-preview', status: 'completed', attempts: 1, maxAttempts: 5, retryable: false,
-    progress: { passed: 1, failed: 1, skipped: 1, total: 3 } },
+    progress: { passed: 1, failed: 1, skipped: 1, total: 3, unchecked: 0 } },
   _pagination: { count: 3, take: 50, skip: 0 },
   records: [
     { id: 1, outcome: 'passed', firstName: 'Ada', lastName: 'Lovelace', type: 'MEMBER' },
@@ -32,7 +32,7 @@ describe('userSyncPhase', () => {
 
 describe('userSyncCounts and request labels', () => {
   it('counts every category and treats missing data as zero', () => {
-    expect(userSyncCounts(PREVIEW)).toEqual({ passed: 1, failed: 1, skipped: 1, total: 3 });
+    expect(userSyncCounts(PREVIEW)).toEqual({ passed: 1, failed: 1, skipped: 1, total: 3, unchecked: 0 });
     expect(userSyncCounts(null)).toEqual({ passed: 0, failed: 0, skipped: 0, total: 0 });
   });
 

@@ -39,6 +39,30 @@ export const zAcceptTosRequest = z.object({
     version: z.string()
 });
 
+export const zApiKeyScopeRequest = z.object({
+    entity: z.string(),
+    action: z.string(),
+    attributes: z.array(z.string())
+});
+
+export const zCreateApiKeyRequest = z.object({
+    name: z.string(),
+    expiresOn: z.string().nullish(),
+    scopes: z.array(zApiKeyScopeRequest)
+});
+
+export const zUpdateApiKeyRequest = z.object({
+    revision: z.int(),
+    name: z.string().optional(),
+    expiresOn: z.string().nullish(),
+    scopes: z.array(zApiKeyScopeRequest).optional()
+});
+
+export const zRollApiKeyRequest = z.object({
+    revision: z.int(),
+    expiresOn: z.string().nullish()
+});
+
 export const zAuthenticationEanRequest = z.object({
     eanCode: z.string(),
     posId: z.number()
@@ -371,6 +395,24 @@ export const zWriteOffRequest = z.object({
     toId: z.int()
 });
 
+export const zBaseApiKeyResponse = z.object({
+    id: z.int(),
+    name: z.string()
+});
+
+export const zApiKeyScopeResponse = z.object({
+    entity: z.string(),
+    action: z.string(),
+    attributes: z.array(z.string())
+});
+
+export const zApiKeyScopeOptionResponse = z.object({
+    entity: z.string(),
+    action: z.string(),
+    attributes: z.array(z.string()),
+    optionalAttributes: z.array(z.string())
+});
+
 export const zQrCodeResponse = z.object({
     sessionId: z.string(),
     qrCodeUrl: z.string(),
@@ -616,7 +658,8 @@ export const zRestrictionErrorResponse = z.object({
         'MAINTENANCE_MODE',
         'LESSER_TOKEN_FORBIDDEN',
         'LESSER_TOKEN_OWN_ONLY',
-        'TOS_NOT_ACCEPTED'
+        'TOS_NOT_ACCEPTED',
+        'API_KEY_FORBIDDEN'
     ]),
     message: z.string()
 });
@@ -661,7 +704,11 @@ export const zTillPairingErrorResponse = z.object({
 });
 
 export const zTokenErrorResponse = z.object({
-    code: z.enum(['MISSING_TOKEN', 'INVALID_TOKEN']),
+    code: z.enum([
+        'MISSING_TOKEN',
+        'INVALID_TOKEN',
+        'API_KEY_EXPIRED'
+    ]),
     message: z.string()
 });
 
@@ -1047,7 +1094,8 @@ export const zUserErrorResponse = z.object({
         'ROLE_ESCALATION',
         'ROLE_MANAGEMENT_LOCKOUT',
         'REPORTED_WAIVER',
-        'POS_NOT_FOUND'
+        'POS_NOT_FOUND',
+        'QUICK_BUY_FORBIDDEN'
     ]),
     message: z.string()
 });
@@ -1097,6 +1145,25 @@ export const zAuditErrorResponse = z.object({
 
 export const zStripeDepositLimitResponse = z.object({
     code: z.enum(['AMOUNT_TOO_LOW', 'AMOUNT_TOO_HIGH']),
+    message: z.string()
+});
+
+/**
+ * `VALIDATION_ERROR` comes from the request body validation and is a
+ * `ValidationResponse`, which also carries `valid` and `errors`.
+ */
+export const zApiKeyErrorResponse = z.object({
+    code: z.enum([
+        'VALIDATION_ERROR',
+        'API_KEY_NOT_FOUND',
+        'INVALID_API_KEY_NAME',
+        'DUPLICATE_API_KEY_NAME',
+        'INVALID_EXPIRY',
+        'SCOPE_NOT_ALLOWED',
+        'SCOPE_ESCALATION',
+        'API_KEY_CHANGED',
+        'API_KEY_EXPIRED'
+    ]),
     message: z.string()
 });
 
@@ -1209,6 +1276,17 @@ export const zProductCategoryResponse = zBaseResponse.and(z.lazy(() => z.object(
 export const zPaginatedProductCategoryResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zProductCategoryResponse)
+});
+
+export const zQuickBuySpotResponse = z.object({
+    spot: z.int(),
+    containerId: z.int(),
+    productId: z.int()
+});
+
+export const zQuickBuyResponse = z.object({
+    personal: z.boolean(),
+    spots: z.array(zQuickBuySpotResponse)
 });
 
 export const zReportEntryResponse = z.object({
@@ -1343,7 +1421,8 @@ export const zTaskProgress = z.object({
     total: z.int(),
     passed: z.int(),
     failed: z.int(),
-    skipped: z.int()
+    skipped: z.int(),
+    unchecked: z.int()
 });
 
 export const zTaskResponse = zBaseResponse.and(z.object({
@@ -1563,7 +1642,11 @@ export const zExportedAuditLogEntryResponse = z.object({
         'payment_request.settle_refused',
         'stripe_deposit.settle_failed',
         'terminal_payment.settle_failed',
-        'payment_request.settle_failed'
+        'payment_request.settle_failed',
+        'api_key.create',
+        'api_key.update',
+        'api_key.roll',
+        'api_key.delete'
     ]),
     entityType: z.enum([
         'Task',
@@ -1591,9 +1674,16 @@ export const zExportedAuditLogEntryResponse = z.object({
         'ServerSetting',
         'Banner',
         'TerminalPayment',
-        'StripeDeposit'
+        'StripeDeposit',
+        'ApiKey'
     ]),
     entityId: z.string().optional(),
+    createdAt: z.string()
+});
+
+export const zExportedApiKeyResponse = z.object({
+    id: z.int(),
+    name: z.string(),
     createdAt: z.string()
 });
 
@@ -1618,6 +1708,13 @@ export const zExportedNotificationLogResponse = z.object({
     createdAt: z.string()
 });
 
+export const zExportedQuickBuySpotResponse = z.object({
+    pointOfSaleId: z.int(),
+    productId: z.int(),
+    spot: z.int(),
+    onDock: z.boolean()
+});
+
 /**
  * The type of a user
  */
@@ -1634,13 +1731,30 @@ export const zUserType = z.enum([
 export const zBaseUserResponse = zBaseResponse.and(z.object({
     firstName: z.string(),
     lastName: z.string(),
-    nickname: z.string().optional()
+    nickname: z.string().optional(),
+    apiKey: zBaseApiKeyResponse.optional()
+}));
+
+export const zApiKeyResponse = zBaseResponse.and(z.object({
+    name: z.string(),
+    prefix: z.string(),
+    createdBy: zBaseUserResponse,
+    expiresOn: z.string().nullable(),
+    expired: z.boolean(),
+    lastUsedAt: z.string().nullable(),
+    revision: z.int(),
+    scopes: z.array(zApiKeyScopeResponse)
+}));
+
+export const zApiKeyWithSecretResponse = zApiKeyResponse.and(z.object({
+    secret: z.string()
 }));
 
 export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
     actor: zBaseUserResponse.optional(),
     actorName: z.string(),
     pointOfSale: zBasePointOfSaleResponse.optional(),
+    apiKey: zBaseApiKeyResponse.optional(),
     systemActor: z.enum([
         'TASK_QUEUE',
         'LDAP_SYNC',
@@ -1743,7 +1857,11 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'payment_request.settle_refused',
         'stripe_deposit.settle_failed',
         'terminal_payment.settle_failed',
-        'payment_request.settle_failed'
+        'payment_request.settle_failed',
+        'api_key.create',
+        'api_key.update',
+        'api_key.roll',
+        'api_key.delete'
     ]),
     entityType: z.enum([
         'Task',
@@ -1771,7 +1889,8 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'ServerSetting',
         'Banner',
         'TerminalPayment',
-        'StripeDeposit'
+        'StripeDeposit',
+        'ApiKey'
     ]),
     entityId: z.string().optional(),
     changes: z.record(z.string(), z.unknown()).optional()
@@ -2624,7 +2743,9 @@ export const zUserDataExportResponse = z.object({
     auditLog: z.array(zExportedAuditLogEntryResponse),
     createdPaymentRequests: z.array(zExportedPaymentRequestResponse),
     wrapped: z.array(zWrappedResponse),
-    notifications: z.array(zExportedNotificationLogResponse)
+    quickBuySpots: z.array(zExportedQuickBuySpotResponse),
+    notifications: z.array(zExportedNotificationLogResponse),
+    apiKeys: z.array(zExportedApiKeyResponse)
 });
 
 export const zWriteOffResponse = zBaseWriteOffResponse.and(z.object({
@@ -2635,6 +2756,63 @@ export const zPaginatedWriteOffResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zWriteOffResponse)
 });
+
+/**
+ * The API keys, sorted by name
+ */
+export const zGetAllApiKeysResponse = z.array(zApiKeyResponse);
+
+/**
+ * The API key to create
+ */
+export const zCreateApiKeyBody = zCreateApiKeyRequest;
+
+/**
+ * The created API key with its secret
+ */
+export const zCreateApiKeyResponse = zApiKeyWithSecretResponse;
+
+/**
+ * The scopes, sorted by entity and action
+ */
+export const zGetApiKeyScopesResponse = z.array(zApiKeyScopeOptionResponse);
+
+export const zRevokeApiKeyPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Success
+ */
+export const zRevokeApiKeyResponse = z.void();
+
+/**
+ * The fields to change
+ */
+export const zUpdateApiKeyBody = zUpdateApiKeyRequest;
+
+export const zUpdateApiKeyPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The changed API key
+ */
+export const zUpdateApiKeyResponse = zApiKeyResponse;
+
+/**
+ * The new expiry date
+ */
+export const zRollApiKeyBody = zRollApiKeyRequest;
+
+export const zRollApiKeyPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The API key with its new secret
+ */
+export const zRollApiKeyResponse = zApiKeyWithSecretResponse;
 
 export const zGetAllAuditLogEntriesQuery = z.object({
     actorId: z.int().optional(),
@@ -2731,7 +2909,11 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'payment_request.settle_refused',
         'stripe_deposit.settle_failed',
         'terminal_payment.settle_failed',
-        'payment_request.settle_failed'
+        'payment_request.settle_failed',
+        'api_key.create',
+        'api_key.update',
+        'api_key.roll',
+        'api_key.delete'
     ])).optional(),
     entityType: z.array(z.enum([
         'Task',
@@ -2759,7 +2941,8 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'ServerSetting',
         'Banner',
         'TerminalPayment',
-        'StripeDeposit'
+        'StripeDeposit',
+        'ApiKey'
     ])).optional(),
     entityId: z.string().optional(),
     systemActor: z.enum([
@@ -5010,6 +5193,19 @@ export const zDeleteUserRolePath = z.object({
  * Success
  */
 export const zDeleteUserRoleResponse = z.void();
+
+export const zGetQuickBuyPath = z.object({
+    id: z.int()
+});
+
+export const zGetQuickBuyQuery = z.object({
+    pointOfSaleId: z.int()
+});
+
+/**
+ * The quick-buy dock of the user
+ */
+export const zGetQuickBuyResponse = zQuickBuyResponse;
 
 export const zGetWrappedPath = z.object({
     id: z.int()
