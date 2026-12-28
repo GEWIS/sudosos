@@ -38,7 +38,7 @@ export interface DetailPageProps {
   badge?: ReactNode;
   actions?: readonly DetailAction[];
   status?: string;
-  fit?: boolean;
+  fit?: boolean | 'always';
   busy?: boolean;
   children: ReactNode;
   'data-testid'?: string;
@@ -127,9 +127,12 @@ export function DetailPage({
   return (
     <div
       aria-busy={busy || undefined}
-      className={cn('flex flex-col gap-4', fit && 'lg:min-h-0 lg:flex-1')}
+      className={cn(
+        'flex flex-col gap-4',
+        fit === 'always' ? 'min-h-0 flex-1' : fit && 'lg:min-h-0 lg:flex-1',
+      )}
       data-testid={testId}
-      data-viewport-fit={fit ? '' : undefined}
+      data-viewport-fit={fit === 'always' ? 'always' : fit ? '' : undefined}
     >
       <div className="flex shrink-0 flex-col gap-2">
         {breadcrumb}

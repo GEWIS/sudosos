@@ -113,7 +113,7 @@ export function BackofficeShellFrame({
         ? 'max-w-5xl gap-6 px-4 py-6 sm:px-6'
         : view === 'hydrating'
           ? 'max-w-[90rem] gap-6 px-4 py-6 lg:px-8'
-          : 'max-w-[90rem] gap-6 px-4 py-6 lg:has-[[data-viewport-fit]]:min-h-0 lg:px-8';
+          : 'max-w-[90rem] gap-6 px-4 py-6 has-[[data-viewport-fit=always]]:min-h-0 lg:has-[[data-viewport-fit]]:min-h-0 lg:px-8';
 
   const sidebar =
     view === 'hydrating' ? (
@@ -134,7 +134,7 @@ export function BackofficeShellFrame({
           <MaintenanceNotice className="shrink-0" containerClassName="max-w-none" layout="banner" />
         ) : null
       }
-      className="lg:has-[[data-viewport-fit]]:min-h-[45rem]"
+      className="has-[[data-viewport-fit=always]]:min-h-[36rem] lg:has-[[data-viewport-fit='']]:min-h-[45rem]"
       contentClassName={contentClassName}
       footer={<BackofficeFooter />}
       header={
@@ -180,7 +180,11 @@ export function BackofficeShellFrame({
           utilities={<BackofficeMenu user={user} />}
         />
       }
-      mainClassName={view === 'ready' ? 'lg:has-[[data-viewport-fit]]:overflow-visible' : undefined}
+      mainClassName={
+        view === 'ready'
+          ? 'has-[[data-viewport-fit=always]]:overflow-visible lg:has-[[data-viewport-fit]]:overflow-visible'
+          : undefined
+      }
       pageMain={view === 'ready'}
       sidebar={sidebar}
     >
