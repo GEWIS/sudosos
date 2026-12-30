@@ -3,7 +3,7 @@ name: Frontend Docker
 on:
   workflow_dispatch:
   push:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - 'frontend/**'
       - 'packages/sudosos-client/**'
@@ -36,7 +36,7 @@ jobs:
       projects: '[".", "."]'
       docker-paths: '["pos/sudosos/dashboard", "pos/sudosos/point-of-sale"]'
       dockerfiles: '["frontend/apps/dashboard/Dockerfile", "frontend/apps/point-of-sale/Dockerfile"]'
-      env-file: ${{ github.ref == 'refs/heads/main' && vars.ENV_FILE_PRODUCTION || github.ref != 'refs/heads/main' && vars.ENV_FILE_DEVELOPMENT || '' }}
+      env-file: ${{ vars.ENV_FILE_DEVELOPMENT }}
       build-args: |
         GIT_COMMIT_BRANCH=${{ github.head_ref || github.ref_name }}
         GIT_COMMIT_SHA=${{ needs.commit-sha.outputs.short }}

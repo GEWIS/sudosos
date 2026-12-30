@@ -4,11 +4,13 @@ on:
   push:
     branches: [main]
 
+# A cancelled run could leave a version without images.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  # Semver for the backend, the docs and the classic frontends. Empty when no commit asks for one.
   versioning:
     permissions:
       contents: write
@@ -37,9 +39,9 @@ jobs:
     if: ${{ needs.versioning.outputs['next-version'] != '' }}
     uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
     with:
-      projects: '["."]'
-      docker-paths: '["pos/sudosos/backend"]'
-      dockerfile: './backend/Dockerfile'
+      projects: '[".", "."]'
+      docker-paths: '["pos/sudosos/backend", "pos/sudosos/docs"]'
+      dockerfiles: '["./backend/Dockerfile", "./backend/Dockerfile-docs"]'
       version: ${{ needs.versioning.outputs['next-version'] }}
 
   # The trusted workflow writes env-file to <project>/.env, here the repository root;
@@ -68,8 +70,72 @@ jobs:
     uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
     with:
       overlay: 'sudosos/overlays/production'
-      images: '["registry.net.gewis.nl/sudosos/backend", "registry.net.gewis.nl/sudosos/dashboard", "registry.net.gewis.nl/sudosos/point-of-sale"]'
+      images: '["registry.net.gewis.nl/sudosos/backend", "registry.net.gewis.nl/sudosos/docs", "registry.net.gewis.nl/sudosos/dashboard", "registry.net.gewis.nl/sudosos/point-of-sale"]'
       tag: ${{ needs.versioning.outputs['next-version'] }}
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.ABC_DEPLOYMENTS_APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.ABC_DEPLOYMENTS_APP_PRIVATE_KEY }}
+
+  # Calendar version for the v2 apps, on every push.
+  apps-version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Pick the version
+        id: version
+        run: node scripts/next-version.mjs >> "$GITHUB_OUTPUT"
+      # A re-run finds the tag and the release in place and leaves both alone.
+      # The backend release stays the one GitHub shows as latest.
+      - name: Tag the commit and create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          if ! git rev-parse --quiet --verify "refs/tags/${VERSION}" > /dev/null; then
+            git tag "${VERSION}"
+            git push origin "refs/tags/${VERSION}"
+          fi
+          if ! gh release view "${VERSION}" > /dev/null 2>&1; then
+            gh release create "${VERSION}" --verify-tag --title "Apps ${VERSION}" --latest=false \
+              --generate-notes ${PREVIOUS:+--notes-start-tag "${PREVIOUS}"}
+          fi
+
+  apps-release:
+    permissions:
+      contents: read
+      id-token: write
+    needs: apps-version
+    uses: ./.github/workflows/apps-images.yml
+    with:
+      env-file: ${{ vars.ENV_FILE_PRODUCTION }}
+      version: ${{ needs.apps-version.outputs.version }}
+
+  # Waits for the backend, which the apps may need. A push without a backend release skips
+  # that job, and the apps still deploy.
+  # Deployed by digest: Kustomize reads an unquoted tag such as 20270101 as a number and fails.
+  deploy-apps:
+    permissions: {}
+    needs: [apps-version, apps-release, versioning, deploy]
+    if: >-
+      ${{ !cancelled() && needs.apps-release.result == 'success'
+      && needs.versioning.result == 'success'
+      && (needs.deploy.result == 'success' || needs.versioning.outputs['next-version'] == '') }}
+    uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
+    with:
+      overlay: 'sudosos/overlays/production'
+      images: '["registry.net.gewis.nl/sudosos/wallet", "registry.net.gewis.nl/sudosos/backoffice", "registry.net.gewis.nl/sudosos/pos"]'
+      tag: ${{ needs.apps-version.outputs.version }}
+      digests: ${{ needs.apps-release.outputs.digests }}
     secrets:
       APP_CLIENT_ID: ${{ secrets.ABC_DEPLOYMENTS_APP_CLIENT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.ABC_DEPLOYMENTS_APP_PRIVATE_KEY }}
