@@ -23,7 +23,7 @@
 
 **Shared-origin topology (pre-Keycloak):**
 
-- `apps/wallet` (`/`) and `apps/backoffice` (`/backoffice`) share one origin (`apps/wallet/Caddyfile:14-26`) and one `localStorage.jwt_token`. Future isolation behind Keycloak on its own origin is tracked separately in `docs/admin-access-keycloak.md`.
+- `apps/wallet` (`/`) and `apps/backoffice` (`/backoffice`) share one origin (separate images, routed by path in `abc-deployments`) and one `localStorage.jwt_token`. Future isolation behind Keycloak on its own origin is tracked separately in `docs/admin-access-keycloak.md`.
 - In local development (`pnpm dev`) and E2E verification (`pnpm verify`), `apps/wallet/vite.config.ts` proxies `/backoffice` and `/backoffice/*` to `VITE_BACKOFFICE_TARGET` (default `http://127.0.0.1:5275`; `vite preview` inherits `server.proxy`), so both environments match production's single-origin topology while keeping `pos` origin-isolated.
 - Navigation between the two apps (`WalletMenu` -> `/backoffice`, Backoffice -> `/` `"Go to Wallet"`, and post-sign-in `next` across apps) uses full document navigation (`<a href="...">` or `reloadDocument: true`).
 - `/backoffice/login` offers **GEWIS Web SSO and GEWIS LDAP only** (`N3`), never a local email/password form and never `"Forgot password?"`. Production backoffice admins are GEWIS members without local passwords; `LOCAL_ADMIN` accounts (such as seeded `admin@sudosos.nl` in local dev) sign in through `/` (wallet `/login`) and switch via `"Backoffice"` over the shared origin outside maintenance.
@@ -184,7 +184,7 @@ Proof screenshots: S1 at `1280x800` (light and dark, EN and NL), S3 (organ selle
   - `src/layouts/PreTosLayout.tsx:22-25`: wait for `!maintenance.isPending` and omit `<Outlet />` while `maintenance.active` so pre-ToS sessions never call `GET /terms-of-service/latest` during maintenance (`S8`).
   - `src/layouts/route-access.pure.ts`: add `/backoffice/login` and `/backoffice/tos` to `SESSION_ENTRY_PATHS`.
   - `src/features/session/views/GewiswebCallbackView.tsx` & `routes.tsx`: carry the failed attempt's `next` so a failed SSO attempt initiated from `/backoffice/login` links back to `<a href="/backoffice/login">` instead of `/login`.
-  - `apps/wallet/Dockerfile:20`: pass `VITE_WALLET_TRIAL=true` and `VITE_APP_TREASURER_EMAIL` to `@sudosos/backoffice` as well as `@sudosos/wallet`.
+  - `apps/backoffice/Dockerfile` and `apps/wallet/Dockerfile`: pass `VITE_WALLET_TRIAL=true` and `VITE_APP_TREASURER_EMAIL` to each app's build.
 - **Scenario CLI (`backend/cli/scenario/backoffice-shell.ts`, on `next`):**
   - `arrange-organ-member --email --organ-name [--deleted-organ]`: creates an `ORGAN` user (optionally soft-deleted to exercise `BE-deleted-organ-membership`), binds `OrganMembership` via `AuthenticationService.setMemberAuthenticator`.
   - `arrange-custom-role --email --role-name [--permission <action:relation:entity:attr>...]`: creates a custom `Role` (including zero-permission roles when `--permission` is omitted, mirroring PR #340) via `RBACService` and assigns it via `RoleManager.setRoleUsers`.
@@ -234,7 +234,7 @@ All keys below are mirrored in `specs/BACKEND_ISSUES.md`. None are Tier 1 blocke
 - **D2.** `SessionState` in `@sudosos/api` gains `organs` (with `deleted: boolean`), `hasSameSessionClaims` compares `roles` and `organs`, `SessionContextValue` exposes `hydrationStatus` + `retryHydration()`, and `RbacAction` includes all production non-CRUD verbs from PR #340 (`acceptToS`, `authenticate`, `override`, `notify`, `approve`, `cancel`).
 - **D3.** `apps/backoffice` owns its own `/backoffice/tos` pre-ToS route tree (reusing `@sudosos/auth` `TermsOfServiceGate`, gated on `!maintenance.isPending && !maintenance.active`), and `apps/wallet/src/layouts/PreTosLayout.tsx` receives the same maintenance guard.
 - **D4.** Slice routes and sidebar items auto-register via `import.meta.glob('./features/*/routes.tsx', { eager: true })` so all 12 Wave 3 slices run in parallel with zero shared-file edits.
-- **D5.** `apps/wallet/vite.config.ts` proxies `/backoffice` to `VITE_BACKOFFICE_TARGET` so both `pnpm dev` and `pnpm verify` share one origin between wallet and backoffice (mirroring `apps/wallet/Caddyfile`) while keeping `pos` origin-isolated.
+- **D5.** `apps/wallet/vite.config.ts` proxies `/backoffice` to `VITE_BACKOFFICE_TARGET` so both `pnpm dev` and `pnpm verify` share one origin between wallet and backoffice (mirroring the deployed routes) while keeping `pos` origin-isolated.
 - **D6.** Live server logs in the Operations domain have no backend endpoint or WebSocket room (`service/websocket-service.ts:167-294`) and are omitted from slice specs and shell predicates.
 
 ## 10. Verification Checklist (Stage B Definition of Done)
