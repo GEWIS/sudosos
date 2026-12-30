@@ -208,7 +208,9 @@ test.describe('pos/bad-connection', () => {
     await expect(driver.buyer()).toContainText(till.buyers.elias.name);
   });
 
-  test('a card paid during an outage is noticed when the wifi returns', async ({ page }) => {
+  test('a card paid during an outage is noticed when the wifi returns', async ({
+    page,
+  }, testInfo) => {
     const { till, driver, wifi, api } = await openTill(page);
     await driver.order(till.products.cola);
     await driver.startCardPaymentAs(till.cashiers.alice);
@@ -217,6 +219,10 @@ test.describe('pos/bad-connection', () => {
     await driver.deliverTerminalWebhook(intent, 'succeeded');
     await page.waitForTimeout(20_000);
     await expect(driver.cardPaymentView()).toBeVisible();
+    await expect(
+      page.getByText('No connection. If the guest pays, this shows by itself.'),
+    ).toBeVisible(NOTICED);
+    await driver.saveProof(`bad-connection-card-${testInfo.project.name}`);
     await expect(driver.lines()).toHaveCount(1);
     await wifi.restore();
     await expect(driver.lines()).toHaveCount(0, RECOVERY);

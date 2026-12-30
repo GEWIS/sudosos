@@ -237,6 +237,7 @@ A till that cannot reach SudoSOS shows the notice from [`pos/till-pairing`](./ti
 - **Behind the notice** the till keeps the order, the buyer, the locked buyer and the message about the last sale. They are back when the connection is.
 - **A message about a sale on a staffed till** counts its 5 seconds only while it can be seen. A sale confirmed during an outage is therefore still announced.
 - **While a sale is being checked** the check stays on screen instead of the notice. On a staffed till it also says "No connection. This continues by itself."
+- **During a guest card payment** the payment also stays on screen, and says "No connection. If the guest pays, this shows by itself." "Try again" is disabled, because it cannot reach the reader. "Cancel" still works: the till keeps checking until it knows whether the card was charged.
 - **The buyer picker** waits 5 seconds for an answer and tries three times. Then it offers "Try again".
 
 ### Sounds

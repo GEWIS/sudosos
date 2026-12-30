@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
   saveReader: vi.fn<(id: string) => void>(),
   create: vi.fn<(transaction: TransactionRequest) => Promise<TerminalPaymentCreateOutcome>>(),
   start: vi.fn<(id: number, readerId: string) => Promise<TerminalPaymentStartOutcome>>(),
+  offline: vi.fn<() => boolean>(),
   cancel: vi.fn<(id: number) => Promise<TerminalPaymentCancelOutcome>>(),
   get: vi.fn<(id: number) => Promise<TerminalPayment | null>>(),
   reloadPointOfSale: vi.fn<() => Promise<PointOfSaleWithContainersResponse | null>>(),
@@ -41,7 +42,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
-  useTill: () => ({ posSession: { state: 'paired' }, work: 'none', idleMsLeft: () => null }),
+  useTill: () => ({ posSession: { state: api.offline() ? 'offline' : 'paired' }, work: 'none', idleMsLeft: () => null }),
   useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
   useTillWork: () => api.setWork,
   useQuickBuy: () => ({ quickBuy: undefined, failed: false }),
@@ -585,6 +586,36 @@ describe('S14 guest card payment flow', () => {
     await flush();
     expect(api.start).toHaveBeenCalledTimes(2);
     expect(api.start).toHaveBeenLastCalledWith(70, 'tmr_bar');
+  });
+
+  it('says there is no connection and still offers Cancel while it waits', async () => {
+    api.create.mockResolvedValue({ kind: 'created', payment: makePayment(70, 'created') });
+    api.start.mockResolvedValue({ kind: 'started' });
+    api.cancel.mockResolvedValue({ kind: 'failed' });
+    api.get.mockResolvedValue(null);
+
+    show();
+    click(tile('Cola'));
+    press('Pay by card');
+    press('Alice Jansen');
+    await flush();
+    api.offline.mockReturnValue(true);
+    await flush(60_000);
+    expect(text()).toContain('No connection. If the guest pays, this shows by itself.');
+    expect(button('Try again').disabled).toBe(true);
+
+    press('Cancel');
+    await flush();
+    expect(text()).toContain('No connection. The till keeps checking.');
+
+    api.offline.mockReturnValue(false);
+    act(() => latestOnUpdate?.(makePayment(70, 'declined')));
+    expect(text()).not.toContain('No connection');
+    expect(button('Try again').disabled).toBe(false);
+
+    api.offline.mockReturnValue(true);
+    show();
+    expect(text()).toContain('No connection. Try again when it is back.');
   });
 
   it('asks for a reader when multiple exist and none is saved, then remembers the choice', async () => {

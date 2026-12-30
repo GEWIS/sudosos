@@ -44,9 +44,9 @@ function screen(content: ReactNode, language: SupportedLocale = 'en') {
   );
 }
 
-function cardStory(state: CardPaymentViewState, language: SupportedLocale = 'en') {
+function cardStory(state: CardPaymentViewState, language: SupportedLocale = 'en', offline = false) {
   return screen(
-    <CardPaymentView onCancel={noop} onDone={noop} onRetry={noop} state={state} />,
+    <CardPaymentView offline={offline} onCancel={noop} onDone={noop} onRetry={noop} state={state} />,
     language,
   );
 }
@@ -112,6 +112,58 @@ export const WaitingTimedOut: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  },
+};
+
+const waitedTooLong: CardPaymentViewState = {
+  at: 'waiting',
+  reader: barReader,
+  cashier: alice,
+  paymentId: 55,
+  totalCents: 1335,
+  startedAt: 0,
+  timedOut: true,
+};
+
+export const WaitingOffline: Story = {
+  render: () => cardStory(waitedTooLong, 'en', true),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('No connection.');
+    await expect(canvas.getByRole('button', { name: 'Try again' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  },
+};
+
+export const WaitingOfflineOnTabletInDutch: Story = {
+  render: () => cardStory(waitedTooLong, 'nl', true),
+  globals: { viewport: { value: 'tillTablet' } },
+};
+
+export const GoingOfflineMovesNothing: Story = {
+  render: () => (
+    <I18nextProvider i18n={languages.nl}>
+      <main className="grid h-dvh grid-cols-2 bg-card">
+        {[false, true].map((offline) => (
+          <div className="flex h-[600px] flex-col" key={String(offline)}>
+            <CardPaymentView
+              offline={offline}
+              onCancel={noop}
+              onDone={noop}
+              onRetry={noop}
+              state={waitedTooLong}
+            />
+          </div>
+        ))}
+      </main>
+    </I18nextProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const tops = within(canvasElement)
+      .getAllByRole('button', { name: 'Annuleren' })
+      .map((button) => button.getBoundingClientRect().top);
+    await expect(tops).toHaveLength(2);
+    expect(tops[1]).toBe(tops[0]);
   },
 };
 

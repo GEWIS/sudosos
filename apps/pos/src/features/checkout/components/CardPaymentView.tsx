@@ -1,4 +1,4 @@
-import { Button, Money } from '@sudosos/ui';
+import { Button, cn, Money } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { CardStartFailureReason, TerminalPaymentState } from '../hooks/terminal-payment.pure';
 import { StatusMark, type StatusMarkStatus } from './StatusMark';
@@ -16,6 +16,7 @@ export type CardPaymentViewState = Extract<
 
 export interface CardPaymentViewProps {
   state: CardPaymentViewState;
+  offline?: boolean;
   onRetry: () => void;
   onCancel: () => void;
   onDone: () => void;
@@ -53,7 +54,27 @@ function markStatus(state: CardPaymentViewState): StatusMarkStatus {
   }
 }
 
-export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymentViewProps) {
+function offlineKey(state: CardPaymentViewState): string | null {
+  switch (state.at) {
+    case 'waiting':
+      return 'checkout.card.offlineWaiting';
+    case 'verifying-cancel':
+      return 'checkout.card.offlineChecking';
+    case 'declined':
+    case 'start-failed':
+      return 'checkout.card.offlineRetry';
+    default:
+      return null;
+  }
+}
+
+export function CardPaymentView({
+  state,
+  offline = false,
+  onRetry,
+  onCancel,
+  onDone,
+}: CardPaymentViewProps) {
   const { t, i18n } = useTranslation();
 
   const isAlert =
@@ -84,7 +105,9 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
     }
   })();
 
+  const offlineHelper = offline ? offlineKey(state) : null;
   const helper = (() => {
+    if (offlineHelper) return t(offlineHelper);
     switch (state.at) {
       case 'waiting':
         return state.timedOut ? t('checkout.card.timedOut') : t('checkout.card.tapOrInsert');
@@ -124,12 +147,20 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
         >
           {headline}
         </p>
-        <p className="min-h-7 text-lg text-muted-foreground">{helper}</p>
+        <p
+          className={cn(
+            'min-h-7 text-lg',
+            offlineHelper ? 'font-semibold text-warning' : 'text-muted-foreground',
+          )}
+        >
+          {helper}
+        </p>
       </div>
       <div className="flex min-h-16 flex-wrap justify-center gap-4">
         {showRetry ? (
           <Button
             className={actionButtonClass}
+            disabled={offline}
             onClick={onRetry}
             ref={focusButton}
             variant="primary"
@@ -141,7 +172,7 @@ export function CardPaymentView({ state, onRetry, onCancel, onDone }: CardPaymen
           <Button
             className={actionButtonClass}
             onClick={onCancel}
-            ref={showRetry ? undefined : focusButton}
+            ref={showRetry && !offline ? undefined : focusButton}
             variant="outline"
           >
             {t('checkout.card.cancel')}
