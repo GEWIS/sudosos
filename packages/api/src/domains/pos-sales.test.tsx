@@ -446,6 +446,24 @@ describe('the sales of a till', () => {
       expect(hook.current.searched).toBe('eli');
     });
 
+    it('gives up on a search without an answer and can try again', async () => {
+      replies[SEARCH] = ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+        });
+      const hook = await mount(useSearch, '');
+      await advance(17_000);
+      expect(hook.current.failed).toBe(false);
+      await advance(2_000);
+      expect(hook.current.failed).toBe(true);
+      expect(calls).toHaveLength(3);
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      hook.current.reload();
+      await advance();
+      expect(hook.current.failed).toBe(false);
+      expect(hook.current.buyers?.map(({ id }) => id)).toEqual([1]);
+    });
+
     describe('a card held against the reader', () => {
       const CODE = '04a1b2c3';
       const evenly = (gap: number) => () => gap;
