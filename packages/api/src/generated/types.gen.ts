@@ -1092,17 +1092,6 @@ export type WriteOffRequest = {
     toId: number;
 };
 
-export type BaseApiKeyResponse = {
-    /**
-     * The id of the key
-     */
-    id: number;
-    /**
-     * The name of the key
-     */
-    name: string;
-};
-
 export type ApiKeyScopeResponse = {
     /**
      * The resource the scope is about
@@ -1148,6 +1137,10 @@ export type ApiKeyResponse = BaseResponse & {
     prefix: string;
     createdBy: BaseUserResponse;
     /**
+     * Whether the account of the key is active. The key is refused while it is not
+     */
+    active: boolean;
+    /**
      * The last day the key works (`YYYY-MM-DD`, Dutch time). Null when it never expires
      */
     expiresOn: string | null;
@@ -1183,7 +1176,6 @@ export type AuditLogEntryResponse = BaseResponse & {
      */
     actorName: string;
     pointOfSale?: BasePointOfSaleResponse;
-    apiKey?: BaseApiKeyResponse;
     /**
      * The part of the system that performed the mutation, absent when a user did
      */
@@ -2096,7 +2088,7 @@ export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'NFC_ALREADY_IN_USE' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'PAYOUT_REQUEST_OPEN' | 'USER_NOT_DELETED' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER' | 'POS_NOT_FOUND' | 'QUICK_BUY_FORBIDDEN';
+    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'NFC_ALREADY_IN_USE' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'PAYOUT_REQUEST_OPEN' | 'USER_NOT_DELETED' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER' | 'POS_NOT_FOUND' | 'QUICK_BUY_FORBIDDEN' | 'API_KEY_ACCOUNT_NAME';
     /**
      * Human-readable error message
      */
@@ -3851,7 +3843,10 @@ export type BaseUserResponse = BaseResponse & {
      * The nickname of the user
      */
     nickname?: string;
-    apiKey?: BaseApiKeyResponse;
+    /**
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     */
+    type?: string;
 };
 
 export type UserResponse = BaseUserResponse & {
@@ -12656,7 +12651,7 @@ export type UpdateUserErrors = {
      */
     404: UserErrorResponse;
     /**
-     * Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), or `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`)
+     * Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`), or a new name for an integration with an API key, which is renamed through its key (`API_KEY_ACCOUNT_NAME`)
      */
     409: UserErrorResponse;
     /**

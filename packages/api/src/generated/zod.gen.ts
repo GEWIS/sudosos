@@ -395,11 +395,6 @@ export const zWriteOffRequest = z.object({
     toId: z.int()
 });
 
-export const zBaseApiKeyResponse = z.object({
-    id: z.int(),
-    name: z.string()
-});
-
 export const zApiKeyScopeResponse = z.object({
     entity: z.string(),
     action: z.string(),
@@ -1095,7 +1090,8 @@ export const zUserErrorResponse = z.object({
         'ROLE_MANAGEMENT_LOCKOUT',
         'REPORTED_WAIVER',
         'POS_NOT_FOUND',
-        'QUICK_BUY_FORBIDDEN'
+        'QUICK_BUY_FORBIDDEN',
+        'API_KEY_ACCOUNT_NAME'
     ]),
     message: z.string()
 });
@@ -1732,13 +1728,14 @@ export const zBaseUserResponse = zBaseResponse.and(z.object({
     firstName: z.string(),
     lastName: z.string(),
     nickname: z.string().optional(),
-    apiKey: zBaseApiKeyResponse.optional()
+    type: z.string().optional()
 }));
 
 export const zApiKeyResponse = zBaseResponse.and(z.object({
     name: z.string(),
     prefix: z.string(),
     createdBy: zBaseUserResponse,
+    active: z.boolean(),
     expiresOn: z.string().nullable(),
     expired: z.boolean(),
     lastUsedAt: z.string().nullable(),
@@ -1754,7 +1751,6 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
     actor: zBaseUserResponse.optional(),
     actorName: z.string(),
     pointOfSale: zBasePointOfSaleResponse.optional(),
-    apiKey: zBaseApiKeyResponse.optional(),
     systemActor: z.enum([
         'TASK_QUEUE',
         'LDAP_SYNC',
