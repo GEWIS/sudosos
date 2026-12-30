@@ -32,7 +32,7 @@ vi.mock('@sudosos/api', async (original) => {
   const { useState } = await import('react');
   return {
     ...(await original<typeof import('@sudosos/api')>()),
-    useTill: () => ({ work: 'none', idleMsLeft: () => null }),
+    useTill: () => ({ posSession: { state: 'paired' }, work: 'none', idleMsLeft: () => null }),
     useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
     useTillWork: () => api.setWork,
     useQuickBuy: () => ({ quickBuy: undefined, failed: false }),

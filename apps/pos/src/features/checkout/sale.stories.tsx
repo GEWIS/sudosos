@@ -247,6 +247,8 @@ function checking(
 }
 
 export const Checking = checking({});
+export const CheckingOffline = checking({ offline: true });
+export const CheckingOfflineOnTabletInDutch = checking({ offline: true }, 'nl', 'tillTablet');
 export const CheckingNeedsSignIn = checking({ needsSignIn: true });
 export const CheckingNeedsSignInOnTabletInDutch = checking({ needsSignIn: true }, 'nl', 'tillTablet');
 export const SelfServiceChecking = checking({ onStop: undefined, onSignIn: undefined });

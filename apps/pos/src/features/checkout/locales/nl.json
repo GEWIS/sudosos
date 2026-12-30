@@ -100,6 +100,7 @@
     "checking": "De kassa kijkt of de transactie is voltooid",
     "checkingFor": "{{buyer}}, {{amount}}. Voer dit niet opnieuw in.",
     "checkingSignIn": "Log opnieuw in om verder te gaan.",
+    "checkingOffline": "Geen verbinding. Dit gaat vanzelf verder.",
     "stopHint": "Stoppen maakt de bestelling leeg. Kijk bij de recente verkopen voordat je dit opnieuw invoert.",
     "stop": "Stop met kijken",
     "stopped": "Kijk eerst bij de recente verkopen. Is {{buyer}}, {{amount}} voltooid?"
