@@ -41,6 +41,7 @@ import RoleManager from '../../src/rbac/role-manager';
 import ServerSettingsStore from '../../src/server-settings/server-settings-store';
 import BalanceService from '../../src/service/balance-service';
 import RBACService from '../../src/service/rbac-service';
+import TransferService from '../../src/service/transfer-service';
 import UserDataExportService from '../../src/service/user-data-export-service';
 import UserNotificationPreferenceService from '../../src/service/user-notification-preference-service';
 import UserService from '../../src/service/user-service';
@@ -53,7 +54,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const day = (offset: number) => toDutchDay(new Date(Date.now() + offset * DAY_MS));
-const euros = (amount: number) => ({ amount: amount * 100, currency: 'EUR', precision: 2 });
+const euros = (amount: number) => ({ amount: amount * 100, currency: 'EUR' as const, precision: 2 });
 const scope = (action: string, entity: string, attributes = ['*']): ApiKeyScope => ({ entity, action, attributes });
 const READ_USERS = scope('get', 'User', ['id', 'firstName', 'lastName']);
 const EVERY_SCOPE = API_KEY_SCOPES.map(({ entity, action, attributes, optionalAttributes }) => (
@@ -750,7 +751,10 @@ describe('API keys', () => {
 
     it('should charge and waive fines and costs, and write off a debt', async () => {
       const debtor = await saveUser({ firstName: 'Debtor', type: UserType.MEMBER, canGoIntoDebt: true });
-      await generateBalance(-1000, debtor.id);
+      // A fine only counts debts from before the reference date, compared by whole seconds on MariaDB.
+      await new TransferService().createTransfer({
+        amount: euros(10), description: 'Debt', fromId: debtor.id, toId: 0, createdAt: new Date(Date.now() - 5000).toISOString(),
+      });
       const handout = await write('post', '/fines/handouts', 201, { userIds: [debtor.id], referenceDate: new Date().toISOString() });
       expect(handout.createdBy.apiKey).to.deep.equal({ id: key.id, name: key.name });
       await expectActor(AuditAction.FINE_HANDOUT);
