@@ -1,0 +1,79 @@
+name: Apps Images
+
+# The one list of v2 images. Test and releases both build them from here.
+on:
+  workflow_call:
+    inputs:
+      env-file:
+        required: true
+        description: 'Environment settings that hold the public support addresses'
+        type: string
+      version:
+        required: false
+        description: 'Release version. Tags the images with it and latest, and shows it in the apps.'
+        type: string
+      tag:
+        required: false
+        description: 'Single tag for a build without a version'
+        type: string
+    outputs:
+      digests:
+        description: 'JSON object of image path to digest'
+        value: ${{ jobs.publish.outputs.digests }}
+
+permissions: {}
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      email: ${{ steps.config.outputs.email }}
+      secretary: ${{ steps.config.outputs.secretary }}
+      privacy: ${{ steps.config.outputs.privacy }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select the public support addresses
+        id: config
+        env:
+          DASHBOARD_ENV: ${{ inputs.env-file }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { parseEnv } from 'node:util';
+          import { purchaseReportRecipient } from './apps/wallet/src/components/activity/purchase-report.pure.ts';
+          const env = parseEnv(process.env.DASHBOARD_ENV);
+          const read = (name) => {
+            const address = purchaseReportRecipient(env[name]);
+            if (!address) throw new Error(`Configure ${name} in the environment settings of this build.`);
+            return address;
+          };
+          const email = read('VITE_APP_TREASURER_EMAIL');
+          const secretary = read('VITE_APP_SECRETARY_EMAIL');
+          const privacy = read('VITE_APP_PRIVACY_EMAIL');
+          appendFileSync(process.env.GITHUB_OUTPUT, `email=${email}\nsecretary=${secretary}\nprivacy=${privacy}\n`);
+          JS
+
+  publish:
+    needs: config
+    permissions:
+      contents: read
+      id-token: write
+    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
+    with:
+      projects: '[".", ".", "."]'
+      docker-paths: '["pos/sudosos/wallet", "pos/sudosos/pos", "pos/sudosos/backoffice"]'
+      dockerfiles: '["apps/wallet/Dockerfile", "apps/pos/Dockerfile", "apps/backoffice/Dockerfile"]'
+      version: ${{ inputs.version }}
+      tag: ${{ inputs.tag }}
+      build-args: |
+        VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
+        VITE_APP_SECRETARY_EMAIL=${{ needs.config.outputs.secretary }}
+        VITE_APP_PRIVACY_EMAIL=${{ needs.config.outputs.privacy }}
+        APP_VERSION=${{ inputs.version }}
+        GIT_COMMIT_BRANCH=${{ github.ref_name }}
+        GIT_COMMIT_SHA=${{ github.sha }}
