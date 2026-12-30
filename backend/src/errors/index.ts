@@ -23,6 +23,7 @@
  */
 
 export { CloseAccountNotAllowedError } from './close-account-not-allowed-error';
+export { ApiKeyAccountNameError } from './api-key-account-name-error';
 export { ApiKeyError } from './api-key-error';
 export type { ApiKeyErrorCode } from './api-key-error';
 export { ConfigurationError } from './configuration-error';

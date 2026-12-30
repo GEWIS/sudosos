@@ -778,7 +778,7 @@ describe('PointOfSaleController', async () => {
       });
 
       /**
-       * Checks the complete body of the associates endpoint, so that any field on top of the names fails.
+       * Checks the complete body of the associates endpoint, so that any other personal data fails.
        */
       async function expectAssociates(token: string, { withEmail }: { withEmail: boolean }) {
         const res = await request(ctx.app)
@@ -793,6 +793,7 @@ describe('PointOfSaleController', async () => {
             firstName: user.firstName,
             lastName: user.lastName,
             nickname: user.nickname,
+            type: user.type,
             email: withEmail ? user.email : undefined,
           }));
         };

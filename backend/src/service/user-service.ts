@@ -41,8 +41,10 @@ import {
   FinancialMutationType,
 } from '../helpers/financial-mutation-cursor';
 import { AcceptTosRequest } from '../controller/request/accept-tos-request';
+import ApiKeyService from './api-key-service';
 import AuthenticationService, { ResetTokenInfo } from './authentication-service';
 import BalanceService from './balance-service';
+import ApiKey from '../entity/api-key';
 import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { ChangedEmailOptions, WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
@@ -66,8 +68,8 @@ import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import {
-  ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, OpenDepositsError,
-  OpenPayoutRequestError, UnknownFinancialMutationCursorError,
+  ApiKeyAccountNameError, ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+  OpenDepositsError, OpenPayoutRequestError, UnknownFinancialMutationCursorError,
 } from '../errors';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService, { AuditActor, AuditFieldChange } from './audit-service';
@@ -91,8 +93,6 @@ export interface UserFilterParameters {
   assignedRoleIds?: number | number[],
   pointOfSaleId?: number,
   allowPos?: boolean,
-  /** Also find the hidden accounts of API keys, which not even a filter on `type` returns otherwise. */
-  allowApiKey?: boolean,
 }
 
 /**
@@ -134,10 +134,10 @@ export default class UserService extends WithManager {
       firstName: user.firstName,
       lastName: user.lastName,
       nickname: user.nickname,
+      type: user.type,
       createdAt: timestamps ? user.createdAt.toISOString() : undefined,
       updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
       pos: user.pointOfSale ? PointOfSaleService.asBasePointOfSaleInfoResponse(user.pointOfSale) : undefined,
-      apiKey: user.type === UserType.API_KEY ? { id: user.id, name: user.firstName } : undefined,
     } as BaseUserResponse;
   }
 
@@ -215,9 +215,7 @@ export default class UserService extends WithManager {
    * @param params - The filter params to apply
    */
   public static getOptions(params: UserFilterParameters = {}): FindManyOptions<User> {
-    const {
-      id, type, email, deleted = false, allowDeleted, pointOfSaleId, allowPos, allowApiKey,
-    } = params;
+    const { id, type, email, deleted = false, allowDeleted, pointOfSaleId, allowPos } = params;
     const where: FindOptionsWhere<User> = {
       ...QueryFilter.createFilterWhereClause({ active: 'active', ofAge: 'ofAge' }, params),
       ...(id !== undefined ? { id: Array.isArray(id) ? In(id) : id } : {}),
@@ -232,12 +230,9 @@ export default class UserService extends WithManager {
     // A pointOfSaleId filter must include POINT_OF_SALE users; otherwise exclude them
     // unless a type filter or allowPos asks for them.
     if (type !== undefined) {
-      where.type = In([type].flat().filter((t) => allowApiKey || t !== UserType.API_KEY));
-    } else {
-      const hidden: UserType[] = [];
-      if (pointOfSaleId === undefined && !allowPos) hidden.push(UserType.POINT_OF_SALE);
-      if (!allowApiKey) hidden.push(UserType.API_KEY);
-      if (hidden.length > 0) where.type = Not(In(hidden));
+      where.type = Array.isArray(type) ? In(type) : type;
+    } else if (pointOfSaleId === undefined && !allowPos) {
+      where.type = Not(UserType.POINT_OF_SALE);
     }
 
     return { where, order: { id: 'DESC' }, relations: UserService.getUserRelations({ pos: true }) };
@@ -276,8 +271,7 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Finds users by name, nickname, email address or member ID, except the accounts of points of sale
-   * and API keys.
+   * Finds users by name, nickname, email address or member ID, except point of sale users.
    * @param search - The text to search for.
    * @param filters - Whether to find deleted users, as in {@link getOptions}.
    */
@@ -293,7 +287,7 @@ export default class UserService extends WithManager {
     const searchBuilder = this.manager.createQueryBuilder(User, 'user')
       .leftJoin('user.memberUser', 'memberUser')
       .select('user.id', 'id')
-      .where('user.type NOT IN (:...hidden)', { hidden: [UserType.POINT_OF_SALE, UserType.API_KEY] });
+      .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
 
     if (!allowDeleted) searchBuilder.andWhere('user.deleted = :deleted', { deleted });
 
@@ -580,11 +574,11 @@ export default class UserService extends WithManager {
    *
    * Deleting also cancels the payout requests of the user that are still open, so none can be
    * approved for the closed account. It also removes the user's NFC card, so the card can be
-   * linked to someone else.
+   * linked to someone else, and revokes the API key of an integration.
    *
    * @param userId - The ID of the user to close the account for.
-   * @param actor - Who closes the account, recorded on the payout requests it cancels. The caller
-   * records the closing itself in the audit log.
+   * @param actor - Who closes the account, recorded on the payout requests it cancels and the API key
+   * it revokes. The caller records the closing itself in the audit log.
    * @param deleted - Whether the user is being deleted or not.
    * @param resolvedIntentIds - Open payment intents that {@link resolveOpenDeposits} resolved.
    * @throws ConflictError if the user has a non-zero balance and is being deleted.
@@ -615,6 +609,7 @@ export default class UserService extends WithManager {
       await this.assertNoOpenDeposits(userId, resolvedIntentIds);
       await new PayoutRequestService(manager).cancelOpenPayoutRequests(userId, actor);
       await manager.delete(NfcAuthenticator, userId);
+      await new ApiKeyService(manager).deleteKeyOfClosedUser(userId, actor);
       await new QuickBuyService(manager).deleteSpotsOfUser(userId);
     }
 
@@ -694,6 +689,7 @@ export default class UserService extends WithManager {
    * @param actor - Who makes the change, recorded in the audit log.
    * @throws OpenPayoutRequestError when this would make the user active while a payout request of
    * theirs waits for a decision.
+   * @throws ApiKeyAccountNameError when this would change the name of an account with an API key.
    */
   public async patchUser(
     userId: number,
@@ -712,6 +708,11 @@ export default class UserService extends WithManager {
       if (changes.active && !user.active
         && await new PayoutRequestService(manager).hasOpenPayoutRequest(userId)) {
         throw new OpenPayoutRequestError(userId);
+      }
+      const renames = (['firstName', 'lastName', 'nickname'] as const)
+        .some((field) => changes[field] !== undefined && changes[field] !== user[field]);
+      if (renames && await manager.existsBy(ApiKey, { id: userId })) {
+        throw new ApiKeyAccountNameError(userId);
       }
 
       const before: Record<string, unknown> = {};

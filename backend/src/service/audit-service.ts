@@ -120,16 +120,14 @@ export default class AuditService extends WithManager {
   public static asAuditLogEntryResponse(
     entry: AuditLogEntry, pointOfSale?: PointOfSaleRevision,
   ): AuditLogEntryResponse {
-    const actor = entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined;
     return {
       id: entry.id,
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
       version: entry.version,
-      actor,
+      actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
       actorName: entry.actorName,
       pointOfSale: pointOfSale ? PointOfSaleService.asBasePointOfSaleResponse(pointOfSale) : undefined,
-      apiKey: actor?.apiKey,
       systemActor: entry.systemActor ?? undefined,
       action: entry.action,
       entityType: entry.entityType,
@@ -213,9 +211,7 @@ export default class AuditService extends WithManager {
     }
     // The actor usually comes from a token, which carries the name as it was at login.
     // Read the current one, so the entry holds the name the actor had at the time.
-    const current = await this.manager.findOne(User, UserService.getOptions({
-      id: actor.id, allowDeleted: true, allowPos: true, allowApiKey: true,
-    }));
+    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
     return { actor: { id: actor.id }, actorName: AuditService.nameOf(current ?? actor), systemActor: null };
   }
 

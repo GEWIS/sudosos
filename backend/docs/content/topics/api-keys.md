@@ -12,7 +12,7 @@ curl -H 'Authorization: Bearer sudosos_...' https://sudosos.gewis.nl/api/v1/invo
 
 What a key may do is set by its **scopes**. A scope is a permission for all records, such as reading invoices. Scopes do not come from the person who made the key.
 
-Each key acts through a hidden account of type `API_KEY`. That is how the audit log can name the key.
+Each key has its own account of type `INTEGRATION`, with the same name. That account is the one that makes a change or creates something, so the audit log and other records name the key.
 
 ## Rules
 
@@ -25,6 +25,9 @@ Each key acts through a hidden account of type `API_KEY`. That is how the audit 
 - A key can have an optional expiry date (`expiresOn`, Dutch time). After that date it is rejected and cannot be edited, though rolling it with a new non-past expiry date (or `null`) revives it.
 - Rolling a key replaces its secret. Whoever does it must have every scope of the key, because they see the new secret.
 - Revoking or rolling a key, or changing its scopes, works at the next request.
+- Revoking a key closes its account, and closing the account revokes the key. A key does not work while its account is inactive.
+- The account gets its name from the key. Rename the key to change it.
+- Roles given to the account do not add to the scopes of the key.
 - A key cannot manage API keys, use the sign-in endpoints or open WebSocket rooms.
 
 ## Why it works this way

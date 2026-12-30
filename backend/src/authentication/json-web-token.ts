@@ -95,6 +95,12 @@ export default class JsonWebToken {
   public posTokenVersion?: number;
 
   /**
+   * Whether the request was made with an API key. Such a token only exists during the request and is
+   * never signed. The type of the user does not tell, because an integration from AD can sign in.
+   */
+  public apiKey?: boolean;
+
+  /**
    * The JWT issued-at field. Set automatically by signing the token.
    */
   public readonly iat?: number;

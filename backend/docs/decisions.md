@@ -22,7 +22,7 @@ How to apply them is in [AGENTS.md](../AGENTS.md).
 - Services return entities. Static, synchronous `as<Entity>Response` methods on the service turn them into responses, because WebSockets, mails and exports need them too.
 - Services open the transactions, controllers never do.
 - Errors are classes in `src/errors/` without an HTTP status. The controller picks the status.
-- User lookups go through `UserService.getOptions()`, which leaves out deleted users and the accounts of points of sale and API keys. History, audit and export lookups ask for them explicitly.
+- User lookups go through `UserService.getOptions()`, which leaves out deleted users and the accounts of points of sale. History, audit and export lookups ask for them explicitly.
 
 ## Money
 
