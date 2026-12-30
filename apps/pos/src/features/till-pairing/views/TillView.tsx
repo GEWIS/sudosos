@@ -24,13 +24,13 @@ export function TillView({ children }: { children?: ReactNode }) {
   if (token === null || posSession.state === 'unpaired') {
     return <UnpairedTill posSession={posSession} />;
   }
-  const hasOpenWork = pointOfSale !== null && work !== 'none';
-  const isFinishingSale = hasOpenWork && work === 'sale' && person !== null;
+  const isInUse = pointOfSale !== null && (person !== null || work !== 'none');
+  const isFinishingSale = isInUse && work === 'sale' && person !== null;
   const notice = posSession.state === 'paired' || isFinishingSale ? null : posSession.state;
   return (
     <>
       {notice === null ? null : <NoticeScreen state={notice} />}
-      {notice === null || hasOpenWork ? (
+      {notice === null || isInUse ? (
         <Coverable covered={notice !== null}>{children}</Coverable>
       ) : null}
     </>

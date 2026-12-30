@@ -132,16 +132,18 @@ describe('a till with a token', () => {
   });
 
   it.each(['offline', 'maintenance', 'failed', 'checking'] as const)(
-    'covers an order and leaves a sale on screen while it is %s',
+    'covers the screen of who signed in and leaves a sale on screen while it is %s',
     (state) => {
       const pointOfSale = { id: 5 } as TillContextValue['pointOfSale'];
       const person = { token: 'anna' } as TillContextValue['person'];
       const covered = () => host.querySelector('[inert][hidden]')?.textContent;
 
-      hooks.openWork.mockReturnValue({ pointOfSale, person, work: 'order' });
-      show('token', { state });
-      expect(host.querySelector('h1')).not.toBeNull();
-      expect(covered()).toBe('Till workspace');
+      for (const work of ['none', 'order'] as const) {
+        hooks.openWork.mockReturnValue({ pointOfSale, person, work });
+        show('token', { state });
+        expect(host.querySelector('h1')).not.toBeNull();
+        expect(covered()).toBe('Till workspace');
+      }
 
       hooks.openWork.mockReturnValue({ pointOfSale, person, work: 'sale' });
       show('token', { state });
