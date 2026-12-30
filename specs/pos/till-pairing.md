@@ -96,6 +96,7 @@ A till is a shared screen that must keep working for months without anyone signi
 - **Every minute** it reloads its point of sale. That picks up changes, and it is how an idle till notices that it was deleted.
 - **Only two things unpair a till:** the server rejects the current token (`401 INVALID_TOKEN`), or the stored token has expired. A `404 USER_NOT_FOUND` on refresh is only possible in a race with a deletion; the next try gets the `401`. A network failure, `403`, `500`, `503` or any other error keeps the token.
 - **Offline or maintenance:** a full-screen notice with the reason. The till checks `GET /ping` every 10 seconds, so it notices an outage and its end by itself. No answer within 5 seconds counts as a failed check, and three failed checks in a row are an outage. It also checks at once when the browser reports that its network is back. If SudoSOS answers but the till cannot load, it says "Something went wrong" and also tries every 10 seconds.
+- **Started or reloaded without a network,** the till shows the same notice from a copy of its page on the device, and goes on by itself. The network comes first: the copy is used after a failure, a `5xx` or 3 seconds without an answer. It holds only the page, never anything from the API.
 - **After losing its pairing** the unpaired screen says "This till is no longer paired". The server answers the same `401` for a deleted point of sale and a bad token, so the till does not guess the reason.
 
 ## 5. Acceptance Scenarios
@@ -139,7 +140,7 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 
 ### Story S6: a till that starts while the API is unreachable stays paired
 - **Actor:** paired till
-- **Precondition:** The page loads, but every API request fails. This matters because the old POS lost its pairing here. Loading the page itself without a network is `N6`.
+- **Precondition:** The page loads, but every API request fails. This matters because the old POS lost its pairing here. Loading the page itself without a network is covered by `e2e/specs/pos/bad-connection.spec.ts`.
 - **Action:** The API becomes reachable again.
 - **Visible outcome:** The till says it has no connection, then shows "Borrel" by itself.
 - **Backend side effect:** `pos_jwt_token` was never removed.
@@ -212,7 +213,7 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 | `N3` | A till token renews itself for as long as the device is used, and only deleting the point of sale stops it. Pairing a second device also leaves the first one paired. A stolen tablet therefore stays paired. | One point of sale may run on several devices. An "Unpair all devices" button in the backoffice ends every token of that point of sale and keeps the point of sale itself (`BE-till-unpair-all`). It does not block this slice, but the new POS does not go live without it. | Approved (2026-12-24) |
 | `N4` | Someone can start a session on their own device and send a member the link and the code. The result is a till token that reads every user's name and balance (`default-roles.ts:180-186`). | A warning on `/pair`, plus the audit entry. Emailing the owning organ about each new pairing is possible later. | Approved (2026-12-24). |
 | `N5` | Tills in use pair with an API key URL, which also repairs them after every restart. Phone pairing has no such fallback: a till that was off for longer than its token lasts (14 days by default), for example over the summer, needs someone with a phone (`S9`). | Accept. At cutover, pair each till once by phone, open the POS without the key in its URL, and delete the till's API key. | Approved (2026-12-24). Still check the start URL on a real till before cutover. |
-| `N6` | A till that boots without any network cannot load the page and shows the browser's own error. Showing our notice instead needs a service worker, which no app has. | Out of scope. The page loads after a refresh once the network is back, and the pairing is kept. | Approved (2026-12-24). |
+| `N6` | A till that boots without any network cannot load the page and shows the browser's own error. | The till keeps a copy of its own page on the device and shows the "No connection" notice. It needs one earlier visit over HTTPS. | Approved (2026-12-30). |
 | `N7` | A PIN, NFC or EAN session may fetch a till token through the existing exchange, on purpose, for switching tills (`authentication-secure-controller.ts:89-95`). A four-digit PIN is then enough for a self-renewing token, and nothing is logged. | Keep it for switching, but add the same audit entry (`BE-till-token-exchange-audit`). `pos/operator-unlock` decides whether switching needs more than a PIN. | Approved (2026-12-24). |
 
 ## 8. Verification Checklist (Stage B Definition of Done)

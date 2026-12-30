@@ -8,6 +8,10 @@ import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudo
 import { applyTheme, getStoredColorMode, getStoredTheme } from '@sudosos/ui';
 import { router } from './router';
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+}
+
 applyTheme(getStoredTheme(), getStoredColorMode());
 
 const localeModules = import.meta.glob<{ default: LocaleTree }>('./features/*/locales/*.json', {

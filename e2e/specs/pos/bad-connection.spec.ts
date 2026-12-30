@@ -286,13 +286,38 @@ test.describe('pos/bad-connection', () => {
     expect(await amounts()).toEqual([110]);
     await expect(page.getByText(/^Look in the recent sales first/)).toBeVisible();
   });
+});
 
-  test('reloading a till during an outage keeps it paired', async ({ page }) => {
-    const { driver, wifi } = await openTill(page);
+test.describe('pos/bad-connection with the stored page', () => {
+  test.describe.configure({ timeout: 120_000 });
+  test.use({ serviceWorkers: 'allow' });
+
+  test('a till reloaded during an outage says so, stays paired and continues by itself', async ({
+    page,
+  }, testInfo) => {
+    const { till, driver, wifi, offlineNotice } = await openTill(page);
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await wifi.turnOff();
-    await expect(page.reload()).rejects.toThrow('ERR_INTERNET_DISCONNECTED');
+    await page.reload();
+    await expect(offlineNotice).toBeVisible(NOTICED);
+    await driver.saveProof(`bad-connection-reloaded-${testInfo.project.name}`);
     await wifi.restore();
-    await driver.open();
+    await expect(offlineNotice).toHaveCount(0, RECOVERY);
     await driver.expectLocked();
+    await expect(page.getByText(till.pos.name).first()).toBeVisible();
+  });
+
+  test('the stored page holds nothing from the API', async ({ page }) => {
+    await openTill(page);
+    const stored = await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      const caches = await window.caches.keys();
+      const requests = await Promise.all(
+        caches.map(async (name) => (await window.caches.open(name)).keys()),
+      );
+      return requests.flat().map(({ url }) => new URL(url).pathname);
+    });
+    expect(stored).toContain('/');
+    expect(stored.filter((path) => !/^\/(assets\/.+|favicon\.\w+|apple-touch-icon\.png)?$/.test(path))).toEqual([]);
   });
 });

@@ -110,6 +110,9 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **One failed reload does not take a paired till off the screen.** Its point of sale stays visible unless the ping also fails (`pos-session.ts`).
 - **The pairing session survives an outage.** The till shows the notice but keeps the pairing hook mounted. A new session would strand a till that someone approved just before the outage (`TillView.tsx`).
 - **Pairing queries are not session scoped.** Losing the pairing signs out and clears session queries right after the pairing screen has mounted, which would start two sessions (`session-queries.ts`).
+- **The service worker answers only for the page and the files of its own build.** Everything else, such as `/api`, `/ws` and `/static`, passes it by, so it can never show an old balance. The page comes from the network first, because a till would otherwise run one version behind after every release. Sounds are left out, because browsers ask for them in pieces (`apps/pos/offline/`).
+- **The build writes the file list and version into `sw.js`.** The version is a hash of all files, so every release replaces the copy on the device (`apps/pos/offline/plugin.js`).
+- **Browser tests block service workers, except the ones about the stored page.** A worker would answer before `page.route` sees the request (`e2e/playwright.config.ts`).
 - **Only `404` and `410` end a pairing session.** Any other failed claim is asked again, because the approval may already be in and only the answer was lost (`till-pairing.ts`).
 
 ## Debt and fines (`apps/backoffice`, `packages/api`)
