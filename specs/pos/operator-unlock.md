@@ -188,7 +188,7 @@ The notice has a "Close" button and closes by itself after 30 seconds. The till 
 
 ### Offline, maintenance and lost pairing
 
-The notices from `pos/till-pairing` cover the whole screen, also when someone is signed in. The 30 seconds keep running behind them. If the pairing is lost, the person is signed out as soon as the till notices, within a minute.
+The notices from `pos/till-pairing` cover the whole screen, also when someone is signed in. The 30 seconds keep running behind them. While someone is signed in, their screen stays as it was behind the notice. If the pairing is lost, the person is signed out as soon as the till notices, within a minute.
 
 ## 5. Acceptance Scenarios
 

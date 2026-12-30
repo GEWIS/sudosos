@@ -230,6 +230,15 @@ The cashier picker lists `GET /points-of-sale/:id/associates`. It leaves out `ow
 - When the till token is renewed, the connection is made again with the new one. It cannot wait for a disconnect: a connection stays open after its token expired, and the server silently takes it out of the room at the next event, which is lost (`websocket-service.ts:501-506,647-651`).
 - The picker's latest sales use the same updates.
 
+### Bad connection
+
+A till that cannot reach SudoSOS shows the notice from [`pos/till-pairing`](./till-pairing.md) within 30 seconds, also when requests get no answer at all. Tests: `e2e/specs/pos/bad-connection.spec.ts`.
+
+- **Behind the notice** the till keeps the order, the buyer, the locked buyer and the message about the last sale. They are back when the connection is.
+- **A message about a sale on a staffed till** counts its 5 seconds only while it can be seen. A sale confirmed during an outage is therefore still announced.
+- **While a sale is being checked** the check stays on screen instead of the notice. On a staffed till it also says "No connection. This continues by itself."
+- **The buyer picker** waits 5 seconds for an answer and tries three times. Then it offers "Try again".
+
 ### Sounds
 
 - One sound for a recorded sale and a clearly different one for a failed sale, in both modes (maintainer, 2026-12-24). It plays when the server has answered, never at the tap. Stage B may copy the original sound files from legacy `frontend/` as an approved one-time exception (`N1`).
