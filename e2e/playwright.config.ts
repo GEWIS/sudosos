@@ -32,6 +32,7 @@ export default defineConfig({
   use: {
     timezoneId: 'Europe/Amsterdam',
     launchOptions: { args: ['--disable-lcd-text', '--host-resolver-rules=MAP infoscherm.gewis.nl ~NOTFOUND'] },
+    serviceWorkers: 'block',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5274",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --max-warnings 0 src",
+    "lint": "eslint --max-warnings 0 src offline",
     "test": "vitest run"
   },
   "dependencies": {
