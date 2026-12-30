@@ -262,11 +262,27 @@ describe('the workspace of a till', () => {
     },
   );
 
-  it('is unmounted by an outage without open work', async () => {
+  it('is covered, not dropped, by an outage while nothing is ordered', async () => {
     await start('staffed');
     await signIn();
+    const before = workspace();
     await goOffline();
+    expect(isCovered()).toBe(true);
+    expect(isHidden()).toBe(true);
+    await comeBack();
+    expect(workspace()).toBe(before);
+    expect(isCovered()).toBe(false);
+  });
+
+  it('is dropped when a member is signed out behind the notice', async () => {
+    await start('self-service');
+    await signIn();
+    await goOffline();
+    expect(isCovered()).toBe(true);
+    await flush(30_000);
     expect(workspace()).toBeNull();
+    await comeBack();
+    expect(keypad()).not.toBeNull();
   });
 
   it('stays on screen without a connection while a sale is being checked', async () => {

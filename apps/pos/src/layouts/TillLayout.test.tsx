@@ -203,7 +203,7 @@ describe('TillLayout', () => {
     offline = true;
     await flush(15_000);
     expect(host.textContent).toContain('No connection');
-    expect(host.textContent).not.toContain('Signed in: Anna');
+    expect(host.querySelector('[inert][hidden]')?.textContent).toContain('Signed in: Anna');
 
     offline = false;
     await flush(10_000);

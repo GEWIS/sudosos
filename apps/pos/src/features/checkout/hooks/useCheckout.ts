@@ -201,13 +201,14 @@ export function useCheckout({
     },
   });
 
+  const staffedMessageMs = isCovered ? null : MESSAGE_MS;
   useRotationTimer(
-    sale.at === 'recorded' ? (selfService ? SELF_SERVICE_CONFIRM_MS : MESSAGE_MS) : null,
+    sale.at === 'recorded' ? (selfService ? SELF_SERVICE_CONFIRM_MS : staffedMessageMs) : null,
     selfService ? () => leave() : close,
     sale.at === 'recorded' ? sale.sale.id : undefined,
   );
 
-  useRotationTimer(paidByCard ? MESSAGE_MS : null, close, paidByCard?.paymentId);
+  useRotationTimer(paidByCard ? staffedMessageMs : null, close, paidByCard?.paymentId);
 
   const canEditOrder =
     mayChangeOrder(sale) && !(selfService && sale.at === 'recorded') && !cardPayment.isActive;
