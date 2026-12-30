@@ -894,6 +894,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
     let cashierTosAccepted: User;
     let cashierNotRequired: User;
     let typeBoundUser: User;
+    let cashierIntegration: User;
     let otherOrganMember: User;
     let deletedOrganMember: User;
     let nonCandidate: User;
@@ -945,7 +946,8 @@ describe('PointOfSaleService', async (): Promise<void> => {
       cashierNotRequired = await createUser('Associates cashier without TOS requirement', {
         type: UserType.MEMBER,
       });
-      typeBoundUser = await createUser('Associates typed cashier', { type: UserType.INTEGRATION });
+      typeBoundUser = await createUser('Associates typed cashier', { type: UserType.LOCAL_USER });
+      cashierIntegration = await createUser('Associates integration', { type: UserType.INTEGRATION });
       otherOrganMember = await createUser('Associates other organ member', { type: UserType.MEMBER });
       deletedOrganMember = await createUser('Associates deleted organ member', { type: UserType.MEMBER });
       nonCandidate = await createUser('Associates unrelated user', { type: UserType.MEMBER });
@@ -958,7 +960,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         name: SELLER_ROLE,
         systemDefault: true,
       }));
-      await RoleUserType.save({ roleId: cashierRole.id, userType: UserType.INTEGRATION } as RoleUserType);
+      await RoleUserType.save({ roleId: cashierRole.id, userType: UserType.LOCAL_USER } as RoleUserType);
 
       await AssignedRole.save([
         ownerCashierBoth,
@@ -968,6 +970,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         cashierTosMissing,
         cashierTosAccepted,
         cashierNotRequired,
+        cashierIntegration,
         posUser,
       ].map((user) => Object.assign(new AssignedRole(), { userId: user.id, roleId: cashierRole.id })));
 
@@ -1008,7 +1011,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         ownerMemberKept, ownerMemberInactive, ownerMemberDeleted, ownerMemberTosMissing,
         ownerMemberTosAccepted, ownerCashierBoth,
         cashierAssigned, cashierInactive, cashierDeleted, cashierTosMissing,
-        cashierTosAccepted, cashierNotRequired, typeBoundUser, otherOrganMember,
+        cashierTosAccepted, cashierNotRequired, cashierIntegration, typeBoundUser, otherOrganMember,
         deletedOrganMember, nonCandidate,
       ];
       await PointOfSale.delete({ id: In([pos.id, posWithoutRoles.id]) });
@@ -1031,7 +1034,10 @@ describe('PointOfSaleService', async (): Promise<void> => {
       ]);
       expect(associates.ownerMembers.map((member) => member.index)).to.deep.equal([3, 5, 6]);
 
-      const cashierIds = associates.cashiers.map((user) => user.id);
+      // Other users from the seed can also have the type that is bound to the cashier role.
+      const cashierIds = associates.cashiers
+        .filter((user) => user.firstName.startsWith('Associates'))
+        .map((user) => user.id);
       expect(cashierIds).to.deep.equalInAnyOrder([
         cashierAssigned.id,
         cashierTosAccepted.id,
@@ -1047,7 +1053,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(associates.ownerMembers.filter((member) => member.userId === ownerCashierBoth.id)).to.have.length(1);
     });
 
-    it('should leave out inactive, deleted, terms-blocked and POINT_OF_SALE users', async () => {
+    it('should leave out inactive, deleted, terms-blocked, POINT_OF_SALE and INTEGRATION users', async () => {
       const associates = await new PointOfSaleService().getPointOfSaleAssociates(pos.id);
       const ownerMemberIds = associates.ownerMembers.map((member) => member.userId);
       const cashierIds = associates.cashiers.map((user) => user.id);
@@ -1057,7 +1063,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         expect(cashierIds).to.not.include(user.id);
       });
       [
-        cashierInactive, cashierDeleted, cashierTosMissing, deletedOrganMember, posUser, nonCandidate,
+        cashierInactive, cashierDeleted, cashierTosMissing, cashierIntegration, deletedOrganMember, posUser, nonCandidate,
       ].forEach((user) => {
         expect(cashierIds).to.not.include(user.id);
       });

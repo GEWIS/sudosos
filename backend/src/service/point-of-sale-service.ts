@@ -364,7 +364,8 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Returns a point of sale and the users who may ring up a sale for someone else on it:
    * eligible members of the owning organ, ordered by index, and eligible users authorised
-   * through its cashier roles, for the associates endpoint.
+   * through its cashier roles, for the associates endpoint. Leaves out integrations, because nobody
+   * else can record a sale in their name.
    * @param pointOfSaleId - The point of sale to return.
    */
   public async getPointOfSaleAssociates(
@@ -390,7 +391,7 @@ export default class PointOfSaleService extends WithManager {
       this.manager.createQueryBuilder(User, 'user')
         .leftJoinAndSelect('user.pointOfSale', 'pointOfSale')
         .leftJoinAndSelect('user.memberUser', 'memberUser')
-        .where('user.type != :posType', { posType: UserType.POINT_OF_SALE })
+        .where('user.type NOT IN (:...systemTypes)', { systemTypes: [UserType.POINT_OF_SALE, UserType.INTEGRATION] })
         .orderBy('user.id', 'DESC'),
       'user',
       pointOfSale,

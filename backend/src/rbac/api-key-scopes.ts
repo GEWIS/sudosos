@@ -49,9 +49,12 @@ export interface ApiKeyScopeOption {
  * reach of keys until someone decides otherwise.
  *
  * Never add an action that gives someone access: changing accounts, authenticators, roles, points
- * of sale or API keys. What it changes would outlive the key. Left out for other reasons are sales,
- * top-ups and accepting the terms, which belong to whoever is signed in, and `SimpleFile`, which
- * only exists in development.
+ * of sale or API keys. What it changes would outlive the key. Left out for other reasons are card
+ * payments at a terminal, top-ups and accepting the terms, which belong to whoever is signed in, and
+ * `SimpleFile`, which only exists in development.
+ *
+ * To record sales, the account of the key must also be a cashier of the point of sale, see
+ * `TransactionService.verifyPosAuthorization`.
  */
 const ALLOWED_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   AuditLog: ['get'],
@@ -76,7 +79,7 @@ const ALLOWED_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   Task: ['get', 'retry'],
   TerminalPayment: ['cancel', 'get'],
   TermsOfService: ['get'],
-  Transaction: ['delete', 'get', 'update'],
+  Transaction: ['create', 'delete', 'get', 'update'],
   Transfer: ['create', 'delete', 'get'],
   User: ['get'],
   UserDataExport: ['get'],
