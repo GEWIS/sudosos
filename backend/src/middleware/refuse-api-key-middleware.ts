@@ -24,7 +24,6 @@
 
 import { NextFunction, RequestHandler, Response } from 'express';
 import { RequestWithToken } from './token-middleware';
-import { UserType } from '../entity/user/user';
 import { RestrictionErrorResponse, sendError } from '../controller/response/error-response';
 
 /**
@@ -33,7 +32,7 @@ import { RestrictionErrorResponse, sendError } from '../controller/response/erro
  */
 export default class RefuseApiKeyMiddleware {
   public handle(req: RequestWithToken, res: Response, next: NextFunction): void {
-    if (req.token.user.type === UserType.API_KEY) {
+    if (req.token.apiKey) {
       sendError<RestrictionErrorResponse>(res, 403, 'API_KEY_FORBIDDEN', 'This endpoint cannot be used with an API key.');
       return;
     }

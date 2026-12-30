@@ -28,7 +28,6 @@ import { PaginationResult } from '../../helpers/pagination';
 import { BasePointOfSaleInfoResponse } from './point-of-sale-response';
 import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
 import { TermsOfServiceStatus } from '../../entity/user/user';
-import type { BaseApiKeyResponse } from './api-key-response';
 
 /**
  * enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of a user
@@ -40,13 +39,13 @@ import type { BaseApiKeyResponse } from './api-key-response';
  * @property {string} firstName.required - The name of the user.
  * @property {string} lastName.required - The last name of the user
  * @property {string} nickname - The nickname of the user
- * @property {BaseApiKeyResponse} apiKey - The API key this account belongs to. Absent for everyone else, so use it to tell a key apart from a person
+ * @property {string} type - The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
  */
 export interface BaseUserResponse extends BaseResponse {
   firstName: string,
   lastName: string,
   nickname?: string,
-  apiKey?: BaseApiKeyResponse,
+  type?: string,
 }
 
 /**

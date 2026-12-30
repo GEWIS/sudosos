@@ -390,7 +390,7 @@ export default class PointOfSaleService extends WithManager {
       this.manager.createQueryBuilder(User, 'user')
         .leftJoinAndSelect('user.pointOfSale', 'pointOfSale')
         .leftJoinAndSelect('user.memberUser', 'memberUser')
-        .where('user.type NOT IN (:...hidden)', { hidden: [UserType.POINT_OF_SALE, UserType.API_KEY] })
+        .where('user.type != :posType', { posType: UserType.POINT_OF_SALE })
         .orderBy('user.id', 'DESC'),
       'user',
       pointOfSale,

@@ -33,6 +33,7 @@ Local users and local admins sign in with their email address. These rules do no
 - The balance must be exactly zero. A [write-off](/topics/write-offs) clears a debt and deletes the account in one step.
 - Open payments are cancelled first, as described under [deposits](/topics/deposits). Waiting payout requests are cancelled too.
 - The NFC card is unlinked, so someone else can use it.
+- The [API key](/topics/api-keys) of an integration is revoked.
 - When a membership has ended, the nightly sync deletes the account if its balance is zero. Otherwise it makes the account inactive and emails the member. It does neither while the `allowGewisSyncDelete` server setting is off.
 
 ### Reopening
@@ -44,7 +45,8 @@ An administrator can reopen a deleted account.
 - Its open payment requests are cancelled.
 - A write-off stays, so the old debt does not come back.
 - An organ that the LDAP sync deleted comes back without members, and the sync no longer updates it.
-- The account of a point of sale or API key cannot be reopened. Neither can a local account whose email address is now used by another one.
+- An integration comes back without its API key.
+- The account of a point of sale cannot be reopened. Neither can a local account whose email address is now used by another one.
 
 ## Why it works this way
 

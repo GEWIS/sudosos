@@ -4,7 +4,7 @@ These are the ideas that the rest of SudoSOS is built on. Each topic has its own
 
 ## Accounts
 
-Every person, organ and system is a `User`. Most have a balance, but points of sale and API keys do not. The type says what kind:
+Every person, organ and system is a `User`. Most have a balance, but points of sale and integrations do not. The type says what kind:
 
 | Type | What it is |
 |---|---|
@@ -14,8 +14,7 @@ Every person, organ and system is a `User`. Most have a balance, but points of s
 | `ORGAN` | A committee, fraternity or board. Organs sell |
 | `INVOICE` | An account that pays by invoice |
 | `POINT_OF_SALE` | The account that a till signs in with |
-| `INTEGRATION` | Another system, managed in AD |
-| `API_KEY` | The account behind an [API key](/topics/api-keys) |
+| `INTEGRATION` | Another system, with an [API key](/topics/api-keys) or managed in AD |
 
 See [Accounts](/topics/accounts) for closing, reopening and inactive accounts.
 

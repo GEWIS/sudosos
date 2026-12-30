@@ -36,11 +36,11 @@ import Role from '../entity/rbac/role';
 import User, { TermsOfServiceStatus, UserType } from '../entity/user/user';
 import { ApiKeyError } from '../errors';
 import { isUniqueViolation } from '../helpers/database';
-import { lockRows } from '../helpers/lock-users';
+import { lockUsers } from '../helpers/lock-users';
 import { toDutchDay } from '../helpers/timestamps';
 import { API_KEY_SCOPES, ApiKeyScope } from '../rbac/api-key-scopes';
 import type RoleManager from '../rbac/role-manager';
-import AuditService from './audit-service';
+import AuditService, { AuditActor } from './audit-service';
 import RBACService, { API_KEY_ROLE_PREFIX } from './rbac-service';
 import UserService from './user-service';
 
@@ -80,7 +80,7 @@ export default class ApiKeyService extends WithManager {
   }
 
   /**
-   * @param apiKey - The key, with its creator and the permissions of its role loaded.
+   * @param apiKey - The key, with its account, its creator and the permissions of its role loaded.
    */
   public static asApiKeyResponse(apiKey: ApiKey): ApiKeyResponse {
     return {
@@ -89,6 +89,7 @@ export default class ApiKeyService extends WithManager {
       name: apiKey.name,
       prefix: apiKey.prefix,
       createdBy: UserService.asBaseUserResponse(apiKey.createdBy, false),
+      active: apiKey.user.active,
       expiresOn: apiKey.expiresOn,
       expired: apiKey.expired,
       lastUsedAt: apiKey.lastUsedAt?.toISOString() ?? null,
@@ -185,7 +186,7 @@ export default class ApiKeyService extends WithManager {
   public static getOptions(params: { id?: number, secretHash?: string } = {}): FindManyOptions<ApiKey> {
     return {
       where: params,
-      relations: { createdBy: true, role: { permissions: true } },
+      relations: { user: true, createdBy: true, role: { permissions: true } },
       order: { name: 'ASC' },
     };
   }
@@ -208,7 +209,7 @@ export default class ApiKeyService extends WithManager {
       where: { secretHash: ApiKeyService.hashSecret(secret) },
       relations: { user: true, role: true },
     });
-    if (!apiKey) return { status: 'INVALID' };
+    if (!apiKey?.user.active) return { status: 'INVALID' };
     if (apiKey.expired) return { status: 'EXPIRED' };
 
     const overrideMaintenance = await this.manager.exists(Permission, {
@@ -219,6 +220,7 @@ export default class ApiKeyService extends WithManager {
       status: 'ACCEPTED',
       token: {
         user: apiKey.user,
+        apiKey: true,
         roles: [apiKey.role.name],
         organs: [],
         acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
@@ -256,7 +258,7 @@ export default class ApiKeyService extends WithManager {
 
       const user = await manager.save(User, {
         firstName: name,
-        type: UserType.API_KEY,
+        type: UserType.INTEGRATION,
         active: true,
         tosRequired: false,
       });
@@ -347,23 +349,32 @@ export default class ApiKeyService extends WithManager {
   }
 
   /**
-   * Deletes a key, so that it stops working at once, and closes its account.
+   * Revokes a key, so that it stops working at once, and closes its account.
    * @throws ApiKeyError when the key does not exist.
    */
   public async revokeApiKey(id: number, actor: User): Promise<void> {
     await this.write(async (manager) => {
-      const apiKey = await new ApiKeyService(manager).lockApiKey(id);
-      await manager.delete(ApiKey, { id });
-      await manager.delete(Permission, { roleId: apiKey.roleId });
-      await manager.delete(Role, { id: apiKey.roleId });
-      // Not UserService.closeUser: it checks the balance, which this account does not have.
-      await manager.update(User, { id }, { deleted: true, active: false });
-      await new AuditService(manager).log(actor, {
-        action: AuditAction.API_KEY_DELETE,
-        entityType: AuditEntityType.API_KEY,
-        entityId: id,
-        changes: { name: apiKey.name, scopes: ApiKeyService.scopesOf(apiKey) },
-      });
+      await new ApiKeyService(manager).lockApiKey(id);
+      await new UserService(manager).closeUser(id, actor, true);
+    });
+  }
+
+  /**
+   * Deletes the key of an account that closes, with its private role. Does nothing for an account
+   * without a key. Call it in the transaction that closes the account. Locking the user, as
+   * {@link lockApiKey} also does, keeps the key from changing in the meantime.
+   */
+  public async deleteKeyOfClosedUser(userId: number, actor: AuditActor): Promise<void> {
+    const apiKey = await this.manager.findOne(ApiKey, ApiKeyService.getOptions({ id: userId }));
+    if (!apiKey) return;
+    await this.manager.delete(ApiKey, { id: userId });
+    await this.manager.delete(Permission, { roleId: apiKey.roleId });
+    await this.manager.delete(Role, { id: apiKey.roleId });
+    await new AuditService(this.manager).log(actor, {
+      action: AuditAction.API_KEY_DELETE,
+      entityType: AuditEntityType.API_KEY,
+      entityId: userId,
+      changes: { name: apiKey.name, scopes: ApiKeyService.scopesOf(apiKey) },
     });
   }
 
@@ -387,11 +398,12 @@ export default class ApiKeyService extends WithManager {
 
   /**
    * Locks a key and loads it. Call this first in the transaction: a check on a key that was read
-   * before the lock can miss a scope that someone else just added.
+   * before the lock can miss a scope that someone else just added. The lock is on the account of the
+   * key, because closing the account deletes the key.
    * @param revision - The revision the change is based on, if that matters.
    */
   private async lockApiKey(id: number, revision?: number): Promise<ApiKey> {
-    await lockRows(this.manager, ApiKey, [id]);
+    await lockUsers(this.manager, [id]);
     const apiKey = await this.manager.findOne(ApiKey, ApiKeyService.getOptions({ id }));
     if (!apiKey) throw new ApiKeyError('API_KEY_NOT_FOUND', 'API key not found.');
     if (revision !== undefined && revision !== apiKey.revision) {

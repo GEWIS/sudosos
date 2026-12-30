@@ -328,13 +328,14 @@ describe('GET /users/search', () => {
         firstName: 'Laatste',
         lastName: 'Aankoop',
         nickname: null,
+        type: user.type,
         ofAge: false,
         acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
         latestTransaction: {
           id: latest.id,
           createdAt: latest.createdAt.toISOString(),
           createdBy: {
-            id: ctx.cashier.id, firstName: 'Tapper', lastName: 'Achterdebar', nickname: null,
+            id: ctx.cashier.id, firstName: 'Tapper', lastName: 'Achterdebar', nickname: null, type: ctx.cashier.type,
           },
           products: [{ name: 'Beer', amount: 2 }, { name: 'Cola', amount: 3 }],
           totalPriceInclVat: dinero({ amount: 600 }).toObject(),
