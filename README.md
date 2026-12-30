@@ -110,6 +110,17 @@ pnpm --filter <pkg> <script>  # anything narrower than the above
 
 The deployment of SudoSOS at GEWIS is done via Kubernetes. You can see the files over [here.](https://github.com/GEWIS/abc-deployments/tree/main/sudosos)
 
+### Releases
+
+Every push to `main` runs [`release.yml`](./.github/workflows/release.yml). It makes two kinds of versions:
+
+- **Backend, docs and classic frontends** have a semver version such as `v3.0.0`. semantic-release picks it from the commit messages. Without a `feat`, `fix`, `perf` or breaking commit there is no new version. Commits scoped to a v2 app, such as `feat(wallet)`, don't count.
+- **Wallet, backoffice and POS** share a calendar version, `YYYYMMNN`: the year, the month and the number of the release within that month. `20270102` is the second release of January 2027, not 2 January. Every push gets one.
+
+For a new major version, end a commit message with a `BREAKING CHANGE: <what breaks>` footer. Don't scope that commit to a v2 app, or the footer is ignored.
+
+Images are published as `<version>` and `latest`, and deployed to production. When you pin a calendar version there by hand, quote it: `newTag: "20270102"`.
+
 ### Test frontend beta
 
 Wallet, backoffice and POS changes merged into `next` trigger a build of the three test images. The wallet build reads the public `VITE_APP_TREASURER_EMAIL`, `VITE_APP_SECRETARY_EMAIL` and `VITE_APP_PRIVACY_EMAIL`, and the backoffice build reads `VITE_APP_TREASURER_EMAIL`, from the existing `ENV_FILE_DEVELOPMENT` configuration. The workflow tags the images as `registry.net.gewis.nl/sudosos/<app>:trial-<git-tree-id>`, where `<app>` is `wallet`, `backoffice` or `pos`. A missing or invalid address fails publication, and the failure names the variable.
