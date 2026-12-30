@@ -9,6 +9,7 @@ COPY packages/ui/package.json packages/ui/
 RUN corepack enable && pnpm --filter @sudosos/pos... install --frozen-lockfile
 
 COPY . .
+ARG APP_VERSION
 RUN pnpm --filter @sudosos/pos exec vite build --base=/pos/
 
 FROM caddy:2-alpine

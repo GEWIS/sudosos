@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { readBuildInfo } from './build-info.mjs';
+import { buildInfoPlugin, readBuildInfo } from './build-info.mjs';
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-info-test-'));
@@ -28,19 +28,38 @@ test('reads the checked-out branch and commit, and no branch on a detached HEAD'
     );
     const commit = git('rev-parse', 'HEAD').slice(0, 7);
 
-    assert.deepEqual(readBuildInfo({ env: {}, cwd }), { branch: 'feat/build-info', commit });
+    assert.deepEqual(readBuildInfo({ env: {}, cwd }), { version: '', branch: 'feat/build-info', commit });
     git('checkout', '--quiet', '--detach');
-    assert.deepEqual(readBuildInfo({ env: {}, cwd }), { branch: '', commit });
+    assert.deepEqual(readBuildInfo({ env: {}, cwd }), { version: '', branch: '', commit });
   });
 });
 
 test('uses the image build arguments without a git checkout', () => {
   withTempDir((cwd) => {
     const env = {
-      GIT_COMMIT_BRANCH: 'next',
+      APP_VERSION: '20270101',
+      GIT_COMMIT_BRANCH: 'main',
       GIT_COMMIT_SHA: '0123456789abcdef0123456789abcdef01234567',
     };
-    assert.deepEqual(readBuildInfo({ env, cwd }), { branch: 'next', commit: '0123456' });
-    assert.deepEqual(readBuildInfo({ env: {}, cwd }), { branch: '', commit: '' });
+    assert.deepEqual(readBuildInfo({ env, cwd }), {
+      version: '20270101',
+      branch: 'main',
+      commit: '0123456',
+    });
+    assert.deepEqual(readBuildInfo({ env: {}, cwd }), { version: '', branch: '', commit: '' });
   });
+});
+
+test('writes the version tag only for a release', () => {
+  const names = (env) =>
+    buildInfoPlugin({ env })
+      .transformIndexHtml()
+      .map((tag) => tag.attrs.name);
+  const build = { GIT_COMMIT_BRANCH: 'main', GIT_COMMIT_SHA: '0123456' };
+  assert.deepEqual(names(build), ['build-branch', 'build-commit']);
+  assert.deepEqual(names({ ...build, APP_VERSION: '20270101' }), [
+    'build-version',
+    'build-branch',
+    'build-commit',
+  ]);
 });

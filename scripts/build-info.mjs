@@ -12,23 +12,29 @@ function git(args, cwd) {
   }
 }
 
-/** Image builds have no `.git`, so they pass GIT_COMMIT_BRANCH and GIT_COMMIT_SHA instead. */
+/**
+ * Image builds have no `.git`, so they pass GIT_COMMIT_BRANCH and GIT_COMMIT_SHA instead.
+ * Only a release passes APP_VERSION.
+ */
 export function readBuildInfo({ env = process.env, cwd = process.cwd() } = {}) {
   return {
+    version: env.APP_VERSION || '',
     branch: env.GIT_COMMIT_BRANCH || git(['branch', '--show-current'], cwd),
     commit: (env.GIT_COMMIT_SHA || git(['rev-parse', 'HEAD'], cwd)).slice(0, 7),
   };
 }
 
 /** Writes the meta tags that `packages/ui/src/components/CopyrightNotice.tsx` reads. */
-export function buildInfoPlugin() {
+export function buildInfoPlugin(options) {
   return {
     name: 'sudosos-build-info',
     transformIndexHtml() {
-      const { branch, commit } = readBuildInfo();
+      const { version, branch, commit } = readBuildInfo(options);
+      const meta = (name, content) => ({ tag: 'meta', attrs: { name, content }, injectTo: 'head' });
       return [
-        { tag: 'meta', attrs: { name: 'build-branch', content: branch }, injectTo: 'head' },
-        { tag: 'meta', attrs: { name: 'build-commit', content: commit }, injectTo: 'head' },
+        ...(version ? [meta('build-version', version)] : []),
+        meta('build-branch', branch),
+        meta('build-commit', commit),
       ];
     },
   };

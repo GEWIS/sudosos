@@ -12,6 +12,7 @@ RUN corepack enable && pnpm --filter @sudosos/backoffice... install --frozen-loc
 
 COPY . .
 ARG VITE_APP_TREASURER_EMAIL
+ARG APP_VERSION
 ARG GIT_COMMIT_BRANCH
 ARG GIT_COMMIT_SHA
 RUN test -n "$VITE_APP_TREASURER_EMAIL" && VITE_WALLET_TRIAL=true pnpm --filter @sudosos/backoffice exec vite build
