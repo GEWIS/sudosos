@@ -75,9 +75,9 @@ jobs:
       id-token: write
     uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
     with:
-      projects: '[".", "."]'
-      docker-paths: '["pos/sudosos/wallet", "pos/sudosos/pos"]'
-      dockerfiles: '["apps/wallet/Dockerfile", "apps/pos/Dockerfile"]'
+      projects: '[".", ".", "."]'
+      docker-paths: '["pos/sudosos/wallet", "pos/sudosos/pos", "pos/sudosos/backoffice"]'
+      dockerfiles: '["apps/wallet/Dockerfile", "apps/pos/Dockerfile", "apps/backoffice/Dockerfile"]'
       tag: ${{ needs.config.outputs.tag }}
       build-args: |
         VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
@@ -92,7 +92,7 @@ jobs:
     uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
     with:
       overlay: 'sudosos/overlays/test'
-      images: '["registry.net.gewis.nl/sudosos/wallet", "registry.net.gewis.nl/sudosos/pos"]'
+      images: '["registry.net.gewis.nl/sudosos/wallet", "registry.net.gewis.nl/sudosos/pos", "registry.net.gewis.nl/sudosos/backoffice"]'
       tag: ${{ needs.config.outputs.tag }}
       digests: ${{ needs.publish.outputs.digests }}
     secrets:

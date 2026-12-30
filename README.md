@@ -112,7 +112,7 @@ The deployment of SudoSOS at GEWIS is done via Kubernetes. You can see the files
 
 ### Test frontend beta
 
-Wallet, backoffice and POS changes merged into `next` trigger a build of the two test beta images. The wallet build reads the public `VITE_APP_TREASURER_EMAIL`, `VITE_APP_SECRETARY_EMAIL` and `VITE_APP_PRIVACY_EMAIL` from the existing `ENV_FILE_DEVELOPMENT` configuration. The workflow tags the images as `registry.net.gewis.nl/sudosos/wallet:trial-<git-tree-id>` (wallet and backoffice) and `registry.net.gewis.nl/sudosos/pos:trial-<git-tree-id>`. A missing or invalid address fails publication, and the failure names the variable.
+Wallet, backoffice and POS changes merged into `next` trigger a build of the three test images. The wallet build reads the public `VITE_APP_TREASURER_EMAIL`, `VITE_APP_SECRETARY_EMAIL` and `VITE_APP_PRIVACY_EMAIL`, and the backoffice build reads `VITE_APP_TREASURER_EMAIL`, from the existing `ENV_FILE_DEVELOPMENT` configuration. The workflow tags the images as `registry.net.gewis.nl/sudosos/<app>:trial-<git-tree-id>`, where `<app>` is `wallet`, `backoffice` or `pos`. A missing or invalid address fails publication, and the failure names the variable.
 
 After publication, the workflow pins the published digests in the [test deployment overlay](https://github.com/GEWIS/abc-deployments/tree/main/sudosos/overlays/test). Flux rolls it out to the test beta frontend. Enable beta in your profile to save the preference on your account. The wallet profile and **Return to classic SudoSOS** footer action save your choice before switching the browser. When signed out, the footer switches only that browser.
 
