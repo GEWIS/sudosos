@@ -216,6 +216,7 @@ import { BalancePeriods1798900000021 } from '../migrations/1798900000021-balance
 import ApiKey from '../entity/api-key';
 import { ApiKey1798900000022 } from '../migrations/1798900000022-api-key';
 import { QuickBuySpots1798900000023 } from '../migrations/1798900000023-quick-buy-spots';
+import { ApiKeyIntegrations1798900000025 } from '../migrations/1798900000025-api-key-integrations';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -321,6 +322,7 @@ function getDataSourceOptions(): DataSourceOptions {
       BalancePeriods1798900000021,
       ApiKey1798900000022,
       QuickBuySpots1798900000023,
+      ApiKeyIntegrations1798900000025,
     ],
     extra: {
       authPlugins: {

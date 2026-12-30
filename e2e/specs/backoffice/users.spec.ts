@@ -1034,39 +1034,6 @@ test.describe('backoffice/users', () => {
 
     const localAuthCheck = await loginLocalViaApi(localOne.user.email, 'StrongPass!99');
     expect(localAuthCheck.user.id).toBe(localOne.user.id);
-
-    await driver.button('Generate new API key').click();
-    const confirmKeyDialog = driver.apiKeyConfirmDialog();
-    await expect(confirmKeyDialog).toBeVisible();
-    const generateKeyPromise = driver.waitForApiResponse(
-      'POST',
-      `/users/${localOne.user.id}/authenticators/key`,
-    );
-    await confirmKeyDialog
-      .getByRole('button', { name: 'Generate new API key', exact: true })
-      .click();
-    const generateKeyResponse = await generateKeyPromise;
-    expect(generateKeyResponse.status()).toBe(201);
-    const keyPayload = (await generateKeyResponse.json()) as { key: string };
-    expect(keyPayload.key.length).toBeGreaterThan(20);
-
-    const generatedDialog = driver.apiKeyGeneratedDialog();
-    await expect(generatedDialog).toBeVisible();
-    await expect(generatedDialog.getByLabel('API key', { exact: true })).toHaveValue(
-      keyPayload.key,
-    );
-    await driver.closeDialogWithEscape();
-
-    await driver.button('Revoke API key').click();
-    const revokeDialog = driver.apiKeyRevokeDialog();
-    await expect(revokeDialog).toBeVisible();
-    const revokeKeyPromise = driver.waitForApiResponse(
-      'DELETE',
-      `/users/${localOne.user.id}/authenticators/key`,
-    );
-    await revokeDialog.getByRole('button', { name: 'Revoke API key', exact: true }).click();
-    expect((await revokeKeyPromise).status()).toBe(204);
-    await expect(driver.status('API key revoked.')).toBeVisible();
   });
 
   test('S9: A committee seller views their organ ledger and read-only user directory without 403s', async ({

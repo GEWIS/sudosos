@@ -1,10 +1,8 @@
 import type { CanCheck, PermissionVocabularyResponse } from '@sudosos/api';
 import { z } from 'zod';
+import { compareActions, isKnownAction, type KnownAction } from '../../../lib/permission-actions.pure';
 import {
-  isKnownAction,
-  KNOWN_ACTIONS,
   KNOWN_SCOPES,
-  type KnownAction,
   type KnownScope,
   type PermissionRow,
 } from './permission-rows.pure';
@@ -75,9 +73,7 @@ export function permissionChoices(
   }
   return Array.from(actionsByEntity, ([entity, actions]) => ({
     entity,
-    actions: actions.sort(
-      (a, b) => KNOWN_ACTIONS.indexOf(a.action) - KNOWN_ACTIONS.indexOf(b.action),
-    ),
+    actions: actions.sort((a, b) => compareActions(a.action, b.action)),
   }));
 }
 

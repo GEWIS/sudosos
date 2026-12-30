@@ -101,7 +101,7 @@
     "ownAccountLink": "Open my profile",
     "syncMember": "This member is synced nightly from GEWISDB. Name, email, 18+ status, and active status may be overwritten on the next sync.",
     "syncOrgan": "This organ is synced from AD/LDAP. Name, active status, debt setting, and members are managed by AD.",
-    "syncIntegration": "This integration account is synced from AD/LDAP. Name, active status, and debt setting are managed by AD.",
+    "syncIntegration": "This account belongs to another system. If it has an API key, the key sets its name and stops working when the account is inactive or closed. If it comes from AD, its name, active status and debt setting are managed by AD.",
     "tabs": {
       "overview": "Overview",
       "ledger": "Ledger",
@@ -160,6 +160,7 @@
     "saved": "Changes saved.",
     "saveError": "Could not save changes. Check the fields and try again.",
     "emailInUseError": "This email address is already in use by another local account.",
+    "apiKeyNameError": "Nothing was saved. This account has the name of its API key. Rename the key on the API keys page instead.",
     "payoutRequestOpenError": "Nothing was saved. This account stays inactive while its payout request waits. It becomes active again when the request is cancelled or denied, unless it was already inactive before the request.",
     "convertHint": "Switch between a GEWIS Member and a Local user account.",
     "convertToLocal": "Convert to Local user",
@@ -249,20 +250,7 @@
     "passwordTitle": "Set local password",
     "passwordField": "New password",
     "passwordSaved": "Local password updated.",
-    "passwordError": "Could not update local password.",
-    "apiKeyLabel": "API key",
-    "apiKeyGenerate": "Generate new API key",
-    "apiKeyRevoke": "Revoke API key",
-    "apiKeyConfirmTitle": "Generate a new API key?",
-    "apiKeyConfirmBody": "This replaces any existing API key immediately. The new key is shown only once.",
-    "apiKeyGeneratedTitle": "New API key generated",
-    "apiKeyGeneratedBody": "Copy this key now. You will not be able to view it again after closing this dialog.",
-    "apiKeyCopy": "Copy key",
-    "apiKeyCopied": "Copied",
-    "apiKeyRevokeConfirmTitle": "Revoke API key?",
-    "apiKeyRevokeConfirmBody": "Any integration using this account's API key will stop authenticating immediately.",
-    "apiKeyRevoked": "API key revoked.",
-    "apiKeyError": "Could not update API key."
+    "passwordError": "Could not update local password."
   },
   "invoicing": {
     "title": "Billing details",

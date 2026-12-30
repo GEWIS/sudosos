@@ -185,6 +185,12 @@ export interface ApiKeyResponse {
      */
     'createdBy': BaseUserResponse;
     /**
+     * Whether the account of the key is active. The key is refused while it is not
+     * @type {boolean}
+     * @memberof ApiKeyResponse
+     */
+    'active': boolean;
+    /**
      * The last day the key works (`YYYY-MM-DD`, Dutch time). Null when it never expires
      * @type {string}
      * @memberof ApiKeyResponse
@@ -345,6 +351,12 @@ export interface ApiKeyWithSecretResponse {
      */
     'createdBy': BaseUserResponse;
     /**
+     * Whether the account of the key is active. The key is refused while it is not
+     * @type {boolean}
+     * @memberof ApiKeyWithSecretResponse
+     */
+    'active': boolean;
+    /**
      * The last day the key works (`YYYY-MM-DD`, Dutch time). Null when it never expires
      * @type {string}
      * @memberof ApiKeyWithSecretResponse
@@ -468,12 +480,6 @@ export interface AuditLogEntryResponse {
      * @memberof AuditLogEntryResponse
      */
     'pointOfSale'?: BasePointOfSaleResponse;
-    /**
-     * 
-     * @type {BaseApiKeyResponse}
-     * @memberof AuditLogEntryResponse
-     */
-    'apiKey'?: BaseApiKeyResponse;
     /**
      * The part of the system that performed the mutation, absent when a user did
      * @type {string}
@@ -1032,12 +1038,6 @@ export interface BalanceResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
-     * @memberof BalanceResponse
-     */
-    'apiKey'?: BaseApiKeyResponse;
-    /**
      * The user\'s type
      * @type {string}
      * @memberof BalanceResponse
@@ -1247,25 +1247,6 @@ export interface BannerResponse {
      * @memberof BannerResponse
      */
     'endDate': string;
-}
-/**
- * 
- * @export
- * @interface BaseApiKeyResponse
- */
-export interface BaseApiKeyResponse {
-    /**
-     * The id of the key
-     * @type {number}
-     * @memberof BaseApiKeyResponse
-     */
-    'id': number;
-    /**
-     * The name of the key
-     * @type {string}
-     * @memberof BaseApiKeyResponse
-     */
-    'name': string;
 }
 /**
  * 
@@ -2099,11 +2080,11 @@ export interface BaseUserResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     * @type {string}
      * @memberof BaseUserResponse
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type'?: string;
 }
 /**
  * 
@@ -5537,11 +5518,11 @@ export interface PaymentRequestBeneficiaryResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     * @type {string}
      * @memberof PaymentRequestBeneficiaryResponse
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type'?: string;
     /**
      * Whether the account is active. An inactive account can only pay off its exact debt.
      * @type {boolean}
@@ -5975,11 +5956,11 @@ export interface PointOfSaleAssociateResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     * @type {string}
      * @memberof PointOfSaleAssociateResponse
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type'?: string;
     /**
      * The email of the user. Only included if the caller may read the email of all users
      * @type {string}
@@ -10124,7 +10105,8 @@ export const UserErrorResponseCodeEnum = {
     RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT',
     ReportedWaiver: 'REPORTED_WAIVER',
     PosNotFound: 'POS_NOT_FOUND',
-    QuickBuyForbidden: 'QUICK_BUY_FORBIDDEN'
+    QuickBuyForbidden: 'QUICK_BUY_FORBIDDEN',
+    ApiKeyAccountName: 'API_KEY_ACCOUNT_NAME'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -10296,11 +10278,11 @@ export interface UserResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of user
+     * @type {string}
      * @memberof UserResponse
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type': string;
     /**
      * Whether the user activated
      * @type {boolean}
@@ -10313,12 +10295,6 @@ export interface UserResponse {
      * @memberof UserResponse
      */
     'deleted': boolean;
-    /**
-     * The type of user
-     * @type {string}
-     * @memberof UserResponse
-     */
-    'type': string;
     /**
      * If local user, the e-mail of the user
      * @type {string}
@@ -10450,11 +10426,11 @@ export interface UserSearchResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     * @type {string}
      * @memberof UserSearchResponse
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type'?: string;
     /**
      * The external id of the user (e.g., GEWIS member ID)
      * @type {number}
@@ -10714,11 +10690,11 @@ export interface UserToInactiveAdministrativeCostResponse {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     * @type {string}
      * @memberof UserToInactiveAdministrativeCostResponse
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type'?: string;
     /**
      * 
      * @type {DineroObject}
@@ -10877,11 +10853,11 @@ export interface UserWithIndex {
      */
     'nickname'?: string;
     /**
-     * 
-     * @type {BaseApiKeyResponse}
+     * The type of the user, which tells an organ or integration apart from a person. Absent when the user is redacted
+     * @type {string}
      * @memberof UserWithIndex
      */
-    'apiKey'?: BaseApiKeyResponse;
+    'type'?: string;
     /**
      * The email of the user. Only included if the caller may read the email of all users
      * @type {string}

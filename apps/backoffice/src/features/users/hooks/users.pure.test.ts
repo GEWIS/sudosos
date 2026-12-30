@@ -572,7 +572,10 @@ describe('reopening an account', () => {
 });
 
 describe('saveProblem', () => {
-  it('tells a waiting payout request and a taken email address from other failures', () => {
+  it('tells failures that need another action from the rest', () => {
+    expect(saveProblem(new ApiError(409, 'x', { code: 'API_KEY_ACCOUNT_NAME' }))).toBe(
+      'apiKeyNameError',
+    );
     expect(saveProblem(new ApiError(409, 'x', { code: 'PAYOUT_REQUEST_OPEN' }))).toBe(
       'payoutRequestOpenError',
     );

@@ -20,6 +20,7 @@ import {
 import { LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePermissionActionName } from '../../../lib/usePermissionActionName';
 import {
   hasPermission,
   type PermissionKey,
@@ -111,6 +112,7 @@ function AddPermissionForm({
   onCancel,
 }: AddPermissionFormProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
+  const actionName = usePermissionActionName();
   const id = useId();
   const [draft, setDraft] = useState(EMPTY_PERMISSION_DRAFT);
   const [progress, setProgress] = useState<'untouched' | 'changed' | 'submitted'>('untouched');
@@ -164,7 +166,7 @@ function AddPermissionForm({
           onValueChange={(action) => change(chooseAction(choices, draft, action))}
           options={actions.map(({ action }) => ({
             value: action,
-            label: t(`actionNames.${action}`),
+            label: actionName(action),
           }))}
           placeholder={t('addPermission.actionPlaceholder')}
           value={draft.action}

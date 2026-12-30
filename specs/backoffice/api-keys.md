@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** People & Access (`people`, order 3 in `backoffice/shell`, after Users and Access control)
 - **Wave:** `3`
-- **Status:** `Draft`
+- **Status:** `Implemented` (Stage B, PR #894; `e2e/specs/backoffice/api-keys.spec.ts`). The backend part is PR #893, and PR #952 for `D1` and `S13`.
 - **Baseline:** `next` (`c495c62be`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** new `controller/api-key-controller.ts` (`/v1/api-keys`, section 6).
 - **Domain docs:** `backend/docs/content/general/3-system-architecture.md` (authentication, authorisation, audit log), module JSDoc in `entity/authenticator/key-authenticator.ts`, `entity/rbac/permission.ts` and `rbac/permission-vocabulary.ts`.
@@ -34,7 +34,7 @@ An admin gives a script or another GEWIS system access to SudoSOS, and can later
 | No name, expiry or last use | A name, an optional expiry date and the last use, on one page |
 | Exchanged for a login token (`POST /authentication/key` with user id and key). Revoking the key leaves that token working (`BE-session-revocation`) | Sent with every request. Revoking works on the next request |
 
-**Terms.** A *key* is the record in the list. Its *secret* is the text a system sends. A *scope* is one thing the key may do, such as "Read · Invoice". *Rolling* a key replaces its secret and keeps everything else. **A key gets no access from the person who created it, and creating a key gives that person nothing.**
+**Terms.** A *key* is the record in the list. Its *secret* is the text a system sends. A *scope* is one thing the key may do, such as "Get · Invoice". *Rolling* a key replaces its secret and keeps everything else. **A key gets no access from the person who created it, and creating a key gives that person nothing.**
 
 **Realities the design has to respect:**
 
@@ -44,22 +44,23 @@ An admin gives a script or another GEWIS system access to SudoSOS, and can later
 - **Whoever rolls a key sees a working secret.** Rolling therefore needs every scope of the key, not only the ones that change. Otherwise it would be a way around the rule that nobody gives a key more than they have.
 - **A field list is not a filter.** `GET /users` checks the fields a caller may read, but then removes only `email` from the response (`controller/user-controller.ts:569-572,646-647`). Every key that reads users also receives member numbers, the 18+ mark and other account details. The page says so instead of suggesting a finer choice.
 - **Some endpoints check no permission at all.** Every signed-in session may call `GET /authentication/refresh-token` (`controller/authentication-secure-controller.ts:81-86`), which returns a new login token. A key that could call it would escape its own expiry.
-- **Code expects a signed-in user.** Handlers pass `req.token.user` on as the actor, and the audit log and rows such as `PaymentRequest.createdBy` point to a user (`entity/audit/audit-log-entry.ts:211`; `entity/payment-request/payment-request.ts:143`). Tills solve this with a hidden account of their own (`UserType.POINT_OF_SALE`). Keys do the same (`D1`).
+- **Code expects a signed-in user.** Handlers pass `req.token.user` on as the actor, and the audit log and rows such as `PaymentRequest.createdBy` point to a user (`entity/audit/audit-log-entry.ts:211`; `entity/payment-request/payment-request.ts:143`). Each key therefore has an account of its own, of the existing type `INTEGRATION` (`D1`).
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] An admin sees every key with its first characters, scopes, creator, expiry date and last use (`S1: the list shows who made a key and whether it is still used`)
-- [ ] An admin creates a key with chosen scopes and sees its secret once (`S2: a new key works with exactly the scopes it was given`)
-- [ ] An admin changes the scopes of a key and the change applies at once (`S3: changing the scopes of a key applies to its next request`)
-- [ ] An admin revokes a key and it stops working at once (`S4: a revoked key stops working at once`)
-- [ ] An admin sees clearly that a key stopped working because it expired, and can make it work again (`S5: an expired key stays visible until it is rolled or revoked`)
-- [ ] An admin cannot give a key more access than they have themselves (`S6: an admin cannot give a key access they do not have`)
-- [ ] A key can never create more access, for itself or for others (`S7: a key can never hand out access`)
-- [ ] A key keeps working when the person who created it leaves (`S8: a key does not depend on the person who created it`)
-- [ ] The audit log names the key that made a change (`S9: the audit log names the key behind a change`)
-- [ ] Someone without the permission does not see the page (`S10: only permitted people see the API keys`)
-- [ ] A failed or outdated change never loses input or overwrites someone else's change (`S11: a failed or outdated change is not applied silently`)
-- [ ] An admin rolls a key: the old secret stops and the new one has the same scopes (`S12: rolling a key replaces its secret at once`)
+- [x] An admin sees every key with its first characters, scopes, creator, expiry date and last use (`S1: the list shows who made a key and whether it is still used`)
+- [x] An admin creates a key with chosen scopes and sees its secret once (`S2: a new key works with exactly the scopes it was given`)
+- [x] An admin changes the scopes of a key and the change applies at once (`S3: changing the scopes of a key applies to its next request`)
+- [x] An admin revokes a key and it stops working at once (`S4: a revoked key stops working at once`)
+- [x] An admin sees clearly that a key stopped working because it expired, and can make it work again (`S5: an expired key stays visible until it is rolled or revoked`)
+- [x] An admin cannot give a key more access than they have themselves (`S6: an admin cannot give a key access they do not have`)
+- [x] A key can never create more access, for itself or for others (`S7: a key can never hand out access`)
+- [x] A key keeps working when the person who created it leaves (`S8: a key does not depend on the person who created it`)
+- [x] The audit log names the key that made a change (`S9: the audit log names the key behind a change`)
+- [x] Someone without the permission does not see the page (`S10: only permitted people see the API keys`)
+- [x] A failed or outdated change never loses input or overwrites someone else's change (`S11: a failed or outdated change is not applied silently`)
+- [x] An admin rolls a key: the old secret stops and the new one has the same scopes (`S12: rolling a key replaces its secret at once`)
+- [x] A key records sales at a till where it is a cashier (`S13: a key sells only where it is a cashier`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -84,11 +85,14 @@ This table is about the admin who uses the page. Section 2a is about requests ma
 | It may call an endpoint only when its scopes satisfy that endpoint's normal permission check, including the field list. | One permission system for people and keys (`rbac/role-manager.ts:73`). |
 | It is refused with `403 API_KEY_FORBIDDEN` on everything under `/v1/authentication` that needs a token, and on `/v1/api-keys`. | Those endpoints hand out login tokens or keys, most of them without a permission check. |
 | It cannot open a WebSocket room that needs a sign-in. | Rooms accept login tokens only (`service/websocket-service.ts:380`). |
-| During maintenance it gets `503`, unless it has "Override · Maintenance". | The same rule as for people (`middleware/restriction-middleware.ts:127`). "Change · Maintenance" is enough to switch maintenance on and off again, because that endpoint stays available (`controller/server-settings-controller.ts:69-75`). |
+| During maintenance it gets `503`, unless it has "Override · Maintenance". | The same rule as for people (`middleware/restriction-middleware.ts:127`). "Update · Maintenance" is enough to switch maintenance on and off again, because that endpoint stays available (`controller/server-settings-controller.ts:69-75`). |
 | An unknown, revoked or replaced secret gets `401 INVALID_TOKEN`. An expired key gets `401 API_KEY_EXPIRED`. | Only someone with the right secret learns that it expired. |
 | It can approve and deny payout requests, but not cancel them or create one that closes the account. | Only the requester can do that (`controller/payout-request-controller.ts:324-329`; `service/payout-request-service.ts:204-206`). |
 | It does not have to accept the terms of service. | It is not a person. |
-| Endpoints about "my own" data answer about the key itself. `GET /balances` answers `200` without a body, because a key has no balance; `GET /balances/all` gives everyone's. | An `all` permission also satisfies an `own` check (`rbac/role-manager.ts:88-94`; `controller/balance-controller.ts:102`). |
+| It works only while its account is active. Closing the account in Users revokes the key, and revoking the key closes the account. | Otherwise a closed integration would keep its access. |
+| It records a sale only at a staffed till (`useAuthentication` off) where its account has a cashier role, and only with itself as `createdBy`. Nobody but a local admin can record a sale in its name. | The scope alone would let it charge everyone everywhere. At a self-service till buyers sign in themselves (`N7`). |
+| Roles given to its account make it a cashier, but never add to its scopes. | The page has to show everything a key can do. |
+| Endpoints about "my own" data answer about the key itself. `GET /balances` answers with its own balance, which is always zero; `GET /balances/all` gives everyone's. | An `all` permission also satisfies an `own` check (`rbac/role-manager.ts:88-94`; `controller/balance-controller.ts:102`). |
 
 `GET /server-settings/wrapped-enabled` checks no permission (`controller/server-settings-controller.ts:77-81`), so every key can read that one setting. That is harmless.
 
@@ -97,11 +101,11 @@ This table is about the admin who uses the page. Section 2a is about requests ma
 | Not for a key | Reason |
 |---|---|
 | Everything on `ApiKey`; `create`, `update` and `delete` on `Role`; `create` and `delete` on `Permission` and `Roles`; `update` and `delete` on `Authenticator`; `create`, `update`, `delete` and `authenticate` on `User`; `create`, `update` and `delete` on `PointOfSale` | They change who has access (`N2`). `delete` on `User` also reopens accounts (`controller/user-controller.ts`, `/reopen`). |
-| `create` on `Transaction` and `TerminalPayment` | A sale belongs to a buyer, cashier or till that is signed in. Creating one is refused for a key (`service/transaction-service.ts:386-444`; `service/terminal-payment-service.ts:204-215`), but the second permission would still let it start an existing payment on a card reader. |
+| `create` on `TerminalPayment` | A card payment belongs to the till it is made at, and the permission would let a key start an existing payment on a card reader (`service/terminal-payment-service.ts:204-215`). |
 | `create` on `StripeDeposit`; `acceptToS` on `User` | They only do something for the caller's own account (`controller/stripe-controller.ts:151`). |
 | Everything on `SimpleFile` | Its endpoints exist only in development. |
 
-Reading accounts, roles, sign-in methods and tills is allowed. So are background tasks: the API shows no content of a task (`service/task-service.ts:42-59`), and a retry sends the same message to the same person. Retrying also needs "Read · Task" (`controller/task-controller.ts`). `Read · User` always includes `id`, `firstName` and `lastName`, because the user lists need all three (`controller/user-controller.ts:154-156`). Whether it includes `email` is a choice.
+Reading accounts, roles, sign-in methods and tills is allowed. So are background tasks: the API shows no content of a task (`service/task-service.ts:42-59`), and a retry sends the same message to the same person. Retrying also needs "Get · Task" (`controller/task-controller.ts`). `Get · User` always includes `id`, `firstName` and `lastName`, because the user lists need all three (`controller/user-controller.ts:154-156`). Whether it includes `email` is a choice.
 
 ## 3. Scope & Non-Goals
 
@@ -128,15 +132,15 @@ Sidebar entry `"API keys"` / `"API-sleutels"` under People & Access, order 3. Fo
 | Created | Date and the name of the creator, linked to `/backoffice/users/$userId` when `canOpenUsers`. |
 | Last used | Date and time, or "Never used". Accurate to one minute. |
 | Expires | Date, or "Never". |
-| Status | "Active", "Expires soon" from 30 days before, or "Expired". |
-| Actions | "Edit" and "Roll" with `update:all:ApiKey`; "Revoke" with `delete:all:ApiKey`. |
+| Status | "Active", "Expires soon" from 30 days before, "Expired", or "Account inactive" when someone made the account of the key inactive in Users. |
+| Actions | A menu with "Edit" and "Roll" with `update:all:ApiKey`, and "Revoke" with `delete:all:ApiKey`. The name opens the same dialog as "Edit". |
 
-- A session with only the read grant can open the same dialog as "Edit", read-only, to see every scope.
+- A session with only the read grant, and an expired key, get "View" instead of "Edit": the same dialog, read-only, with every scope.
 - Revoked keys are not in the list. The audit log keeps their history. Expired keys stay until someone rolls or revokes them (`N4`).
 - **An expired key must be impossible to miss.** Its badge is red with an icon, its date reads "Expired on {date}", and the rest of the row is muted. While there are expired keys, an `Alert` above the table says "{count} keys have expired. Systems that use them have no access.", or "1 key has expired. Systems that use it have no access."
 - "Roll" is disabled with "You can only roll a key when you have all its permissions yourself." when that applies.
 - **States:** loading rows of the same height; failed with "Try again"; empty "There are no API keys yet." with "New API key".
-- On narrow screens Name, Status and the actions stay. The dialog has the rest.
+- When the table gets narrower, Created disappears first, then Key and Last used, Expires and Scopes. Name, Status and the actions stay. The dialog has the rest.
 
 ### 4b. New API key dialog
 
@@ -149,10 +153,10 @@ Sidebar entry `"API keys"` / `"API-sleutels"` under People & Access, order 3. Fo
 
 ### 4c. Scope picker
 
-- Follows Access control: grouped by resource, with the same names for resources and actions. Instead of adding permissions one by one, each resource has a checkbox per action it offers: "Read", "Create", "Change", "Delete", and for a few "Notify", "Cancel", "Retry" or "Override". There is no scope choice ("Their own", "Everyone's"): one line above the list says "A key always works on everyone's data."
-- "Read · UserDataExport" has the help "Someone's complete personal data, including their email address." "Create · WriteOff" and "Change · PayoutRequest" have the help "Can close accounts." "Create · PayoutRequest" has "Makes the account inactive until the request is decided."
+- Follows Access control: grouped by resource, with the same names for resources and actions. Instead of adding permissions one by one, each resource has a checkbox per action it offers: "Get", "Create", "Update", "Delete", and for a few "Notify", "Cancel", "Retry" or "Override". There is no scope choice ("Their own", "Everyone's"): one line above the list says "A key always works on everyone's data."
+- "Get · UserDataExport" has the help "Someone's complete personal data, including their email address." "Create · WriteOff" and "Update · PayoutRequest" have the help "Can close accounts." "Create · PayoutRequest" has "Makes the account inactive until the request is decided." "Create · Transaction" has "Only works at staffed tills where the account of the key has a cashier role."
 - A "Filter scopes" field and a line with the number chosen.
-- Checking "Read" for `User` shows one more checkbox, off by default: "Including email addresses". It appears because the server lists `email` under `optionalAttributes` (section 6a). Help: "Names, member numbers and other account details are always included."
+- Checking "Get" for `User` shows one more checkbox, off by default: "Including email addresses". It appears because the server lists `email` under `optionalAttributes` (section 6a). Help: "Names, member numbers and other account details are always included."
 - Only scopes the server offers and the admin holds can be checked (`S6`). When the key already has a scope the admin lacks, it is shown checked with "You do not have this permission yourself". It can be unchecked, but not checked again after saving.
 - Nothing is preselected.
 
@@ -161,7 +165,7 @@ Sidebar entry `"API keys"` / `"API-sleutels"` under People & Access, order 3. Fo
 - Name, expiry date and scopes, prefilled. The first characters, the creator and the creation date are shown as text.
 - An expired key can be viewed, rolled and revoked, not edited: changing the date would bring back a secret that was already dead. The server refuses it too.
 - Only what changed is sent. "Save changes" is disabled until something changed.
-- Status after saving: "Saved. This applies right away."
+- Status after saving: "Saved. This applies right away." When an answer got lost but the key now has exactly the values that were sent, that counts as saved.
 
 ### 4e. Roll
 
@@ -198,13 +202,13 @@ One Playwright test per scenario in `e2e/specs/backoffice/api-keys.spec.ts`, nam
 - **Backend side effect:** None. `GET /api-keys` contains neither a secret nor a hash.
 
 ### S2: A new key works with exactly the scopes it was given
-- **Action:** Sam creates "Member lookup" with "Read · User", without email addresses. He copies the secret, tries Escape, and closes with "Done". A script then calls SudoSOS with the key.
+- **Action:** Sam creates "Member lookup" with "Get · User", without email addresses. He copies the secret, tries Escape, and closes with "Done". A script then calls SudoSOS with the key.
 - **Visible outcome:** Escape does not close the dialog. After "Done" only its first characters are left, also after a reload. The list shows the key with Sam as creator and "Never used", and after the script ran and a reload, with a time.
 - **Backend side effect:** With the key, `GET /users` answers `200` without email addresses, and `GET /invoices` answers `403`. No response carries `Set-Authorization`. The database holds a hash, not the secret.
 
 ### S3: Changing the scopes of a key applies to its next request
-- **Precondition (Scenario CLI):** "Reporting" with "Read · Invoice".
-- **Action:** Sam adds "Read · Transfer" and removes "Read · Invoice".
+- **Precondition (Scenario CLI):** "Reporting" with "Get · Invoice".
+- **Action:** Sam adds "Get · Transfer" and removes "Get · Invoice".
 - **Visible outcome:** "Saved. This applies right away." The row shows the new scope. The secret is not shown and did not change.
 - **Backend side effect:** The same secret first gets `200` on `GET /invoices` and `403` on `GET /transfers`; afterwards the other way around. One `api_key.update` audit entry with the scopes before and after.
 
@@ -223,10 +227,10 @@ One Playwright test per scenario in `e2e/specs/backoffice/api-keys.spec.ts`, nam
 
 ### S6: An admin cannot give a key access they do not have
 - **Actor:** Bea, a `MEMBER` with a custom role: all four `ApiKey` permissions, `get:all:Invoice` and `get:all:User` on `id`, `firstName` and `lastName`.
-- **Precondition (Scenario CLI):** "Finance export" with "Read · Invoice" and "Read · Transfer".
-- **Action:** Bea creates a key, then tries to roll "Finance export". She opens it, renames it, unchecks "Read · Transfer" and saves.
-- **Visible outcome:** For the new key she can choose "Read · Invoice" and "Read · User" without email. On "Finance export", "Read · Transfer" says that she does not have this permission herself. She can remove it but not put it back. "Roll" is disabled until it is gone, because she would get a secret with more access than she has.
-- **Backend side effect:** Before her change, a direct roll answers `403 SCOPE_ESCALATION` and the old secret keeps working. Both saves succeed. A direct `PATCH` that adds "Read · Transfer" again answers `403 SCOPE_ESCALATION` and changes nothing.
+- **Precondition (Scenario CLI):** "Finance export" with "Get · Invoice" and "Get · Transfer".
+- **Action:** Bea creates a key, then tries to roll "Finance export". She opens it, renames it, unchecks "Get · Transfer" and saves.
+- **Visible outcome:** For the new key she can choose "Get · Invoice" and "Get · User" without email. On "Finance export", "Get · Transfer" says that she does not have this permission herself. She can remove it but not put it back. "Roll" is disabled until it is gone, because she would get a secret with more access than she has.
+- **Backend side effect:** Before her change, a direct roll answers `403 SCOPE_ESCALATION` and the old secret keeps working. Both saves succeed. A direct `PATCH` that adds "Get · Transfer" again answers `403 SCOPE_ESCALATION` and changes nothing.
 
 ### S7: A key can never hand out access
 - **Why:** otherwise a leaked key could outlive its own revocation.
@@ -236,16 +240,16 @@ One Playwright test per scenario in `e2e/specs/backoffice/api-keys.spec.ts`, nam
 - **Backend side effect:** With the key, `GET /authentication/refresh-token`, the same address with other capitals, and `GET` and `POST /api-keys` answer `403 API_KEY_FORBIDDEN`. Creating a user, changing a role, setting a PIN and changing who may sell at a till answer `403`. As Sam, `POST /api-keys` with "Create · User" answers `400 SCOPE_NOT_ALLOWED`.
 
 ### S8: A key does not depend on the person who created it
-- **Precondition (Scenario CLI):** "Reporting" with "Read · Transfer", created by Anna, a member with a custom admin role.
+- **Precondition (Scenario CLI):** "Reporting" with "Get · Transfer", created by Anna, a member with a custom admin role.
 - **Action:** Sam takes the role away from Anna and closes her account. A script calls with the key. Sam opens the page.
 - **Visible outcome:** The key is "Active", with the same scopes and Anna as creator.
 - **Backend side effect:** `GET /transfers` answers `200` before and after.
 
 ### S9: The audit log names the key behind a change
-- **Precondition (Scenario CLI):** "Webshop sync" with "Read · Product", "Change · Product" and "Create · PaymentRequest", and a product "Cola" of €1.00.
+- **Precondition (Scenario CLI):** "Webshop sync" with "Get · Product", "Update · Product" and "Create · PaymentRequest", and a product "Cola" of €1.00.
 - **Action:** A script reads the product, sends a `PATCH` with the same values and a price of €1.20, and creates a payment request of €5.00 for Anna. Sam opens the audit log and then the payment request.
-- **Visible outcome:** The entry names "Webshop sync" with the badge "API key", without a link to an account, and shows `€1.00 → €1.20`. The payment request names it as creator, also without a link. After the key is revoked, both still name it. "Webshop sync" is not in the Users list.
-- **Backend side effect:** One `product.update` and one `payment_request.create` entry whose actor is the key. No balance changed.
+- **Visible outcome:** The entry names "Webshop sync" with the badge "Integration" and shows `€1.00 → €1.20`. The payment request names it as creator. After the key is revoked, both still name it.
+- **Backend side effect:** One `product.update` and one `payment_request.create` entry whose actor is the account of the key. No balance changed. After revoking, `GET /users/:id` shows the account as a deleted `INTEGRATION`.
 
 ### S10: Only permitted people see the API keys
 - **Actor:** (a) a member with only `get:all:ApiKey`; (b) a committee member with only the `Seller` role.
@@ -254,17 +258,23 @@ One Playwright test per scenario in `e2e/specs/backoffice/api-keys.spec.ts`, nam
 - **Backend side effect:** The page causes no `403`. With (b)'s token `GET /api-keys` answers `403`.
 
 ### S11: A failed or outdated change is not applied silently
-- **Precondition (Scenario CLI):** "Reporting" with "Read · Invoice". Sam and Nora, another `LOCAL_ADMIN`, both have its edit dialog open.
-- **Action:** Nora removes "Read · Invoice", adds "Read · Transfer" and saves. Sam, who still sees the old scopes, adds "Read · Balance" and saves. Later Sam creates a key while the server answers `500` once, and tries again.
-- **Visible outcome:** Sam sees that someone else changed the key, with the current scopes, and "Read · Invoice" does not come back. The failed create keeps everything he entered, and the second try works.
+- **Precondition (Scenario CLI):** "Reporting" with "Get · Invoice". Sam and Nora, another `LOCAL_ADMIN`, both have its edit dialog open.
+- **Action:** Nora removes "Get · Invoice", adds "Get · Transfer" and saves. Sam, who still sees the old scopes, adds "Get · Balance" and saves. Later Sam creates a key while the server answers `500` once, and tries again.
+- **Visible outcome:** Sam sees that someone else changed the key, with the current scopes, and "Get · Invoice" does not come back. The failed create keeps everything he entered, and the second try works.
 - **Backend side effect:** Sam's first save answers `409 API_KEY_CHANGED`. A script that keeps using "Reporting" in the meantime does not cause this error.
 
 ### S12: Rolling a key replaces its secret at once
-- **Precondition (Scenario CLI):** "Narrowcasting" with "Read · Banner", used today, never expires.
+- **Precondition (Scenario CLI):** "Narrowcasting" with "Get · Banner", used today, never expires.
 - **Action:** Sam chooses "Roll", cancels, chooses it again and confirms. He copies the new secret and closes with "Done". A script then calls with the new secret.
 - **Visible outcome:** The dialog warns that systems lose access until they get the new key. Cancelling changes nothing. Afterwards the row has other first characters, the same scopes, creator and creation date, and "Never used". After the script ran and a reload it shows a time.
 - **Backend side effect:** The old secret works until the confirm and gets `401 INVALID_TOKEN` right after it. The new one gets `200` on `GET /banners` and `403` on `GET /invoices`. One `api_key.roll` audit entry exists, without the secret.
 - **Lost response:** Sam rolls again, and the connection fails after the server finished. The dialog says that it could not confirm the new key. His next try works.
+
+### S13: A key sells only where it is a cashier
+- **Precondition (Scenario CLI):** Anna has a balance of €10.00. The till "Webshop" is staffed and "Fridge" is self-service. Both sell "Cola" for €1.00 and have the cashier role "Webshop cashier".
+- **Action:** Sam creates the key "Webshop" with "Create · Transaction". A script sells Anna a Cola with it, before and after Sam gives the account of the key the cashier role. The script then tries to sell in the name of Sam, and at "Fridge". Sam makes the account inactive.
+- **Visible outcome:** The scope says that the account needs a cashier role. At the end the key has the status "Account inactive".
+- **Backend side effect:** The first sale answers `403 NOT_POS_CASHIER`. The second answers `201` with "Webshop" as `createdBy`, and Anna has €9.00 left. Selling in the name of Sam answers `403`, and at "Fridge" `403 POS_REQUIRES_AUTHENTICATION`. With the account inactive the key gets `401`.
 
 Proof screenshots at `1280x800`: S1 (light and dark), the create dialog with chosen scopes, the secret step, S5 with expired keys, S6 and the roll dialog; S1 at `768x900` and `390x844`.
 
@@ -281,7 +291,7 @@ Proof screenshots at `1280x800`: S1 (light and dark), the create dialog with cho
 | `POST /v1/api-keys/:id/roll` | `update:all:ApiKey:*` | `{ revision, expiresOn? }`. `200` with the key and its new `secret`. Also for an expired key. |
 | `DELETE /v1/api-keys/:id` | `delete:all:ApiKey:*` | Revokes, which deletes the key. `204`. |
 
-`ApiKeyResponse`: `id`, `name`, `prefix` (the first characters), `createdBy` (id and names), `createdAt`, `expiresOn` (a day, nullable), `expired` (decided by the server), `lastUsedAt` (nullable), `revision`, and `scopes` as `{ entity, action, attributes }[]`. A scope has no relation, because it is always `all`.
+`ApiKeyResponse`: `id`, `name`, `prefix` (the first characters), `createdBy` (id and names), `createdAt`, `active` (whether its account is active), `expiresOn` (a day, nullable), `expired` (decided by the server), `lastUsedAt` (nullable), `revision`, and `scopes` as `{ entity, action, attributes }[]`. A scope has no relation, because it is always `all`.
 
 **Server rules:**
 
@@ -300,25 +310,19 @@ Proof screenshots at `1280x800`: S1 (light and dark), the create dialog with cho
 - **Secret:** `sudosos_` plus 32 random bytes in base64url. The prefix tells it apart from a login token and lets secret scanners find leaks. Stored as SHA-256 with a unique index, next to the prefix and the first 6 random characters for display. Bcrypt is for guessable passwords; at 12 rounds (`config.ts:216`) it would slow every request down, and it cannot be looked up.
 - **`TokenMiddleware`** (`middleware/token-middleware.ts:126`) recognises the prefix, finds the key, refuses revoked and expired ones, and fills `req.token`: the key's account as `user`, its private role, no organs, `acceptedToS: NOT_REQUIRED`, `overrideMaintenance` from its scopes, read on every request, and no `posId`. It skips the sliding refresh. A login token must never be accepted as a key or the other way around.
 - **`403 API_KEY_FORBIDDEN`** comes from middleware mounted on the two paths, not from comparing `req.path`: Express matches paths regardless of capitals, so a text comparison would let `/v1/Authentication/refresh-token` through.
-- **Account:** each key has a hidden account with the new `UserType` `API_KEY` and `tosRequired: false`. `UserService.getOptions` gets its own `allowApiKey` option. Reusing `allowPos` would let the account sign in and get roles. Places to handle:
+- **Account:** each key has its own account of type `INTEGRATION` with `tosRequired: false`, the same id and the same name. It is an ordinary account: in the Users list, in lookups and as `createdBy`.
+  - `403 API_KEY_FORBIDDEN` depends on how the request was made (`req.token.apiKey`), not on the type of the account, because an integration from AD can sign in.
+  - `PATCH /users/:id` refuses another name with `409 API_KEY_ACCOUNT_NAME`, because names are unique among keys.
+  - An integration is not listed as a cashier that someone else can choose (`PointOfSaleService.getPointOfSaleAssociates`).
+  - The export of a person lists the keys they created that are not revoked.
 
-  | Place | Needed |
-  |---|---|
-  | User lists and search, also with `type=API_KEY` (`service/user-service.ts:228-232,286`; `controller/user-controller.ts:672-681`) | Never listed |
-  | `POST /users`, `POST /users/:id/reopen` (`controller/request/validators/user-request-spec.ts:48`; `service/user-service.ts:635`) | Refused for this type |
-  | Audit log actor (`service/audit-service.ts:214`) | Included, so the entry has the current name |
-  | Balance lists and totals, cashier candidates (`service/balance-service.ts:178`; `service/point-of-sale-service.ts:377`) | Left out |
-  | Nightly notification preferences (`service/user-notification-preference-service.ts:206-215`) | No rows |
-  | Personal data export (`service/user-data-export-service.ts:77-81,322-327`) | Not a person, so the key's name is not redacted. The export of a person lists the keys they created that are not revoked |
-  | Defaults and checks that look up the caller, such as `byId` of an invoice (`controller/invoice-controller.ts:74,91`; `controller/request/validators/general-validators.ts:47-53`) | Skip the lookup when the id is the caller's, or creating and changing an invoice with a key answers `400`. Do not accept key accounts in `userMustExist`, because then anyone could name a key. One backend test per resource with a write scope proves that a key can use it |
-
-  Revoking deletes the key and its private role, so its name is free again and no hash is left behind. The account stays, closed, and with the audit log it keeps naming the key. It is closed directly, as for tills (`service/point-of-sale-service.ts:608-610`), because `UserService.closeUser` does not find hidden types.
+  Revoking deletes the key and its private role and closes the account with `UserService.closeUser`. Its name is free again and no hash is left behind. The closed account stays, and with the audit log it keeps naming the key. Reopening it does not bring the key back.
 - **Scopes:** one private role per key, with ordinary `Permission` rows. `RoleManager.can` takes role names and reads the rows on every check (`rbac/role-manager.ts:73-97`), so none of the permission checks change and an edit works at once.
   - It needs a marker of its own. `DefaultRoles.synchronize` deletes unknown `systemDefault` roles (`rbac/default-roles.ts:318-320`), and an ordinary role can be edited by id.
   - The marker keeps it out of `RBACService.getRoles` and `findCustomRole` (list, edit, assign), `rolesMustExist` (cashier roles) and the LDAP role sync.
   - Its name has a reserved prefix that `validateRoleName` refuses, and never contains the name of the key, because permission checks match on role name.
 - **Last used:** written at most once a minute per key, with one conditional update that also checks the hash, so a late request with the old secret does not mark a rolled key as used. A failed write is logged and does not fail the request.
-- **Responses:** `apiKey: { id, name }` on an audit entry, next to the existing `pointOfSale` (`service/audit-service.ts:114-132`), and on `BaseUserResponse` (`service/user-service.ts:127-138`), so that a `createdBy` that is a key can be told apart from a person. It comes from the type and name of the account, which are always loaded; most queries for creators load no relations. The key therefore uses the id of its account as its own id, and renaming a key renames the account in the same transaction.
+- **Responses:** `type` on `BaseUserResponse` (`UserService.asBaseUserResponse`), so that a `createdBy` or an actor in the audit log that is an integration can be told apart from a person. The key uses the id of its account as its own id, and renaming a key renames the account in the same transaction.
 
 ### 6c. Frontend (`next`)
 
@@ -326,7 +330,7 @@ Proof screenshots at `1280x800`: S1 (light and dark), the create dialog with cho
 - **`packages/api/src/backoffice-access.ts`:** `canOpenApiKeys` (`get:all:ApiKey:*`), added to `canOpenBackoffice`, with the row in `specs/backoffice/shell.md` section 3. `isBackofficeSession` does not change.
 - **Feature module:** `apps/backoffice/src/features/api-keys/`, shaped like `features/access-control/routes.tsx`, nav item `id: 'api-keys'`, `domain: 'people'`, `order: 3`. Access control already uses the `KeyRound` icon, so this entry uses `Webhook`.
 - **Shared code:** the known actions and their order move from `features/access-control/hooks/permission-rows.pure.ts` to `apps/backoffice/src/lib/`, because features may not import each other.
-- **Other pages:** the audit log gets labels for the four actions and the new kind, and the "API key" badge for the actor. Pages that link a creator or approver to an account leave the link out when `apiKey` is set.
+- **Other pages:** the audit log gets labels for the four actions and the new kind, and the "Integration" badge for the actor, which links to its account like any other actor. The account page says that the account belongs to another system.
 - **Forms:** `react-hook-form` with zod. Pure and unit-tested: scope choices from the offered scopes and `can()`, the changes to send, the summary in the list, and the expiry states around midnight Dutch time.
 - **Client state:** none beyond the open dialog. The secret lives in component state only: never in the URL, storage or a log.
 - **New `@sudosos/ui` primitives:** none. `DialogContent` has to allow blocking Escape and outside clicks, which dialogs already do while a request runs.
@@ -337,11 +341,11 @@ Proof screenshots at `1280x800`: S1 (light and dark), the create dialog with cho
 - [x] Fresh-context Nuance Auditor ran on the first draft, and a second one on the wider scopes and rolling (2026-12-26); findings folded in.
 - [x] `N1`-`N6` answered by a maintainer (2026-12-26).
 - [ ] `BE-api-keys` merged on `develop`, synced to `next`, `@sudosos/api` regenerated.
-- [ ] Backend docs describe keys and the scopes they can have (`backend/docs/content/general/3-system-architecture.md`), including an example request for people who build an integration.
-- [ ] Playwright specs cover `S1`-`S12` with ARIA handles under `NODE_ENV=test`.
-- [ ] Unit tests cover every `*.pure.ts` and the domain wrapper, including that the secret is gone from the cache after "Done".
-- [ ] The list has loading, empty, failed and loaded stories, with the same-size test. The scope picker has a story and an a11y test.
-- [ ] `backoffice/users` is updated for `N3`: key buttons, copy, `S8` there and its `N5`.
+- [x] Backend docs describe keys and the scopes they can have (`backend/docs/content/general/3-system-architecture.md`), including an example request for people who build an integration.
+- [x] Playwright specs cover `S1`-`S12` with ARIA handles under `NODE_ENV=test`.
+- [x] Unit tests cover every `*.pure.ts` and the domain wrapper, including that the secret is gone from the cache after "Done".
+- [x] The list has loading, empty, failed and loaded stories, with the same-size test. The scope picker has a story and an a11y test.
+- [x] `backoffice/users` is updated for `N3`: key buttons, copy, `S8` there and its `N5`.
 - [ ] `pnpm check` and `pnpm verify backoffice/api-keys` pass, with proof in `e2e/proof/`.
 - [ ] Project #14 Draft card moved to `In Review`.
 
@@ -355,13 +359,15 @@ Proof screenshots at `1280x800`: S1 (light and dark), the create dialog with cho
 | `N4` | An expired key is not active, but it is the first thing to look for when a system stops working. | Keep expired keys in the list until someone revokes them. | Yes, and make it clear that they expired (2026-12-26). |
 | `N5` | Should a key change when the person who created it loses permissions or leaves (`service/rbac-service.ts:440`)? | No. | No: the permissions of a key are not linked to who created it (#877). |
 | `N6` | Does the old secret stop at once when a key is rolled, or do both work for a while? | At once. Someone who cannot have downtime makes a second key. | Yes, as proposed (2026-12-26). |
+| `N7` | May an integration sell at tills where buyers sign in themselves (`useAuthentication`)? It could then charge members who never signed in there. | No. | No (2026-12-30). |
+| `N8` | Can one integration have several keys? That would allow a replacement without downtime, and a key for integrations from AD. | One key per integration. | One each (2026-12-30). |
 
 ### Decisions taken without a question (review in the PR)
 
-- **D1.** "Not linked to a user" is about people. Inside the database a key has a hidden account of its own, as every till has. Nobody can sign in with it or find it in Users. The alternative is to let handlers, relation checks and the audit log work without a user, and `req.token.user` is used in more than a hundred places.
+- **D1.** "Not linked to a user" is about people. A key is an `INTEGRATION` account, so it can be the actor of anything a user can be, such as a sale. This was first a hidden account of its own type; the maintainer changed that on 2026-12-30.
 - **D2.** The secret is sent directly instead of exchanged for a login token, so that revoking and "last used" mean what they say.
 - **D3.** Managing keys is its own permission instead of part of `Role` or `Authenticator`, so it can be given separately. It is powerful, but an admin can never add a scope they do not hold.
-- **D4.** Selling at a till, topping up and accepting the terms are left out besides the exceptions of `N2`. They belong to someone who is signed in, and almost all of them would fail or do nothing for a key.
+- **D4.** Card payments at a terminal, topping up and accepting the terms are left out besides the exceptions of `N2`. They belong to someone who is signed in, and almost all of them would fail or do nothing for a key.
 - **D5.** "1 year" is preselected, because a key without an expiry date is easily forgotten. "Never" is one click away.
 
 ## 9. Backend Work (Perfect-World Policy)

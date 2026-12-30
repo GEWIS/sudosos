@@ -97,8 +97,8 @@ import ReportService, { BuyerReportService, SalesReportService } from '../servic
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
 import {
-  ConflictError, InvalidInputError, InvalidStateTransitionError, isRbacAssignmentError, NotFoundError, OpenDepositsError,
-  OpenPayoutRequestError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError,
+  ApiKeyAccountNameError, ConflictError, InvalidInputError, InvalidStateTransitionError, isRbacAssignmentError, NotFoundError,
+  OpenDepositsError, OpenPayoutRequestError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError,
 } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
@@ -1060,7 +1060,7 @@ export default class UserController extends BaseController {
    * @return {UserErrorResponse} 400 - Bad request
    * @return {UpdateLocalErrorResponse} 403 - Own email change of a local account without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
    * @return {UserErrorResponse} 404 - User not found
-   * @return {UserErrorResponse} 409 - Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), or `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`)
+   * @return {UserErrorResponse} 409 - Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`), or a new name for an integration with an API key, which is renamed through its key (`API_KEY_ACCOUNT_NAME`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
@@ -1129,6 +1129,10 @@ export default class UserController extends BaseController {
     } catch (error) {
       if (error instanceof OpenPayoutRequestError) {
         sendError<UserErrorResponse>(res, 409, 'PAYOUT_REQUEST_OPEN', 'Cannot make a user active while their payout request is open.');
+        return;
+      }
+      if (error instanceof ApiKeyAccountNameError) {
+        sendError<UserErrorResponse>(res, 409, 'API_KEY_ACCOUNT_NAME', 'This account has the name of its API key. Change the name of the key instead.');
         return;
       }
       this.logger.error('user.update.failed', error);

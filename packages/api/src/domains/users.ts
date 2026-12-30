@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   createUserMutation,
-  deleteUserKeyMutation,
   deleteUserMutation,
   deleteUserNfcMutation,
   getAllUsersOptions,
@@ -13,7 +12,6 @@ import {
   getUserTosOptions,
   patchUserTypeMutation,
   reopenUserMutation,
-  updateUserKeyMutation,
   updateUserLocalPasswordMutation,
   updateUserMutation,
   updateUserNfcMutation,
@@ -247,24 +245,3 @@ export function useSetUserLocalPassword(id: number) {
   return useMutation(setUserLocalPasswordOptions(useQueryClient(), id));
 }
 
-export const generateUserApiKeyOptions = (client: QueryClient, id: number) => ({
-  ...updateUserKeyMutation(),
-  retry: false,
-  networkMode: 'always' as const,
-  onSuccess: () => client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) }),
-});
-
-export function useGenerateUserApiKey(id: number) {
-  return useMutation(generateUserApiKeyOptions(useQueryClient(), id));
-}
-
-export const revokeUserApiKeyOptions = (client: QueryClient, id: number) => ({
-  ...deleteUserKeyMutation(),
-  retry: false,
-  networkMode: 'always' as const,
-  onSuccess: () => client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) }),
-});
-
-export function useRevokeUserApiKey(id: number) {
-  return useMutation(revokeUserApiKeyOptions(useQueryClient(), id));
-}

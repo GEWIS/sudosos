@@ -26,23 +26,25 @@ import createApp, { Application } from '../../src';
 import TokenHandler from '../../src/authentication/token-handler';
 import Config from '../../src/config';
 import { ApiKeyResponse, ApiKeyWithSecretResponse } from '../../src/controller/response/api-key-response';
+import { TransactionResponse } from '../../src/controller/response/transaction-response';
 import ApiKey from '../../src/entity/api-key';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../src/entity/audit/audit-log-entry';
+import PointOfSale from '../../src/entity/point-of-sale/point-of-sale';
+import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-revision';
 import AssignedRole from '../../src/entity/rbac/assigned-role';
 import Permission from '../../src/entity/rbac/permission';
 import Role from '../../src/entity/rbac/role';
 import Transaction from '../../src/entity/transactions/transaction';
 import InvoiceUser from '../../src/entity/user/invoice-user';
 import User, { TermsOfServiceStatus, UserType } from '../../src/entity/user/user';
-import UserNotificationPreference from '../../src/entity/notifications/user-notification-preference';
 import { toDutchDay } from '../../src/helpers/timestamps';
 import { API_KEY_SCOPES, ApiKeyScope } from '../../src/rbac/api-key-scopes';
 import RoleManager from '../../src/rbac/role-manager';
 import ServerSettingsStore from '../../src/server-settings/server-settings-store';
 import BalanceService from '../../src/service/balance-service';
 import RBACService from '../../src/service/rbac-service';
+import TransferService from '../../src/service/transfer-service';
 import UserDataExportService from '../../src/service/user-data-export-service';
-import UserNotificationPreferenceService from '../../src/service/user-notification-preference-service';
 import UserService from '../../src/service/user-service';
 import { request } from '../helpers/request';
 import generateBalance, { finishTestDB } from '../helpers/test-helpers';
@@ -53,7 +55,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const day = (offset: number) => toDutchDay(new Date(Date.now() + offset * DAY_MS));
-const euros = (amount: number) => ({ amount: amount * 100, currency: 'EUR', precision: 2 });
+const euros = (amount: number) => ({ amount: amount * 100, currency: 'EUR' as const, precision: 2 });
 const scope = (action: string, entity: string, attributes = ['*']): ApiKeyScope => ({ entity, action, attributes });
 const READ_USERS = scope('get', 'User', ['id', 'firstName', 'lastName']);
 const EVERY_SCOPE = API_KEY_SCOPES.map(({ entity, action, attributes, optionalAttributes }) => (
@@ -104,11 +106,11 @@ describe('API keys', () => {
   const expire = (id: number) => ApiKey.update({ id }, { expiresOn: day(-1) });
 
   beforeAll(async () => {
-    process.env.ENABLE_LDAP = undefined;
-    process.env.STRIPE_PUBLIC_KEY ??= 'pk_test';
-    process.env.STRIPE_PRIVATE_KEY ??= 'sk_test';
-    process.env.STRIPE_RETURN_URL ??= 'http://localhost';
-    process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_test';
+    vi.stubEnv('ENABLE_LDAP', undefined);
+    vi.stubEnv('STRIPE_PUBLIC_KEY', 'pk_test');
+    vi.stubEnv('STRIPE_PRIVATE_KEY', 'sk_test');
+    vi.stubEnv('STRIPE_RETURN_URL', 'http://localhost');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test');
     app = await createApp();
     // Nothing here waits for a mail, and the runner would keep changing tasks in the background.
     await app.taskRunner.close();
@@ -136,6 +138,8 @@ describe('API keys', () => {
     app.server.close();
     await app.webSocketService.close();
     await app.redisConnection?.quit();
+    // Test files share a process, and the Stripe tests call Stripe when these are set.
+    vi.unstubAllEnvs();
   });
 
   describe('managing keys', () => {
@@ -508,37 +512,93 @@ describe('API keys', () => {
     });
   });
 
-  describe('the hidden account', () => {
+  describe('the integration account', () => {
     let key: ApiKeyWithSecretResponse;
     let role: Role;
 
     beforeAll(async () => {
-      key = await createKey([scope('get', 'Banner')], { name: 'Hidden system' });
+      key = await createKey([scope('get', 'Banner')], { name: 'Webshop' });
       const { roleId } = await ApiKey.findOneByOrFail({ id: key.id });
       role = await Role.findOneByOrFail({ id: roleId });
     });
 
-    it('should not be found as a user', async () => {
-      for (const path of ['/users?take=500', '/users?type=API_KEY', '/users/user-type/API_KEY', '/users?search=Hidden', `/users?id=${key.id}`, '/users/search?search=Hidden']) {
+    it('should be found as an integration', async () => {
+      for (const path of ['/users?take=500', '/users?type=INTEGRATION', '/users?search=Webshop', `/users?id=${key.id}`]) {
         const res = await call(adminToken, 'get', path);
         expect(res.status, path).to.equal(200);
-        expect(res.body.records.map((u: User) => u.id), path).to.not.include(key.id);
+        expect(res.body.records.map((u: User) => u.id), path).to.include(key.id);
       }
-      expect((await call(adminToken, 'get', `/users/${key.id}`)).status).to.equal(404);
-      const [balances] = await new BalanceService().getBalances({ includeDeleted: true });
-      expect(balances.map((b) => b.id)).to.not.include(key.id);
+      const res = await call(adminToken, 'get', `/users/${key.id}`);
+      expect(res.body).to.deep.include({ firstName: 'Webshop', type: UserType.INTEGRATION, active: true });
     });
 
-    it('should not be created, reopened or given a way to sign in as a user', async () => {
-      const create = await call(adminToken, 'post', '/users', {
-        firstName: 'Fake key', email: 'fake@example.com', type: UserType.API_KEY, canGoIntoDebt: false, ofAge: true,
-      });
-      expect(create.status).to.equal(400);
-      expect((await call(adminToken, 'post', `/users/${key.id}/authenticators/key`)).status).to.equal(404);
-      expect((await call(adminToken, 'post', `/users/${key.id}/roles`, { roleId: 1 })).status).to.equal(404);
-      const revoked = await createKey([scope('get', 'Banner')]);
-      await call(adminToken, 'delete', `/api-keys/${revoked.id}`);
-      expect((await call(adminToken, 'post', `/users/${revoked.id}/reopen`)).status).to.equal(404);
+    it('should only change its name through the key', async () => {
+      const { id } = await createKey([scope('get', 'Banner')], { name: 'Narrowcast' });
+      for (const fields of [{ firstName: 'Other' }, { lastName: 'Other' }, { nickname: 'Other' }]) {
+        const res = await call(adminToken, 'patch', `/users/${id}`, fields);
+        expect([res.status, res.body.code], JSON.stringify(fields)).to.deep.equal([409, 'API_KEY_ACCOUNT_NAME']);
+      }
+      expect((await call(adminToken, 'patch', `/users/${id}`, { firstName: 'Narrowcast', nickname: '', ofAge: true })).status).to.equal(200);
+
+      expect((await call(adminToken, 'patch', `/api-keys/${id}`, { revision: 1, name: 'Screens' })).status).to.equal(200);
+      expect((await call(adminToken, 'get', `/users/${id}`)).body.firstName).to.equal('Screens');
+    });
+
+    it('should stop the key while it is inactive', async () => {
+      const { id, secret } = await createKey([scope('get', 'Banner')]);
+      expect((await call(adminToken, 'patch', `/users/${id}`, { active: false })).status).to.equal(200);
+      const refused = await call(secret, 'get', '/banners');
+      expect([refused.status, refused.body.code]).to.deep.equal([401, 'INVALID_TOKEN']);
+      expect((await listKey(id)).active).to.equal(false);
+
+      expect((await call(adminToken, 'patch', `/users/${id}`, { active: true })).status).to.equal(200);
+      expect((await call(secret, 'get', '/banners')).status).to.equal(200);
+    });
+
+    it('should revoke the key when it closes, also after it is reopened', async () => {
+      const { id, secret } = await createKey([scope('get', 'Banner')]);
+      const { roleId } = await ApiKey.findOneByOrFail({ id });
+      expect((await call(adminToken, 'delete', `/users/${id}`)).status).to.equal(204);
+      expect((await call(secret, 'get', '/banners')).status).to.equal(401);
+      expect(await listKey(id)).to.equal(undefined);
+      expect(await Role.countBy({ id: roleId })).to.equal(0);
+      expect((await auditOf(id)).map((e) => e.action)).to.deep.equal([AuditAction.API_KEY_CREATE, AuditAction.API_KEY_DELETE]);
+
+      expect((await call(adminToken, 'post', `/users/${id}/reopen`)).status).to.equal(200);
+      expect((await call(adminToken, 'patch', `/users/${id}`, { active: true })).status).to.equal(200);
+      expect((await call(secret, 'get', '/banners')).status).to.equal(401);
+    });
+
+    it('should not leave a working key when it is changed while its account closes', async () => {
+      const { id, secret } = await createKey([scope('get', 'Banner')]);
+      const { roleId } = await ApiKey.findOneByOrFail({ id });
+      const [closed, rolled, renamed] = await Promise.all([
+        call(adminToken, 'delete', `/users/${id}`),
+        call(adminToken, 'post', `/api-keys/${id}/roll`, { revision: 1 }),
+        call(adminToken, 'patch', `/api-keys/${id}`, { revision: 1, name: 'Renamed too late' }),
+      ]);
+      expect(closed.status).to.equal(204);
+      expect(rolled.status).to.be.oneOf([200, 404, 409]);
+      expect(renamed.status).to.be.oneOf([200, 404, 409]);
+
+      for (const bearer of [secret, rolled.body.secret].filter(Boolean)) {
+        expect((await call(bearer, 'get', '/banners')).status).to.equal(401);
+      }
+      expect(await ApiKey.countBy({ id })).to.equal(0);
+      expect(await Role.countBy({ id: roleId })).to.equal(0);
+      expect(await User.findOneBy({ id })).to.deep.include({ deleted: true, active: false });
+    });
+
+    it('should not give the key the permissions of its roles', async () => {
+      const { id, secret } = await createKey([scope('get', 'Banner')]);
+      const superAdmin = await Role.findOneByOrFail({ name: 'Super admin' });
+      await AssignedRole.save({ userId: id, roleId: superAdmin.id } as AssignedRole);
+      expect((await call(secret, 'get', '/invoices')).status).to.equal(403);
+    });
+
+    it('should let an integration that signed in use the endpoints that refuse keys', async () => {
+      const integration = await saveUser({ firstName: 'From AD', type: UserType.INTEGRATION });
+      expect((await call(await tokenFor(integration), 'get', '/authentication/refresh-token')).status).to.equal(200);
     });
 
     it('should not take part in money', async () => {
@@ -547,7 +607,7 @@ describe('API keys', () => {
       const payment = await call(adminToken, 'post', '/payment-requests', {
         forId: key.id, amount: euros(5), expiresAt: new Date(Date.now() + DAY_MS).toISOString(),
       });
-      expect(payment.status).to.equal(404);
+      expect(payment.status).to.equal(400);
     });
 
     it('should keep its private role out of role management', async () => {
@@ -563,17 +623,15 @@ describe('API keys', () => {
       expect([taken.status, taken.body.code]).to.deep.equal([409, 'RESERVED_ROLE_NAME']);
     });
 
-    it('should survive the nightly role and notification syncs', async () => {
+    it('should survive the nightly role sync', async () => {
       await ensureProductionRoles();
-      await new UserNotificationPreferenceService().syncAllUserNotificationPreferences();
-      expect(await UserNotificationPreference.countBy({ userId: key.id })).to.equal(0);
       expect((await call(key.secret, 'get', '/banners')).status).to.equal(200);
     });
 
     it('should export the keys someone created', async () => {
       const user = await User.findOneOrFail(UserService.getOptions({ id: admin.id }));
       const data = await new UserDataExportService().getUserDataExport(user, []);
-      expect(data.apiKeys).to.deep.include({ id: key.id, name: 'Hidden system', createdAt: key.createdAt });
+      expect(data.apiKeys).to.deep.include({ id: key.id, name: 'Webshop', createdAt: key.createdAt });
       expect(app.specification.validateModel('UserDataExportResponse', JSON.parse(JSON.stringify(data)), true, true).valid).to.equal(true);
     });
   });
@@ -581,6 +639,8 @@ describe('API keys', () => {
   // One write per resource, because each has its own way to use the caller.
   describe('writes with a key', () => {
     let key: ApiKeyWithSecretResponse;
+    /** How responses show the key as the one who did something. */
+    let integration: object;
     let categoryId: number;
     let vatId: number;
     let productIds: number[];
@@ -601,6 +661,7 @@ describe('API keys', () => {
 
     beforeAll(async () => {
       key = await createKey(EVERY_SCOPE, { name: 'Webshop sync' });
+      integration = { id: key.id, firstName: key.name, type: UserType.INTEGRATION };
       const vatGroups = await new VatGroupSeeder().init();
       const categories = await new ProductCategorySeeder().init();
       const products = await new ProductSeeder().init(organ, vatGroups, categories);
@@ -628,10 +689,9 @@ describe('API keys', () => {
       expect(res.body.records).to.have.lengthOf(1);
       const [entry] = res.body.records;
       expect(app.specification.validateModel('AuditLogEntryResponse', entry, false, true).valid).to.equal(true);
-      expect(entry).to.deep.include({ actorName: 'Old name', apiKey: { id: renamed.id, name: 'New name' } });
+      expect(entry.actorName).to.equal('Old name');
+      expect(entry.actor).to.deep.include({ id: renamed.id, firstName: 'New name', type: UserType.INTEGRATION });
       expect(entry).to.not.have.property('pointOfSale');
-      const byAdmin = await call(adminToken, 'get', `/audit-logs?actorId=${admin.id}&take=1`);
-      expect(byAdmin.body.records[0]).to.not.have.property('apiKey');
     });
 
     it('should change banners', async () => {
@@ -673,7 +733,7 @@ describe('API keys', () => {
         forId: member.id, amount: euros(5), expiresAt: new Date(Date.now() + DAY_MS).toISOString(), description: 'From a key',
       });
       const payment = await write('post', '/payment-requests', 201, paymentRequest());
-      expect(payment.createdBy.apiKey).to.deep.equal({ id: key.id, name: key.name });
+      expect(payment.createdBy).to.deep.include(integration);
       await expectActor(AuditAction.PAYMENT_REQUEST_CREATE);
       await write('post', `/payment-requests/${payment.uuid}/cancel`, 200);
       const paid = await write('post', '/payment-requests', 201, paymentRequest());
@@ -688,7 +748,7 @@ describe('API keys', () => {
       await write('post', `/payout-requests/${denied.id}/deny`, 200);
       const approved = await write('post', '/payout-requests', 201, payout);
       const response = await write('post', `/payout-requests/${approved.id}/approve`, 200, { amount: approved.amount });
-      expect(response.approvedBy.apiKey).to.deep.equal({ id: key.id, name: key.name });
+      expect(response.approvedBy).to.deep.include(integration);
       await expectActor(AuditAction.PAYOUT_REQUEST_UPDATE_STATUS);
     });
 
@@ -701,18 +761,15 @@ describe('API keys', () => {
       await write('post', `/payout-requests/${id}/cancel`, 403);
     });
 
-    it('should change invoices, but not in the name of a key when someone else asks', async () => {
+    it('should change invoices', async () => {
       const [first, second] = transactions.filter((t) => t.from.id === invoiceUser.id).map((t) => t.id);
       const { totalPriceInclVat: amount } = await write('get', `/transactions/${first}`, 200);
       const body = { forId: invoiceUser.id, transactionIDs: [first], amount, addressee: 'Someone', reference: 'BAC-1', description: 'From a key' };
-      const asKey = await call(adminToken, 'post', '/invoices', { ...body, byId: key.id });
-      expect(asKey.status).to.equal(400);
-
       const invoice = await write('post', '/invoices', 201, body);
       await write('patch', `/invoices/${invoice.id}`, 200, { state: 'SENT' });
       await expectActor(AuditAction.INVOICE_UPDATE);
       const { invoiceStatuses, currentState } = await write('get', `/invoices/${invoice.id}`, 200);
-      expect((currentState ?? invoiceStatuses.at(-1)).changedBy.apiKey).to.deep.equal({ id: key.id, name: key.name });
+      expect((currentState ?? invoiceStatuses.at(-1)).changedBy).to.deep.include(integration);
       await write('delete', `/invoices/${invoice.id}`, 204);
       await expectActor(AuditAction.INVOICE_DELETE);
 
@@ -721,36 +778,86 @@ describe('API keys', () => {
       await write('post', '/invoices', 201, { ...body, transactionIDs: [second], amount: totalPriceInclVat, byId: key.id });
     });
 
-    it('should correct and delete purchases', async () => {
-      const { id } = transactions.find((t) => t.from.id === member.id);
-      const current = await write('get', `/transactions/${id}`, 200);
-      const toRequest = (from: number) => ({
+    /** A request with the products of an existing purchase. */
+    const purchaseLike = async (id: number, from: number, createdBy: number) => {
+      const current: TransactionResponse = await write('get', `/transactions/${id}`, 200);
+      return {
         from,
-        createdBy: member.id,
+        createdBy,
         pointOfSale: { id: current.pointOfSale.id, revision: current.pointOfSale.revision },
         totalPriceInclVat: current.totalPriceInclVat,
-        subTransactions: current.subTransactions.map((sub: any) => ({
+        subTransactions: current.subTransactions.map((sub) => ({
           to: sub.to.id,
           container: { id: sub.container.id, revision: sub.container.revision },
           totalPriceInclVat: sub.totalPriceInclVat,
-          subTransactionRows: sub.subTransactionRows.map((row: any) => ({
+          subTransactionRows: sub.subTransactionRows.map((row) => ({
             product: { id: row.product.id, revision: row.product.revision }, amount: row.amount, totalPriceInclVat: row.totalPriceInclVat,
           })),
         })),
-      });
+      };
+    };
+
+    it('should correct and delete purchases', async () => {
+      const { id } = transactions.find((t) => t.from.id === member.id);
       const buyer = await saveUser({ firstName: 'Buyer', type: UserType.MEMBER, canGoIntoDebt: true });
-      await write('put', `/transactions/${id}`, 200, toRequest(buyer.id));
+      await write('put', `/transactions/${id}`, 200, await purchaseLike(id, buyer.id, member.id));
       await expectActor(AuditAction.TRANSACTION_UPDATE);
-      await write('post', '/transactions', 403, toRequest(buyer.id));
       await write('delete', `/transactions/${id}`, 204);
       await expectActor(AuditAction.TRANSACTION_DELETE);
     });
 
+    it('should sell in its own name where it is a cashier', async () => {
+      const { id } = transactions.filter((t) => t.from.id === member.id)[1];
+      const buyer = await saveUser({ firstName: 'Customer', type: UserType.MEMBER, canGoIntoDebt: true });
+      const cashier = await saveUser({ firstName: 'Cashier', type: UserType.MEMBER });
+      const cashierToken = await tokenFor(cashier);
+      const asKey = await purchaseLike(id, buyer.id, key.id);
+      const asCashier = { ...asKey, createdBy: cashier.id };
+      const pointOfSale = await PointOfSale.findOneOrFail({ where: { id: asKey.pointOfSale.id }, relations: { cashierRoles: true } });
+      const setAuthentication = (useAuthentication: boolean) => PointOfSaleRevision.update(
+        { pointOfSaleId: pointOfSale.id, revision: asKey.pointOfSale.revision }, { useAuthentication },
+      );
+      const refuse = async (bearer: string, body: object, code: string) => {
+        for (const path of ['/transactions', '/transactions/validate']) {
+          const res = await call(bearer, 'post', path, body);
+          expect([path, res.status, res.body.code]).to.deep.equal([path, 403, code]);
+        }
+      };
+
+      await setAuthentication(false);
+      await refuse(key.secret, asKey, 'NOT_POS_CASHIER');
+
+      const role = await Role.save({ name: 'Webshop cashier' } as Role);
+      pointOfSale.cashierRoles = [role];
+      await pointOfSale.save();
+      await AssignedRole.save([key.id, cashier.id].map((userId) => ({ userId, roleId: role.id } as AssignedRole)));
+      const sale = await write('post', '/transactions', 201, asKey);
+      expect(sale.from.id).to.equal(buyer.id);
+      expect(sale.createdBy).to.deep.include(integration);
+      expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-asKey.totalPriceInclVat.amount);
+
+      await refuse(key.secret, asCashier, 'NOT_POS_CASHIER');
+      expect((await call(cashierToken, 'post', '/transactions', asCashier)).status).to.equal(201);
+      await refuse(cashierToken, asKey, 'NOT_POS_CASHIER');
+      await write('post', '/transactions', 400, { ...asKey, from: key.id });
+
+      const withoutScope = await createKey([scope('get', 'Transaction')]);
+      await AssignedRole.save({ userId: withoutScope.id, roleId: role.id } as AssignedRole);
+      expect((await call(withoutScope.secret, 'post', '/transactions', { ...asKey, createdBy: withoutScope.id })).body.code)
+        .to.equal('INSUFFICIENT_PERMISSIONS');
+
+      await setAuthentication(true);
+      await refuse(key.secret, asKey, 'POS_REQUIRES_AUTHENTICATION');
+    });
+
     it('should charge and waive fines and costs, and write off a debt', async () => {
       const debtor = await saveUser({ firstName: 'Debtor', type: UserType.MEMBER, canGoIntoDebt: true });
-      await generateBalance(-1000, debtor.id);
+      // A fine only counts debts from before the reference date, compared by whole seconds on MariaDB.
+      await new TransferService().createTransfer({
+        amount: euros(10), description: 'Debt', fromId: debtor.id, toId: 0, createdAt: new Date(Date.now() - 5000).toISOString(),
+      });
       const handout = await write('post', '/fines/handouts', 201, { userIds: [debtor.id], referenceDate: new Date().toISOString() });
-      expect(handout.createdBy.apiKey).to.deep.equal({ id: key.id, name: key.name });
+      expect(handout.createdBy).to.deep.include(integration);
       await expectActor(AuditAction.FINE_HANDOUT);
       await write('post', '/fines/notify/debt', 204, { userIds: [debtor.id] });
       await write('delete', `/fines/${handout.fines[0].id}`, 204);
@@ -799,7 +906,7 @@ describe('API keys', () => {
     it('should answer endpoints about the caller with the key itself', async () => {
       const res = await call(key.secret, 'get', '/balances');
       expect(res.status).to.equal(200);
-      expect(res.text).to.equal('');
+      expect(res.body).to.deep.include({ id: key.id, amount: { amount: 0, currency: 'EUR', precision: 2 } });
       expect((await call(key.secret, 'get', '/balances/all')).body.records).to.not.be.empty;
     });
   });

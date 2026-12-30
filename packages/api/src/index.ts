@@ -9,6 +9,7 @@ export {
   activeOrgans,
   canOpenAccessControl,
   canOpenAdministrativeCosts,
+  canOpenApiKeys,
   canOpenAuditLog,
   canOpenBackoffice,
   canOpenCatalog,
@@ -80,6 +81,24 @@ export type {
   TerminalPaymentRoom,
 } from './live/live-client';
 export { LiveProvider, useLiveReconnect, useLiveRoom } from './live/live-provider';
+export {
+  apiKeyErrorKind,
+  hasSameScopes,
+  useApiKeys,
+  useApiKeyScopes,
+  useCreateApiKey,
+  useRevokeApiKey,
+  useRollApiKey,
+  useUpdateApiKey,
+  type ApiKeyChanges,
+  type ApiKeyErrorKind,
+  type CreateApiKeyVariables,
+} from './domains/api-keys';
+export type {
+  ApiKeyResponse,
+  ApiKeyScopeOptionResponse,
+  ApiKeyScopeResponse,
+} from './generated/types.gen';
 export { can, type PermissionEntry, type RbacAction, type RbacRelation } from './rbac';
 export { restoreSession, type RestoreSessionOptions } from './restore-session';
 export { isSessionScopedQuery } from './session-queries';
@@ -263,7 +282,6 @@ export type {
   PaginatedUserResponse,
   PatchUserTypeRequest,
   RoleWithPermissionsResponse,
-  UpdateKeyResponse,
   UpdateMaintenanceModeRequest,
   UpdateUserRequest,
   UpdateWrappedEnabledRequest,
@@ -276,24 +294,20 @@ export type {
 export {
   createUserOptions,
   deleteUserOptions,
-  generateUserApiKeyOptions,
   linkUserNfcOptions,
   organMembersOptions,
   patchUserTypeOptions,
   reopenUserOptions,
-  revokeUserApiKeyOptions,
   setUserLocalPasswordOptions,
   setUserPinOptions,
   unlinkUserNfcOptions,
   updateUserOptions,
   useCreateUser,
   useDeleteUser,
-  useGenerateUserApiKey,
   useLinkUserNfc,
   useOrganMembers,
   usePatchUserType,
   useReopenUser,
-  useRevokeUserApiKey,
   userDetailOptions,
   userRolesOptions,
   USERS_PAGE_SIZE,

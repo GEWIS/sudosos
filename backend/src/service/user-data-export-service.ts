@@ -81,7 +81,6 @@ export const NON_PERSON_USER_TYPES: ReadonlySet<UserType> = new Set([
   UserType.ORGAN,
   UserType.POINT_OF_SALE,
   UserType.INTEGRATION,
-  UserType.API_KEY,
 ]);
 
 /**
@@ -336,7 +335,7 @@ export default class UserDataExportService extends WithManager {
 
   private async lookupUserTypes(ids: number[]): Promise<Map<number, UserType>> {
     const rows = await this.manager.find(User, {
-      ...UserService.getOptions({ id: ids, allowDeleted: true, allowPos: true, allowApiKey: true }),
+      ...UserService.getOptions({ id: ids, allowDeleted: true, allowPos: true }),
       relations: {}, select: { id: true, type: true },
     });
     return new Map(rows.map((row) => [row.id, row.type]));

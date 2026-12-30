@@ -59,6 +59,13 @@ describe('permissionChoices', () => {
     ]);
   });
 
+  it('offers the retry of a task', () => {
+    const retry = { entity: 'Task', action: 'retry', relations: ['all'], attributes: [] };
+    expect(permissionChoices([retry], holding(grant('retry', 'all', 'Task')))).toMatchObject([
+      { entity: 'Task', actions: [{ action: 'retry' }] },
+    ]);
+  });
+
   it("offers every scope the vocabulary lists to a holder of everyone's grant", () => {
     const choices = permissionChoices(vocabulary, everything);
     const invoice = draftOptions(choices, { ...EMPTY_PERMISSION_DRAFT, entity: 'Invoice', action: 'get' });

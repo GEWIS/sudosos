@@ -34,9 +34,8 @@
  * - `INVOICE`: an account that pays by invoice. See {@link invoicing!InvoiceUser | InvoiceUser}.
  * - `POINT_OF_SALE`: the account a {@link catalogue/point-of-sale!PointOfSale | PointOfSale} logs
  *   in as. Hidden from user lists.
- * - `INTEGRATION`: a service account for an external system, created by the LDAP sync.
- * - `API_KEY`: the account an {@link api-keys!ApiKey | ApiKey} acts as. Only created together with
- *   its key, and hidden everywhere except as the maker of a change.
+ * - `INTEGRATION`: the account of an external system. Created together with the
+ *   {@link api-keys!ApiKey | ApiKey} that the system uses, or by the LDAP sync for a service account.
  *
  * ### Authentication
  * The {@link authentication} module holds the authenticators: LDAP, local password, PIN, NFC, EAN,
@@ -70,6 +69,8 @@
  * - Assigned roles and every way to sign in except the NFC card work again, because
  *   `UserService.closeUser` leaves them alone. The LDAP role sync drops the roles it manages from
  *   deleted users, until its next run after the reopening.
+ * - The {@link api-keys!ApiKey | ApiKey} of an integration does not come back, because closing the
+ *   account revoked it.
  * - Payout requests that closing cancelled stay cancelled. Reopening also cancels the payment
  *   links that could still be paid: an account only closes at a zero balance, so they are outdated.
  * - A {@link write-offs!WriteOff | WriteOff} stays, so the account returns without the old debt.
@@ -118,7 +119,6 @@ export enum UserType {
   INVOICE = 'INVOICE',
   POINT_OF_SALE = 'POINT_OF_SALE',
   INTEGRATION = 'INTEGRATION',
-  API_KEY = 'API_KEY',
 }
 
 /**

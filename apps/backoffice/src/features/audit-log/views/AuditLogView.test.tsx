@@ -148,26 +148,25 @@ describe('audit log', () => {
     expect(calls.some((url) => url.pathname.includes('/users'))).toBe(false);
   });
 
-  it('marks an API key and finds everything it changed', async () => {
+  it('marks an integration and finds everything it changed', async () => {
     const [change] = SAMPLE_ENTRIES;
     respond = (url) =>
       url.pathname.endsWith('/audit-logs')
         ? page([
             {
               ...change,
-              actor: { id: 91, firstName: 'Webshop sync', lastName: '' },
+              actor: { id: 91, firstName: 'Webshop sync', lastName: '', type: 'INTEGRATION' },
               actorName: 'Webshop sync',
-              apiKey: { id: 91, name: 'Webshop sync' },
             },
           ])
         : undefined;
     const router = await render('/audit-log');
     await seen('Webshop sync');
-    await seen('API key');
-    expect(document.body.querySelector('a[href="/users/91"]')).toBeNull();
+    await seen('Integration');
+    expect(document.body.querySelector('a[href="/users/91"]')).not.toBeNull();
 
     await click('Updated product');
-    await click('All changes by this key');
+    await click('All changes by this integration');
     expect(router.state.location.search).toEqual({ actor: '91' });
   });
 

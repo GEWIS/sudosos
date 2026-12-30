@@ -112,9 +112,9 @@ function PageAnchor({
   );
 }
 
-function actorMark(entry: AuditLogEntryResponse): 'automatic' | 'removed' | 'apiKey' | undefined {
+function actorMark(entry: AuditLogEntryResponse): 'automatic' | 'removed' | 'integration' | undefined {
   if (entry.systemActor) return 'automatic';
-  if (entry.apiKey) return 'apiKey';
+  if (entry.actor?.type === 'INTEGRATION') return 'integration';
   return isRemovedAccount(entry) ? 'removed' : undefined;
 }
 
@@ -248,7 +248,7 @@ function EntryRows({
                   type="button"
                   variant="outline"
                 >
-                  {t(entry.apiKey ? 'entry.allOfApiKey' : 'entry.allOfPerson')}
+                  {t(markKey === 'integration' ? 'entry.allOfIntegration' : 'entry.allOfPerson')}
                 </Button>
               ) : null}
             </div>

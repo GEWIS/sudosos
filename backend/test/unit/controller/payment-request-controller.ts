@@ -349,7 +349,7 @@ describe('PaymentRequestController', (): void => {
         expect(responses).to.have.length(3);
         for (const response of responses) {
           expect(response.for).to.deep.equal({
-            id: beneficiary.id, firstName: name, lastName: '', nickname: null, active, deleted,
+            id: beneficiary.id, firstName: name, lastName: '', nickname: null, type: beneficiary.type, active, deleted,
           });
           expect(response.createdBy).to.not.have.any.keys('active', 'deleted');
         }

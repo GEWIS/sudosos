@@ -1,0 +1,135 @@
+{
+  "nav": "API keys",
+  "title": "API keys",
+  "loadError": "The API keys could not be loaded.",
+  "close": "Close",
+  "actions": {
+    "new": "New API key",
+    "edit": "Edit",
+    "view": "View",
+    "roll": "Roll",
+    "revoke": "Revoke",
+    "cancel": "Cancel",
+    "more": "Actions for {{name}}",
+    "retry": "Try again"
+  },
+  "list": {
+    "empty": "There are no API keys yet.",
+    "never": "Never",
+    "neverUsed": "Never used",
+    "moreScopes": "+{{count}}",
+    "expiredOn": "Expired on {{date}}",
+    "expired_one": "1 key has expired. Systems that use it have no access.",
+    "expired_other": "{{count}} keys have expired. Systems that use them have no access.",
+    "columns": {
+      "name": "Name",
+      "prefix": "Key",
+      "scopes": "Scopes",
+      "created": "Created",
+      "lastUsed": "Last used",
+      "expires": "Expires",
+      "status": "Status",
+      "actions": "Actions"
+    }
+  },
+  "status": {
+    "active": "Active",
+    "expiring": "Expires soon",
+    "expired": "Expired",
+    "inactive": "Account inactive"
+  },
+  "changes": {
+    "saved": "Saved. This applies right away.",
+    "revoked": "{{name}} was revoked."
+  },
+  "create": {
+    "title": "New API key",
+    "submit": "Create key"
+  },
+  "edit": {
+    "title": "Edit {{name}}",
+    "submit": "Save changes",
+    "expiredNotice": "This key has expired. Roll it to use it again."
+  },
+  "roll": {
+    "title": "Roll {{name}}?",
+    "body": "The current key stops working right away. Systems that use it have no access until they get the new key.",
+    "lastUsed": "It was last used on {{date}}.",
+    "submit": "Roll key",
+    "needsScopes": "You can only roll a key when you have all its permissions yourself.",
+    "changed": "This key was changed in the meantime. Check it and roll again.",
+    "unconfirmed": "We could not confirm the new key. Roll it again to get a working one."
+  },
+  "revoke": {
+    "title": "Revoke {{name}}?",
+    "body": "Systems that use this key lose access right away. This cannot be undone.",
+    "lastUsed": "It was last used on {{date}}.",
+    "submit": "Revoke key"
+  },
+  "secret": {
+    "title": "Your new API key",
+    "label": "API key",
+    "body": "Copy the key now. You cannot see it again.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copying failed. The key is selected, so you can copy it yourself.",
+    "done": "Done"
+  },
+  "form": {
+    "name": "Name",
+    "nameHelp": "Name the system that uses this key, for example Narrowcasting."
+  },
+  "expiry": {
+    "label": "Expires",
+    "date": "Last day",
+    "until": "Works up to and including {{date}}.",
+    "forever": "Works until someone revokes it.",
+    "pickDay": "Choose the last day the key works.",
+    "choices": {
+      "months3": "3 months",
+      "months6": "6 months",
+      "year": "1 year",
+      "date": "Other date",
+      "never": "Never"
+    }
+  },
+  "scopes": {
+    "label": "Scopes",
+    "name": "{{action}} · {{entity}}",
+    "everyone": "A key always works on everyone's data.",
+    "filter": "Filter scopes",
+    "chosen_one": "{{count}} scope chosen",
+    "chosen_other": "{{count}} scopes chosen",
+    "noMatch": "No scopes match this filter.",
+    "none": "There are no scopes you can give a key.",
+    "loading": "Loading scopes",
+    "loadError": "The scopes could not be loaded.",
+    "notHeld": "You do not have this permission yourself.",
+    "attributes": {
+      "email": "Including email addresses"
+    },
+    "help": {
+      "personalData": "Someone's complete personal data, including their email address.",
+      "accountDetails": "Names, member numbers and other account details are always included.",
+      "closesAccounts": "Can close accounts.",
+      "deactivatesAccount": "Makes the account inactive until the request is decided.",
+      "needsCashierRole": "Only works at staffed tills where the account of the key has a cashier role."
+    }
+  },
+  "validation": {
+    "nameRequired": "Enter a name.",
+    "nameTooLong": "Use at most 64 characters.",
+    "nameTaken": "Another key already has this name.",
+    "dateRequired": "Choose a date.",
+    "datePast": "Choose today or a later date.",
+    "scopesRequired": "Choose at least one scope."
+  },
+  "errors": {
+    "escalation": "You can only give a key permissions you have yourself.",
+    "changed": "Someone else changed this key. Check the current values and save again.",
+    "expired": "This key has expired. Roll it to use it again.",
+    "notFound": "This key was already revoked.",
+    "failed": "That did not save. Check your connection and try again.",
+    "notReloaded": "The key could not be loaded again."
+  }
+}

@@ -442,6 +442,27 @@ export const scenario = {
     return runScenario<InspectedRole | null>(['inspect-role', '--name', name]);
   },
 
+  arrangeApiKey(params: {
+    name: string;
+    createdByEmail: string;
+    scopes: readonly string[] | 'all';
+    expiresInDays?: number;
+    lastUsedDaysAgo?: number;
+  }) {
+    const args = ['arrange-api-key', '--name', params.name, '--created-by-email', params.createdByEmail];
+    if (params.scopes === 'all') args.push('--all-scopes');
+    else for (const scope of params.scopes) args.push('--scope', scope);
+    if (params.expiresInDays !== undefined) args.push(`--expires-in-days=${params.expiresInDays}`);
+    if (params.lastUsedDaysAgo !== undefined) {
+      args.push('--last-used-days-ago', String(params.lastUsedDaysAgo));
+    }
+    return runScenario<ArrangedApiKeyResult>(args);
+  },
+
+  inspectApiKey(name: string) {
+    return runScenario<InspectedApiKey | null>(['inspect-api-key', '--name', name]);
+  },
+
   arrangePosLesserToken(params: { email: string; pin?: string; posName?: string }) {
     const args = ['arrange-pos-lesser-token', '--email', params.email];
     if (params.pin !== undefined) args.push('--pin', params.pin);
@@ -1860,6 +1881,27 @@ export interface InspectedDebtAuditResult {
   entityType: DebtAuditEntityType;
   entityId: string;
   audits: DebtAuditEntry[];
+}
+
+export interface ArrangedApiKeyResult {
+  id: number;
+  name: string;
+  prefix: string;
+  expiresOn: string | null;
+  secret: string;
+}
+
+export interface InspectedApiKey {
+  id: number;
+  name: string;
+  prefix: string;
+  createdBy: { id: number; firstName: string; lastName: string };
+  createdAt: string;
+  expiresOn: string | null;
+  expired: boolean;
+  lastUsedAt: string | null;
+  revision: number;
+  scopes: { entity: string; action: string; attributes: string[] }[];
 }
 
 export interface LocalLoginResponse {

@@ -153,6 +153,7 @@ export default class UserSearchService extends WithManager {
         firstName: true,
         lastName: true,
         nickname: true,
+        type: true,
         ofAge: true,
         tosRequired: true,
         memberUser: { userId: true, memberId: true },

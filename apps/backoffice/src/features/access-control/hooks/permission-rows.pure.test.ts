@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   groupPermissionRows,
   hasPermission,
-  isKnownAction,
   isKnownScope,
   permissionRowId,
   permissionRows,
@@ -81,10 +80,8 @@ describe('hasPermission', () => {
 });
 
 describe('known labels', () => {
-  it('recognises the scopes and actions that have a translation', () => {
+  it('recognises the scopes that have a translation', () => {
     expect(isKnownScope('organ')).toBe(true);
     expect(isKnownScope('*')).toBe(false);
-    expect(isKnownAction('acceptToS')).toBe(true);
-    expect(isKnownAction('frobnicate')).toBe(false);
   });
 });

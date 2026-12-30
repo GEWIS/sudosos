@@ -40,12 +40,6 @@ const mocks = vi.hoisted(() => ({
   setLocalPassword: vi.fn(),
   setLocalPasswordReset: vi.fn(),
   setLocalPasswordState: { isPending: false, isError: false, error: null } as MutationMockState,
-  generateApiKey: vi.fn(),
-  generateApiKeyReset: vi.fn(),
-  generateApiKeyState: { isPending: false, isError: false, error: null } as MutationMockState,
-  revokeApiKey: vi.fn(),
-  revokeApiKeyReset: vi.fn(),
-  revokeApiKeyState: { isPending: false, isError: false, error: null } as MutationMockState,
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -80,20 +74,6 @@ vi.mock('@sudosos/api', async (original) => ({
     isPending: mocks.setLocalPasswordState.isPending,
     isError: mocks.setLocalPasswordState.isError,
     error: mocks.setLocalPasswordState.error,
-  }),
-  useGenerateUserApiKey: () => ({
-    mutateAsync: mocks.generateApiKey,
-    reset: mocks.generateApiKeyReset,
-    isPending: mocks.generateApiKeyState.isPending,
-    isError: mocks.generateApiKeyState.isError,
-    error: mocks.generateApiKeyState.error,
-  }),
-  useRevokeUserApiKey: () => ({
-    mutateAsync: mocks.revokeApiKey,
-    reset: mocks.revokeApiKeyReset,
-    isPending: mocks.revokeApiKeyState.isPending,
-    isError: mocks.revokeApiKeyState.isError,
-    error: mocks.revokeApiKeyState.error,
   }),
 }));
 
@@ -261,8 +241,6 @@ beforeEach(() => {
   resetMutationState(mocks.linkNfcState);
   resetMutationState(mocks.unlinkNfcState);
   resetMutationState(mocks.setLocalPasswordState);
-  resetMutationState(mocks.generateApiKeyState);
-  resetMutationState(mocks.revokeApiKeyState);
 
   setPermissions(SUPER_ADMIN_PERMISSIONS);
   mocks.useUserTos.mockReturnValue({
@@ -372,7 +350,7 @@ describe('canAccessUserAccessTab', () => {
           { action: 'update', relation: 'all', resource: 'Authenticator', attributes: ['key'] },
         ]),
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 
@@ -889,143 +867,11 @@ describe('UserAccessTab local password dialog', () => {
   });
 });
 
-describe('UserAccessTab API key dialogs', () => {
-  it('generates an API key, copies to clipboard, handles clipboard failure, and resets on close', async () => {
-    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-    mocks.generateApiKey.mockResolvedValueOnce({ key: 'secret-api-key-123' });
-
-    render(<UserAccessTab relation="all" user={memberUser} />);
-
-    act(() => {
-      findButton('Generate new API key', harness.host ?? document.body).click();
-    });
-
-    const confirmDialog = findDialog();
-    expect(confirmDialog.textContent).toContain('Generate a new API key?');
-
-    await act(async () => {
-      findButton('Generate new API key', confirmDialog).click();
-      await Promise.resolve();
-    });
-
-    const revealedDialog = findDialog();
-    const keyInput = revealedDialog.querySelector<HTMLInputElement>('input[readonly]');
-    expect(keyInput?.value).toBe('secret-api-key-123');
-
-    await act(async () => {
-      findButton('Copy key', revealedDialog).click();
-      await Promise.resolve();
-    });
-    expect(writeText).toHaveBeenCalledWith('secret-api-key-123');
-    expect(findDialog().textContent).toContain('Copied');
-
-    await act(async () => {
-      findButton('Copied', findDialog()).click();
-      await Promise.resolve();
-    });
-    expect(findDialog().textContent).toContain('Copy key');
-
-    const closeBtn = findDialog().querySelector<HTMLButtonElement>('button[aria-label="Close"]');
-    act(() => {
-      closeBtn?.click();
-    });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(mocks.generateApiKeyReset).toHaveBeenCalled();
-
-    act(() => {
-      findButton('Generate new API key', harness.host ?? document.body).click();
-    });
-    expect(findDialog().querySelector('input[readonly]')).toBeNull();
-    act(() => {
-      findButton('Cancel', findDialog()).click();
-    });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('handles generate API key error and pending state', async () => {
-    mocks.generateApiKey.mockRejectedValueOnce(new ApiError(500, 'Boom', null));
-    render(<UserAccessTab relation="all" user={memberUser} />);
-
-    act(() => {
-      findButton('Generate new API key', harness.host ?? document.body).click();
-    });
-
-    mocks.generateApiKeyState.isError = true;
-    await act(async () => {
-      findButton('Generate new API key', findDialog()).click();
-      await Promise.resolve();
-    });
-    render(<UserAccessTab relation="all" user={memberUser} />);
-    expect(findDialog().textContent).toContain('Could not update API key.');
-
-    mocks.generateApiKeyState.isPending = true;
-    render(<UserAccessTab relation="all" user={memberUser} />);
-    expect(findButton('Saving...', findDialog()).disabled).toBe(true);
-  });
-
-  it('revokes API key with cancel, error, pending, and confirm paths', async () => {
-    mocks.revokeApiKey
-      .mockRejectedValueOnce(new ApiError(500, 'Boom', null))
-      .mockResolvedValueOnce(undefined);
-    render(<UserAccessTab relation="all" user={memberUser} />);
-
-    act(() => {
-      findButton('Revoke API key', harness.host ?? document.body).click();
-    });
-    expect(findDialog().textContent).toContain('Revoke API key?');
-
-    act(() => {
-      findButton('Cancel', findDialog()).click();
-    });
-    expect(mocks.revokeApiKeyReset).toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-
-    act(() => {
-      findButton('Revoke API key', harness.host ?? document.body).click();
-    });
-    mocks.revokeApiKeyState.isError = true;
-    await act(async () => {
-      findButton('Revoke API key', findDialog()).click();
-      await Promise.resolve();
-    });
-    render(<UserAccessTab relation="all" user={memberUser} />);
-    expect(findDialog().textContent).toContain('Could not update API key.');
-
-    mocks.revokeApiKeyState.isPending = true;
-    render(<UserAccessTab relation="all" user={memberUser} />);
-    expect(findButton('Saving...', findDialog()).getAttribute('aria-disabled')).toBe('true');
-
-    mocks.revokeApiKeyState.isPending = false;
-    mocks.revokeApiKeyState.isError = false;
-    render(<UserAccessTab relation="all" user={memberUser} />);
-    const closeBtn = findDialog().querySelector<HTMLButtonElement>('button[aria-label="Close"]');
-    act(() => {
-      closeBtn?.click();
-    });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-
-    act(() => {
-      findButton('Revoke API key', harness.host ?? document.body).click();
-    });
-    await act(async () => {
-      findButton('Revoke API key', findDialog()).click();
-      await Promise.resolve();
-    });
-    expect(mocks.revokeApiKey).toHaveBeenLastCalledWith({ path: { id: 42 } });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(harness.host?.textContent).toContain('API key revoked.');
-  });
-
+describe('UserAccessTab dialogs', () => {
   it.each([
     ['Set PIN', memberUser, mocks.setPinState],
     ['Link NFC card', memberUser, mocks.linkNfcState],
     ['Set local password', localUser, mocks.setLocalPasswordState],
-    ['Generate new API key', memberUser, mocks.generateApiKeyState],
-    ['Revoke API key', memberUser, mocks.revokeApiKeyState],
   ])('keeps the "%s" dialog open while its request runs', (action, user, state) => {
     render(<UserAccessTab relation="all" user={user} />);
     act(() => findButton(action, harness.host!).click());

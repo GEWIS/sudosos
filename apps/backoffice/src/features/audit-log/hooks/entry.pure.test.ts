@@ -64,16 +64,6 @@ describe('the actor of an entry', () => {
     expect(actorLink({ action: 'terminal_payment.start', actor: JAN }, everything)).toBeUndefined();
   });
 
-  it('never links an API key, which has no account page', () => {
-    const entry = {
-      action: 'product.update',
-      actor: { id: 91, firstName: 'Webshop sync', lastName: '' },
-      apiKey: { id: 91, name: 'Webshop sync' },
-    } as const;
-    expect(actorLink(entry, everything)).toBeUndefined();
-    expect(isRemovedAccount(entry)).toBe(false);
-  });
-
   it('tells a removed account from the system', () => {
     expect(isRemovedAccount({ action: 'product.update' })).toBe(true);
     expect(isRemovedAccount({ action: 'product.update', actor: JAN })).toBe(false);

@@ -124,20 +124,6 @@ vi.mock('@sudosos/api', async (original) => ({
     error: null,
     reset: vi.fn(),
   }),
-  useGenerateUserApiKey: () => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-    reset: vi.fn(),
-  }),
-  useRevokeUserApiKey: () => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-    isError: false,
-    error: null,
-    reset: vi.fn(),
-  }),
 }));
 
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -740,7 +726,7 @@ describe('UserDetailView', () => {
     });
     render(<UserDetailView />);
     expect(harness.host?.textContent).toContain(
-      'This integration account is synced from AD/LDAP.',
+      'This account belongs to another system.',
     );
 
     mocks.useUser.mockReturnValue({

@@ -63,8 +63,8 @@
     "removed": "Verwijderd account",
     "allOfObject": "Alle wijzigingen aan dit object",
     "allOfPerson": "Alle wijzigingen door deze persoon",
-    "apiKey": "API-sleutel",
-    "allOfApiKey": "Alle wijzigingen met deze sleutel"
+    "integration": "Integratie",
+    "allOfIntegration": "Alle wijzigingen door deze integratie"
   },
   "systemActors": {
     "LDAP_SYNC": "LDAP-synchronisatie",
@@ -397,7 +397,9 @@
         "authenticate": "Inloggen als",
         "override": "Omzeilen",
         "notify": "Berichten sturen",
-        "approve": "Goedkeuren"
+        "approve": "Goedkeuren",
+        "retry": "Opnieuw proberen",
+        "cancel": "Annuleren"
       },
       "attributes": {
         "*": "Alle velden"

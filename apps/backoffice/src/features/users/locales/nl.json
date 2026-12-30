@@ -101,7 +101,7 @@
     "ownAccountLink": "Open mijn profiel",
     "syncMember": "Dit lid wordt elke nacht gesynchroniseerd vanuit GEWISDB. Naam, e-mail, 18+-status en actieve status kunnen worden overschreven.",
     "syncOrgan": "Dit orgaan wordt gesynchroniseerd vanuit AD/LDAP. Naam, actieve status, schuldinstelling en leden worden door AD beheerd.",
-    "syncIntegration": "Dit integratieaccount wordt gesynchroniseerd vanuit AD/LDAP. Naam, actieve status en schuldinstelling worden door AD beheerd.",
+    "syncIntegration": "Dit account hoort bij een ander systeem. Heeft het een API-sleutel, dan bepaalt die de naam en werkt de sleutel niet als het account inactief of gesloten is. Komt het uit AD, dan beheert AD de naam, actieve status en schuldinstelling.",
     "tabs": {
       "overview": "Overzicht",
       "ledger": "Grootboek",
@@ -160,6 +160,7 @@
     "saved": "Wijzigingen opgeslagen.",
     "saveError": "Kan wijzigingen niet opslaan. Controleer de velden en probeer opnieuw.",
     "emailInUseError": "Dit e-mailadres is al in gebruik bij een ander lokaal account.",
+    "apiKeyNameError": "Er is niets opgeslagen. Dit account heeft de naam van zijn API-sleutel. Wijzig de naam van de sleutel op de pagina API-sleutels.",
     "payoutRequestOpenError": "Er is niets opgeslagen. Dit account blijft inactief zolang er een uitbetalingsverzoek openstaat. Het wordt weer actief als het verzoek wordt geannuleerd of afgewezen, tenzij het voor het verzoek al inactief was.",
     "convertHint": "Wissel tussen een GEWIS-lid en een lokaal gebruikersaccount.",
     "convertToLocal": "Omzetten naar Lokale gebruiker",
@@ -249,20 +250,7 @@
     "passwordTitle": "Lokaal wachtwoord instellen",
     "passwordField": "Nieuw wachtwoord",
     "passwordSaved": "Lokaal wachtwoord bijgewerkt.",
-    "passwordError": "Kan lokaal wachtwoord niet bijwerken.",
-    "apiKeyLabel": "API-sleutel",
-    "apiKeyGenerate": "Nieuwe API-sleutel genereren",
-    "apiKeyRevoke": "API-sleutel intrekken",
-    "apiKeyConfirmTitle": "Nieuwe API-sleutel genereren?",
-    "apiKeyConfirmBody": "Dit vervangt een eventuele bestaande API-sleutel direct. De nieuwe sleutel wordt maar een keer getoond.",
-    "apiKeyGeneratedTitle": "Nieuwe API-sleutel gegenereerd",
-    "apiKeyGeneratedBody": "Kopieer deze sleutel nu. Je kunt hem na het sluiten van dit venster niet meer bekijken.",
-    "apiKeyCopy": "Sleutel kopieren",
-    "apiKeyCopied": "Gekopieerd",
-    "apiKeyRevokeConfirmTitle": "API-sleutel intrekken?",
-    "apiKeyRevokeConfirmBody": "Elke integratie die deze API-sleutel gebruikt verliest direct toegang.",
-    "apiKeyRevoked": "API-sleutel ingetrokken.",
-    "apiKeyError": "Kan API-sleutel niet bijwerken."
+    "passwordError": "Kan lokaal wachtwoord niet bijwerken."
   },
   "invoicing": {
     "title": "Factuurgegevens",

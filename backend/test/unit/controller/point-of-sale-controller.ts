@@ -778,7 +778,7 @@ describe('PointOfSaleController', async () => {
       });
 
       /**
-       * Checks the complete body of the associates endpoint, so that any field on top of the names fails.
+       * Checks the complete body of the associates endpoint, so that any other personal data fails.
        */
       async function expectAssociates(token: string, { withEmail }: { withEmail: boolean }) {
         const res = await request(ctx.app)
@@ -793,6 +793,7 @@ describe('PointOfSaleController', async () => {
             firstName: user.firstName,
             lastName: user.lastName,
             nickname: user.nickname,
+            type: user.type,
             email: withEmail ? user.email : undefined,
           }));
         };
@@ -848,23 +849,20 @@ describe('PointOfSaleController', async () => {
       const user = await User.save(Object.assign(new User(), {
         firstName: 'Type bound cashier',
         lastName: 'Associates',
-        type: UserType.INTEGRATION,
+        type: UserType.INVOICE,
         active: true,
         tosRequired: false,
       }));
-      await RoleUserType.save({ roleId: ctx.bacFeutenRole.id, userType: UserType.INTEGRATION } as RoleUserType);
+      await RoleUserType.save({ roleId: ctx.bacFeutenRole.id, userType: UserType.INVOICE } as RoleUserType);
       try {
         const res = await request(ctx.app)
           .get(`/points-of-sale/${pointOfSale.id}/associates`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(200);
         const pos = res.body as PointOfSaleAssociateUsersResponse;
-        expect(pos.cashiers.map((r) => r.id)).to.include(user.id);
-        expect(pos.cashiers.map((r) => r.id)).to.deep.equalInAnyOrder(
-          [ctx.feut1.id, ctx.feut2.id, user.id],
-        );
+        expect(pos.cashiers.map((r) => r.id)).to.include.members([ctx.feut1.id, ctx.feut2.id, user.id]);
       } finally {
-        await RoleUserType.delete({ roleId: ctx.bacFeutenRole.id, userType: UserType.INTEGRATION });
+        await RoleUserType.delete({ roleId: ctx.bacFeutenRole.id, userType: UserType.INVOICE });
         await User.delete({ id: user.id });
       }
     });

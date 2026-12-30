@@ -63,8 +63,8 @@
     "removed": "Removed account",
     "allOfObject": "All changes to this object",
     "allOfPerson": "All changes by this person",
-    "apiKey": "API key",
-    "allOfApiKey": "All changes by this key"
+    "integration": "Integration",
+    "allOfIntegration": "All changes by this integration"
   },
   "systemActors": {
     "LDAP_SYNC": "LDAP sync",
@@ -397,7 +397,9 @@
         "authenticate": "Authenticate",
         "override": "Override",
         "notify": "Notify",
-        "approve": "Approve"
+        "approve": "Approve",
+        "retry": "Retry",
+        "cancel": "Cancel"
       },
       "attributes": {
         "*": "All fields"

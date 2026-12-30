@@ -382,7 +382,9 @@ export default class TransactionService extends WithManager {
    * (so authenticated `AuthorizedBuyer`s can still buy on another user's or organ's name),
    * or the POS's dedicated account / `LOCAL_ADMIN`.
    *
-   * On `useAuthentication: false` POSs, non-self purchases require `isAuthorizedForPos`.
+   * On `useAuthentication: false` POSs, non-self purchases require `isAuthorizedForPos`. An
+   * integration only records sales in its own name, and nobody else records them in the name of an
+   * integration.
    */
   private async verifyPosAuthorization(
     pointOfSale: PointOfSaleRevision,
@@ -437,7 +439,8 @@ export default class TransactionService extends WithManager {
     }
 
     if (dbActor && dbActor.id !== createdByUser.id
-      && !(await this.isAuthorizedForPos(dbActor, pointOfSale.pointOfSale))) {
+      && ([dbActor.type, createdByUser.type].includes(UserType.INTEGRATION)
+        || !(await this.isAuthorizedForPos(dbActor, pointOfSale.pointOfSale)))) {
       return { allowed: false, reason: 'NOT_POS_CASHIER' };
     }
 

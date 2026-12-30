@@ -27,7 +27,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **No implicit `all` on the request side.** The backend's `RoleManager.can()` adds `all` to the requested relations before querying; the client does not. A caller names every relation it accepts, while a granted `all` satisfies any of them (`rbac.ts`).
 - **No wildcards besides attributes.** `RoleManager.can()` matches `action`, `entity` and `relation` exactly, so a stored `*` there grants nothing; the client does the same. Only `"*"` in `attributes` means every field. Tests use the real `Super admin` grants from `@sudosos/api/testing` instead of a fake `*:*:*` grant, so they cannot pass on access the backend would refuse (`rbac.ts`, `testing.ts`).
 - **Role names carry no semantics.** `flattenPermissions` discards role identity and flattens `rolesWithPermissions` into `(action, relation, resource, attributes)` entries, so UI code must never branch on a role name such as `SudoSOS - Admin`; roles without permissions flatten to nothing (`session-state.ts`).
-- **Backoffice entry is the exact union of slice predicates, not an `organ`/`all` scan.** Every regular `User` holds `get:all:VatGroup:*` and `authenticate:organ:User:pointOfSale`, and every `AuthorizedBuyer` holds `create:all:Transaction:*` and `create:all:StripeDeposit:*` (`backend/src/rbac/default-roles.ts`). Scanning for any `organ` or `all` grant would expose the backoffice to all members, so `canOpenBackoffice` evaluates the exact union of the fifteen slice predicates (`backoffice-access.ts`).
+- **Backoffice entry is the exact union of slice predicates, not an `organ`/`all` scan.** Every regular `User` holds `get:all:VatGroup:*` and `authenticate:organ:User:pointOfSale`, and every `AuthorizedBuyer` holds `create:all:Transaction:*` and `create:all:StripeDeposit:*` (`backend/src/rbac/default-roles.ts`). Scanning for any `organ` or `all` grant would expose the backoffice to all members, so `canOpenBackoffice` evaluates the exact union of the slice predicates (`backoffice-access.ts`).
 
 ## Terms of Service (`packages/api`, `packages/auth`)
 
@@ -419,6 +419,18 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A page number past the end shows the last page.** The count of the requested page decides which page is shown, so removing the last person on a page never leaves an empty table (`RolePeoplePanel.tsx`).
 - **One dialog per action.** When removing a permission or deleting a role would take away the admin's own access, the self-lockout warning replaces the remove copy, or is added to the delete body, and the confirm button reads "Remove my access". The lockout is computed when the dialog opens, so a destructive change never needs two confirms and the copy cannot change while the request runs (`RoleDetailView.tsx`, `RemovePermissionDialog.tsx`, `DeleteRoleDialog.tsx`).
 
+## API keys (`apps/backoffice`, `packages/api`)
+
+- **Creating and rolling do not wait for the list to reload, a failed change does.** The secret has to appear at once. After an error the reload shows whether the server finished the request anyway, and gives the next try the current `revision` (`domains/api-keys.ts`).
+- **A lost answer to an edit can count as saved.** When the revision moved and the key has exactly the values that were sent, there is nothing left to ask the admin (`updateApiKeyOptions` in `domains/api-keys.ts`).
+- **The edit form keeps the key as it was when the dialog opened.** The list refetches on focus, so with a live key the form would send someone else's new `revision` with old scopes and undo their change without a `409`. After `API_KEY_CHANGED` the form starts over from the current key (`ApiKeyDialog.tsx`).
+- **The secret exists only in the mutation result.** `gcTime: 0` and a reset on "Done" remove it. The list query never gets it, because a query result can outlive the dialog (`ApiKeysView.tsx`).
+- **"Roll" stays in the menu when it is not allowed,** with the reason under it. Hiding it would make a key look impossible to roll for everyone (`ApiKeyMenu.tsx`).
+- **Row actions are in a menu.** Seven columns and three buttons do not fit next to the sidebar at 1280px (`ApiKeysTable.tsx`).
+- **Table cells are module-level components,** for the reason given under [Debt and fines](#debt-and-fines-appsbackoffice-packagesapi): an inline cell would replace the menu button that gets the focus back when a dialog closes (`ApiKeysTable.tsx`).
+- **An expired key is decided by the server, "Expires soon" by the page.** Only the server's clock decides whether a key still works (`hooks/expiry.pure.ts`).
+- **An unknown action is not offered, but stays on a key that has it.** `can()` only knows the actions in `lib/permission-actions.pure.ts`, and hiding a scope that a key has would drop it on the next save (`hooks/scopes.pure.ts`).
+
 ## Audit log (`apps/backoffice`, `packages/api`)
 
 - **The kind of an action is written down, not derived from its name.** `organ.update_members` is stored under `User` and `fine.waive` under `UserFineGroup`. `KIND_OF_ACTION` is a `Record` over the generated actions, so a new action breaks the typecheck until it has a kind (`features/audit-log/hooks/kinds.pure.ts`).
@@ -427,6 +439,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Ticks made while a menu is open share one history entry.** The first tick adds it and the next ones replace it, so Back undoes the whole choice (`MultiSelectFilter.tsx`).
 - **Opening an entry replaces the URL.** `open=` survives Back from a product or account page, but Back never just closes an entry (`AuditLogView.tsx`).
 - **The actor of a `terminal_payment.*` entry is never a link.** It can be a till, and `GET /users/:id` answers `404` for tills. The response names the till in `pointOfSale`, which the page does not show yet (`BE-audit-till-actor`, `hooks/entry.pure.ts`).
+- **An integration as actor has a badge.** Its name, such as "Webshop", does not show that a system made the change (`AuditLogTable.tsx`).
 - **The person filter asks nothing until someone types.** It needs one request for open and one for closed accounts, and most visits do not use it (`searchOnly` and `includeClosed` in `lib/AccountPicker.tsx`).
 - **A person opened from an entry keeps the name in that entry.** The name is held in memory, so a reload asks for the current one, or shows the account number when that is not allowed or not found (`AuditLogView.tsx`).
 - **The table is not a `DataTable`,** because each entry unfolds in a row of its own under it (`AuditLogTable.tsx`).

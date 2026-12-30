@@ -14,7 +14,7 @@ When Stage A (or Stage B) uncovers a backend bug, wrong Swagger type, or missing
 
 | ID | Summary | Affected Slices | Evidence (`file:line`) | Why Fix Beats Frontend Workaround | Status |
 |---|---|---|---|---|---|
-| `BE-api-keys` | No API key exists apart from an account. Wanted: `/v1/api-keys` with system-wide keys that have a name, creator, optional expiry date, last use and their own scopes, can be rolled, and are sent as bearer token on every request ([#877](https://github.com/GEWIS/sudosos/issues/877), [contract](./backoffice/api-keys.md#6-api--data-contract)) | `backoffice/api-keys`, `backoffice/audit-log` | `backend/src/entity/authenticator/key-authenticator.ts`, `backend/src/controller/user-controller.ts:844-864` | Scopes, expiry and revocation only mean something when the server enforces them. | Backlog |
+| `BE-api-keys` | No API key exists apart from an account. Wanted: `/v1/api-keys` with system-wide keys that have a name, creator, optional expiry date, last use and their own scopes, can be rolled, and are sent as bearer token on every request ([#877](https://github.com/GEWIS/sudosos/issues/877), [contract](./backoffice/api-keys.md#6-api--data-contract)) | `backoffice/api-keys`, `backoffice/audit-log` | `backend/src/entity/authenticator/key-authenticator.ts`, `backend/src/controller/user-controller.ts:844-864` | Scopes, expiry and revocation only mean something when the server enforces them. | In review (PR #893) |
 
 ## Tier 2: Backend Hardening (Burn Down on `develop`)
 

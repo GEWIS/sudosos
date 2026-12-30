@@ -73,18 +73,6 @@
     "organ": "Van hun organen",
     "all": "Van iedereen"
   },
-  "actionNames": {
-    "get": "Bekijken",
-    "create": "Aanmaken",
-    "update": "Wijzigen",
-    "delete": "Verwijderen",
-    "acceptToS": "Voorwaarden accepteren",
-    "authenticate": "Inloggen als",
-    "override": "Overschrijven",
-    "notify": "Melden",
-    "approve": "Goedkeuren",
-    "cancel": "Annuleren"
-  },
   "validation": {
     "nameRequired": "Vul een naam in.",
     "nameTooLong": "Gebruik maximaal 255 tekens.",

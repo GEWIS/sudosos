@@ -33,14 +33,16 @@
  * `src/rbac/api-key-scopes.ts` lists what a key may have: nothing that gives someone access.
  *
  * ### Account
- * Each key has a hidden {@link users!User | User} of type `API_KEY` with the same id, as every point
- * of sale has one. That account is the actor in the audit log and the `createdBy` of what the key
- * makes. Nobody can sign in with it, and `UserService.getOptions` leaves it out unless
- * `allowApiKey` is set.
+ * Each key has its own {@link users!User | User} of type `INTEGRATION`, with the same id and name.
+ * That account is the actor in the audit log and the `createdBy` of what the key makes. It never
+ * holds money. The key is refused while the account is inactive.
+ *
+ * Roles assigned to the account do not add to the scopes of the key. `UserService.patchUser` refuses
+ * another name, because the name of a key is unique.
  *
  * ### Revoking
- * Revoking deletes the key and its role and closes the account. The account stays, so the audit log
- * and `createdBy` keep naming the key.
+ * Revoking deletes the key and its role and closes the account, and closing the account revokes the
+ * key. The account stays, so the audit log and `createdBy` keep naming the key.
  *
  * @module api-keys
  * @mergeTarget
@@ -60,7 +62,7 @@ import { toDutchDay } from '../helpers/timestamps';
 export const API_KEY_SECRET_PREFIX = 'sudosos_';
 
 /**
- * Longest name of a key. The hidden account stores it in `user.firstName`.
+ * Longest name of a key. Its account stores it in `user.firstName`.
  */
 export const API_KEY_NAME_MAX_LENGTH = 64;
 

@@ -38,7 +38,6 @@ const WITHHELD: Record<string, string[]> = {
   // Belong to whoever is signed in.
   StripeDeposit: ['create'],
   TerminalPayment: ['create'],
-  Transaction: ['create'],
   // Only exists in development.
   SimpleFile: ['create', 'delete', 'get'],
 };
