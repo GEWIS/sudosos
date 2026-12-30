@@ -148,7 +148,7 @@ function PaymentList({
                         </time>
                         <span>· {t(`categories.${stripeCategory(payment)}`)}</span>
                       </span>
-                      <span className="text-xs break-words text-muted-foreground">
+                      <span className="text-xs break-words text-muted-foreground" data-proof-mask="fixed">
                         {payment.description}
                       </span>
                     </span>

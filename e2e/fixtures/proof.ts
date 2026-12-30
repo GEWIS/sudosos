@@ -49,10 +49,12 @@ export async function settlePage(page: Page): Promise<void> {
 async function scrollToTop(page: Page, scrollWindow: boolean): Promise<void> {
   await page.evaluate((shouldScrollWindow) => {
     if (shouldScrollWindow) window.scrollTo({ top: 0, behavior: 'instant' });
+    const isDialogOpen = document.querySelector('.sudosos-scrim') !== null;
+    const dialogs = '[role="dialog"], [role="dialog"] *';
     for (const container of document.querySelectorAll<HTMLElement>(
-      '[role="dialog"], [role="dialog"] *',
+      isDialogOpen ? `${dialogs}, main, main *` : dialogs,
     )) {
-      if (container.scrollTop > 0) container.scrollTop = 0;
+      if (container.scrollTop > 0) container.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, scrollWindow);
 }
