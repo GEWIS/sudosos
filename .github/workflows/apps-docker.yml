@@ -20,6 +20,7 @@ on:
       - '.npmrc'
       - 'tsconfig.react.json'
       - '.github/workflows/apps-docker.yml'
+      - '.github/workflows/apps-images.yml'
 
 permissions: {}
 
@@ -28,40 +29,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  config:
+  tag:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      email: ${{ steps.config.outputs.email }}
-      secretary: ${{ steps.config.outputs.secretary }}
-      privacy: ${{ steps.config.outputs.privacy }}
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Select the public support addresses from the test dashboard configuration
-        id: config
-        env:
-          DASHBOARD_ENV: ${{ vars.ENV_FILE_DEVELOPMENT }}
-        run: |
-          node --input-type=module <<'JS'
-          import { appendFileSync } from 'node:fs';
-          import { parseEnv } from 'node:util';
-          import { purchaseReportRecipient } from './apps/wallet/src/components/activity/purchase-report.pure.ts';
-          const env = parseEnv(process.env.DASHBOARD_ENV);
-          const read = (name) => {
-            const address = purchaseReportRecipient(env[name]);
-            if (!address) throw new Error(`Configure ${name} in ENV_FILE_DEVELOPMENT.`);
-            return address;
-          };
-          const email = read('VITE_APP_TREASURER_EMAIL');
-          const secretary = read('VITE_APP_SECRETARY_EMAIL');
-          const privacy = read('VITE_APP_PRIVACY_EMAIL');
-          appendFileSync(process.env.GITHUB_OUTPUT, `email=${email}\nsecretary=${secretary}\nprivacy=${privacy}\n`);
-          JS
       - name: Tag the build inputs independently of the merge commit
         id: tag
         run: |
@@ -69,31 +44,23 @@ jobs:
           echo "tag=trial-${tree}" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: config
+    needs: tag
     permissions:
       contents: read
       id-token: write
-    uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
+    uses: ./.github/workflows/apps-images.yml
     with:
-      projects: '[".", ".", "."]'
-      docker-paths: '["pos/sudosos/wallet", "pos/sudosos/pos", "pos/sudosos/backoffice"]'
-      dockerfiles: '["apps/wallet/Dockerfile", "apps/pos/Dockerfile", "apps/backoffice/Dockerfile"]'
-      tag: ${{ needs.config.outputs.tag }}
-      build-args: |
-        VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
-        VITE_APP_SECRETARY_EMAIL=${{ needs.config.outputs.secretary }}
-        VITE_APP_PRIVACY_EMAIL=${{ needs.config.outputs.privacy }}
-        GIT_COMMIT_BRANCH=${{ github.ref_name }}
-        GIT_COMMIT_SHA=${{ github.sha }}
+      env-file: ${{ vars.ENV_FILE_DEVELOPMENT }}
+      tag: ${{ needs.tag.outputs.tag }}
 
   deploy-test:
-    needs: [config, publish]
+    needs: [tag, publish]
     permissions: {}
     uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
     with:
       overlay: 'sudosos/overlays/test'
       images: '["registry.net.gewis.nl/sudosos/wallet", "registry.net.gewis.nl/sudosos/pos", "registry.net.gewis.nl/sudosos/backoffice"]'
-      tag: ${{ needs.config.outputs.tag }}
+      tag: ${{ needs.tag.outputs.tag }}
       digests: ${{ needs.publish.outputs.digests }}
     secrets:
       APP_CLIENT_ID: ${{ secrets.ABC_DEPLOYMENTS_APP_CLIENT_ID }}
