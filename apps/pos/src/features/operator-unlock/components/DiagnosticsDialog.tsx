@@ -255,7 +255,7 @@ export function DiagnosticsDialog({
           </dd>
 
           <dt className="text-muted-foreground">{t('operator-unlock.diagnostics.version')}</dt>
-          <dd className="text-right font-medium text-foreground tabular-nums">{`v${version}`}</dd>
+          <dd className="text-right font-medium text-foreground tabular-nums">{version}</dd>
 
           <dt className="text-muted-foreground">
             {t('operator-unlock.diagnostics.themeAndScreen')}

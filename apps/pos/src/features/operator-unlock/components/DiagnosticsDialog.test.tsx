@@ -150,7 +150,7 @@ function baseProps(overrides: Partial<DiagnosticsDialogProps> = {}): Diagnostics
     selfService: false,
     ownerName: 'Borrelcommissie',
     theme: 'grolsch-green',
-    version: '0.1.0',
+    version: '20270101',
     tokenExpSeconds: NOW_SEC + 14 * DAY + 23 * HOUR,
     liveStatus: 'live',
     liveJoins: 3,
@@ -218,7 +218,7 @@ describe('DiagnosticsDialog', () => {
     expect(dialog.textContent).toContain('14d 23h');
     expect(dialog.textContent).toContain('Live');
     expect(dialog.textContent).toContain('(joins: 3)');
-    expect(dialog.textContent).toContain('v0.1.0');
+    expect(dialog.textContent).toContain('POS version20270101');
     expect(dialog.textContent).toContain('grolsch-green, 1280 x 1024');
     expect(dialog.textContent).not.toContain('Offline');
     expect(document.querySelector('[data-testid="diagnostics-live-dot"]')!.className).toContain(
@@ -496,7 +496,7 @@ describe('TillDiagnostics and TillHomeView long-press wiring', () => {
     expect(dialog).not.toBeNull();
     expect(dialog.textContent).toContain('Developer options');
     expect(dialog.textContent).not.toContain('Sign in for settings');
-    expect(dialog.textContent).toContain('v0.1.0');
+    expect(dialog.textContent).toContain('POS versiondev');
     expect(dialog.textContent).toContain('14d 23h');
 
     act(() => buttonByText('Dark').click());

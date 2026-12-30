@@ -1,12 +1,14 @@
 import { useState } from 'react';
 
+function readMeta(name: string) {
+  return document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+}
+
 export function CopyrightNotice() {
   const [showBuild, setShowBuild] = useState(false);
   const copyright = `\u00A9 ${new Date().getFullYear()} GEWIS`;
-  const build = ['build-branch', 'build-commit']
-    .map((name) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content)
-    .filter(Boolean)
-    .join('#');
+  const source = [readMeta('build-branch'), readMeta('build-commit')].filter(Boolean).join('#');
+  const build = [readMeta('build-version'), source].filter(Boolean).join(' ');
 
   if (!build) return copyright;
 

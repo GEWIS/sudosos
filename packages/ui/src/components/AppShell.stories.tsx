@@ -297,22 +297,42 @@ export const FullWidthBackofficeTopbar: Story = {
   },
 };
 
-export const FooterBuildInfo: Story = {
-  render: () => <AppFooter />,
-  beforeEach: () => {
-    const tags = Object.entries({
-      'build-branch': 'feat/footer-build-info',
-      'build-commit': '0123456',
-    }).map(([name, content]) => Object.assign(document.createElement('meta'), { name, content }));
+function withBuildInfo(info: Record<string, string>) {
+  return () => {
+    const tags = Object.entries(info).map(([name, content]) =>
+      Object.assign(document.createElement('meta'), { name, content }),
+    );
     document.head.append(...tags);
     return () => tags.forEach((tag) => tag.remove());
-  },
+  };
+}
+
+export const FooterBuildInfo: Story = {
+  render: () => <AppFooter />,
+  beforeEach: withBuildInfo({
+    'build-branch': 'feat/footer-build-info',
+    'build-commit': '0123456',
+  }),
   play: async ({ canvasElement }) => {
     const notice = within(canvasElement).getByRole('button', { name: /^© \d{4} GEWIS$/ });
     await userEvent.click(notice);
     await expect(notice).toHaveTextContent(/^feat\/footer-build-info#0123456$/);
     await userEvent.click(notice);
     await expect(notice).toHaveTextContent(/^© \d{4} GEWIS$/);
+  },
+};
+
+export const FooterReleaseInfo: Story = {
+  render: () => <AppFooter />,
+  beforeEach: withBuildInfo({
+    'build-version': '20270101',
+    'build-branch': 'main',
+    'build-commit': '0123456',
+  }),
+  play: async ({ canvasElement }) => {
+    const notice = within(canvasElement).getByRole('button', { name: /^© \d{4} GEWIS$/ });
+    await userEvent.click(notice);
+    await expect(notice).toHaveTextContent(/^20270101 main#0123456$/);
   },
 };
 
