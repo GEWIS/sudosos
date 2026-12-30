@@ -26,8 +26,11 @@ import createApp, { Application } from '../../src';
 import TokenHandler from '../../src/authentication/token-handler';
 import Config from '../../src/config';
 import { ApiKeyResponse, ApiKeyWithSecretResponse } from '../../src/controller/response/api-key-response';
+import { TransactionResponse } from '../../src/controller/response/transaction-response';
 import ApiKey from '../../src/entity/api-key';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../src/entity/audit/audit-log-entry';
+import PointOfSale from '../../src/entity/point-of-sale/point-of-sale';
+import PointOfSaleRevision from '../../src/entity/point-of-sale/point-of-sale-revision';
 import AssignedRole from '../../src/entity/rbac/assigned-role';
 import Permission from '../../src/entity/rbac/permission';
 import Role from '../../src/entity/rbac/role';
@@ -38,6 +41,7 @@ import { toDutchDay } from '../../src/helpers/timestamps';
 import { API_KEY_SCOPES, ApiKeyScope } from '../../src/rbac/api-key-scopes';
 import RoleManager from '../../src/rbac/role-manager';
 import ServerSettingsStore from '../../src/server-settings/server-settings-store';
+import BalanceService from '../../src/service/balance-service';
 import RBACService from '../../src/service/rbac-service';
 import TransferService from '../../src/service/transfer-service';
 import UserDataExportService from '../../src/service/user-data-export-service';
@@ -774,29 +778,76 @@ describe('API keys', () => {
       await write('post', '/invoices', 201, { ...body, transactionIDs: [second], amount: totalPriceInclVat, byId: key.id });
     });
 
-    it('should correct and delete purchases', async () => {
-      const { id } = transactions.find((t) => t.from.id === member.id);
-      const current = await write('get', `/transactions/${id}`, 200);
-      const toRequest = (from: number) => ({
+    /** A request with the products of an existing purchase. */
+    const purchaseLike = async (id: number, from: number, createdBy: number) => {
+      const current: TransactionResponse = await write('get', `/transactions/${id}`, 200);
+      return {
         from,
-        createdBy: member.id,
+        createdBy,
         pointOfSale: { id: current.pointOfSale.id, revision: current.pointOfSale.revision },
         totalPriceInclVat: current.totalPriceInclVat,
-        subTransactions: current.subTransactions.map((sub: any) => ({
+        subTransactions: current.subTransactions.map((sub) => ({
           to: sub.to.id,
           container: { id: sub.container.id, revision: sub.container.revision },
           totalPriceInclVat: sub.totalPriceInclVat,
-          subTransactionRows: sub.subTransactionRows.map((row: any) => ({
+          subTransactionRows: sub.subTransactionRows.map((row) => ({
             product: { id: row.product.id, revision: row.product.revision }, amount: row.amount, totalPriceInclVat: row.totalPriceInclVat,
           })),
         })),
-      });
+      };
+    };
+
+    it('should correct and delete purchases', async () => {
+      const { id } = transactions.find((t) => t.from.id === member.id);
       const buyer = await saveUser({ firstName: 'Buyer', type: UserType.MEMBER, canGoIntoDebt: true });
-      await write('put', `/transactions/${id}`, 200, toRequest(buyer.id));
+      await write('put', `/transactions/${id}`, 200, await purchaseLike(id, buyer.id, member.id));
       await expectActor(AuditAction.TRANSACTION_UPDATE);
-      await write('post', '/transactions', 403, toRequest(buyer.id));
       await write('delete', `/transactions/${id}`, 204);
       await expectActor(AuditAction.TRANSACTION_DELETE);
+    });
+
+    it('should sell in its own name where it is a cashier', async () => {
+      const { id } = transactions.filter((t) => t.from.id === member.id)[1];
+      const buyer = await saveUser({ firstName: 'Customer', type: UserType.MEMBER, canGoIntoDebt: true });
+      const cashier = await saveUser({ firstName: 'Cashier', type: UserType.MEMBER });
+      const cashierToken = await tokenFor(cashier);
+      const asKey = await purchaseLike(id, buyer.id, key.id);
+      const asCashier = { ...asKey, createdBy: cashier.id };
+      const pointOfSale = await PointOfSale.findOneOrFail({ where: { id: asKey.pointOfSale.id }, relations: { cashierRoles: true } });
+      const setAuthentication = (useAuthentication: boolean) => PointOfSaleRevision.update(
+        { pointOfSaleId: pointOfSale.id, revision: asKey.pointOfSale.revision }, { useAuthentication },
+      );
+      const refuse = async (bearer: string, body: object, code: string) => {
+        for (const path of ['/transactions', '/transactions/validate']) {
+          const res = await call(bearer, 'post', path, body);
+          expect([path, res.status, res.body.code]).to.deep.equal([path, 403, code]);
+        }
+      };
+
+      await setAuthentication(false);
+      await refuse(key.secret, asKey, 'NOT_POS_CASHIER');
+
+      const role = await Role.save({ name: 'Webshop cashier' } as Role);
+      pointOfSale.cashierRoles = [role];
+      await pointOfSale.save();
+      await AssignedRole.save([key.id, cashier.id].map((userId) => ({ userId, roleId: role.id } as AssignedRole)));
+      const sale = await write('post', '/transactions', 201, asKey);
+      expect(sale.from.id).to.equal(buyer.id);
+      expect(sale.createdBy).to.deep.include(integration);
+      expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(-asKey.totalPriceInclVat.amount);
+
+      await refuse(key.secret, asCashier, 'NOT_POS_CASHIER');
+      expect((await call(cashierToken, 'post', '/transactions', asCashier)).status).to.equal(201);
+      await refuse(cashierToken, asKey, 'NOT_POS_CASHIER');
+      await write('post', '/transactions', 400, { ...asKey, from: key.id });
+
+      const withoutScope = await createKey([scope('get', 'Transaction')]);
+      await AssignedRole.save({ userId: withoutScope.id, roleId: role.id } as AssignedRole);
+      expect((await call(withoutScope.secret, 'post', '/transactions', { ...asKey, createdBy: withoutScope.id })).body.code)
+        .to.equal('INSUFFICIENT_PERMISSIONS');
+
+      await setAuthentication(true);
+      await refuse(key.secret, asKey, 'POS_REQUIRES_AUTHENTICATION');
     });
 
     it('should charge and waive fines and costs, and write off a debt', async () => {

@@ -19,8 +19,9 @@ Each key has its own account of type `INTEGRATION`, with the same name. That acc
 - Nobody can give a key a scope that they do not have themselves.
 - Some permissions can never be a scope:
   - those that give someone access, such as changing accounts, roles or API keys
-  - those for whoever is signed in, such as buying, topping up and accepting the terms
+  - those for whoever is signed in, such as topping up and accepting the terms
 - A key can get the scope to create transfers, and so change balances. Give that one with care.
+- A key that sells needs more than the scope to create transactions. Its account must also have a cashier role of the [point of sale](/topics/points-of-sale), which must be staffed. The key sells as the cashier (`createdBy`) and never as the buyer.
 - A new permission is not a scope until someone adds it to the list. A test asks for that decision.
 - A key can have an optional expiry date (`expiresOn`, Dutch time). After that date it is rejected and cannot be edited, though rolling it with a new non-past expiry date (or `null`) revives it.
 - Rolling a key replaces its secret. Whoever does it must have every scope of the key, because they see the new secret.
