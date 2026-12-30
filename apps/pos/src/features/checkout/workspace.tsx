@@ -16,6 +16,7 @@ import { CheckoutView, type CheckoutViewProps } from './views/CheckoutView';
 function cardPaymentScreen(
   checkout: Checkout,
   posId: number,
+  offline: boolean,
   onSignIn: () => void,
 ): ReactElement | null {
   const { cardPayment, order } = checkout;
@@ -66,6 +67,7 @@ function cardPaymentScreen(
     default:
       return (
         <CardPaymentView
+          offline={offline}
           onCancel={cardPayment.cancel}
           onDone={cardPayment.close}
           onRetry={cardPayment.retry}
@@ -177,7 +179,7 @@ export function TillWorkspace(props: TillWorkspaceProps) {
 
   const screenOnTop = (): CheckoutViewProps['screen'] => {
     if (!selfService && checkout.cardPayment.isActive) {
-      const content = cardPaymentScreen(checkout, posId, props.requestSignIn);
+      const content = cardPaymentScreen(checkout, posId, offline, props.requestSignIn);
       return content && { key: checkout.cardPayment.state, content };
     }
     if (isPicking) {
