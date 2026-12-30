@@ -104,11 +104,11 @@ describe('API keys', () => {
   const expire = (id: number) => ApiKey.update({ id }, { expiresOn: day(-1) });
 
   beforeAll(async () => {
-    process.env.ENABLE_LDAP = undefined;
-    process.env.STRIPE_PUBLIC_KEY ??= 'pk_test';
-    process.env.STRIPE_PRIVATE_KEY ??= 'sk_test';
-    process.env.STRIPE_RETURN_URL ??= 'http://localhost';
-    process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_test';
+    vi.stubEnv('ENABLE_LDAP', undefined);
+    vi.stubEnv('STRIPE_PUBLIC_KEY', 'pk_test');
+    vi.stubEnv('STRIPE_PRIVATE_KEY', 'sk_test');
+    vi.stubEnv('STRIPE_RETURN_URL', 'http://localhost');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test');
     app = await createApp();
     // Nothing here waits for a mail, and the runner would keep changing tasks in the background.
     await app.taskRunner.close();
@@ -136,6 +136,8 @@ describe('API keys', () => {
     app.server.close();
     await app.webSocketService.close();
     await app.redisConnection?.quit();
+    // Test files share a process, and the Stripe tests call Stripe when these are set.
+    vi.unstubAllEnvs();
   });
 
   describe('managing keys', () => {
