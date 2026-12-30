@@ -410,6 +410,7 @@ test('S12: A local account holder changes their email and signs in with it', asy
   const oldEmail = 'local@example.test';
   const newEmail = 'new@sudosos.test';
   const user = await p.arrange(oldEmail, { type: 'LOCAL_USER', firstName: 'Lotte', lastName: 'Lokaal' });
+  await p.expiresIn(oldEmail, 3650, PROOF_TIME);
   await p.arrange('taken@example.test', { type: 'LOCAL_USER', firstName: 'Tim', lastName: 'Bezet' });
   await p.signIn(user);
   await page.setViewportSize({ width: 390, height: 844 });

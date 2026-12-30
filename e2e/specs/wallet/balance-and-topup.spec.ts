@@ -534,7 +534,10 @@ test('S14: a service message shows between the welcome and the balance, and only
     await expect(w.button('Sign in with GEWIS')).toBeVisible();
     await expect(message).toHaveCount(0);
 
-    await w.login(2500);
+    const id = await w.login(2500);
+    await runScenario(['pin-activity-time', '--id', String(id), '--at', PROOF_TIME]);
+    await page.reload();
+    await w.balance(2500);
     await expect(message).toHaveText('Top-ups are down until 18:00. Read more on gewis.nl.');
     await expect(message.getByRole('link', { name: 'gewis.nl' })).toHaveAttribute('href', 'https://gewis.nl');
     const settled = message.locator('xpath=ancestor::*[@data-collapse="open"]');

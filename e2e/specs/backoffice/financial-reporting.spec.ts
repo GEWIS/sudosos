@@ -180,6 +180,7 @@ test.describe('backoffice/financial-reporting', () => {
     await expect(last.getByText(/fulfilled externally/)).toHaveCount(1);
     await expect(driver.stripeTotal()).toContainText('€106.00');
     await expect(driver.stripeTotal()).toContainText('5 payments');
+    await page.mouse.move(0, 0);
     await driver.saveProofScreenshot('backoffice-financial-reporting-s3-dialog.png', {
       expandViewport: false,
       fullPage: false,

@@ -173,7 +173,9 @@ test('S4: A failed or abandoned payment can be tried again', async ({ pay }) => 
   await pay.openForm();
   await pay.confirm('declined');
   await expect(pay.form().getByRole('alert')).toContainText('Your card was declined.');
-  await expect(pay.form().getByRole('button', { name: 'Confirm payment' })).toBeEnabled();
+  const confirm = pay.form().getByRole('button', { name: 'Confirm payment' });
+  await expect(confirm).toBeEnabled();
+  await confirm.blur();
   await proof(pay, 's4-declined');
 
   await pay.confirm('succeeded');
