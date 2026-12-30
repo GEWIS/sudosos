@@ -2,9 +2,7 @@ name: Docs
 
 on:
   push:
-    branches:
-      - main
-      - develop
+    branches: [develop]
     paths:
       - 'backend/src/**'
       - 'backend/docs/**'
@@ -25,3 +23,16 @@ jobs:
       projects: '["."]'
       docker-paths: '["pos/sudosos/docs"]'
       dockerfile: './backend/Dockerfile-docs'
+
+  deploy-test:
+    permissions: {}
+    needs: dockerize
+    uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
+    with:
+      overlay: 'sudosos/overlays/test'
+      images: '["registry.net.gewis.nl/sudosos/docs"]'
+      tag: 'develop'
+      digests: ${{ needs.dockerize.outputs.digests }}
+    secrets:
+      APP_CLIENT_ID: ${{ secrets.ABC_DEPLOYMENTS_APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.ABC_DEPLOYMENTS_APP_PRIVATE_KEY }}
