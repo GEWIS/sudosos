@@ -36,7 +36,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
-  useTill: () => ({ work: 'none', idleMsLeft: api.idleMsLeft }),
+  useTill: () => ({ posSession: { state: 'paired' }, work: 'none', idleMsLeft: api.idleMsLeft }),
   useAlcoholTime: () => ({ startsAt: '16:30', answer: null }),
   useTillWork: () => api.setWork,
   useQuickBuy: api.quickBuy,

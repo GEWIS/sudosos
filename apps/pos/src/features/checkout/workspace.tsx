@@ -1,4 +1,4 @@
-import { mayChargeOthers } from '@sudosos/api';
+import { mayChargeOthers, useTill } from '@sudosos/api';
 import { useState, type ReactElement } from 'react';
 import { useIsCovered } from '../../layouts/covered';
 import type { TillWorkspaceProps } from '../../layouts/workspace';
@@ -78,6 +78,7 @@ function cardPaymentScreen(
 function staffedSaleScreen(
   checkout: Checkout,
   posId: number,
+  offline: boolean,
   onSignIn: () => void,
 ): ReactElement | null {
   const { sale, buyer, order, removed, stop, close, stopChecking } = checkout;
@@ -93,6 +94,7 @@ function staffedSaleScreen(
         <CheckingNotice
           buyer={buyerName}
           needsSignIn={sale.signIn}
+          offline={offline}
           onSignIn={onSignIn}
           onStop={stopChecking}
           totalCents={cartTotalCents(order.lines)}
@@ -154,6 +156,7 @@ function selfServiceSaleScreen(checkout: Checkout): ReactElement | null {
 export function TillWorkspace(props: TillWorkspaceProps) {
   const { id: posId, useAuthentication: selfService } = props.pointOfSale;
   const checkout = useCheckout(props);
+  const offline = useTill().posSession.state === 'offline';
   const isCovered = useIsCovered();
   const [isPicking, setIsPicking] = useState(false);
   if (isCovered && isPicking) setIsPicking(false);
@@ -196,7 +199,7 @@ export function TillWorkspace(props: TillWorkspaceProps) {
     }
     const content = selfService
       ? selfServiceSaleScreen(checkout)
-      : staffedSaleScreen(checkout, posId, props.requestSignIn);
+      : staffedSaleScreen(checkout, posId, offline, props.requestSignIn);
     return content && { key: checkout.sale, content };
   };
   const mayPickBuyer =

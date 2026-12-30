@@ -1,5 +1,5 @@
 import type { SaleRefusal } from '@sudosos/api';
-import { Button, formatMoney } from '@sudosos/ui';
+import { Button, cn, formatMoney } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatusMark } from './StatusMark';
@@ -97,6 +97,7 @@ export interface CheckingNoticeProps {
   buyer: string;
   totalCents: number;
   needsSignIn: boolean;
+  offline?: boolean;
   onSignIn?: () => void;
   onStop?: () => void;
 }
@@ -105,6 +106,7 @@ export function CheckingNotice({
   buyer,
   totalCents,
   needsSignIn,
+  offline = false,
   onSignIn,
   onStop,
 }: CheckingNoticeProps) {
@@ -121,6 +123,10 @@ export function CheckingNotice({
         <p className="text-xl tabular-nums">{t('checkout.sale.checkingFor', { buyer, amount })}</p>
         {needsSignIn ? (
           <p className="text-xl font-semibold">{t('checkout.sale.checkingSignIn')}</p>
+        ) : onStop ? (
+          <p className={cn('text-xl font-semibold text-warning', !offline && 'invisible')}>
+            {t('checkout.sale.checkingOffline')}
+          </p>
         ) : null}
       </div>
       {needsSignIn && onSignIn ? (

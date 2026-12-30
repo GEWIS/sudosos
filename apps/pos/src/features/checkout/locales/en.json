@@ -100,6 +100,7 @@
     "checking": "Checking whether the transaction was completed",
     "checkingFor": "{{buyer}}, {{amount}}. Do not enter it again.",
     "checkingSignIn": "Sign in again to go on.",
+    "checkingOffline": "No connection. This continues by itself.",
     "stopHint": "Stopping clears the order. Look in the recent sales before you enter it again.",
     "stop": "Stop checking",
     "stopped": "Look in the recent sales first. Was {{buyer}}, {{amount}} completed?"
