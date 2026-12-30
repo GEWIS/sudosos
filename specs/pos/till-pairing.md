@@ -95,7 +95,7 @@ A till is a shared screen that must keep working for months without anyone signi
 - **At startup** the till calls `GET /authentication/refresh-token`, then loads its point of sale. It repeats the refresh every 12 hours and when the browser reports that its network is back. A renewal never clears cached data, so it cannot empty the screen during a sale.
 - **Every minute** it reloads its point of sale. That picks up changes, and it is how an idle till notices that it was deleted.
 - **Only two things unpair a till:** the server rejects the current token (`401 INVALID_TOKEN`), or the stored token has expired. A `404 USER_NOT_FOUND` on refresh is only possible in a race with a deletion; the next try gets the `401`. A network failure, `403`, `500`, `503` or any other error keeps the token.
-- **Offline or maintenance:** a full-screen notice with the reason. The till checks `GET /ping` every 10 seconds, so it notices an outage and its end by itself. If SudoSOS answers but the till cannot load, it says "Something went wrong" and also tries every 10 seconds.
+- **Offline or maintenance:** a full-screen notice with the reason. The till checks `GET /ping` every 10 seconds, so it notices an outage and its end by itself. No answer within 5 seconds counts as a failed check, and three failed checks in a row are an outage. It also checks at once when the browser reports that its network is back. If SudoSOS answers but the till cannot load, it says "Something went wrong" and also tries every 10 seconds.
 - **After losing its pairing** the unpaired screen says "This till is no longer paired". The server answers the same `401` for a deleted point of sale and a bad token, so the till does not guess the reason.
 
 ## 5. Acceptance Scenarios
