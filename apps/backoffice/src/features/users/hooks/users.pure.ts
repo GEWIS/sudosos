@@ -80,7 +80,11 @@ export function reopenProblem(error: unknown): ReopenProblem {
   }
 }
 
-export type SaveProblem = 'emailInUseError' | 'payoutRequestOpenError' | 'saveError';
+export type SaveProblem =
+  | 'emailInUseError'
+  | 'payoutRequestOpenError'
+  | 'apiKeyNameError'
+  | 'saveError';
 
 export function saveProblem(error: unknown): SaveProblem {
   switch (getApiErrorCode(error)) {
@@ -88,6 +92,8 @@ export function saveProblem(error: unknown): SaveProblem {
       return 'emailInUseError';
     case 'PAYOUT_REQUEST_OPEN':
       return 'payoutRequestOpenError';
+    case 'API_KEY_ACCOUNT_NAME':
+      return 'apiKeyNameError';
     default:
       return 'saveError';
   }

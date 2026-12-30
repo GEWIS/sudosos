@@ -111,7 +111,7 @@ Follows the backoffice density principles in `docs/design/DESIGN.md`: desktop-fi
   - **Sync alert (when applicable and not deleted):**
     - `MEMBER`: `"This member is synced nightly from GEWISDB. Name, email, 18+ status, and active status may be overwritten on the next sync."`
     - `ORGAN`: `"This organ is synced from AD/LDAP. Name, active status, debt setting, and members are managed by AD."`
-    - `INTEGRATION`: `"This integration account is synced from AD/LDAP. Name, active status, and debt setting are managed by AD."`
+    - `INTEGRATION`: `"This account belongs to another system. If it has an API key, the key sets its name and stops working when the account is inactive or closed. If it comes from AD, its name, active status and debt setting are managed by AD."` Renaming an account with a key answers `409 API_KEY_ACCOUNT_NAME`: `"Nothing was saved. This account has the name of its API key. Rename the key on the API keys page instead."` ([api-keys.md](./api-keys.md) `D1`).
   - **Success notices:** Convert success (`"Account type updated."`) and reopen success (`"The account is open again. It is still inactive."`, which receives focus after the reopen dialog closes).
 - **Header actions (visible on every tab):** Own-account link `"Open my profile"` -> `/profile` (`safe`, `ExternalLink`, shown when `user.id === session.user.id`), convert account type (`other`, `ArrowLeftRight`), reopen account (`primary`, `RotateCcw`), and delete account (`destructive`, `Trash2`). Blocked reasons appear under the buttons; dialogs provide the explanatory hints.
   - **Convert account type** (`PATCH /users/:id/usertype`, when `can('update', relation, 'User', 'type')` and `user.type` is `MEMBER` or `LOCAL_USER`):

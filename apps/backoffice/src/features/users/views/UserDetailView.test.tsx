@@ -726,7 +726,7 @@ describe('UserDetailView', () => {
     });
     render(<UserDetailView />);
     expect(harness.host?.textContent).toContain(
-      'This integration account is synced from AD/LDAP.',
+      'This account belongs to another system.',
     );
 
     mocks.useUser.mockReturnValue({
