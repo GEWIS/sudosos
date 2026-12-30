@@ -28,6 +28,7 @@ import type {
 import { unwrap, type ApiError, type SdkResult } from '../http';
 import type { LiveRoomState } from '../live/live-client';
 import { useLiveRoom } from '../live/live-provider';
+import { withAnswerLimit } from './answer-limit';
 import { pointOfSaleAssociatesOptions } from './points-of-sale';
 import {
   applySaleEvent,
@@ -44,6 +45,7 @@ import { asPerson, CARD_PREFIX, tillUserKey, type TillPerson } from './till-user
 const SALES_COUNT = 50;
 const RELOAD_INTERVAL_MS = 10_000;
 const TYPING_PAUSE_MS = 150;
+const SEARCH_ANSWER_LIMIT_MS = 5_000;
 
 interface LoadedSales extends SalesList {
   room: LiveRoomState;
@@ -249,7 +251,12 @@ export function useBuyerSearch(
         ? skipToken
         : async ({ signal }) => {
             const query = { pointOfSaleId: posId, search: text || undefined };
-            return { searched: text, rows: (await unwrap(searchUsers({ query, signal }))).records };
+            const { records } = await withAnswerLimit(
+              SEARCH_ANSWER_LIMIT_MS,
+              (limited) => unwrap(searchUsers({ query, signal: limited })),
+              signal,
+            );
+            return { searched: text, rows: records };
           },
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
@@ -295,11 +302,17 @@ export function useSelfServiceBuyerSearch(
       text === null || person === null
         ? skipToken
         : async ({ signal }) => {
-            const response =
-              text === ''
-                ? getRecentlyChargedUsers({ headers: asPerson(person), signal })
-                : searchUsers({ query: { search: text }, signal });
-            return { searched: text, rows: (await unwrap(response)).records };
+            const { records } = await withAnswerLimit(
+              SEARCH_ANSWER_LIMIT_MS,
+              (limited) =>
+                unwrap(
+                  text === ''
+                    ? getRecentlyChargedUsers({ headers: asPerson(person), signal: limited })
+                    : searchUsers({ query: { search: text }, signal: limited }),
+                ),
+              signal,
+            );
+            return { searched: text, rows: records };
           },
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,

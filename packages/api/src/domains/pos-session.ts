@@ -1,16 +1,19 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { pingOptions } from '../generated/@tanstack/react-query.gen';
+import { ping as sendPing } from '../generated/sdk.gen';
 import type { AuthenticationResponse, PointOfSaleWithContainersResponse } from '../generated/types.gen';
 import { ApiError, unwrap } from '../http';
 import { refreshSessionToken } from '../restore-session';
 import { useSession, type SessionContextValue } from '../session';
 import type { HydrationStatus } from '../session-state';
 import { clearTokenInStorage, decodeSudososToken, getTokenFromStorage, isTokenExpired } from '../token';
+import { withAnswerLimit } from './answer-limit';
 import { syncHomeTillToken } from './home-till';
 import { pointOfSaleDetailOptions } from './points-of-sale';
 
 export const TILL_PING_INTERVAL_MS = 10_000;
+const PING_ANSWER_LIMIT_MS = 5_000;
 export const TILL_RELOAD_INTERVAL_MS = 60_000;
 export const TILL_RENEW_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
@@ -101,7 +104,10 @@ export function usePosSession(): { posSession: PosSession; unpair: () => void } 
 
   const ping = useQuery({
     ...pingOptions(),
+    queryFn: () =>
+      withAnswerLimit(PING_ANSWER_LIMIT_MS, (signal) => unwrap(sendPing({ signal }))),
     networkMode: 'always',
+    refetchOnReconnect: 'always',
     refetchInterval: TILL_PING_INTERVAL_MS,
     refetchIntervalInBackground: true,
   });

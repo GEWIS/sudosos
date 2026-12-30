@@ -48,7 +48,12 @@ function storeTillToken(token: string): void {
   localStorage.setItem('pos_jwt_token', JSON.stringify({ token, expires: String(exp) }));
 }
 
-type Reply = () => Response | Promise<Response>;
+type Reply = (request: Request) => Response | Promise<Response>;
+
+const neverAnswers: Reply = ({ signal }) =>
+  new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+  });
 
 describe('useRefreshTillToken', () => {
   let host: HTMLElement;
@@ -102,7 +107,7 @@ describe('useRefreshTillToken', () => {
     vi.stubGlobal('fetch', async (request: Request) => {
       const path = new URL(request.url).pathname;
       const reply = replies[path] ?? (() => Response.json({}, { status: 404 }));
-      return reply();
+      return reply(request);
     });
   });
 
@@ -131,6 +136,32 @@ describe('useRefreshTillToken', () => {
     expect(sessionToken).toBe(rotated);
     expect(sessionToken).not.toBe(previousToken);
     expect(getTokenFromStorage('pos_jwt_token')?.token).toBe(rotated);
+    expect(posSession).toEqual({ state: 'paired', pointOfSale: borrel });
+  });
+
+  it('is offline within 30 seconds when the server stops answering, and comes back', async () => {
+    storeTillToken(tillToken(2 * DAY_SECONDS, 1));
+    await start();
+    const answers = replies['/ping']!;
+    replies['/ping'] = neverAnswers;
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(posSession).toEqual({ state: 'offline' });
+    replies['/ping'] = answers;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(posSession).toEqual({ state: 'paired', pointOfSale: borrel });
+  });
+
+  it('checks the connection at once when the browser says it is online again', async () => {
+    storeTillToken(tillToken(2 * DAY_SECONDS, 1));
+    await start();
+    const answers = replies['/ping']!;
+    replies['/ping'] = () => Promise.reject(new TypeError('Failed to fetch'));
+    act(() => void window.dispatchEvent(new Event('offline')));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(posSession).toEqual({ state: 'offline' });
+    replies['/ping'] = answers;
+    act(() => void window.dispatchEvent(new Event('online')));
+    await act(() => vi.advanceTimersByTimeAsync(500));
     expect(posSession).toEqual({ state: 'paired', pointOfSale: borrel });
   });
 
