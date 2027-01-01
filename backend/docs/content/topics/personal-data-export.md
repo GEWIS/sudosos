@@ -22,7 +22,7 @@ One JSON document with the profile, roles, settings, purchases, transfers, payme
 
 ### What is hidden or left out
 
-- Other people are shown as `Redacted`. Organs, points of sale, integrations and API keys keep their name.
+- Other people are shown as `Redacted`. Organs, points of sale and integrations keep their name.
 - Most text that someone else typed is hidden too, because it can hold personal data of others. The addressee and reference of an invoice stay.
 - Files that the user uploaded and payments at a till that were never completed are not in it. Online deposits that were never completed are.
 - Sales of the user's organs are not in it, because those are other people's purchases.

@@ -26,16 +26,6 @@ import BaseResponse from './base-response';
 import type { BaseUserResponse } from './user-response';
 
 /**
- * @typedef {object} BaseApiKeyResponse
- * @property {integer} id.required - The id of the key
- * @property {string} name.required - The name of the key
- */
-export interface BaseApiKeyResponse {
-  id: number;
-  name: string;
-}
-
-/**
  * @typedef {object} ApiKeyScopeResponse
  * @property {string} entity.required - The resource the scope is about
  * @property {string} action.required - What the key may do with the resource
@@ -66,6 +56,7 @@ export interface ApiKeyScopeOptionResponse {
  * @property {string} name.required - The name of the key
  * @property {string} prefix.required - The first characters of the secret
  * @property {BaseUserResponse} createdBy.required - Who created the key
+ * @property {boolean} active.required - Whether the account of the key is active. The key is refused while it is not
  * @property {string} expiresOn.required - The last day the key works (`YYYY-MM-DD`, Dutch time). Null when it never expires - json:{"nullable":true}
  * @property {boolean} expired.required - Whether the key stopped working because it expired
  * @property {string} lastUsedAt.required - When the current secret was last used, accurate to a minute. Null when it was never used - json:{"nullable":true}
@@ -76,6 +67,7 @@ export interface ApiKeyResponse extends BaseResponse {
   name: string;
   prefix: string;
   createdBy: BaseUserResponse;
+  active: boolean;
   expiresOn: string | null;
   expired: boolean;
   lastUsedAt: string | null;

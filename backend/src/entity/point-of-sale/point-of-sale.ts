@@ -67,7 +67,8 @@
  *   (`posId`) with the caller as `createdBy`, or the POS's own `POINT_OF_SALE` account.
  * - `false` — staffed (borrel mode). An authorised cashier rings up a purchase for a selected
  *   buyer without the buyer authenticating. The owner, the POS's dedicated `user`, members of
- *   the owning organ and holders of a configured `cashierRoles` role are authorised.
+ *   the owning organ and holders of a configured `cashierRoles` role are authorised. That includes
+ *   an integration with an {@link api-keys!ApiKey | ApiKey}, which only sells in its own name.
  *
  * The guest card-reader exception uses no buyer balance: the transaction is booked on the POS's
  * own `POINT_OF_SALE` account as both `from` and `createdBy`, and the successful Stripe

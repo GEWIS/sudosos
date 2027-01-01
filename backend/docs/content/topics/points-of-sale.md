@@ -23,6 +23,7 @@ Every point of sale has its own account of type `POINT_OF_SALE`. The till signs 
   - the point of sale owner, its dedicated account and members of the owning organ
   - people with one of its cashier roles. Only a custom role can be a cashier role (legacy system-default `Seller` or user-type-bound roles remain honoured if already stored)
 - If the person signed in is not the chosen cashier, both must be allowed to sell there.
+- An integration can only sell at staffed points of sale, with a cashier role and as the cashier itself. Nobody else can choose an integration as cashier.
 - Local admins may always ring up a purchase.
 
 ### Signing in at a till
