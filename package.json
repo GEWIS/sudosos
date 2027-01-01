@@ -10,6 +10,8 @@
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "test": "pnpm --filter sudosos-backend test",
+    "pdf:test": "node scripts/pdf-pixel.mjs",
+    "pdf:reference": "node scripts/pdf-pixel.mjs --refresh",
     "format": "prettier --check frontend",
     "format:fix": "prettier --write frontend",
     "generate:client": "pnpm --filter sudosos-backend swagger && pnpm --filter @gewis/sudosos-client gen",
@@ -35,7 +37,7 @@
     "concurrently": "^9.2.5",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "~5.9.3"
   },
   "lint-staged": {

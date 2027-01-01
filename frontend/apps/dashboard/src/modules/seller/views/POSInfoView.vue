@@ -67,7 +67,7 @@ const p = computed<PointOfSaleWithContainersResponse | undefined>(
 );
 
 const canEditPos = computed(() => {
-  return p.value && isAllowed('update', [getRelation(p.value.owner!.id)], 'PointOfSale', ['any']);
+  return p.value && isAllowed('update', [getRelation(p.value.owner.id)], 'PointOfSale', ['any']);
 });
 
 const posName = computed(() => {
@@ -76,7 +76,7 @@ const posName = computed(() => {
 
 const canLoadTransactions = computed(() => {
   if (p.value == undefined) return false;
-  return isAllowed('get', [getRelation(p.value.owner!.id)], 'Transaction', ['any']);
+  return isAllowed('get', [getRelation(p.value.owner.id)], 'Transaction', ['any']);
 });
 
 watchEffect(() => {

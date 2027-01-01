@@ -5,6 +5,7 @@ import type {
   InvoiceResponse,
   InvoiceResponseTypes,
   PaginatedInvoiceResponse,
+  PdfVersionResponse,
   UpdateInvoiceRequest,
 } from '@gewis/sudosos-client';
 import { InvoiceStatusResponseStateEnum, UserType } from '@gewis/sudosos-client';
@@ -50,23 +51,20 @@ export const useInvoiceStore = defineStore('invoice', {
       return this.fetchInvoice(id);
     },
     async deleteInvoice(id: number): Promise<void> {
-      await ApiService.invoices
-        .updateInvoice({ id, updateInvoiceRequest: { state: InvoiceStatusResponseStateEnum.Deleted } })
-        .then((res: { data: BaseInvoiceResponse }) => {
-          const invoice: BaseInvoiceResponse = res.data;
-          if (!this.invoices[invoice.id]) return undefined;
-          this.invoices[invoice.id] = { ...this.invoices[invoice.id], ...invoice };
-          return this.invoices[invoice.id];
-        });
+      await ApiService.invoices.deleteInvoice({ id });
+      if (this.invoices[id]) {
+        await this.fetchInvoice(id);
+      }
     },
-    async fetchInvoicePdf(id: number, force = false): Promise<string | undefined> {
-      return await ApiService.invoices.getInvoicePdf({ id, force }).then((res) => {
-        const pdf = res.data.pdf;
-        if (!this.invoices[id]) return undefined;
-
-        this.invoices[id].pdf = pdf;
-        return pdf;
-      });
+    async fetchInvoicePdfs(id: number): Promise<PdfVersionResponse[]> {
+      return await ApiService.invoices.getInvoicePdfs({ id }).then((res) => res.data);
+    },
+    async downloadInvoicePdf(id: number, pdfId?: number): Promise<Blob> {
+      const response =
+        pdfId === undefined
+          ? await ApiService.invoices.downloadInvoicePdf({ id }, { responseType: 'arraybuffer' })
+          : await ApiService.invoices.downloadInvoicePdfVersion({ id, pdfId }, { responseType: 'arraybuffer' });
+      return new Blob([response.data], { type: 'application/pdf' });
     },
     async fetchInvoice(id: number): Promise<InvoiceResponse> {
       return await ApiService.invoices.getSingleInvoice({ id }).then((res: { data: InvoiceResponse }) => {
@@ -82,7 +80,7 @@ export const useInvoiceStore = defineStore('invoice', {
     ): Promise<PaginatedInvoiceResponse> {
       const { state, fromDate, tillDate } = q;
       return await ApiService.invoices
-        .getAllInvoices({ currentState: state ? [state] : undefined, fromDate, tillDate, take, skip })
+        .getAllInvoices({ status: state ? [state] : undefined, fromDate, tillDate, take, skip })
         .then((res) => {
           const invoices = res.data.records;
           invoices.forEach((invoice: InvoiceResponseTypes) => {
@@ -119,7 +117,7 @@ export const useInvoiceStore = defineStore('invoice', {
         ApiService.balance.getAllBalance({
           maxBalance: -1,
           userTypes: [UserType.Invoice],
-          allowDeleted: false,
+          includeDeleted: false,
           take,
           skip,
         }),

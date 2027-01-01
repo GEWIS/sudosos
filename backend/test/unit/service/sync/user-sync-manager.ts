@@ -24,10 +24,9 @@ import UserSyncManager from '../../../../src/service/sync/user/user-sync-manager
 import { UserSyncService } from '../../../../src/service/sync/user/user-sync-service';
 import User, { UserType } from '../../../../src/entity/user/user';
 import { defaultAfter, defaultBefore, DefaultContext } from '../../../helpers/test-helpers';
+import { finishWithFakeTimers } from '../../../helpers/fake-timers';
+import { ExternalServiceError, RateLimitedError } from '../../../../src/errors';
 
-/**
- * Test implementation of UserSyncService for testing purposes.
- */
 class TestSyncService extends UserSyncService {
   public targets: UserType[] = [UserType.MEMBER, UserType.ORGAN];
 
@@ -58,7 +57,7 @@ class TestSyncService extends UserSyncService {
     return this.targets.includes(user.type) && !this.shouldSkip;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Test double keeps the base method signature.
   public async sync(user: User, isDryRun?: boolean): Promise<boolean> {
     this.syncCalled = true;
     if (this.shouldThrowInSync) {
@@ -67,7 +66,7 @@ class TestSyncService extends UserSyncService {
     return !this.shouldFail;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Test double keeps the base method signature.
   async down(user: User, isDryRun?: boolean): Promise<void> {
     this.downCalled = true;
     if (this.shouldThrow) {
@@ -126,7 +125,6 @@ describe('UserSyncManager', (): void => {
   });
 
   beforeEach(async (): Promise<void> => {
-    // Clean up any existing users before each test
     await ctx.connection.query('DELETE FROM user');
     
     testService1 = new TestSyncService();
@@ -141,7 +139,6 @@ describe('UserSyncManager', (): void => {
 
   describe('getTargets', (): void => {
     it('should return users of types targeted by services', async (): Promise<void> => {
-      // Create test users directly
       const member = await User.save({
         firstName: 'Member',
         lastName: 'User',
@@ -241,7 +238,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make both services skip the user
       testService1.shouldSkip = true;
       testService2.shouldSkip = true;
 
@@ -263,7 +259,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make both services fail
       testService1.shouldFail = true;
       testService2.shouldFail = true;
 
@@ -274,6 +269,72 @@ describe('UserSyncManager', (): void => {
       expect(results.skipped).to.have.length(0);
       expect(results.failed[0].id).to.eq(member.id);
       expect(testService1.downCalled).to.be.true;
+      expect(testService2.downCalled).to.be.true;
+    });
+
+    it('should fail a user when one service fails and another succeeds, and only call down on the failing service', async (): Promise<void> => {
+      const member = await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService1.shouldFail = false;
+      testService2.shouldFail = true;
+
+      const results = await syncManager.run();
+
+      expect(results.passed).to.have.length(0);
+      expect(results.failed).to.have.length(1);
+      expect(results.failed[0].id).to.eq(member.id);
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.true;
+    });
+
+    it('should pass a user when one service passes and another skips', async (): Promise<void> => {
+      const member = await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService1.shouldSkip = true;
+      testService2.shouldFail = false;
+
+      const results = await syncManager.run();
+
+      expect(results.passed).to.have.length(1);
+      expect(results.passed[0].id).to.eq(member.id);
+      expect(results.failed).to.have.length(0);
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.false;
+    });
+
+    it('should fail a user when one service skips and another fails, calling down only on the failing service', async (): Promise<void> => {
+      const member = await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService1.shouldSkip = true;
+      testService2.shouldFail = true;
+
+      const results = await syncManager.run();
+
+      expect(results.failed).to.have.length(1);
+      expect(results.failed[0].id).to.eq(member.id);
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.true;
     });
 
     it('should handle sync errors gracefully', async (): Promise<void> => {
@@ -286,7 +347,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make both services throw errors in sync
       testService1.shouldThrowInSync = true;
       testService2.shouldThrowInSync = true;
 
@@ -296,9 +356,81 @@ describe('UserSyncManager', (): void => {
       expect(results.failed).to.have.length(1);
       expect(results.skipped).to.have.length(0);
       expect(results.failed[0].id).to.eq(member.id);
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.false;
     });
 
-    it('should abort on pre() error', async (): Promise<void> => {
+    it('should fail a user when one service throws and another succeeds', async (): Promise<void> => {
+      const member = await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService1.shouldThrowInSync = true;
+      testService2.shouldFail = false;
+
+      const results = await syncManager.run();
+
+      expect(results.passed).to.have.length(0);
+      expect(results.failed).to.have.length(1);
+      expect(results.failed[0].id).to.eq(member.id);
+      expect(testService1.syncCalled).to.be.true;
+      expect(testService2.syncCalled).to.be.true;
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.false;
+    });
+
+    it('should keep evaluating services after one throws and only call down on explicit failures', async (): Promise<void> => {
+      const member = await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService1.shouldThrowInSync = true;
+      testService2.shouldFail = true;
+
+      const results = await syncManager.run();
+
+      expect(results.failed).to.have.length(1);
+      expect(results.failed[0].id).to.eq(member.id);
+      expect(testService1.syncCalled).to.be.true;
+      expect(testService2.syncCalled).to.be.true;
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.true;
+    });
+
+    it('should continue calling down on other failed services when one down throws', async (): Promise<void> => {
+      const member = await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService1.shouldFail = true;
+      testService2.shouldFail = true;
+      sinon.stub(testService1, 'down').rejects(new Error('Test down error'));
+
+      const results = await syncManager.run();
+
+      expect(results.failed).to.have.length(1);
+      expect(results.failed[0].id).to.eq(member.id);
+      expect(testService2.downCalled).to.be.true;
+
+      sinon.restore();
+    });
+
+    it('should abort on pre() error and still clean up services', async (): Promise<void> => {
       await User.save({
         firstName: 'Member',
         lastName: 'User',
@@ -308,14 +440,31 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make pre() throw an error
       testService1.shouldThrowInPre = true;
 
-      const results = await syncManager.run();
+      await expect(syncManager.run()).to.be.rejectedWith('Test pre error');
 
-      expect(results.passed).to.have.length(0);
-      expect(results.failed).to.have.length(0);
-      expect(results.skipped).to.have.length(0);
+      expect(testService1.syncCalled).to.be.false;
+      expect(testService1.postCalled).to.be.true;
+      expect(testService2.postCalled).to.be.true;
+    });
+
+    it('should clean up services whose pre() succeeded when a later pre() fails', async (): Promise<void> => {
+      await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+
+      testService2.shouldThrowInPre = true;
+
+      await expect(syncManager.run()).to.be.rejectedWith('Test pre error');
+
+      expect(testService1.preCalled).to.be.true;
+      expect(testService1.postCalled).to.be.true;
       expect(testService1.syncCalled).to.be.false;
     });
 
@@ -329,7 +478,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make only the sync method throw, not post
       const syncStub = sinon.stub(testService1, 'sync').callsFake(async (): Promise<boolean> => {
         testService1.syncCalled = true;
         throw new Error('Test sync error');
@@ -341,6 +489,36 @@ describe('UserSyncManager', (): void => {
       expect(testService2.postCalled).to.be.true;
 
       syncStub.restore();
+    });
+
+    it('should propagate getTargets() errors', async (): Promise<void> => {
+      const stub = sinon.stub(syncManager, 'getTargets').rejects(new Error('Test getTargets error'));
+
+      try {
+        await expect(syncManager.run()).to.be.rejectedWith('Test getTargets error');
+
+        expect(testService1.preCalled).to.be.false;
+        expect(testService1.postCalled).to.be.false;
+      } finally {
+        stub.restore();
+      }
+    });
+
+    it('should not reject when post() throws', async (): Promise<void> => {
+      await User.save({
+        firstName: 'Member',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+        canGoIntoDebt: true,
+      });
+      const postStub = sinon.stub(testService1, 'post').rejects(new Error('Test post error'));
+
+      const results = await syncManager.run();
+
+      expect(results.passed).to.have.length(1);
+      postStub.restore();
     });
   });
 
@@ -361,10 +539,11 @@ describe('UserSyncManager', (): void => {
       expect(results.failed).to.have.length(0);
       expect(results.skipped).to.have.length(0);
       expect(testService1.syncCalled).to.be.true;
-      expect(testService1.downCalled).to.be.false; // Should not call down for passed users
+      // Should not call down for passed users
+      expect(testService1.downCalled).to.be.false;
     });
 
-    it('should call down() for failed users in dry run', async (): Promise<void> => {
+    it('should call down() only for the explicit failures in dry run', async (): Promise<void> => {
       await User.save({
         firstName: 'Member',
         lastName: 'User',
@@ -375,7 +554,7 @@ describe('UserSyncManager', (): void => {
       });
 
       testService1.shouldFail = true;
-      testService2.shouldFail = true;
+      testService2.shouldFail = false;
 
       const results = await syncManager.runDry();
 
@@ -383,6 +562,196 @@ describe('UserSyncManager', (): void => {
       expect(results.failed).to.have.length(1);
       expect(results.skipped).to.have.length(0);
       expect(testService1.downCalled).to.be.true;
+      expect(testService2.downCalled).to.be.false;
+    });
+  });
+
+  describe('rate limits', (): void => {
+    const MAX_RETRIES = 3;
+    let clock: sinon.SinonFakeTimers;
+    let members: User[];
+    let warn: sinon.SinonStub;
+
+    const limited = (retryAfterMs?: number) => new RateLimitedError('Too many requests', retryAfterMs);
+    const ids = (users: User[]) => users.map((user) => user.id);
+
+    beforeEach(async (): Promise<void> => {
+      await User.save([1, 2, 3].map((i) => ({
+        firstName: `Member ${i}`,
+        type: UserType.MEMBER,
+        active: true,
+      })));
+      members = await syncManager.getTargets();
+      // eslint-disable-next-line @typescript-eslint/dot-notation -- `logger` is protected
+      warn = sinon.stub(syncManager['logger'], 'warn');
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    });
+
+    afterEach((): void => {
+      clock.restore();
+      sinon.restore();
+    });
+
+    it('should wait as long as asked and try the same user again', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onSecondCall().rejects(limited(30_000));
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(30_000);
+      expect(ids(sync.args.map(([user]) => user))).to.deep.equal(
+        [members[0].id, members[1].id, members[1].id, members[2].id],
+      );
+      expect(results.passed).to.have.length(3);
+      expect(warn).to.not.have.been.called;
+    });
+
+    it('should stop only the limited service after the last retry', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').rejects(limited(1_000));
+      const otherSync = sinon.spy(testService2, 'sync');
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(MAX_RETRIES * 1_000);
+      expect(sync.callCount).to.equal(1 + MAX_RETRIES);
+      expect(ids(otherSync.args.map(([user]) => user))).to.deep.equal(ids(members));
+      expect(ids(results.passed)).to.deep.equal(ids(members));
+      expect(testService1.downCalled).to.be.false;
+      expect(testService1.postCalled).to.be.true;
+      expect(warn.withArgs('sync.rate_limited')).to.have.been.calledOnce;
+    });
+
+    it('should skip the users that no service could check', async (): Promise<void> => {
+      testService2.shouldSkip = true;
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onSecondCall().rejects(limited());
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(sync.callCount).to.equal(2);
+      expect(ids(results.passed)).to.deep.equal([members[0].id]);
+      expect(results.failed).to.be.empty;
+      expect(ids(results.skipped)).to.deep.equal([members[1].id, members[2].id]);
+      expect(testService1.downCalled).to.be.false;
+    });
+
+    it('should still call down on another service that fails', async (): Promise<void> => {
+      sinon.stub(testService1, 'sync').rejects(limited());
+      testService2.shouldFail = true;
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(ids(results.failed)).to.deep.equal(ids(members));
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.downCalled).to.be.true;
+    });
+
+    it('should wait at most 10 minutes in one run', async (): Promise<void> => {
+      const many = Array.from({ length: 12 }, (_, i) => User.create({ id: 1000 + i, type: UserType.MEMBER }));
+      sinon.stub(syncManager, 'getTargets').resolves(many);
+      testService2.shouldSkip = true;
+      const seen = new Set<number>();
+      sinon.stub(testService1, 'sync').callsFake(async (user) => {
+        if (seen.has(user.id)) return true;
+        seen.add(user.id);
+        throw limited(60_000);
+      });
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(10 * 60_000);
+      expect(results.passed).to.have.length(10);
+      expect(results.skipped).to.have.length(2);
+      expect(warn.withArgs('sync.rate_limited')).to.have.been.calledOnce;
+    });
+
+    it('should call a stopped service again in the next run', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+      sync.onFirstCall().rejects(limited());
+
+      await finishWithFakeTimers(clock, syncManager.run());
+      expect(sync.callCount).to.equal(1);
+      await finishWithFakeTimers(clock, syncManager.run());
+      expect(sync.callCount).to.equal(1 + members.length);
+    });
+
+    it('should still check everyone when the user to start with is gone', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').resolves(true);
+
+      await finishWithFakeTimers(clock, syncManager.run(false, undefined, -1));
+
+      expect(ids(sync.args.map(([user]) => user))).to.deep.equal(ids(members));
+    });
+
+    it('should count only users that the limited service would have checked', async (): Promise<void> => {
+      await User.save({ firstName: 'Organ', type: UserType.ORGAN, active: true });
+      testService1.targets = [UserType.MEMBER];
+      sinon.stub(testService1, 'sync').rejects(limited());
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(results.passed).to.have.length(4);
+      expect(ids(results.unchecked)).to.deep.equal(ids(members));
+      expect(warn).to.have.been.calledWith('sync.incomplete', { unchecked: 3, total: 4 });
+    });
+
+    it('should stay stopped when a fetch runs at the same time', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').rejects(limited());
+      sinon.stub(testService2, 'sync').callsFake(async () => {
+        await syncManager.fetch();
+        return true;
+      });
+
+      await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(sync.callCount).to.equal(1);
+    });
+
+    it('should not wait for other errors of an external service', async (): Promise<void> => {
+      const sync = sinon.stub(testService1, 'sync').rejects(new ExternalServiceError('Unavailable'));
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(0);
+      expect(sync.callCount).to.equal(members.length);
+      expect(results.failed).to.have.length(members.length);
+      expect(testService1.downCalled).to.be.false;
+    });
+
+    it('should wait and try pre() again', async (): Promise<void> => {
+      const pre = sinon.stub(testService1, 'pre').resolves();
+      pre.onFirstCall().rejects(limited(2_000));
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(clock.now).to.equal(2_000);
+      expect(pre.callCount).to.equal(2);
+      expect(testService1.syncCalled).to.be.true;
+      expect(results.passed).to.have.length(3);
+    });
+
+    it('should run the other services when pre() stays limited', async (): Promise<void> => {
+      sinon.stub(testService1, 'pre').rejects(limited());
+
+      const results = await finishWithFakeTimers(clock, syncManager.run());
+
+      expect(testService1.syncCalled).to.be.false;
+      expect(testService1.downCalled).to.be.false;
+      expect(testService2.syncCalled).to.be.true;
+      expect(results.passed).to.have.length(3);
+      expect(ids(results.unchecked)).to.deep.equal(ids(members));
+      expect(warn.withArgs('sync.rate_limited')).to.have.been.calledOnce;
+    });
+
+    it('should reject when pre() stays limited for every service', async (): Promise<void> => {
+      sinon.stub(testService1, 'pre').rejects(limited());
+      sinon.stub(testService2, 'pre').rejects(limited());
+
+      await expect(finishWithFakeTimers(clock, syncManager.run())).to.be.rejectedWith(RateLimitedError);
+
+      expect(testService1.syncCalled).to.be.false;
+      expect(testService1.postCalled).to.be.true;
+      expect(testService2.postCalled).to.be.true;
     });
   });
 
@@ -399,23 +768,19 @@ describe('UserSyncManager', (): void => {
     });
 
     it('should handle fetch errors gracefully', async (): Promise<void> => {
-      // Make only the fetch method throw, not post
       const originalFetch = testService1.fetch;
       testService1.fetch = async (): Promise<void> => {
         testService1.fetchCalled = true;
         throw new Error('Test fetch error');
       };
 
-      // Should not throw, but handle error gracefully
       await expect(syncManager.fetch()).to.not.be.rejected;
       expect(testService1.postCalled).to.be.true;
 
-      // Restore original method
       testService1.fetch = originalFetch;
     });
 
     it('should call post() even after fetch errors', async (): Promise<void> => {
-      // Make only the fetch method throw, not post
       const originalFetch = testService1.fetch;
       testService1.fetch = async (): Promise<void> => {
         testService1.fetchCalled = true;
@@ -427,105 +792,17 @@ describe('UserSyncManager', (): void => {
       expect(testService1.postCalled).to.be.true;
       expect(testService2.postCalled).to.be.true;
 
-      // Restore original method
       testService1.fetch = originalFetch;
     });
-  });
 
-  describe('sync', (): void => {
-    it('should aggregate results from multiple services', async (): Promise<void> => {
-      const member = await User.save({
-        firstName: 'Member',
-        lastName: 'User',
-        type: UserType.MEMBER,
-        active: true,
-        tosRequired: true,
-        canGoIntoDebt: true,
-      });
+    it('should continue with the next service when post() throws', async (): Promise<void> => {
+      const postStub = sinon.stub(testService1, 'post').rejects(new Error('Test post error'));
 
-      // Service 1 succeeds, Service 2 fails
-      testService1.shouldFail = false;
-      testService2.shouldFail = true;
+      await expect(syncManager.fetch()).to.not.be.rejected;
+      expect(testService2.fetchCalled).to.be.true;
+      expect(testService2.postCalled).to.be.true;
 
-      const result = await syncManager.sync(member);
-
-      expect(result.skipped).to.be.false;
-      expect(result.result).to.be.true; // At least one service succeeded
-      expect(testService1.syncCalled).to.be.true;
-      expect(testService2.syncCalled).to.be.true;
-    });
-
-    it('should return skipped=true if all services skip', async (): Promise<void> => {
-      const member = await User.save({
-        firstName: 'Member',
-        lastName: 'User',
-        type: UserType.MEMBER,
-        active: true,
-        tosRequired: true,
-        canGoIntoDebt: true,
-      });
-
-      testService1.shouldSkip = true;
-      testService2.shouldSkip = true;
-
-      const result = await syncManager.sync(member);
-
-      expect(result.skipped).to.be.true;
-      expect(result.result).to.be.false;
-    });
-
-    it('should return result=false if all services fail', async (): Promise<void> => {
-      const member = await User.save({
-        firstName: 'Member',
-        lastName: 'User',
-        type: UserType.MEMBER,
-        active: true,
-        tosRequired: true,
-        canGoIntoDebt: true,
-      });
-
-      testService1.shouldFail = true;
-      testService2.shouldFail = true;
-
-      const result = await syncManager.sync(member);
-
-      expect(result.skipped).to.be.false;
-      expect(result.result).to.be.false;
-    });
-  });
-
-  describe('down', (): void => {
-    it('should call down on all services', async (): Promise<void> => {
-      const member = await User.save({
-        firstName: 'Member',
-        lastName: 'User',
-        type: UserType.MEMBER,
-        active: true,
-        tosRequired: true,
-        canGoIntoDebt: true,
-      });
-
-      await syncManager.down(member);
-
-      expect(testService1.downCalled).to.be.true;
-      expect(testService2.downCalled).to.be.true;
-    });
-
-    it('should handle down errors gracefully', async (): Promise<void> => {
-      const member = await User.save({
-        firstName: 'Member',
-        lastName: 'User',
-        type: UserType.MEMBER,
-        active: true,
-        tosRequired: true,
-        canGoIntoDebt: true,
-      });
-
-      testService1.shouldThrow = true;
-
-      // Should not throw, but handle error gracefully
-      await expect(syncManager.down(member)).to.not.be.rejected;
-      expect(testService2.downCalled).to.be.true;
+      postStub.restore();
     });
   });
 

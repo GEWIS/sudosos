@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the server-status-response.
- *
  * @module internal/server-status
  */
 
@@ -30,4 +28,24 @@
  */
 export interface ServerStatusResponse {
   maintenanceMode: boolean;
+}
+
+/**
+ * @typedef {object} ServiceMessageResponse
+ * @property {string} message.required - Warning to show to all users. Empty when there is nothing to show
+ */
+export interface ServiceMessageResponse {
+  message: string;
+}
+
+/**
+ * @typedef {object} ReadinessResponse
+ * @property {boolean} ready.required - Whether the server can handle requests
+ * @property {string} database.required - enum:up,down - Whether the database answers queries
+ * @property {string} redis.required - enum:up,down,disabled - Whether Redis answers commands. `disabled` when the server runs without Redis (outside production).
+ */
+export interface ReadinessResponse {
+  ready: boolean;
+  database: 'up' | 'down';
+  redis: 'up' | 'down' | 'disabled';
 }

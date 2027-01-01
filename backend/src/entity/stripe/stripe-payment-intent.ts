@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the stripe-payment-intent.
- *
  * @module stripe
  */
 
@@ -32,6 +30,9 @@ import { Dinero } from 'dinero.js';
 import StripeDeposit from './stripe-deposit';
 import type TerminalPayment from '../transactions/terminal/terminal-payment';
 import PaymentRequestAttempt from '../payment-request/payment-request-attempt';
+
+/** Smallest charge in euro cents that Stripe accepts. It refuses to create an intent for less. */
+export const STRIPE_MIN_AMOUNT = 50;
 
 /**
  * @typedef {BaseEntity} StripePaymentIntent
@@ -50,15 +51,9 @@ export default class StripePaymentIntent extends BaseEntity {
   @JoinColumn()
   public paymentIntentStatuses: StripePaymentIntentStatus[];
 
-  /**
-   * ID of the PaymentIntent as given by Stripe.
-   */
   @Column({ unique: true })
   public stripeId: string;
 
-  /**
-   * Amount to be paid with Stripe.
-   */
   @Column({
     type: 'integer',
     transformer: DineroTransformer.Instance,
@@ -75,10 +70,20 @@ export default class StripePaymentIntent extends BaseEntity {
   public terminalPayment?: TerminalPayment | null;
 
   /**
-   * Whether this PaymentIntent is cancelled via the API. If the
-   * paymentintent.cancelled event is received but this boolean is set to true,
-   * no additional action should be taken.
+   * Whether this PaymentIntent is cancelled through the Stripe API. The open-deposit and
+   * open-payment-intent queries exclude an intent with this flag set.
    */
   @Column({ default: false })
   public cancelledWithAPI: boolean;
+
+  /**
+   * When SudoSOS first failed to book the success of this PaymentIntent, so Stripe holds money
+   * that is not in the ledger. Null once a later delivery books it. An intent that also has a
+   * `CANCELLED` status succeeded after its cancellation and is never booked by a retry.
+   */
+  @Column({
+    type: 'datetime',
+    nullable: true,
+  })
+  public settlementFailedAt: Date | null;
 }

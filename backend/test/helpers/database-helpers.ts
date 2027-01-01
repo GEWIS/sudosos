@@ -21,16 +21,15 @@
 /**
  * Database-level test helpers.
  *
- * Lives in `test/helpers/` rather than `test/setup.ts` so it can be imported
- * by non-Vitest callers (e.g. `cli/dev-seed.ts`) without triggering Vitest's
- * setup-time side effects (env mutations, env Proxy, hook registration).
+ * Lives in `test/helpers/` rather than `test/setup.ts` so it can be imported by
+ * non-Vitest callers (e.g. `cli/seed.ts`) without triggering Vitest's setup-time
+ * side effects (env mutations, env Proxy, hook registration).
  */
 
 import { DataSource } from 'typeorm';
 import { PERSISTENT_TEST_DATABASES } from '../../src/helpers/database';
 
-// We should only ever truncate in test.
-// For non-persistent databases (sqlite) we can just drop them.
+// Never truncate outside tests. Non-persistent databases (SQLite) are dropped between tests instead.
 function shouldTruncate(): boolean {
   if (process.env.NODE_ENV !== 'test') return false;
   return PERSISTENT_TEST_DATABASES.has(process.env.TYPEORM_CONNECTION);
@@ -45,23 +44,33 @@ export async function truncateAllTables(dataSource: DataSource): Promise<void> {
   await queryRunner.connect();
 
   try {
-    await queryRunner.query('SET FOREIGN_KEY_CHECKS = 0;'); // Disable FK checks to avoid issues
+    // Disable foreign key checks so tables can be truncated in any order.
+    await queryRunner.query('SET FOREIGN_KEY_CHECKS = 0;');
 
-    // Retrieve all table names except for system tables (if any)
+    // Only base tables; views cannot be truncated.
     const tables = await queryRunner.query('SHOW FULL TABLES WHERE Table_type = \'BASE TABLE\';');
 
     for (const table of tables) {
-      const tableName = table[Object.keys(table)[0]]; // Gets table name dynamically
+      const tableName = table[Object.keys(table)[0]];
+      // Keep the migration history: emptying it makes runMigrations replay the initial
+      // migration on the already-migrated MariaDB schema, which cannot roll back DDL.
+      if (tableName === 'migrations') continue;
       console.log(`Truncating table: ${tableName}`);
       await queryRunner.query(`TRUNCATE TABLE \`${tableName}\`;`);
     }
 
-    await queryRunner.query('SET FOREIGN_KEY_CHECKS = 1;'); // Re-enable FK checks
     console.log('All tables truncated successfully.');
   } catch (err) {
     console.error('Failed to truncate tables:', err);
     throw err;
   } finally {
-    await queryRunner.release();
+    // The connection goes back to the pool, so turn the checks on again even when a truncate failed.
+    try {
+      await queryRunner.query('SET FOREIGN_KEY_CHECKS = 1;');
+    } catch (reEnableErr) {
+      console.error('Failed to re-enable foreign key checks:', reEnableErr);
+    } finally {
+      await queryRunner.release();
+    }
   }
 }

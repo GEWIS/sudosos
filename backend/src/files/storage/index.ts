@@ -19,11 +19,12 @@
  */
 
 /**
- * This is the module page of the storage.
- *
  * @module internal/files/storage
  */
 
 export { default as DiskStorage } from './disk-storage';
 export { default as FileStorage } from './file-storage';
+export type { FileUpload } from './file-storage';
 export * from './locations';
+
+export const MAX_UPLOAD_FILE_SIZE = 10 * 1024 * 1024;

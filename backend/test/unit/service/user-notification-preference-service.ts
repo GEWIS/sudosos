@@ -30,15 +30,12 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserSeeder } from '../../seed';
 import UserNotificationSeeder from '../../seed/ledger/user-notification-seeder';
 import Swagger from '../../../src/start/swagger';
-import bodyParser from 'body-parser';
 import { finishTestDB } from '../../helpers/test-helpers';
 import UserNotificationPreferenceService from '../../../src/service/user-notification-preference-service';
 import { expect } from 'chai';
 import { NotificationTypeRegistry, NotificationTypes } from '../../../src/notifications/notification-types';
-import {
-  PaginatedUserNotificationPreferenceResponse,
-} from '../../../src/controller/response/user-notification-preference-response';
 import { UserFactory } from '../../helpers/user-factory';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('UserNotificationPreferenceService', async (): Promise<void> => {
   let ctx: {
@@ -56,12 +53,10 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
     const users = await new UserSeeder().seed();
     const userNotificationPreferences = await new UserNotificationSeeder().seed(users);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -187,14 +182,12 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       const take = 5;
       const skip = 5;
 
-      const res: PaginatedUserNotificationPreferenceResponse = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreference(
+      const [records, count] = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreferences(
         {}, { take, skip },
       );
-      
-      expect(res.records.length).to.equal(take);
-      expect(res._pagination.skip).to.equal(skip);
-      expect(res._pagination.take).to.equal(take);
-      expect(res._pagination.count).to.equal(ctx.userNotificationPreferences.length);
+
+      expect(records.length).to.equal(take);
+      expect(count).to.equal(ctx.userNotificationPreferences.length);
     });
   });
 
@@ -220,18 +213,87 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       const user = ctx.users[0];
       const preference = ctx.userNotificationPreferences
         .filter(p => p.id !== undefined)
-        .find(p => p.userId === user.id);
+        .find(p => p.userId === user.id && !p.isMandatory);
 
       const res = await new UserNotificationPreferenceService().updateUserNotificationPreference(
-        { userNotificationPreferenceId: preference.id, enabled: !preference.enabled },
+        { userNotificationPreferenceId: preference.id, enabled: !preference.enabled }, user,
       );
 
       expect(res.user.id).to.equal(user.id);
       expect(res.enabled).to.equal(!preference.enabled);
     });
+
+    it('should record the changed preference in the audit log', async () => {
+      const user = ctx.users[1];
+      const preference = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(
+        { userNotificationPreferenceId: preference.id, enabled: !preference.enabled }, user,
+      );
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(user.id);
+      expect(entries[0].changes).to.deep.equal({
+        type: preference.type,
+        channel: preference.channel,
+        enabled: { before: preference.enabled, after: !preference.enabled },
+      });
+    });
+
+    it('should not record an unchanged preference', async () => {
+      const user = ctx.users[1];
+      const preference = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      const count = await AuditLogEntry.count({ where: { action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE } });
+
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(
+        { userNotificationPreferenceId: preference.id, enabled: preference.enabled }, user,
+      );
+
+      expect(await AuditLogEntry.count({ where: { action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE } }))
+        .to.equal(count);
+    });
   });
 
   describe('syncAllUserNotificationPreferences function', async (): Promise<void> => {
+    it('initializes new accounts on first read and preserves preferences across concurrent syncs', async () => {
+      const user = await (await UserFactory({ firstName: 'New member', type: UserType.MEMBER, active: true, tosRequired: true } as User)).get();
+      const service = new UserNotificationPreferenceService();
+      const list = async () => {
+        const [records] = await service.getPaginatedUserNotificationPreferences({ userId: user.id });
+        return { records };
+      };
+      const [first, concurrent] = await Promise.all([list(), list(), service.syncAllUserNotificationPreferences()]);
+      expect(first.records).to.deep.equal(concurrent.records);
+      expect(first.records).to.have.length(Object.values(NotificationTypes).length * Object.values(NotificationChannels).length);
+      expect(first.records.every(row => !row.enabled)).to.be.true;
+
+      const choice = first.records.find(row => row.type === NotificationTypes.TransactionNotificationSelf);
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: choice.id, enabled: true }, user);
+      // Existing accounts may predate a newly introduced type.
+      await UserNotificationPreference.delete({ userId: user.id, type: NotificationTypes.TransactionNotificationChargedByOther });
+      await Promise.all([list(), service.syncAllUserNotificationPreferences()]);
+      const { records } = await list();
+      expect(records).to.have.length(first.records.length);
+      expect(records.find(row => row.id === choice.id)).to.include({ enabled: true });
+      expect(records.find(row => row.type === NotificationTypes.TransactionNotificationChargedByOther)).to.include({ enabled: false });
+    });
+
     it('should sync all users who miss notification preferences', async () => {
       const newUser = await (await UserFactory({
         firstName: 'TestUser',
@@ -259,6 +321,98 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       }
     });
 
+    it('should remove preferences whose type is no longer a notification type', async () => {
+      const user = ctx.users[0];
+      const service = new UserNotificationPreferenceService();
+      const kept = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true }, user);
 
+      await UserNotificationPreference.insert({
+        userId: user.id,
+        type: 'ForgotEventPlanning' as NotificationTypes,
+        channel: NotificationChannels.EMAIL,
+        enabled: true,
+      });
+
+      await service.syncAllUserNotificationPreferences();
+
+      const removedTypePrefs = await UserNotificationPreference.find({
+        where: { type: 'ForgotEventPlanning' as NotificationTypes },
+      });
+      expect(removedTypePrefs).to.have.length(0);
+      const knownTypes: string[] = Object.values(NotificationTypes);
+      const allPrefs = await UserNotificationPreference.find();
+      expect(allPrefs.every(p => knownTypes.includes(p.type))).to.be.true;
+      const keptAfter = await UserNotificationPreference.findOneByOrFail({ id: kept.id });
+      expect(keptAfter.enabled).to.be.true;
+    });
+
+    it('should remove preferences whose channel is no longer a notification channel', async () => {
+      const user = ctx.users[0];
+      const service = new UserNotificationPreferenceService();
+      const kept = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true }, user);
+
+      await UserNotificationPreference.insert({
+        userId: user.id,
+        type: NotificationTypes.UserGotFined,
+        channel: 'SMS' as NotificationChannels,
+        enabled: true,
+      });
+
+      await service.syncAllUserNotificationPreferences();
+
+      const removedChannelPrefs = await UserNotificationPreference.find({
+        where: { channel: 'SMS' as NotificationChannels },
+      });
+      expect(removedChannelPrefs).to.have.length(0);
+      const userPrefs = await UserNotificationPreference.find({ where: { userId: user.id } });
+      const knownChannels: string[] = Object.values(NotificationChannels);
+      expect(userPrefs.every(p => knownChannels.includes(p.channel))).to.be.true;
+      expect(userPrefs).to.have.length(Object.values(NotificationTypes).length * Object.values(NotificationChannels).length);
+      expect(userPrefs.find(p => p.id === kept.id)).to.include({ enabled: true });
+    });
+
+    it('should drop stale types and channels on read while preserving valid choices', async () => {
+      const user = ctx.users[0];
+      const service = new UserNotificationPreferenceService();
+      const kept = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true }, user);
+
+      await UserNotificationPreference.insert([
+        {
+          userId: user.id,
+          type: 'ForgotEventPlanning' as NotificationTypes,
+          channel: NotificationChannels.EMAIL,
+          enabled: true,
+        },
+        {
+          userId: user.id,
+          type: NotificationTypes.UserGotFined,
+          channel: 'SMS' as NotificationChannels,
+          enabled: true,
+        },
+      ]);
+
+      const [records] = await service.getPaginatedUserNotificationPreferences({ userId: user.id });
+
+      const expectedCount = Object.values(NotificationTypes).length * Object.values(NotificationChannels).length;
+      expect(records).to.have.length(expectedCount);
+      expect(records.some(p => (p.type as string) === 'ForgotEventPlanning')).to.be.false;
+      expect(records.some(p => (p.channel as string) === 'SMS')).to.be.false;
+      expect(records.find(p => p.id === kept.id)).to.include({ enabled: true });
+    });
   });
 });

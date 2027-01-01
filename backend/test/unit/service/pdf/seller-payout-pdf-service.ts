@@ -22,17 +22,19 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import dinero from 'dinero.js';
 import SellerPayoutPdfService from '../../../../src/service/pdf/seller-payout-pdf-service';
-import { SalesReportService } from '../../../../src/service/report-service';
+import { SellerPayoutReportService } from '../../../../src/service/report-service';
 import SellerPayout from '../../../../src/entity/transactions/payout/seller-payout';
 import SellerPayoutPdf from '../../../../src/entity/file/seller-payout-pdf';
 import { PdfCompiler } from '../../../../src/service/pdf/pdf-service';
 
 describe('SellerPayoutPdfService', () => {
-  const startDate = new Date('2022-01-01');
-  const endDate = new Date('2022-12-31');
+  // March 2026 in Amsterdam time; the clock moves to summer time on 29 March.
+  const startDate = new Date('2026-03-01T00:00:00+01:00');
+  const endDate = new Date('2026-04-01T00:00:00+02:00');
 
   const payout = {
     id: 1,
+    version: 1,
     startDate,
     endDate,
     reference: 'Some description',
@@ -73,35 +75,31 @@ describe('SellerPayoutPdfService', () => {
 
   afterEach(() => sinon.restore());
 
-  it('keeps the stored PDF when the seller is renamed, without rebuilding the report', async () => {
-    const getReport = sinon.stub(SalesReportService.prototype, 'getReport').resolves(makeReport() as any);
+  it('keeps the stored PDF when its document version equals the payout version', async () => {
+    const pdf = Object.assign(new SellerPayoutPdf(), { id: 1, hash: 'issued', documentVersion: payout.version });
+    const getVersions = sinon.stub(SellerPayoutPdfService.prototype, 'getVersions').resolves([pdf]);
+    const getReport = sinon.stub(SellerPayoutReportService.prototype, 'getReport');
     const compile = sinon.stub(PdfCompiler, 'compile');
-    const pdf = Object.assign(new SellerPayoutPdf(), { hash: 'issued' });
-    const renamed = {
-      ...payout,
-      pdf,
-      requestedBy: { ...payout.requestedBy, firstName: 'Renamed' },
-    } as unknown as SellerPayout;
 
-    expect(await new SellerPayoutPdfService().getOrCreate(renamed)).to.equal(pdf);
+    expect(await new SellerPayoutPdfService().getOrCreate(payout)).to.equal(pdf);
+    expect(getVersions).to.have.been.calledOnceWith(payout.id);
     expect(getReport).to.not.have.been.called;
     expect(compile).to.not.have.been.called;
   });
 
   it('maps the sales report into seller payout pdf parameters', async () => {
     const report = makeReport();
-    sinon.stub(SalesReportService.prototype, 'getReport').resolves(report as any);
+    sinon.stub(SellerPayoutReportService.prototype, 'getReport').resolves(report as any);
 
     const service = new SellerPayoutPdfService();
     const params = await service.getParameters(payout);
 
     expect(params.reference).to.equal('SDS-SP-0001');
-    expect(params.identifier).to.equal('1');
     expect(params.account).to.equal('Bar Committee');
     expect(params.customerNumber).to.equal('7');
     expect(params.description).to.equal('Some description');
-    expect(params.startDate).to.equal(startDate.toLocaleDateString('nl-NL'));
-    expect(params.endDate).to.equal(endDate.toLocaleDateString('nl-NL'));
+    expect(params.startDate).to.equal('1-3-2026');
+    expect(params.endDate).to.equal('31-3-2026');
 
     // Line items sorted by description (Beer before Cola), amounts in euros.
     expect(params.lineItems.map((it) => it.description)).to.deep.equal(['Beer', 'Cola']);
@@ -128,7 +126,7 @@ describe('SellerPayoutPdfService', () => {
   });
 
   it('renders the parameters to an HTML buffer via html', async () => {
-    sinon.stub(SalesReportService.prototype, 'getReport').resolves(makeReport() as any);
+    sinon.stub(SellerPayoutReportService.prototype, 'getReport').resolves(makeReport() as any);
 
     const service = new SellerPayoutPdfService();
     const buffer = await service.html(payout);
@@ -145,7 +143,7 @@ describe('SellerPayoutPdfService', () => {
       totalExclVat: dinero({ amount: 0 }),
       totalInclVat: dinero({ amount: 0 }),
     };
-    sinon.stub(SalesReportService.prototype, 'getReport').resolves(report as any);
+    sinon.stub(SellerPayoutReportService.prototype, 'getReport').resolves(report as any);
 
     const service = new SellerPayoutPdfService();
     const params = await service.getParameters(payout);

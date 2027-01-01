@@ -1,6 +1,7 @@
 {
   "name": "@gewis/sudosos-client",
   "version": "0.0.0-development",
+  "private": true,
   "description": "Auto-generated TypeScript-Axios client for the SudoSOS API",
   "license": "AGPL-3.0-or-later",
   "main": "dist/index.js",
@@ -20,15 +21,12 @@
     "axios": "catalog:"
   },
   "devDependencies": {
-    "@openapitools/openapi-generator-cli": "2.44.0",
+    "@openapitools/openapi-generator-cli": "2.45.0",
     "typescript": "catalog:"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GEWIS/sudosos.git",
     "directory": "packages/sudosos-client"
-  },
-  "publishConfig": {
-    "access": "public"
   }
 }

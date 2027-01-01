@@ -50,14 +50,14 @@ export class StripePaymentIntentPaymentRequest1777010230751 implements Migration
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.dropIndex('stripe_payment_intent', 'IDX_stripe_payment_intent_paymentRequestId');
-
+    // The foreign key must go first: MariaDB refuses to drop an index that still backs one.
     const table = await queryRunner.getTable('stripe_payment_intent');
     if (table) {
       const paymentRequestFk = table.foreignKeys.find(f => f.columnNames.indexOf('paymentRequestId') !== -1);
       if (paymentRequestFk) await queryRunner.dropForeignKey('stripe_payment_intent', paymentRequestFk);
     }
 
+    await queryRunner.dropIndex('stripe_payment_intent', 'IDX_stripe_payment_intent_paymentRequestId');
     await queryRunner.dropColumn('stripe_payment_intent', 'paymentRequestId');
   }
 

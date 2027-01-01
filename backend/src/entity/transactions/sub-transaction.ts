@@ -45,6 +45,10 @@
  * buyer's balance. {@link balance | Balance} reads treat invoiced rows the same as any other
  * row when computing the seller side; the invoice flow handles the buyer side separately.
  *
+ * ### Seller payouts
+ * `sellerPayoutId` is the payout that paid the sale out to `to`; while it is set the
+ * transaction cannot be updated or deleted.
+ *
  * ### Why it exists
  * Splitting per-seller lets a single POS purchase pay multiple organs in one ring-up. Without
  * sub-transactions you would need either one transaction per organ (and the cashier ringing
@@ -55,15 +59,15 @@
  * @mergeTarget
  */
 
-/* eslint-disable import/no-cycle */
 import {
-  Entity, ManyToOne, OneToMany,
+  Column, Entity, JoinColumn, ManyToOne, OneToMany,
 } from 'typeorm';
-import Transaction from './transaction';
+import type Transaction from './transaction';
 import BaseEntity from '../base-entity';
-import User from '../user/user';
-import ContainerRevision from '../container/container-revision';
-import SubTransactionRow from './sub-transaction-row';
+import type User from '../user/user';
+import type ContainerRevision from '../container/container-revision';
+import type SubTransactionRow from './sub-transaction-row';
+import type SellerPayout from './payout/seller-payout';
 
 /**
  * TypeORM entity for the `sub_transaction` table. One per (transaction, container) pair: the
@@ -78,19 +82,27 @@ import SubTransactionRow from './sub-transaction-row';
  */
 @Entity()
 export default class SubTransaction extends BaseEntity {
-  @ManyToOne(() => User, { nullable: false })
+  @ManyToOne('User', { nullable: false })
   public to: User;
 
-  @ManyToOne(() => ContainerRevision, { nullable: false })
+  @ManyToOne('ContainerRevision', { nullable: false })
   public container: ContainerRevision;
 
-  @ManyToOne(() => Transaction,
-    (transaction) => transaction.subTransactions,
+  @ManyToOne('Transaction',
+    (transaction: Transaction) => transaction.subTransactions,
     { nullable: false, onUpdate: 'CASCADE', onDelete: 'CASCADE' })
   public transaction: Transaction;
 
-  @OneToMany(() => SubTransactionRow,
-    (subTransactionRow) => subTransactionRow.subTransaction,
+  @OneToMany('SubTransactionRow',
+    (subTransactionRow: SubTransactionRow) => subTransactionRow.subTransaction,
     { cascade: true })
   public subTransactionRows: SubTransactionRow[];
+
+  @Column({ type: 'integer', nullable: true })
+  public sellerPayoutId?: number | null;
+
+  /** The payout that paid this sale out to its seller. */
+  @ManyToOne('SellerPayout', { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn()
+  public sellerPayout?: SellerPayout;
 }

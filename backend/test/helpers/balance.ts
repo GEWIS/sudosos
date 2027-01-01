@@ -22,11 +22,10 @@ import User from '../../src/entity/user/user';
 import Transaction from '../../src/entity/transactions/transaction';
 import SubTransaction from '../../src/entity/transactions/sub-transaction';
 import Transfer from '../../src/entity/transactions/transfer';
-import Balance from '../../src/entity/transactions/balance';
 import SubTransactionRow from '../../src/entity/transactions/sub-transaction-row';
 import DineroTransformer from '../../src/entity/transformer/dinero-transformer';
 
-export function calculateBalance(user: User, transactions: Transaction[], subTransactions: SubTransaction[], transfers: Transfer[], date?: Date): Balance {
+export function calculateBalance(user: User, transactions: Transaction[], subTransactions: SubTransaction[], transfers: Transfer[], date?: Date) {
   let transactionsOutgoing = transactions.filter((t) => t.from.id === user.id)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (date) {
@@ -70,12 +69,10 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
   const valueTransfersIncoming = transfersIncoming
     .reduce((prev, curr) => prev + curr.amountInclVat.getAmount(), 0);
 
-  // Calculate the user's personal last transaction/transfer
   let lastTransaction: Transaction;
   const allTransactions = transactionsOutgoing.concat(subTransactionsIncoming.map((s) => s.transaction))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (allTransactions.length > 0) {
-    // eslint-disable-next-line prefer-destructuring
     lastTransaction = allTransactions
       .filter((t) => t.createdAt.getTime() === allTransactions[0].createdAt.getTime())
       .sort((a, b) => b.id - a.id)[0];
@@ -84,7 +81,6 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
   const allTransfers = transfersIncoming.concat(transfersOutgoing)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (allTransfers.length > 0) {
-    // eslint-disable-next-line prefer-destructuring
     lastTransfer = allTransfers
       .filter((t) => t.createdAt.getTime() === allTransfers[0].createdAt.getTime())
       .sort((a, b) => b.id - a.id)[0];
@@ -96,7 +92,7 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
     lastTransfer,
     amount: DineroTransformer.Instance.from(valueTransactionsOutgoing + valueTransactionsIncoming
       + valueTransfersOutgoing + valueTransfersIncoming),
-  } as Balance;
+  };
 }
 
 export function calculateFine(balance: number): number {

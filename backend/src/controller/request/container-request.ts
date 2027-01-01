@@ -19,47 +19,31 @@
  */
 
 /**
- * This is the module page of the container-request.
- *
  * @module catalogue/containers
  */
 
-/**
- * Base parameters shared between container create and update requests.
- */
 export interface BaseContainerParams {
   products: number[],
   public: boolean,
   name: string,
 }
 
-/**
- * Parameters for creating a new `container`.
- */
 export interface CreateContainerParams extends BaseContainerParams {
   ownerId: number,
 }
 
-/**
- * Parameters for updating an existing `container`.
- */
 export interface UpdateContainerParams extends BaseContainerParams {
   id: number
 }
 
-/**
- * Union of create and update container params.
- */
 export type ContainerParams = UpdateContainerParams | CreateContainerParams;
 
-// These are definitions only used by the endpoints since we need the OwnerID
-// But dont want to include them in the type as required but still need
-// strict type checker later down the line.
+// HTTP request bodies: UpdateContainerRequest omits id because it comes from the URL path.
 
 /**
  * API Request for creating a `container` entity.
  * @typedef {object} CreateContainerRequest
- * @property {string} name.required - Name of the container
+ * @property {string} name.required - Name of the container, trimmed, at most 64 characters
  * @property {Array<integer>} products.required -
  *    IDs or requests of the products to add to the container
  * @property {boolean} public.required - Whether the container is public or not
@@ -72,7 +56,7 @@ export interface CreateContainerRequest extends BaseContainerParams {
 /**
  * API Request for updating a `container` entity.
  * @typedef {object} UpdateContainerRequest
- * @property {string} name.required - Name of the container
+ * @property {string} name.required - Name of the container, trimmed, at most 64 characters
  * @property {Array<integer>} products.required -
  *    IDs or requests of the products to add to the container
  * @property {boolean} public.required - Whether the container is public or not

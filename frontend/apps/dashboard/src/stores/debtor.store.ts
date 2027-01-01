@@ -12,7 +12,7 @@ import Dinero from 'dinero.js';
 import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
 import ApiService from '@/services/ApiService';
 
-// Only these user types can be fined; ORGAN, VOUCHER, LOCAL_ADMIN, INVOICE and AUTOMATIC_INVOICE cannot
+// Only these user types can be fined; ORGAN, LOCAL_ADMIN, INVOICE and AUTOMATIC_INVOICE cannot
 export const FINEABLE_USER_TYPES: UserType[] = [UserType.Member, UserType.LocalUser];
 
 export enum SortField {
@@ -167,9 +167,9 @@ export const useDebtorStore = defineStore('debtor', {
         dates.push(secondaryDate.toISOString());
       }
 
-      this.userToFineResponse = (
-        await ApiService.debtor.calculateFines({ referenceDates: dates, userTypes: FINEABLE_USER_TYPES })
-      ).data;
+      this.userToFineResponse = await fetchAllPages<UserToFineResponse>((take, skip) =>
+        ApiService.debtor.calculateFines({ referenceDates: dates, userTypes: FINEABLE_USER_TYPES, take, skip }),
+      );
 
       await this.fetchDebtors(userIds);
       this.isDebtorsLoading = false;

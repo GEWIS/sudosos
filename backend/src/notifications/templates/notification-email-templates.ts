@@ -18,10 +18,14 @@
  *  @license
  */
 import {
+  ChangedEmailOptions,
   ChangedPinOptions,
   HelloWorldOptions,
   InactiveAdministrativeCostNotificationOptions,
   MembershipExpiryNotificationOptions,
+  PaymentRequestCreatedOptions,
+  PayoutRequestApprovedOptions,
+  PayoutRequestDeniedOptions,
   TransactionNotificationOptions,
   UserDebtNotificationOptions,
   UserDebtReminderOptions,
@@ -37,6 +41,7 @@ import {
 } from '../notification-options';
 import UserWillGetFined from '../../mailer/messages/user-will-get-fined';
 import { EmailTemplate } from '../notification-types';
+import ChangedEmail from '../../mailer/messages/changed-email';
 import ChangedPin from '../../mailer/messages/changed-pin';
 import HelloWorld from '../../mailer/messages/hello-world';
 import MembershipExpiryNotification from '../../mailer/messages/membership-expiry-notification';
@@ -52,6 +57,13 @@ import UserTypeUpdated from '../../mailer/messages/user-type-updated';
 import UserTypeUpdatedWithReset from '../../mailer/messages/user-type-updated-with-reset';
 import UserNearExpiration from '../../mailer/messages/user-near-expiration';
 import UserAccountExpired from '../../mailer/messages/user-account-expired';
+import PaymentRequestCreated from '../../mailer/messages/payment-request-created';
+import PayoutRequestApproved from '../../mailer/messages/payout-request-approved';
+import PayoutRequestDenied from '../../mailer/messages/payout-request-denied';
+
+export const ChangedEmailTemplate = new EmailTemplate(
+  (params: ChangedEmailOptions) => new ChangedEmail(params),
+);
 
 export const ChangedPinTemplate = new EmailTemplate(
   (params: ChangedPinOptions) => new ChangedPin(params),
@@ -71,6 +83,18 @@ export const MembershipExpiryNotificationTemplate = new EmailTemplate(
 
 export const PasswordResetTemplate = new EmailTemplate(
   (params: WelcomeWithResetOptions) => new WelcomeWithReset(params),
+);
+
+export const PaymentRequestCreatedTemplate = new EmailTemplate(
+  (params: PaymentRequestCreatedOptions) => new PaymentRequestCreated(params),
+);
+
+export const PayoutRequestApprovedTemplate = new EmailTemplate(
+  (params: PayoutRequestApprovedOptions) => new PayoutRequestApproved(params),
+);
+
+export const PayoutRequestDeniedTemplate = new EmailTemplate(
+  (params: PayoutRequestDeniedOptions) => new PayoutRequestDenied(params),
 );
 
 export const UserDebtNotificationTemplate = new EmailTemplate(

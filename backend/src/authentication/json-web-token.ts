@@ -47,9 +47,6 @@ import User, { TermsOfServiceStatus } from '../entity/user/user';
  * The contents of the JWT used for user authentication.
  */
 export default class JsonWebToken {
-  /**
-   * The token holds a reference to the user to which this token belongs.
-   */
   public user: User;
 
   /**
@@ -59,9 +56,21 @@ export default class JsonWebToken {
   public acceptedToS?: TermsOfServiceStatus;
 
   /**
-   * The roles that are assigned to the specific user.
+   * The names of the roles that are assigned to the specific user. Permission
+   * checks match roles by name. When the token carries {@link roleIds}, the
+   * token middleware replaces these with the current names of those roles on
+   * every request.
    */
   public roles: string[];
+
+  /**
+   * The ids of the roles in {@link roles} when the token was signed. Ids are
+   * never reused, so a role that is deleted, or a new role that takes the name
+   * of a deleted or renamed one, never grants its permissions to this token.
+   * Optional; tokens signed before ids were added lack it. When absent, the
+   * stored role names are kept.
+   */
+  public roleIds?: number[];
 
   /**
    * Whether this token should still be able to access
@@ -69,20 +78,24 @@ export default class JsonWebToken {
    */
   public overrideMaintenance?: boolean;
 
-  /**
-   * All the organs that the user is a part of.
-   */
   public organs?: User[];
 
   /**
    * The POS identifier. If present, this token is a "lesser" token
    * (restricted access token created via PIN/NFC authentication).
-   * The presence of posId indicates a lesser token.
    */
   public posId?: number;
 
   /**
-   * The JWT expiry field. Set automatically by signing the token.
+   * The token version of the point of sale when the token was signed. Present on
+   * tokens of a `POINT_OF_SALE` user and on lesser tokens (`posId` set). Missing
+   * counts as `0`, so tokens signed before token versions existed keep working
+   * until the first unpair.
+   */
+  public posTokenVersion?: number;
+
+  /**
+   * The JWT issued-at field. Set automatically by signing the token.
    */
   public readonly iat?: number;
 

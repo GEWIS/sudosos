@@ -43,9 +43,7 @@ export interface ISellerPayoutLineItem extends IDocumentLineItem {}
 export interface ISellerPayoutPdf {
   /** Payout number, e.g. SDS-SP-0001. */
   reference: string;
-  /** SellerPayout.id, shown as "Sequence number". */
-  identifier: string;
-  /** Free-text payout description; rendered as a "Description" section. */
+  /** SellerPayout.reference; rendered as a "Description" section. */
   description: string;
   /** Seller account name (the payee). */
   account: string;

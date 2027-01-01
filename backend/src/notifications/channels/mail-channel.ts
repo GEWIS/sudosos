@@ -22,14 +22,19 @@ import { NotificationChannel } from './abstract-channel';
 import User from '../../entity/user/user';
 import { EmailTemplate, TemplateOptions } from '../notification-types';
 import Mailer from '../../mailer';
-import MailMessage from '../../mailer/mail-message';
+import MailMessage, { Language } from '../../mailer/mail-message';
+import UserSettingsStore from '../../user-settings/user-settings-store';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 import {
+  ChangedEmailTemplate,
   ChangedPinTemplate,
   HelloWorldTemplate,
   InactiveAdministrativeCostNotificationTemplate,
   MembershipExpiryNotificationTemplate,
   PasswordResetTemplate,
+  PaymentRequestCreatedTemplate,
+  PayoutRequestApprovedTemplate,
+  PayoutRequestDeniedTemplate,
   TransactionNotificationTemplate,
   UserDebtNotificationTemplate,
   UserDebtReminderTemplate,
@@ -45,22 +50,24 @@ import {
 } from '../templates/notification-email-templates';
 
 /**
- * This is the module page of the mail-channel.
- *
  * @module notifications
  */
 
 export class EmailChannel extends NotificationChannel<
-EmailTemplate<any>,
-TemplateOptions,
-MailMessage<EmailTemplate<any>>
+  EmailTemplate<any>,
+  TemplateOptions,
+  MailMessage<EmailTemplate<any>>
 > {
   readonly templates = {
+    ChangedEmail: ChangedEmailTemplate,
     ChangedPin: ChangedPinTemplate,
     HelloWorld: HelloWorldTemplate,
     InactiveAdministrativeCostNotification: InactiveAdministrativeCostNotificationTemplate,
     MembershipExpiryNotification: MembershipExpiryNotificationTemplate,
     PasswordReset: PasswordResetTemplate,
+    PaymentRequestCreated: PaymentRequestCreatedTemplate,
+    PayoutRequestApproved: PayoutRequestApprovedTemplate,
+    PayoutRequestDenied: PayoutRequestDeniedTemplate,
     UserDebtNotification: UserDebtNotificationTemplate,
     UserDebtReminder: UserDebtReminderTemplate,
     UserGotFined: UserGotFinedTemplate,
@@ -83,6 +90,8 @@ MailMessage<EmailTemplate<any>>
   }
 
   async send(user: User, email: MailMessage<EmailTemplate<any>>): Promise<void> {
-    await Mailer.getInstance().send(user, email);
+    const storedLanguage = await new UserSettingsStore().getSetting(user.id, 'language');
+    const language = storedLanguage === Language.DUTCH ? Language.DUTCH : Language.ENGLISH;
+    await Mailer.getInstance().send(user, email, language);
   }
 }

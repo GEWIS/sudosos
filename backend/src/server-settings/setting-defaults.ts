@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the server-settings defaults.
- *
  * @module internal/server-settings
  */
 
@@ -35,6 +33,8 @@ const SettingsDefaults: ISettings = {
   allowGewisSyncDelete: false,
   strictPosToken: false,
   wrappedEnabled: false,
+  serviceMessage: '',
+  openingCategories: { beforeAlcoholTimeId: null, fromAlcoholTimeId: null },
 };
 
 export default SettingsDefaults;

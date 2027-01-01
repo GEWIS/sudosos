@@ -61,6 +61,8 @@ When creating the restricted API key, grant only:
 - Write access on all webhooks
 - Write access on payment intents
 
+Subscribe the webhook endpoint to the `payment_intent.*` events and to `terminal.reader.action_failed`. Without the latter, a declined card on a terminal leaves the point of sale waiting.
+
 ## Available scripts
 
 Run these from `backend/`, or via `pnpm --filter sudosos-backend <script>` / `pnpm backend:<script>` from
@@ -83,6 +85,25 @@ the repo root (see the root [command reference](../README.md#-command-reference)
 | `pnpm lint` / `lint-fix` | ESLint, check or autofix                          |
 | `pnpm swagger`           | Regenerate `out/swagger.json` from JSDoc comments |
 | `pnpm cron`              | Start the cron job scheduler                      |
+
+## PDF pixel tests
+
+Dedicated end-to-end tests render all nine document types through the full entity -> `getParameters`
+-> HTML -> real pdf-compiler -> PDF flow and pixel-compare every page against committed reference PDFs
+in `test/pdf-pixel/reference/`. They live in `test/pdf-pixel/` (`vitest.config.pdf.mts`) and are
+excluded from `pnpm test`. Run these from the repo root; Docker is required:
+
+```bash
+pnpm pdf:test         # render and pixel-compare all PDF document types
+pnpm pdf:reference    # refresh committed reference PDFs; refuses to run when CI is set
+```
+
+- Both commands start the pinned `ghcr.io/gewis/pdf-compiler@sha256:37440f4f28092e361d2106b280da91a769fd5c4fc62a00ff00c4c16f13593c81`
+  image; tests and references must use the same digest. Rendering is offline: Lato is installed in the
+  image, so no webfont links.
+- On mismatch, `pnpm pdf:test` writes actual/expected/diff PNGs and `actual.pdf` under
+  `backend/reports/pdf-pixel/<test-name>/`; CI uploads that directory on failure.
+- References are never refreshed in CI.
 
 ## API documentation
 

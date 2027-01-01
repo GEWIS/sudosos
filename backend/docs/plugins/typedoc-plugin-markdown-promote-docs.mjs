@@ -50,7 +50,6 @@ export function load(app) {
         try {
             const sidebar = JSON.parse(readFileSync(sidebarPath, 'utf-8'));
 
-            // Helper: get promote data by name.
             function getPromoteData(name) {
                 return toPromote.find((entry) => entry.name === name);
             }
@@ -82,13 +81,11 @@ export function load(app) {
                         const indexB = b.promoteIndex !== undefined ? b.promoteIndex : Infinity;
                         return indexA - indexB;
                     });
-                    // Insert them into the parent container (i.e. one level higher)
                     parentContainer.unshift(...itemsToPromote);
                 }
             }
 
             if (Array.isArray(sidebar)) {
-                // For each top-level section, promote nested items one level higher.
                 sidebar.forEach((section) => {
                     if (section.items && Array.isArray(section.items)) {
                         recursivelyPromote(section.items, sidebar, true);

@@ -19,13 +19,13 @@
  */
 
 /**
- * This is the module page of the image-validation.
- *
  * @module helpers
  */
 
-import { UploadedFile } from 'express-fileupload';
+import type { Request } from 'express';
+import type { UploadedFile } from 'express-fileupload';
 import Sharp, { Metadata } from 'sharp';
+import type { FileUpload } from '../files/storage';
 import { INVALID_IMAGE_FILE } from '../controller/request/validators/validation-errors';
 import { toFail, toPass, ValidationError, Either } from './specification-validation';
 
@@ -76,20 +76,36 @@ function formatPercent(value: number): string {
 }
 
 /**
+ * Get the file from a request that must upload exactly one, in the `file` field.
+ * @param files - The files in the request.
+ * @returns The file, or why the upload is refused.
+ */
+export function getUploadedFile(files: Request['files']): Either<string, UploadedFile> {
+  if (!files || Object.keys(files).length !== 1) return toFail('No file or too many files were uploaded.');
+  if (files.file === undefined) return toFail("No file is uploaded in the 'file' field.");
+
+  const file = files.file as UploadedFile;
+  if (file.data === undefined) return toFail('File body data is missing from request.');
+  if (file.name === undefined) return toFail('File name is missing from request.');
+  if (file.truncated) return toFail('Uploaded file exceeds maximum allowed size.');
+  return toPass(file);
+}
+
+/**
  * Validate an uploaded image against the requirements of the given image type.
  *
  * Format, resolution and aspect ratio are read from the file contents, never from the
  * uploaded file name or mimetype. Dimensions are taken after applying the EXIF orientation,
  * so they match how the image is displayed.
  *
- * On success, returns a copy of the upload whose name is `<imageType><extension>`, where the
- * extension is derived from the detected format. Pass that copy to storage so the stored file
+ * On success, returns the upload with the name `<imageType><extension>`, where the
+ * extension is derived from the detected format. Pass that result to storage so the stored file
  * never inherits the extension of the client-supplied file name.
  */
 export async function validateImageUpload(
-  uploadedFile: UploadedFile,
+  uploadedFile: FileUpload,
   imageType: ImageType,
-): Promise<Either<ValidationError, UploadedFile>> {
+): Promise<Either<ValidationError, FileUpload>> {
 
   const requirements = IMAGE_REQUIREMENTS[imageType];
 
@@ -128,7 +144,7 @@ export async function validateImageUpload(
   }
 
   return toPass({
-    ...uploadedFile,
     name: `${imageType}${IMAGE_FORMAT_EXTENSIONS[metadata.format]}`,
+    data: uploadedFile.data,
   });
 }

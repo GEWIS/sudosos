@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the rbac-request.
- *
  * @module rbac
  */
 
@@ -38,10 +36,10 @@ export interface UpdateRoleRequest extends Pick<Role, 'name'> {}
  * @property {string} entity.required - Entity
  * @property {string} action.required - Action
  * @property {string} relation.required - Relation
- * @property {Array.<string>} attributes.required - Attributes
+ * @property {Array<string>} attributes.required - Attributes
  */
 
 /**
- * @typedef {Array.<CreatePermissionParams>} CreatePermissionsRequest
+ * @typedef {Array<CreatePermissionParams>} CreatePermissionsRequest
  */
 export interface CreatePermissionParams extends Pick<Permission, 'entity' | 'action' | 'relation' | 'attributes'> {}

@@ -98,7 +98,7 @@ services:
       - sudosos-network
 
   pdf-compiler:
-    image: abc.docker-registry.gewis.nl/eou/pdf-compiler:latest
+    image: ghcr.io/gewis/pdf-compiler@sha256:37440f4f28092e361d2106b280da91a769fd5c4fc62a00ff00c4c16f13593c81
     platform: linux/amd64
     networks:
       - sudosos-network

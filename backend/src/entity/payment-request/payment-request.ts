@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request.
- *
  * A `PaymentRequest` is an immutable, unauthenticated, shareable request to
  * top up a specific user's balance with a specific amount before a specific
  * deadline. It is the domain primitive behind what end-users perceive as a
@@ -34,7 +32,8 @@
  * - `PAID` — a linked {@link stripe!StripePaymentIntent | StripePaymentIntent}
  *   succeeded and the corresponding void->user `Transfer` was created.
  * - `CANCELLED` — explicitly cancelled by an authorized user (e.g. a wrong
- *   amount was issued and a fresh request will be created instead).
+ *   amount was issued and a fresh request will be created instead), or
+ *   cancelled because an administrator reopened the closed account it is for.
  * - `EXPIRED` — `expiresAt` has passed without payment.
  *
  * Status is **derived**, not stored — see {@link PaymentRequest.status}. The
@@ -43,10 +42,11 @@
  * ## Stripe relationship (one-to-many on the inverse side)
  *
  * A request may have many {@link stripe!StripePaymentIntent | StripePaymentIntent}
- * rows over its lifetime — each call to `startPayment` mints a fresh intent
- * (the user can abandon a session and try again). The request becomes "paid"
- * when at least one of those intents reaches `SUCCEEDED` and its
- * `StripeDeposit.transfer` exists.
+ * rows over its lifetime: `startPayment` resumes the open intent when it is
+ * still in `requires_payment_method`, and mints a fresh intent only when no
+ * resumable intent remains (e.g. after an earlier one was cancelled or
+ * abandoned mid-action). When a linked intent reaches `SUCCEEDED`, the webhook
+ * creates the credit `Transfer` and marks the request paid.
  *
  * ## Amount immutability
  *
@@ -56,13 +56,24 @@
  * and the actual charge would diverge. To correct a wrong amount, cancel
  * the request and create a new one — never mutate.
  *
+ * ## Inactive beneficiaries and waiting payout requests
+ *
+ * An inactive user can only pay off their exact debt, so a request for them
+ * must be for that amount and is refused while another payment for them is
+ * open. {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}
+ * checks this when the request is created and again whenever its payment
+ * starts or resumes. A request that no longer matches the debt cannot be
+ * paid. Nothing can be created or started for a user whose payout request
+ * waits for a decision. Marking a request as fulfilled does not start a
+ * payment, so it stays possible.
+ *
  * ## Always credits balance on success
  *
  * A successful payment **always** results in a standard void->user `Transfer`
  * that credits the recipient's balance. `PaymentRequest` is a top-up
  * primitive — callers that do not want a balance credit (e.g. a future
  * "invoice via payment link" flow) must not pre-create their own credit
- * Transfer; the Stripe deposit is the single settlement event.
+ * Transfer; settlement creates the single Transfer.
  *
  * ## Admin escape hatch
  *
@@ -75,8 +86,7 @@
  *
  * ## Out of scope (tracked elsewhere)
  *
- * - Linking back to {@link invoicing!Invoice | Invoice}
- *   (`Invoice.paymentRequest?` lives on the invoice side).
+ * - Linking back to {@link invoicing!Invoice | Invoice}.
  * - Settlement (positive-balance payouts) for disabled users — a separate
  *   primitive, not this one.
  * - Stripe refund handling.
@@ -88,7 +98,7 @@
 import {
   Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryColumn,
 } from 'typeorm';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { Dinero } from 'dinero.js';
 import BaseEntityWithoutId from '../base-entity-without-id';
 import User from '../user/user';
@@ -127,7 +137,6 @@ export default class PaymentRequest extends BaseEntityWithoutId {
   @ManyToOne(() => User, { nullable: false, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'forId' })
   // Keep the domain term: `for` reads naturally as "PaymentRequest for a user".
-  // eslint-disable-next-line @typescript-eslint/naming-convention
   public for: User;
 
   /** Audit: who issued this request. */
@@ -190,7 +199,6 @@ export default class PaymentRequest extends BaseEntityWithoutId {
   })
   public description: string | null;
 
-  /** Payment attempts (intents) */
   @OneToMany(() => PaymentRequestAttempt, (a) => a.paymentRequest)
   public attempts: PaymentRequestAttempt[];
 
@@ -217,7 +225,7 @@ export default class PaymentRequest extends BaseEntityWithoutId {
 
   constructor() {
     super();
-    this.id = uuidv4();
+    this.id = randomUUID();
     this.cancelledAt = null;
     this.cancelledBy = null;
     this.paidAt = null;

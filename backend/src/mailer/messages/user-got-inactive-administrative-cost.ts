@@ -22,11 +22,10 @@ import { Dinero } from 'dinero.js';
 import MailContentBuilder from './mail-content-builder';
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
 import { UserGotInactiveAdministrativeCostOptions } from '../../notifications/notification-options';
+import { financialContactHtml, financialContactText } from '../financial-contact';
 
 
 /**
- * This is the module page of the user-got-inactive-administrative-cost.
- *
  * @module internal/mailer
  */
 
@@ -38,6 +37,15 @@ const formatBalance = (b: Dinero) => {
 // and the closing line about avoiding further costs is left out.
 const hasMoneyLeft = (context: UserGotInactiveAdministrativeCostOptions) => context.currentUserBalance.getAmount() > 0;
 
+// An inactive account cannot buy or top up, so only a payout keeps its balance from being charged.
+const adviceDutch = ({ accountActive }: UserGotInactiveAdministrativeCostOptions, contact: string) => (accountActive
+  ? 'Doe dan een transactie of waardeer je saldo op in SudoSOS.'
+  : `Je account is inactief, dus je kunt geen transacties meer doen en je saldo niet meer opwaarderen. Vraag aan de penningmeester van de BAr Commissie${contact} om je saldo uit te betalen.`);
+
+const adviceEnglish = ({ accountActive }: UserGotInactiveAdministrativeCostOptions, contact: string) => (accountActive
+  ? 'Make a transaction or top up your balance in SudoSOS.'
+  : `Your account is inactive, so you can no longer make transactions or top up your balance. Ask the Treasurer of the BAr Committee${contact} to pay out your balance.`);
+
 const userGotInactiveAdministrativeCostDutch = new MailContentBuilder<UserGotInactiveAdministrativeCostOptions>({
   getHTML: (context) => `
   <p>${hasMoneyLeft(context) ? 'Je hebt nog geld op je SudoSOS-account staan.' : 'Je had nog geld op je SudoSOS-account staan.'}</p>
@@ -46,7 +54,7 @@ const userGotInactiveAdministrativeCostDutch = new MailContentBuilder<UserGotIna
 
   <p>Er is ${formatBalance(context.amount)} aan administratiekosten van je SudoSOS-saldo afgeschreven. Je saldo is nu ${formatBalance(context.currentUserBalance)}.</p>
 
-  ${hasMoneyLeft(context) ? '<p>Wil je verdere administratiekosten voorkomen? Doe dan een transactie of waardeer je saldo op in SudoSOS.</p>' : ''}
+  ${hasMoneyLeft(context) ? `<p>Wil je verdere administratiekosten voorkomen? ${adviceDutch(context, financialContactHtml('via'))}</p>` : ''}
   `,
   getSubject: () => 'Administratiekosten SudoSOS afgeschreven',
   getTitle: 'Administratiekosten afgeschreven',
@@ -57,7 +65,7 @@ const userGotInactiveAdministrativeCostDutch = new MailContentBuilder<UserGotIna
 
   Er is ${context.amount.toFormat()} aan administratiekosten van je SudoSOS-saldo afgeschreven. Je saldo is nu ${context.currentUserBalance.toFormat()}.
 
-  ${hasMoneyLeft(context) ? 'Wil je verdere administratiekosten voorkomen? Doe dan een transactie of waardeer je saldo op in SudoSOS.' : ''}
+  ${hasMoneyLeft(context) ? `Wil je verdere administratiekosten voorkomen? ${adviceDutch(context, financialContactText('via'))}` : ''}
   `,
 });
 
@@ -69,7 +77,7 @@ const userGotInactiveAdministrativeCostEnglish = new MailContentBuilder<UserGotI
 
   <p>${formatBalance(context.amount)} in administrative costs has been deducted from your SudoSOS balance. Your balance is now ${formatBalance(context.currentUserBalance)}.</p>
 
-  ${hasMoneyLeft(context) ? '<p>Want to avoid further administrative costs? Make a transaction or top up your balance in SudoSOS.</p>' : ''}
+  ${hasMoneyLeft(context) ? `<p>Want to avoid further administrative costs? ${adviceEnglish(context, financialContactHtml('via'))}</p>` : ''}
   `,
   getSubject: () => 'Administrative costs deducted SudoSOS',
   getTitle: 'Administrative costs deducted',
@@ -80,7 +88,7 @@ const userGotInactiveAdministrativeCostEnglish = new MailContentBuilder<UserGotI
 
   ${context.amount.toFormat()} in administrative costs has been deducted from your SudoSOS balance. Your balance is now ${context.currentUserBalance.toFormat()}.
 
-  ${hasMoneyLeft(context) ? 'Want to avoid further administrative costs? Make a transaction or top up your balance in SudoSOS.' : ''}
+  ${hasMoneyLeft(context) ? `Want to avoid further administrative costs? ${adviceEnglish(context, financialContactText('via'))}` : ''}
   `,
 });
 

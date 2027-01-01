@@ -19,15 +19,15 @@
  */
 
 /**
- * This is the module page of the update-local-request.
- *
  * @module authentication
  */
 
 /**
  * @typedef {object} UpdateLocalRequest
  * @property {string} password.required - The password to set
+ * @property {string} currentPassword - The current password, required when changing your own existing password
  */
 export default interface UpdateLocalRequest {
   password: string,
+  currentPassword?: string,
 }

@@ -34,23 +34,24 @@ import {
 export class InitialSQLMigration1743601882766 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    //
-    // Section A. Core RBAC, Users, VAT, Categories
-    //
+    const isSqlite = queryRunner.dataSource.options.type === 'better-sqlite3';
+    const idType = isSqlite ? 'integer' : 'int';
+    const timestampType = isSqlite ? 'datetime' : 'datetime(6)';
+    const timestampDefault = isSqlite ? 'CURRENT_TIMESTAMP' : 'CURRENT_TIMESTAMP(6)';
     await queryRunner.createTable(new Table({
       name: 'user',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'firstName', type: 'varchar', length: '64', isNullable: false },
         { name: 'lastName', type: 'varchar', length: '64', default: "''", isNullable: false },
         { name: 'active', type: 'tinyint', default: 0, isNullable: false },
@@ -74,16 +75,16 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'role',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
         { name: 'systemDefault', type: 'tinyint', default: 0, isNullable: false },
       ],
@@ -114,12 +115,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'assigned_role',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
@@ -171,16 +172,16 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'vat_group',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
         { name: 'percentage', type: 'double', isNullable: false },
         { name: 'deleted', type: 'tinyint', default: 0, isNullable: false },
@@ -193,16 +194,16 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'product_category',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '64', isNullable: false },
         { name: 'parentId', type: 'int', isNullable: true },
       ],
@@ -243,23 +244,20 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    //
-    // Section B. Files and Products
-    //
     await queryRunner.createTable(new Table({
       name: 'product_image',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
@@ -281,20 +279,20 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'product',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'currentRevision', type: 'int', isNullable: true },
         { name: 'ownerId', type: 'int', isNullable: false },
         { name: 'imageId', type: 'int', isNullable: true },
-        { name: 'deletedAt', type: 'datetime(6)', isNullable: true },
+        { name: 'deletedAt', type: timestampType, isNullable: true },
       ],
       indices: [
         { name: 'IDX_6b71c587b0fd3855fa23b759ca', columnNames: ['createdAt'] },
@@ -325,12 +323,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'product_revision',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
@@ -398,27 +396,24 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    //
-    // Section C. Containers and POS
-    //
     await queryRunner.createTable(new Table({
       name: 'container',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'currentRevision', type: 'int', isNullable: true },
         { name: 'public', type: 'tinyint', default: 0, isNullable: false },
         { name: 'ownerId', type: 'int', isNullable: false },
-        { name: 'deletedAt', type: 'datetime(6)', isNullable: true },
+        { name: 'deletedAt', type: timestampType, isNullable: true },
       ],
       indices: [
         { name: 'IDX_2bde964cf68f4124873433e906', columnNames: ['createdAt'] },
@@ -438,12 +433,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'container_revision',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
@@ -505,12 +500,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'updated_container',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
@@ -564,19 +559,19 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'point_of_sale',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'currentRevision', type: 'int', isNullable: true },
         { name: 'ownerId', type: 'int', isNullable: false },
-        { name: 'deletedAt', type: 'datetime(6)', isNullable: true },
+        { name: 'deletedAt', type: timestampType, isNullable: true },
         { name: 'userId', type: 'int', isNullable: false },
       ],
       indices: [
@@ -603,7 +598,7 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // now that POS exists, wire product_ordering.posId -> point_of_sale.id
+    // product_ordering is created before point_of_sale, so this foreign key is added here.
     await queryRunner.createForeignKey('product_ordering', new TableForeignKey({
       onDelete: 'NO ACTION',
       onUpdate: 'NO ACTION',
@@ -617,12 +612,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'point_of_sale_revision',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
@@ -685,12 +680,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'updated_point_of_sale',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
         {
           name: 'updatedAt',
-          type: 'datetime(6)',
-          default: 'CURRENT_TIMESTAMP(6)',
-          onUpdate: 'CURRENT_TIMESTAMP(6)',
+          type: timestampType,
+          default: timestampDefault,
+          onUpdate: timestampDefault,
           isNullable: false,
         },
         { name: 'version', type: 'int', isNullable: false },
@@ -744,7 +739,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // Also include POS cashier role join table now
     await queryRunner.createTable(new Table({
       name: 'point_of_sale_cashier_roles_role',
       engine: 'InnoDB',
@@ -772,19 +766,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section D. Transfers, Transactions, Subtransactions, Balances, UpdatedProduct
-    // =========================
-
-    // transfer
     await queryRunner.createTable(new Table({
       name: 'transfer',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'fromId', type: 'int', isNullable: true },
         { name: 'toId', type: 'int', isNullable: true },
         { name: 'amountInclVat', type: 'int', isNullable: false },
@@ -822,15 +811,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // transaction
     await queryRunner.createTable(new Table({
       name: 'transaction',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'fromId', type: 'int', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
         { name: 'pointOfSalePointOfSaleId', type: 'int', isNullable: true },
@@ -867,15 +855,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // sub_transaction
     await queryRunner.createTable(new Table({
       name: 'sub_transaction',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'toId', type: 'int', isNullable: false },
         { name: 'containerContainerId', type: 'int', isNullable: false },
         { name: 'containerRevision', type: 'int', isNullable: false },
@@ -912,15 +899,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // sub_transaction_row
     await queryRunner.createTable(new Table({
       name: 'sub_transaction_row',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'amount', type: 'int', isNullable: false },
         { name: 'productProductId', type: 'int', isNullable: false },
         { name: 'productRevision', type: 'int', isNullable: false },
@@ -948,16 +934,15 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         onDelete: 'CASCADE',
         onUpdate: 'NO ACTION',
       }),
-      // FK to invoice will be attached in Section E after invoice table is created
+      // The invoice foreign key is added after the invoice table is created.
     ]);
 
-    // balance
     await queryRunner.createTable(new Table({
       name: 'balance',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'amount', type: 'int', isNullable: false },
@@ -995,13 +980,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // updated_product
     await queryRunner.createTable(new Table({
       name: 'updated_product',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'name', type: 'varchar', length: '64', isNullable: false },
         { name: 'priceInclVat', type: 'int', isNullable: false },
@@ -1041,19 +1025,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section E. Invoices and relations
-    // =========================
-
-    // invoice_pdf
     await queryRunner.createTable(new Table({
       name: 'invoice_pdf',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
         { name: 'hash', type: 'varchar', length: '255', isNullable: false },
@@ -1069,15 +1048,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // invoice
     await queryRunner.createTable(new Table({
       name: 'invoice',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'toId', type: 'int', isNullable: false },
         { name: 'addressee', type: 'varchar', length: '255', isNullable: false },
         { name: 'description', type: 'varchar', length: '255', isNullable: true },
@@ -1089,7 +1067,7 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         { name: 'country', type: 'varchar', length: '255', isNullable: false },
         { name: 'pdfId', type: 'int', isNullable: true },
         { name: 'attention', type: 'varchar', length: '255', default: "''", isNullable: true },
-        { name: 'date', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'date', type: timestampType, default: timestampDefault, isNullable: false },
         { name: 'creditTransferId', type: 'int', isNullable: true },
       ],
       indices: [
@@ -1135,7 +1113,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // sub_transaction_row.invoiceId -> invoice.id
     await queryRunner.createForeignKey('sub_transaction_row', new TableForeignKey({
       onDelete: 'RESTRICT',
       onUpdate: 'NO ACTION',
@@ -1145,15 +1122,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // invoice_status
     await queryRunner.createTable(new Table({
       name: 'invoice_status',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'state', type: 'int', isNullable: false },
         { name: 'invoiceId', type: 'int', isNullable: false },
         { name: 'changedById', type: 'int', isNullable: false },
@@ -1181,13 +1157,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // invoice_user
     await queryRunner.createTable(new Table({
       name: 'invoice_user',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'automatic', type: 'tinyint', default: 0, isNullable: false },
@@ -1212,7 +1187,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // inv_sub_tra_row_del_inv_sub_tra_row
     await queryRunner.createTable(new Table({
       name: 'inv_sub_tra_row_del_inv_sub_tra_row',
       engine: 'InnoDB',
@@ -1239,15 +1213,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         onUpdate: 'CASCADE',
       }),
     ]);
-    // stripe_payment_intent
     await queryRunner.createTable(new Table({
       name: 'stripe_payment_intent',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'stripeId', type: 'varchar', length: '255', isNullable: false },
         { name: 'amount', type: 'int', isNullable: false },
       ],
@@ -1259,15 +1232,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       ],
     }), true);
 
-    // stripe_payment_intent_status
     await queryRunner.createTable(new Table({
       name: 'stripe_payment_intent_status',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'state', type: 'int', isNullable: false },
         { name: 'stripePaymentIntentId', type: 'int', isNullable: false },
       ],
@@ -1284,15 +1256,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // stripe_deposit
     await queryRunner.createTable(new Table({
       name: 'stripe_deposit',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'toId', type: 'int', isNullable: false },
         { name: 'transferId', type: 'int', isNullable: true },
         { name: 'stripePaymentIntentId', type: 'int', isNullable: false },
@@ -1325,18 +1296,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section G. Events and shifts
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'event',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
         { name: 'startDate', type: 'datetime', isNullable: false },
         { name: 'endDate', type: 'datetime', isNullable: false },
@@ -1360,11 +1327,11 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'event_shift',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
-        { name: 'deletedAt', type: 'datetime(6)', isNullable: true },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'deletedAt', type: timestampType, isNullable: true },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
       ],
       indices: [
@@ -1434,8 +1401,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'event_shift_answer',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'availability', type: 'varchar', length: '255', isNullable: true },
@@ -1474,18 +1441,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section H. Fines
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'user_fine_group',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'userId', type: 'int', isNullable: false },
         { name: 'waivedTransferId', type: 'int', isNullable: true },
       ],
@@ -1512,7 +1475,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // user.currentFinesId -> user_fine_group.id
     await queryRunner.createForeignKey('user', new TableForeignKey({
       name: 'FK_b42ca95830a90a240d46c70572c',
       columnNames: ['currentFinesId'],
@@ -1526,10 +1488,10 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'fine_handout_event',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'referenceDate', type: 'datetime', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: true },
       ],
@@ -1550,10 +1512,10 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'fine',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'amount', type: 'int', isNullable: false },
         { name: 'fineHandoutEventId', type: 'int', isNullable: false },
         { name: 'userFineGroupId', type: 'int', isNullable: false },
@@ -1593,18 +1555,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section I. Vouchers
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'voucher_group',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '64', isNullable: false },
         { name: 'activeStartDate', type: 'datetime', default: 'CURRENT_TIMESTAMP', isNullable: false },
         { name: 'activeEndDate', type: 'datetime', isNullable: false },
@@ -1649,22 +1607,17 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section J. Payouts, WriteOffs
-    // =========================
-
-    // write_off_pdf
     await queryRunner.createTable(new Table({
       name: 'write_off_pdf',
       engine: 'InnoDB',
       columns: [
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'hash', type: 'varchar', length: '255', isNullable: false },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
       ],
     }), true);
@@ -1677,15 +1630,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // write_off
     await queryRunner.createTable(new Table({
       name: 'write_off',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'transferId', type: 'int', isNullable: true },
         { name: 'amount', type: 'int', isNullable: false },
         { name: 'toId', type: 'int', isNullable: false },
@@ -1719,18 +1671,17 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // payout_request_pdf
     await queryRunner.createTable(new Table({
       name: 'payout_request_pdf',
       engine: 'InnoDB',
       columns: [
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'hash', type: 'varchar', length: '255', isNullable: false },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
       ],
     }), true);
@@ -1743,15 +1694,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // payout_request
     await queryRunner.createTable(new Table({
       name: 'payout_request',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'amount', type: 'int', isNullable: false },
         { name: 'bankAccountNumber', type: 'varchar', length: '255', isNullable: false },
         { name: 'bankAccountName', type: 'varchar', length: '255', isNullable: false },
@@ -1802,15 +1752,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // payout_request_status
     await queryRunner.createTable(new Table({
       name: 'payout_request_status',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'state', type: 'varchar', length: '255', isNullable: false },
         { name: 'payoutRequestId', type: 'int', isNullable: false },
       ],
@@ -1827,17 +1776,16 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       onUpdate: 'NO ACTION',
     }));
 
-    // seller_payout_pdf
     await queryRunner.createTable(new Table({
       name: 'seller_payout_pdf',
       engine: 'InnoDB',
       columns: [
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'hash', type: 'varchar', length: '255', isNullable: false },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
       ],
@@ -1851,20 +1799,19 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // seller_payout
     await queryRunner.createTable(new Table({
       name: 'seller_payout',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'requestedById', type: 'int', isNullable: false },
         { name: 'transferId', type: 'int', isNullable: true },
         { name: 'amount', type: 'int', isNullable: false },
-        { name: 'startDate', type: 'datetime(6)', isNullable: false },
-        { name: 'endDate', type: 'datetime(6)', isNullable: false },
+        { name: 'startDate', type: timestampType, isNullable: false },
+        { name: 'endDate', type: timestampType, isNullable: false },
         { name: 'reference', type: 'varchar', length: '255', isNullable: false },
         { name: 'pdfId', type: 'int', isNullable: true },
       ],
@@ -1896,18 +1843,14 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section K. Files, banners, server settings, base file
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'base_file',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
@@ -1929,10 +1872,10 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'banner_image',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'downloadName', type: 'varchar', length: '255', isNullable: false },
         { name: 'location', type: 'varchar', length: '255', isNullable: false },
         { name: 'createdById', type: 'int', isNullable: false },
@@ -1954,10 +1897,10 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'banner',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
         { name: 'name', type: 'varchar', length: '255', isNullable: false },
         { name: 'duration', type: 'int', isNullable: false },
         { name: 'active', type: 'tinyint', default: 0, isNullable: false },
@@ -1985,9 +1928,9 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'server_setting',
       engine: 'InnoDB',
       columns: [
-        { name: 'id', type: 'int', isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'id', type: idType, isPrimary: true, isGenerated: true, generationStrategy: 'increment' },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'key', type: 'varchar', length: '255', isNullable: false },
         { name: 'value', type: 'text', isNullable: false },
@@ -1997,16 +1940,12 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       ],
     }), true);
 
-    // =========================
-    // Section L. Authenticators and local accounts
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'ean_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'eanCode', type: 'varchar', length: '255', isNullable: false },
@@ -2028,8 +1967,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'key_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'hash', type: 'varchar', length: '128', isNullable: false },
@@ -2051,8 +1990,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'ldap_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'UUID', type: 'varchar', length: '32', isNullable: false },
@@ -2074,8 +2013,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'local_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'hash', type: 'varchar', length: '128', isNullable: false },
@@ -2114,8 +2053,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'member_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'authenticateAsId', type: 'int', isPrimary: true },
@@ -2147,8 +2086,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'nfc_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'nfcCode', type: 'varchar', length: '128', isNullable: false },
@@ -2170,8 +2109,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'pin_authenticator',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'hash', type: 'varchar', length: '128', isNullable: false },
@@ -2193,8 +2132,8 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       name: 'reset_token',
       engine: 'InnoDB',
       columns: [
-        { name: 'createdAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', isNullable: false },
-        { name: 'updatedAt', type: 'datetime(6)', default: 'CURRENT_TIMESTAMP(6)', onUpdate: 'CURRENT_TIMESTAMP(6)', isNullable: false },
+        { name: 'createdAt', type: timestampType, default: timestampDefault, isNullable: false },
+        { name: 'updatedAt', type: timestampType, default: timestampDefault, onUpdate: timestampDefault, isNullable: false },
         { name: 'version', type: 'int', isNullable: false },
         { name: 'userId', type: 'int', isPrimary: true },
         { name: 'hash', type: 'varchar', length: '128', isNullable: false },
@@ -2231,8 +2170,7 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
     }));
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  public async down(queryRunner: QueryRunner): Promise<void> {
+  public async down(): Promise<void> {
     throw new Error('This down migration would remove the entire database.');
   }
 }

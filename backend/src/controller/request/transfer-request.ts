@@ -19,25 +19,25 @@
  */
 
 /**
- * This is the module page of the transfer-request.
- *
  * @module transfers
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} TransferRequest
- * @property {string} createdAt - Date on which the transfer should be created
- * @property {string} description.required - Description of the transfer.
- * @property {DineroObjectRequest} amount.required - Amount of money being transferred.
+ * @property {string} createdAt - Date on which the transfer should be created. Must not be in the future;
+ * defaults to now.
+ * @property {string} description.required - Description of the transfer. Must not be blank; at most
+ * 255 characters after trimming.
+ * @property {DineroObject} amount.required - Amount of money being transferred.
  * @property {integer} fromId - from which user the money is being transferred.
  * @property {integer} toId - to which user the money is being transferred.
  * @property {integer} vatId - The vat group id for the transfer.
  */
 export default interface TransferRequest {
   createdAt?: string;
-  amount: DineroObjectRequest;
+  amount: DineroObject;
   description: string;
   fromId: number;
   toId: number;

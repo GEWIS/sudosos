@@ -10,13 +10,26 @@ export function isErrorResponse(data: unknown): data is ErrorResponse {
 }
 
 function isErrorMessage(data: unknown): data is string {
-  return (data as string).length !== undefined;
+  return typeof data === 'string' && data.length > 0;
+}
+
+function decodeErrorData(data: unknown): unknown {
+  if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    const text = new TextDecoder().decode(data);
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
+  }
+  return data;
 }
 
 // Method to add a toast involving an AxiosError
 export function handleError(response: AxiosError, toast: ToastServiceMethods) {
   if (response.response) {
-    const { data, status } = response.response;
+    const { status } = response.response;
+    const data = decodeErrorData(response.response.data);
     const code = response.code;
     let message = 'An error has occurred';
     if (isErrorResponse(data)) {
