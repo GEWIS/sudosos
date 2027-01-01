@@ -21,7 +21,7 @@
     "axios": "catalog:"
   },
   "devDependencies": {
-    "@openapitools/openapi-generator-cli": "2.44.1",
+    "@openapitools/openapi-generator-cli": "2.45.0",
     "typescript": "catalog:"
   },
   "repository": {
