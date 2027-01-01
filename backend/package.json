@@ -62,7 +62,7 @@
     "helmet": "9.0.0",
     "ioredis": "6.2.0",
     "jsonwebtoken": "9.0.3",
-    "ldapts": "9.3.8",
+    "ldapts": "9.3.11",
     "log4js": "6.9.1",
     "mime-types": "3.0.2",
     "mysql2": "3.27.0",
